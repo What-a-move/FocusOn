@@ -6,6 +6,7 @@ import type { IpcResult } from './auth-contract.cjs'
 export const REPORT_CHANNELS = {
   calendar: 'report:calendar:get',
   progress: 'report:progress:get',
+  reminderEstimate: 'report:reminder:estimate',
   daily: 'report:daily:get',
   patterns: 'report:patterns:get',
   sessionSummary: 'report:session-summary:get',
@@ -108,8 +109,10 @@ export type OffTaskReport = {
 }
 
 export type FocusComparisonInput = { sessionId: string; startedAt: string }
+export type ReminderEstimate = { status: 'ready'; activeMs: number } | { status: 'insufficient' | 'tooEarly' }
 
 export type ReportsApi = {
+  getReminderEstimate(): Promise<IpcResult<ReminderEstimate>>
   saveRetrospective(input: RetrospectiveInput): Promise<IpcResult<{ saved: true }>>
   getProgress(input: { date: string }): Promise<IpcResult<FocusProgress>>
   getCalendar(input: { month: string }): Promise<IpcResult<CalendarMonth>>

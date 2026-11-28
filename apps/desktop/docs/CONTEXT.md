@@ -32,6 +32,9 @@
 - 집중 리포트의 시간순 흐름과 최장 연속 집중은 서버 확정 구간을 기준으로 보여 준다. [#402](https://github.com/What-a-move/FocusOn/issues/402) · [결과](features/report-timeline-REPORT.md)
 
 - 집중 리포트의 할 일별 시간·이탈 경로를 구현했다. 서버에서 회차별 집계와 분석 출처를 공개하면 실계정에서 확인한다. [#400](https://github.com/What-a-move/FocusOn/issues/400) · [결과](features/report-detail-REPORT.md)
+- 목표·기록 설정의 미리 알림과 최근 첫 이탈 기록을 사용한 macOS 알림을 연결했다. [#395](https://github.com/What-a-move/FocusOn/issues/395) · [결과](features/pre-distraction-reminder-REPORT.md)
+
+- Desktop 할 일 교체, 목표 진행·하루 달성·연속 기록, 종료 회고, 설정·온보딩의 학습용 메신저 선택을 연결했다. 달성일 포키와 체크 배지의 표시 영역을 분리했다. [#391](https://github.com/What-a-move/FocusOn/issues/391) · [결과](features/desktop-session-redesign-REPORT.md)
 
 - 집중 리포트에 분류된 딴짓 기록 건수 비율과 첫 연속 이탈 시각을 표시하고 화면 분석 동의 상세에 저장 목적을 추가했다. [결과](features/report-off-task-category-REPORT.md)
 
