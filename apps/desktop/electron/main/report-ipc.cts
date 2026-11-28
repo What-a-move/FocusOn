@@ -1,8 +1,9 @@
 import type { BrowserWindow, IpcMainInvokeEvent } from 'electron'
 import { ipcMain } from 'electron'
 import type { IpcResult } from '../shared/auth-contract.cjs'
-import { REPORT_CHANNELS, isNoteCursor, isValidDate, isValidMonth, isValidSessionId, parseCalendar, parseDaily, parseLearningNoteList, parseLearningSummary, parseOffTaskBreakdown, parseSessionPauses, parseSessionSummary } from '../shared/report-contract.cjs'
-import type { CalendarMonth, DailyReport, LearningNoteList, LearningSummary, OffTaskReport, SessionPause, SessionSummary } from '../shared/report-contract.cjs'
+import { REPORT_CHANNELS, isFocusComparisonInput, isNoteCursor, isValidDate, isValidMonth, isValidSessionId, parseCalendar, parseDaily, parseEarlierEndedSessions, parseLearningNoteList, parseLearningSummary, parseOffTaskBreakdown, parseSessionPauses, parseSessionSummary } from '../shared/report-contract.cjs'
+import type { CalendarMonth, DailyReport, FocusComparisonInput, LearningNoteList, LearningSummary, OffTaskReport, SessionPause, SessionSummary } from '../shared/report-contract.cjs'
+import { flowOf, projectTimeline } from '../shared/report-timeline.js'
 import type { ApiResult } from './auth-api.cjs'
 import { isTrustedAuthSender } from './auth-ipc.cjs'
 import type { AuthService } from './auth-service.cjs'
@@ -24,6 +25,37 @@ export class ReportService {
 
   getSessionSummary(sessionId: string): Promise<ApiResult<SessionSummary>> {
     return this.auth.authorizedRequest({ path: `/api/v1/sessions/${encodeURIComponent(sessionId)}/summary`, method: 'GET', expectedStatus: 200, parse: parseSessionSummary })
+  }
+
+  async getPreviousFocusRate(input: FocusComparisonInput): Promise<ApiResult<number | null>> {
+    if (!isFocusComparisonInput(input)) return INVALID_REQUEST
+    const { sessionId, startedAt } = input
+    const start = Date.parse(startedAt)
+    const day = 86_400_000
+    const date = (offset: number) => new Date(start + offset * day).toISOString().slice(0, 10)
+    // shortcut: 최근 1년·이전 10회만 조회, 더 긴 기록이 필요하면 서버 비교 조회로 전환한다.
+    const query = new URLSearchParams({ from: date(-365), to: date(1), cursor: sessionId, limit: '10' })
+    const previous = await this.auth.authorizedRequest({
+      path: `/api/v1/sessions?${query}`, method: 'GET', expectedStatus: 200, withDeviceId: true,
+      parse: (data) => parseEarlierEndedSessions(data, sessionId),
+    })
+    if (!previous.success) return previous
+
+    for (const id of previous.data) {
+      const result = await this.getSessionSummary(id)
+      if (!result.success) {
+        if (result.error.code === 'SESSION_NOT_FOUND' || result.error.code === 'NOT_FOUND') continue
+        return result
+      }
+      const summary = result.data
+      if (summary.sessionId !== id || summary.status !== 'ENDED' || !summary.endedAt || Date.parse(summary.endedAt) > start) continue
+      const pauses = summary.activityTimeline?.length ? await this.getSessionPauses(id) : null
+      if (pauses && !pauses.success) return pauses
+      const timeline = pauses ? projectTimeline(summary, pauses.data) : null
+      const rate = flowOf(summary, timeline)?.rate
+      if (rate != null) return { success: true, data: rate }
+    }
+    return { success: true, data: null }
   }
 
   getSessionPauses(sessionId: string): Promise<ApiResult<SessionPause[]>> {
@@ -65,6 +97,7 @@ export function registerReportIpc(getMainWindow: () => BrowserWindow | null, ren
   handle(REPORT_CHANNELS.calendar, (args) => onlyKey(args, 'month', isValidMonth), (s, args) => s.getCalendar((args[0] as { month: string }).month))
   handle(REPORT_CHANNELS.daily, (args) => onlyKey(args, 'date', isValidDate), (s, args) => s.getDaily((args[0] as { date: string }).date))
   handle(REPORT_CHANNELS.sessionSummary, (args) => onlyKey(args, 'sessionId', isValidSessionId), (s, args) => s.getSessionSummary((args[0] as { sessionId: string }).sessionId))
+  handle(REPORT_CHANNELS.previousFocusRate, (args) => args.length === 1 && isFocusComparisonInput(args[0]), (s, args) => s.getPreviousFocusRate(args[0] as FocusComparisonInput))
   handle(REPORT_CHANNELS.sessionPauses, (args) => onlyKey(args, 'sessionId', isValidSessionId), (s, args) => s.getSessionPauses((args[0] as { sessionId: string }).sessionId))
   handle(REPORT_CHANNELS.offTaskBreakdown, (args) => onlyKey(args, 'sessionId', isValidSessionId), (s, args) => s.getOffTaskBreakdown((args[0] as { sessionId: string }).sessionId))
   handle(REPORT_CHANNELS.learningSummary, (args) => onlyKey(args, 'sessionId', isValidSessionId), (s, args) => s.getLearningSummary((args[0] as { sessionId: string }).sessionId))

@@ -277,3 +277,65 @@ test('전송 확인 이력에서 알림 반응과 화면 복귀를 따로 집계
   assert.equal(partial.promptlyReturnedCount, null)
   assert.equal(partial.averageReturnMs, 20_000)
 })
+
+const comparisonInput = { sessionId: '9007199254740997', startedAt: '2026-11-29T01:00:00Z' }
+const previousSummary = (sessionId, values) => ({
+  sessionId, status: 'ENDED', goalSnapshot: '이전 회차', startedAt: '2026-11-29T00:00:00Z',
+  endedAt: '2026-11-29T00:10:00Z', targetDurationMs: 600_000, accumulatedActiveMs: 600_000,
+  uncertainDurationMs: 180_000, ...values,
+})
+
+test('이전 완료 회차만 ID 순으로 조회하고 부족한 표본과 겹치는 회차를 건너뛴다', async () => {
+  const paths = []
+  const ids = ['9007199254740996', '9007199254740995', '9007199254740994', '9007199254740993', '9007199254740992']
+  const values = [
+    { endedAt: '2026-11-29T01:10:00Z', relatedDurationMs: 60_000, unrelatedDurationMs: 0 },
+    { relatedDurationMs: 30_000, unrelatedDurationMs: 29_999 },
+    { relatedDurationMs: 0, unrelatedDurationMs: 60_000 },
+  ]
+  const service = new ReportService({ authorizedRequest: async ({ path, parse, withDeviceId }) => {
+    paths.push(path)
+    if (path.includes('?')) {
+      assert.equal(withDeviceId, true)
+      return { success: true, data: parse({ items: ids.map((sessionId, i) => ({ sessionId, status: i === 0 ? 'ABANDONED' : 'ENDED' })) }) }
+    }
+    const id = path.split('/')[4]
+    return { success: true, data: parse(previousSummary(id, values[ids.indexOf(id) - 1])) }
+  } })
+  assert.deepEqual(await service.getPreviousFocusRate(comparisonInput), { success: true, data: 0 })
+  assert.deepEqual(paths, [
+    '/api/v1/sessions?from=2025-11-29&to=2026-11-30&cursor=9007199254740997&limit=10',
+    ...ids.slice(1, 4).map((id) => `/api/v1/sessions/${id}/summary`),
+  ])
+})
+
+test('이전 회차의 타임라인과 일시정지에 현재와 같은 비율 규칙을 적용한다', async () => {
+  const id = '42'
+  const time = (m) => `2026-11-29T00:0${m}:00Z`
+  const service = new ReportService({ authorizedRequest: async ({ path, parse }) => {
+    const data = path.includes('?') ? { items: [{ sessionId: id, status: 'ENDED' }] } : path.endsWith('/pauses')
+      ? [{ pausedAt: time(0), resumedAt: time(1), pauseReason: 'USER' }]
+      : previousSummary(id, { activityTimeline: [
+        { startedAt: time(0), endedAt: time(3), relation: 'RELATED' },
+        { startedAt: time(3), endedAt: time(4), relation: 'UNRELATED' },
+        { startedAt: time(4), endedAt: time(7), relation: 'UNCERTAIN' },
+      ] })
+    return { success: true, data: parse(data) }
+  } })
+  assert.deepEqual(await service.getPreviousFocusRate(comparisonInput), { success: true, data: 67 })
+})
+
+test('기록 없음과 예전 응답은 비교하지 않고, 잘못된 커서나 조회 실패는 전달한다', async () => {
+  const { parseEarlierEndedSessions } = require('../../dist-electron/shared/report-contract.cjs')
+  assert.equal(parseEarlierEndedSessions({ items: [{ ...comparisonInput, status: 'ENDED' }] }, comparisonInput.sessionId), null)
+  assert.deepEqual(await new ReportService({ authorizedRequest: async ({ parse }) => ({ success: true, data: parse({ items: [] }) }) }).getPreviousFocusRate(comparisonInput), { success: true, data: null })
+  const legacy = new ReportService({ authorizedRequest: async ({ path, parse }) => ({
+    success: true,
+    data: parse(path.includes('?') ? { items: [{ sessionId: '42', status: 'ENDED' }] } : previousSummary('42', {})),
+  }) })
+  assert.deepEqual(await legacy.getPreviousFocusRate(comparisonInput), { success: true, data: null })
+  const failure = { success: false, error: { code: 'SERVICE_UNAVAILABLE', retryable: true } }
+  const service = new ReportService({ authorizedRequest: async () => failure })
+  assert.deepEqual(await service.getPreviousFocusRate(comparisonInput), failure)
+  assert.equal((await service.getPreviousFocusRate({ ...comparisonInput, sessionId: '../42' })).error.code, 'VALIDATION_ERROR')
+})

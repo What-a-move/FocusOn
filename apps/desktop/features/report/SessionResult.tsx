@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useState, type CSSProperties } from 'react'
 import Link from 'next/link'
-import { firstOffTaskAt, flowOf, pauseTimelinePositions, sessionResultApi, type LearningSummary, type OffTaskReport, type OffTaskShare, type SessionPause, type SessionSummary } from '../../shared/api/session-result-api'
-import { projectTimeline } from '../../electron/shared/report-timeline'
+import { firstOffTaskAt, pauseTimelinePositions, sessionResultApi, type LearningSummary, type OffTaskReport, type OffTaskShare, type SessionPause, type SessionSummary } from '../../shared/api/session-result-api'
+import { flowOf, projectTimeline } from '../../electron/shared/report-timeline'
 import { errorText } from '../../shared/lib/error-text'
 import '../../shared/styles/onboarding-window.css'
 import './session-result.css'
@@ -134,10 +134,7 @@ function ResultBody({ summary, learning, noLearning, shownMinutes, shownSeconds 
   const abandoned = summary.status === 'ABANDONED'
   const { pauses, retryPauses } = useReportPauses(summary.sessionId)
   const timeline = Array.isArray(pauses) ? projectTimeline(summary, pauses) : null
-  const flow = flowOf(timeline ? {
-    ...summary, relatedDurationMs: timeline.totals.RELATED, unrelatedDurationMs: timeline.totals.UNRELATED,
-    uncertainDurationMs: timeline.totals.UNCERTAIN,
-  } : summary)
+  const flow = flowOf(summary, timeline)
   const started = summary.startedAt ? new Date(summary.startedAt) : null
   const today = started !== null && started.toDateString() === new Date().toDateString()
   const extended = summary.extensionCount && summary.extendedDurationMs ? ` · ${minutes(summary.extendedDurationMs)}분 연장` : ''
@@ -186,7 +183,9 @@ function ResultBody({ summary, learning, noLearning, shownMinutes, shownSeconds 
             </ul>
             {flow.rate === null
               ? <p className="rate"><small>분석된 구간이 짧아 목표 활동 비율은 표시하지 않았어요.</small></p>
-              : <p className="rate" title="판단 보류·분석 안 됨 시간은 빼고 계산해요">목표 활동 비율 <strong>{flow.rate}%</strong></p>}
+              : <p className="rate" title="판단 보류·분석 안 됨 시간은 빼고 계산해요">목표 활동 비율 <strong>{flow.rate}%</strong>
+                {summary.startedAt && <PreviousFocusRate key={`${summary.sessionId}/${summary.startedAt}`} sessionId={summary.sessionId} startedAt={summary.startedAt} rate={flow.rate} />}
+              </p>}
           </> : <p className="muted-note">아직 분석된 흐름이 없어요.</p>}
           <PauseTimeline summary={summary} pauses={pauses} retry={retryPauses} />
         </section>
@@ -271,6 +270,22 @@ function observeOffTaskChart(element: HTMLDivElement | null) {
   }, { threshold: 0.1 })
   observer.observe(element)
   return () => observer.disconnect()
+}
+
+function PreviousFocusRate({ sessionId, startedAt, rate }: { sessionId: string; startedAt: string; rate: number }) {
+  const [previous, setPrevious] = useState<number | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    void sessionResultApi.getPreviousFocusRate(sessionId, startedAt).then((result) => {
+      if (!cancelled && result.success) setPrevious(result.data)
+    })
+    return () => { cancelled = true }
+  }, [sessionId, startedAt])
+
+  if (previous === null) return null
+  const difference = rate - previous
+  return <small>{difference === 0 ? '지난번과 같아요' : `지난번보다 ${difference > 0 ? '+' : ''}${difference}%p`}</small>
 }
 
 function GoalFocusTimes({ summary }: { summary: SessionSummary }) {

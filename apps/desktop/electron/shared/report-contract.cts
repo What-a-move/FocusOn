@@ -6,6 +6,7 @@ export const REPORT_CHANNELS = {
   calendar: 'report:calendar:get',
   daily: 'report:daily:get',
   sessionSummary: 'report:session-summary:get',
+  previousFocusRate: 'report:previous-focus-rate:get',
   sessionPauses: 'report:session-pauses:get',
   offTaskBreakdown: 'report:off-task-breakdown:get',
   learningSummary: 'report:learning-summary:get',
@@ -86,10 +87,13 @@ export type OffTaskReport = {
   consecutive: Array<{ firstAt: string; secondAt: string }>
 }
 
+export type FocusComparisonInput = { sessionId: string; startedAt: string }
+
 export type ReportsApi = {
   getCalendar(input: { month: string }): Promise<IpcResult<CalendarMonth>>
   getDaily(input: { date: string }): Promise<IpcResult<DailyReport>>
   getSessionSummary(input: { sessionId: string }): Promise<IpcResult<SessionSummary>>
+  getPreviousFocusRate(input: FocusComparisonInput): Promise<IpcResult<number | null>>
   getSessionPauses(input: { sessionId: string }): Promise<IpcResult<SessionPause[]>>
   getOffTaskBreakdown(input: { sessionId: string }): Promise<IpcResult<OffTaskReport>>
   getLearningSummary(input: { sessionId: string }): Promise<IpcResult<LearningSummary>>
@@ -137,6 +141,28 @@ export function parseDaily(value: unknown): DailyReport | null {
 // 세션 ID는 문자열이다(API에서 BIGINT를 string으로 보냄). 경로에 넣으므로 영문·숫자·하이픈만 받는다.
 export function isValidSessionId(value: unknown): value is string {
   return typeof value === 'string' && /^[\w-]{1,64}$/u.test(value)
+}
+
+const isNumericSessionId = (value: unknown): value is string =>
+  typeof value === 'string' && /^[1-9]\d{0,18}$/u.test(value) && BigInt(value) <= BigInt('9223372036854775807')
+
+export function isFocusComparisonInput(value: unknown): value is FocusComparisonInput {
+  return isRecord(value) && Object.keys(value).length === 2 && isNumericSessionId(value.sessionId)
+    && isTime(value.startedAt) && /^\d{4}-\d{2}-\d{2}T/u.test(value.startedAt)
+}
+
+export function parseEarlierEndedSessions(value: unknown, cursor: string): string[] | null {
+  if (!isRecord(value) || !Array.isArray(value.items)) return null
+  const sessions: string[] = []
+  let before = BigInt(cursor)
+  for (const item of value.items) {
+    if (!isRecord(item) || !isNumericSessionId(item.sessionId) || typeof item.status !== 'string') return null
+    const id = BigInt(item.sessionId)
+    if (id >= before) return null
+    before = id
+    if (item.status === 'ENDED') sessions.push(item.sessionId)
+  }
+  return sessions
 }
 
 const optionalCount = (value: unknown): number | null => isCount(value) ? value : null

@@ -87,3 +87,15 @@ export function projectTimeline(
   }
   return { segments, totals, longestMs }
 }
+
+/** 판단 보류와 분석 안 됨을 제외하고, 비교할 때도 화면에 표시되는 정수 비율을 쓴다. */
+export function flowOf(summary: SessionSummary, timeline: ReturnType<typeof projectTimeline> = null) {
+  const related = timeline?.totals.RELATED ?? summary.relatedDurationMs
+  const unrelated = timeline?.totals.UNRELATED ?? summary.unrelatedDurationMs
+  const uncertain = timeline?.totals.UNCERTAIN ?? summary.uncertainDurationMs
+  if (related === null || unrelated === null || uncertain === null) return null
+  const judged = related + unrelated
+  const unavailable = Math.max(0, summary.accumulatedActiveMs - judged - uncertain)
+  const rate = judged >= 60_000 ? Math.round((related / judged) * 100) : null
+  return { related, unrelated, uncertain, unavailable, rate }
+}
