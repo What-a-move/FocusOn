@@ -49,6 +49,12 @@
 .result-window .track { display: flex; gap: 2px; height: 16px; margin-top: 18px; overflow: hidden; border-radius: 99px; animation: result-wipe .9s var(--ease) .45s both; }
 .result-window .track span { height: 100%; border-radius: 3px; }
 @keyframes result-wipe { from { clip-path: inset(0 100% 0 0 round 99px); } to { clip-path: inset(0 0 0 0 round 99px); } }
+.result-window .activity-timeline .track { gap: 0; }
+.result-window .activity-timeline .track span { flex-basis: 0; border-radius: 0; }
+.result-window .activity-axis { display: flex; justify-content: space-between; margin-top: 6px; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.result-window .activity-breakdown { margin-top: 10px; font-size: 14px; }
+.result-window .activity-breakdown summary { width: fit-content; cursor: pointer; }
+.result-window .activity-breakdown ol { padding-inline-start: 25px; line-height: 1.7; }
 .result-window .c-related { background: var(--gold); }
 .result-window .c-unrelated { background: var(--flow-other); }
 .result-window .c-uncertain { background: var(--flow-hold); }

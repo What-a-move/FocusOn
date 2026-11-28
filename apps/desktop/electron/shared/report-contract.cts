@@ -1,3 +1,4 @@
+import { parseActivityTimeline, type ActivityInterval } from './report-timeline.js'
 import type { IpcResult } from './auth-contract.cjs'
 
 // IPC_CONTRACT.md 리포트 Channel. 홈 대시보드(집중 달력·지난 목표)가 쓴다.
@@ -34,6 +35,7 @@ export type SessionSummary = {
   targetDurationMs: number
   accumulatedActiveMs: number
   totalPausedMs: number | null
+  activityTimeline?: ActivityInterval[]
   goalFocusTimes?: GoalFocusTime[]
   relatedDurationMs: number | null
   unrelatedDurationMs: number | null
@@ -141,6 +143,7 @@ function parseGoalFocusTimes(value: unknown, relatedMs: number | null): GoalFocu
 export function parseSessionSummary(value: unknown): SessionSummary | null {
   if (!isRecord(value) || typeof value.sessionId !== 'string' || typeof value.goalSnapshot !== 'string') return null
   if (!isCount(value.targetDurationMs) || !isCount(value.accumulatedActiveMs)) return null
+  const activityTimeline = parseActivityTimeline(value.activityTimeline)
   const relatedDurationMs = optionalCount(value.relatedDurationMs)
   const goalFocusTimes = parseGoalFocusTimes(value.goalFocusTimes, relatedDurationMs !== null && relatedDurationMs <= value.accumulatedActiveMs ? relatedDurationMs : null)
   return {
@@ -153,6 +156,7 @@ export function parseSessionSummary(value: unknown): SessionSummary | null {
     accumulatedActiveMs: value.accumulatedActiveMs,
     totalPausedMs: optionalCount(value.totalPausedMs),
     relatedDurationMs,
+    ...(activityTimeline === undefined ? {} : { activityTimeline }),
     ...(goalFocusTimes === undefined ? {} : { goalFocusTimes }),
     unrelatedDurationMs: optionalCount(value.unrelatedDurationMs),
     uncertainDurationMs: optionalCount(value.uncertainDurationMs),

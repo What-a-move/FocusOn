@@ -4,6 +4,8 @@
 
 ## 가장 먼저 진행할 작업
 
+- [#402](https://github.com/What-a-move/FocusOn/issues/402) 집중 흐름 타임라인과 최장 집중은 모의 응답 검증을 마쳤다. 확정 구간이 제공되면 실기기에서 확인한다. 다음 구현은 리포트 포키 반응·복귀 시간이다. [결과](features/report-timeline-REPORT.md)
+
 - [#400](https://github.com/What-a-move/FocusOn/issues/400) 이탈 경로와 할 일별 시간 화면은 모의 응답으로 확인했다. 서버 필드 반영 후 실제 회차 QA를 한다. [결과](features/report-detail-REPORT.md)
 
 - [#387](https://github.com/What-a-move/FocusOn/issues/387) 딴짓 종류 비율: 실제 집중 세션에서 두 종류의 딴짓과 연속 판정을 만든 뒤 종료 리포트의 비율과 첫 이탈을 확인한다. 이전 회차의 빈 상태와 설정 동의 상세도 확인한다. [결과](features/report-off-task-category-REPORT.md)

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState, type CSSProperties } from 'react'
 import Link from 'next/link'
 import { firstOffTaskAt, flowOf, pauseTimelinePositions, sessionResultApi, type LearningSummary, type OffTaskReport, type OffTaskShare, type SessionPause, type SessionSummary } from '../../shared/api/session-result-api'
+import { projectTimeline } from '../../electron/shared/report-timeline'
 import { errorText } from '../../shared/lib/error-text'
 import '../../shared/styles/onboarding-window.css'
 import './session-result.css'
@@ -41,6 +42,11 @@ type View =
   | { kind: 'ready'; summary: SessionSummary; learning: LearningSummary | null; retryLearning: boolean; noLearning: boolean }
 
 const minutes = (ms: number) => Math.round(ms / 60000)
+const activeTimeLabel = (ms: number) => {
+  const seconds = Math.floor(ms / 1000)
+  return seconds < 60 ? `${seconds}초` : `${Math.floor(seconds / 60)}분${seconds % 60 ? ` ${seconds % 60}초` : ''}`
+}
+const ACTIVITY_LABEL = { RELATED: '목표 활동', UNRELATED: '다른 활동', UNCERTAIN: '판단 보류', UNAVAILABLE: '분석 안 됨' } as const
 
 /** 숫자가 0에서 목표값까지 올라간다. 동작 줄이기 설정이면 바로 보여 준다. */
 function useCountUp(target: number): number {
@@ -126,8 +132,12 @@ export function SessionResult() {
 
 function ResultBody({ summary, learning, noLearning, shownMinutes, shownSeconds }: { summary: SessionSummary; learning: LearningSummary | null; noLearning: boolean; shownMinutes: number; shownSeconds: number }) {
   const abandoned = summary.status === 'ABANDONED'
-  const flow = flowOf(summary)
   const { pauses, retryPauses } = useReportPauses(summary.sessionId)
+  const timeline = Array.isArray(pauses) ? projectTimeline(summary, pauses) : null
+  const flow = flowOf(timeline ? {
+    ...summary, relatedDurationMs: timeline.totals.RELATED, unrelatedDurationMs: timeline.totals.UNRELATED,
+    uncertainDurationMs: timeline.totals.UNCERTAIN,
+  } : summary)
   const started = summary.startedAt ? new Date(summary.startedAt) : null
   const today = started !== null && started.toDateString() === new Date().toDateString()
   const extended = summary.extensionCount && summary.extendedDurationMs ? ` · ${minutes(summary.extendedDurationMs)}분 연장` : ''
@@ -165,9 +175,9 @@ function ResultBody({ summary, learning, noLearning, shownMinutes, shownSeconds 
         <section className="block flow-block" aria-labelledby="flow-title">
           <div className="block-head"><h2 id="flow-title">이번 시간의 흐름</h2></div>
           {flow && flow.related + flow.unrelated + flow.uncertain > 0 ? <>
-            <div className="track" role="img" aria-label={`목표와 연결된 활동 ${minutes(flow.related)}분, 다른 활동 ${minutes(flow.unrelated)}분, 판단 보류 ${minutes(flow.uncertain)}분, 분석 안 됨 ${minutes(flow.unavailable)}분`}>
+            {timeline ? <ActivityTimeline timeline={timeline} durationMs={summary.accumulatedActiveMs} /> : <div className="track" role="img" aria-label={`목표와 연결된 활동 ${minutes(flow.related)}분, 다른 활동 ${minutes(flow.unrelated)}분, 판단 보류 ${minutes(flow.uncertain)}분, 분석 안 됨 ${minutes(flow.unavailable)}분`}>
               <span className="c-related" style={{ flex: flow.related }} /><span className="c-unrelated" style={{ flex: flow.unrelated }} /><span className="c-uncertain" style={{ flex: flow.uncertain }} /><span className="c-unavailable" style={{ flex: flow.unavailable }} />
-            </div>
+            </div>}
             <ul className="legend">
               <li><i className="c-related" />목표 활동<strong>{minutes(flow.related)}분</strong></li>
               <li><i className="c-unrelated" />다른 활동<strong>{minutes(flow.unrelated)}분</strong></li>
@@ -194,6 +204,28 @@ function ResultBody({ summary, learning, noLearning, shownMinutes, shownSeconds 
         </section>
       </div>
     </div>
+  </>
+}
+
+function ActivityTimeline({ timeline, durationMs }: { timeline: NonNullable<ReturnType<typeof projectTimeline>>; durationMs: number }) {
+  return <>
+    <div className="activity-timeline" aria-hidden="true">
+      <div className="track">
+        {timeline.segments.map(({ relation, offsetMs, durationMs }) => (
+          <span key={offsetMs} className={`c-${relation.toLowerCase()}`} style={{ flex: durationMs }} />
+        ))}
+      </div>
+      <div className="activity-axis"><span>0분</span><span>{activeTimeLabel(durationMs)}</span></div>
+    </div>
+    <p className="rate">최장 연속 집중 <strong>{activeTimeLabel(timeline.longestMs)}</strong></p>
+    <details className="activity-breakdown">
+      <summary>시간대별 기록</summary>
+      <ol>
+        {timeline.segments.map(({ relation, offsetMs, durationMs }) => (
+          <li key={offsetMs}>{activeTimeLabel(offsetMs)}부터 {activeTimeLabel(offsetMs + durationMs)}까지 · {ACTIVITY_LABEL[relation]}</li>
+        ))}
+      </ol>
+    </details>
   </>
 }
 

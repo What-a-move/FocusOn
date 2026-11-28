@@ -19,6 +19,8 @@
 
 ### 완료된 작업
 
+- 집중 리포트의 시간순 흐름과 최장 연속 집중은 서버 확정 구간을 기준으로 보여 준다. [#402](https://github.com/What-a-move/FocusOn/issues/402) · [결과](features/report-timeline-REPORT.md)
+
 - 집중 리포트의 할 일별 시간·이탈 경로를 구현했다. 서버에서 회차별 집계와 분석 출처를 공개하면 실계정에서 확인한다. [#400](https://github.com/What-a-move/FocusOn/issues/400) · [결과](features/report-detail-REPORT.md)
 
 - 집중 리포트에 분류된 딴짓 기록 건수 비율과 첫 연속 이탈 시각을 표시하고 화면 분석 동의 상세에 저장 목적을 추가했다. [결과](features/report-off-task-category-REPORT.md)

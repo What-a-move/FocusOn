@@ -201,3 +201,48 @@ test('이탈 경로는 출처가 확인된 모든 확정 딴짓 기록으로만 
   assert.equal(parseOffTaskBreakdown([...records, run('UNKNOWN_SOURCE')]).routes, undefined)
   assert.equal(parseOffTaskBreakdown([run('APP_META', 'UNCERTAIN')]).routes, undefined)
 })
+
+test('확정 흐름만 읽고, 순서가 다르거나 겹치면 기존 리포트로 돌아간다', () => {
+  const { parseSessionSummary } = require('../../dist-electron/shared/report-contract.cjs')
+  const t = (min) => new Date(Date.UTC(2026, 10, 29, 1, min)).toISOString()
+  const summary = { sessionId: '7', goalSnapshot: '기존 목표', targetDurationMs: 600_000, accumulatedActiveMs: 540_000, relatedDurationMs: 360_000 }
+  const activityTimeline = [
+    { startedAt: t(0), endedAt: t(2), relation: 'RELATED' },
+    { startedAt: t(2), endedAt: t(4), relation: 'UNCERTAIN' },
+  ]
+  assert.deepEqual(parseSessionSummary({ ...summary, activityTimeline }).activityTimeline, activityTimeline)
+  for (const invalid of [[...activityTimeline].reverse(), [activityTimeline[0], activityTimeline[0]],
+    [{ ...activityTimeline[0], startedAt: '2026-11-29' }], [{ ...activityTimeline[0], relation: 'EXCLUDED' }]]) {
+    const result = parseSessionSummary({ ...summary, activityTimeline: invalid })
+    assert.equal(result.activityTimeline, undefined)
+    assert.equal(result.relatedDurationMs, 360_000)
+  }
+})
+
+test('타임라인은 멈춤을 시간축에서 빼고 멈춤·미분석 구간을 최장 집중에 이어 붙이지 않는다', () => {
+  const { projectTimeline } = require('../../dist-electron/shared/report-timeline.js')
+  const min = 60_000
+  const time = (minute) => new Date(Date.UTC(2026, 10, 29, 1, minute)).toISOString()
+  const interval = (start, end, relation) => ({ startedAt: time(start), endedAt: time(end), relation })
+  const summary = {
+    startedAt: time(0), endedAt: time(14), accumulatedActiveMs: 11 * min,
+    activityTimeline: [
+      interval(0, 2, 'RELATED'), interval(2, 6, 'RELATED'), interval(6, 9, 'UNCERTAIN'),
+      interval(10, 12, 'UNRELATED'), interval(12, 14, 'RELATED'),
+    ],
+  }
+  const pauses = [
+    { pausedAt: time(3), resumedAt: time(5), pauseReason: 'USER' },
+    { pausedAt: time(13), resumedAt: null, pauseReason: 'USER' },
+  ]
+  const result = projectTimeline(summary, pauses)
+  assert.deepEqual(result.segments.map(({ relation, durationMs }) => [relation, durationMs / min]), [
+    ['RELATED', 3], ['RELATED', 1], ['UNCERTAIN', 3], ['UNAVAILABLE', 1], ['UNRELATED', 2], ['RELATED', 1],
+  ])
+  assert.equal(result.longestMs, 3 * min)
+  assert.deepEqual(result.totals, { RELATED: 5 * min, UNRELATED: 2 * min, UNCERTAIN: 3 * min, UNAVAILABLE: min })
+  assert.equal(projectTimeline({ ...summary, activityTimeline: [interval(3, 5, 'RELATED')] }, pauses), null)
+  const clipped = projectTimeline({ ...summary, accumulatedActiveMs: 4 * min }, [])
+  assert.equal(clipped.longestMs, 4 * min)
+  assert.equal(clipped.segments.length, 1)
+})

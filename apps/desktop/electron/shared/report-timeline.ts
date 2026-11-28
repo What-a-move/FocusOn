@@ -1,0 +1,89 @@
+import type { SessionPause, SessionSummary } from './report-contract.cjs'
+
+export type TimelineRelation = 'RELATED' | 'UNRELATED' | 'UNCERTAIN'
+export type ActivityInterval = { startedAt: string; endedAt: string; relation: TimelineRelation }
+type Segment = { offsetMs: number; relation: TimelineRelation | 'UNAVAILABLE'; durationMs: number }
+const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/u
+
+export function parseActivityTimeline(value: unknown): ActivityInterval[] | undefined {
+  if (!Array.isArray(value)) return undefined
+  const intervals: ActivityInterval[] = []
+  let previousEnd = -Infinity
+  for (const item of value) {
+    if (!item || typeof item.startedAt !== 'string' || typeof item.endedAt !== 'string') return undefined
+    const { startedAt, endedAt, relation } = item
+    if (!ISO_INSTANT.test(startedAt) || !ISO_INSTANT.test(endedAt)) return undefined
+    const start = Date.parse(startedAt)
+    const end = Date.parse(endedAt)
+    if (!Number.isFinite(start) || !Number.isFinite(end) || start < previousEnd || start >= end
+      || (relation !== 'RELATED' && relation !== 'UNRELATED' && relation !== 'UNCERTAIN')) return undefined
+    intervals.push({ startedAt, endedAt, relation })
+    previousEnd = end
+  }
+  return intervals
+}
+
+/** Confirmed server intervals on the active-time axis. Pauses break continuity even when their width is removed. */
+export function projectTimeline(
+  { activityTimeline, startedAt, endedAt, accumulatedActiveMs }: Pick<SessionSummary, 'activityTimeline' | 'startedAt' | 'endedAt' | 'accumulatedActiveMs'>,
+  pauses: SessionPause[],
+) {
+  if (!activityTimeline?.length || !startedAt || !endedAt || accumulatedActiveMs <= 0) return null
+  const start = Date.parse(startedAt)
+  const end = Date.parse(endedAt)
+  if (end <= start) return null
+
+  const intervals = activityTimeline.map((interval) => ({
+    start: Date.parse(interval.startedAt), end: Date.parse(interval.endedAt), relation: interval.relation,
+  }))
+  const segments: Segment[] = []
+  const totals = { RELATED: 0, UNRELATED: 0, UNCERTAIN: 0, UNAVAILABLE: 0 }
+  let elapsed = 0
+  let intervalIndex = 0
+  let longestMs = 0
+
+  function addRunning(from: number, until: number) {
+    const activeEnd = Math.min(until, from + accumulatedActiveMs - elapsed)
+    let current = from
+    let previous: Segment | undefined
+    function add(stop: number, relation: Segment['relation']) {
+      const durationMs = stop - current
+      if (durationMs <= 0) return
+      if (previous?.relation === relation) previous.durationMs += durationMs
+      else {
+        previous = { offsetMs: elapsed, relation, durationMs }
+        segments.push(previous)
+      }
+      if (relation === 'RELATED') longestMs = Math.max(longestMs, previous.durationMs)
+      totals[relation] += durationMs
+      elapsed += durationMs
+      current = stop
+    }
+
+    while (current < activeEnd && intervalIndex < intervals.length) {
+      const interval = intervals[intervalIndex]
+      if (interval.start >= activeEnd) break
+      if (interval.end <= current) { intervalIndex += 1; continue }
+      add(interval.start, 'UNAVAILABLE')
+      add(Math.min(interval.end, activeEnd), interval.relation)
+    }
+    add(activeEnd, 'UNAVAILABLE')
+  }
+
+  let runningFrom = start
+  for (const pause of pauses) {
+    const pausedAt = Math.min(end, Date.parse(pause.pausedAt))
+    const resumedAt = pause.resumedAt ? Math.min(end, Date.parse(pause.resumedAt)) : end
+    addRunning(runningFrom, pausedAt)
+    runningFrom = Math.max(runningFrom, resumedAt)
+  }
+  addRunning(runningFrom, end)
+
+  if (totals.RELATED + totals.UNRELATED + totals.UNCERTAIN === 0) return null
+  const unplacedMs = accumulatedActiveMs - elapsed
+  if (unplacedMs > 0) {
+    segments.push({ offsetMs: elapsed, relation: 'UNAVAILABLE', durationMs: unplacedMs })
+    totals.UNAVAILABLE += unplacedMs
+  }
+  return { segments, totals, longestMs }
+}
