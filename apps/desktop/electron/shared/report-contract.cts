@@ -26,6 +26,24 @@ export type DailyReport = { date: string; totalActiveMs: number; sessions: Daily
  */
 type GoalFocusTime = { goalId: string; goalTextSnapshot: string; matchedActiveMs: number }
 
+const INTERVENTION_STATUSES = ['PENDING', 'ACKNOWLEDGED', 'DISMISSED', 'EXPIRED', 'NOT_OFF_TASK'] as const
+type InterventionHistoryItem = {
+  interventionId: string
+  type: 'OFF_TASK' | 'BREAK_SUGGESTION'
+  status: typeof INTERVENTION_STATUSES[number]
+  deliveredAt: string
+}
+type InterventionStats = {
+  offTaskCount: number
+  breakCount: number
+  acknowledgedCount: number
+  notOffTaskCount: number
+  promptlyReturnedCount: number | null
+  returnCount: number
+  averageReturnMs: number | null
+  history: InterventionHistoryItem[]
+}
+
 export type SessionSummary = {
   sessionId: string
   goalText: string
@@ -46,6 +64,7 @@ export type SessionSummary = {
   autoPauseCount: number | null
   autoPauseReasons: string[]
   interventionCount: number | null
+  interventionStats?: InterventionStats
 }
 /** GET /api/v1/sessions/{id}/learning-summary. 생성 중·근거 부족·실패도 200으로 오고 상태로 구분한다. */
 export type LearningSummaryStatus = 'QUEUED' | 'GENERATING' | 'READY' | 'INSUFFICIENT_DATA' | 'FAILED'
@@ -140,9 +159,61 @@ function parseGoalFocusTimes(value: unknown, relatedMs: number | null): GoalFocu
   return goals
 }
 
+/** 종료 이력에는 최초 전송이 확인된 이벤트만 포함된다. 사용자 확인과 화면 복귀는 별개다. */
+function parseInterventionStats(value: unknown, startedAt: unknown, endedAt: unknown): InterventionStats | undefined {
+  if (!Array.isArray(value)) return undefined
+  const start = isTime(startedAt) ? Date.parse(startedAt) : -Infinity
+  const end = isTime(endedAt) ? Date.parse(endedAt) : Infinity
+  const ids = new Set<string>()
+  const history: InterventionHistoryItem[] = []
+  let offTaskCount = 0
+  let breakCount = 0
+  let acknowledgedCount = 0
+  let notOffTaskCount = 0
+  let promptlyReturned = 0
+  let timelyComplete = true
+  let returnCount = 0
+  let totalReturnMs = 0
+
+  for (const item of value) {
+    if (!isRecord(item)) return undefined
+    const { interventionId, type, deliveredAt, returnedAt, returnedPromptly } = item
+    const status = INTERVENTION_STATUSES.find((known) => known === item.status)
+    if (type === 'GOAL_ADD_PROMPT') continue
+    if ((type !== 'OFF_TASK' && type !== 'BREAK_SUGGESTION') || !isValidSessionId(interventionId) || ids.has(interventionId)
+      || !status || !isTime(deliveredAt)) return undefined
+    const delivered = Date.parse(deliveredAt)
+    if (delivered < start || delivered > end || (type === 'BREAK_SUGGESTION' && status === 'NOT_OFF_TASK')) return undefined
+
+    ids.add(interventionId)
+    history.push({ interventionId, type, status, deliveredAt })
+    if (status === 'ACKNOWLEDGED') acknowledgedCount += 1
+    if (type === 'BREAK_SUGGESTION') { breakCount += 1; continue }
+    offTaskCount += 1
+    if (status === 'NOT_OFF_TASK') { notOffTaskCount += 1; continue }
+
+    if (returnedAt === null && returnedPromptly !== true) continue
+    if (!isTime(returnedAt)) { timelyComplete = false; continue }
+    const returned = Date.parse(returnedAt)
+    if (returned <= delivered || returned > end) { timelyComplete = false; continue }
+    returnCount += 1
+    totalReturnMs += returned - delivered
+    if (returnedPromptly === true) promptlyReturned += 1
+    else if (returnedPromptly !== false) timelyComplete = false
+  }
+
+  history.sort((a, b) => Date.parse(a.deliveredAt) - Date.parse(b.deliveredAt))
+  return {
+    offTaskCount, breakCount, acknowledgedCount, notOffTaskCount, history, returnCount,
+    promptlyReturnedCount: timelyComplete ? promptlyReturned : null,
+    averageReturnMs: returnCount ? Math.round(totalReturnMs / returnCount) : null,
+  }
+}
+
 export function parseSessionSummary(value: unknown): SessionSummary | null {
   if (!isRecord(value) || typeof value.sessionId !== 'string' || typeof value.goalSnapshot !== 'string') return null
   if (!isCount(value.targetDurationMs) || !isCount(value.accumulatedActiveMs)) return null
+  const interventionStats = parseInterventionStats(value.interventionHistory, value.startedAt, value.endedAt)
   const activityTimeline = parseActivityTimeline(value.activityTimeline)
   const relatedDurationMs = optionalCount(value.relatedDurationMs)
   const goalFocusTimes = parseGoalFocusTimes(value.goalFocusTimes, relatedDurationMs !== null && relatedDurationMs <= value.accumulatedActiveMs ? relatedDurationMs : null)
@@ -166,6 +237,7 @@ export function parseSessionSummary(value: unknown): SessionSummary | null {
     autoPauseCount: optionalCount(value.autoPauseCount),
     autoPauseReasons: Array.isArray(value.autoPauseReasons) ? value.autoPauseReasons.filter((reason): reason is string => typeof reason === 'string') : [],
     interventionCount: optionalCount(value.interventionCount),
+    ...(interventionStats === undefined ? {} : { interventionStats }),
   }
 }
 

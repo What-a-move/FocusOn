@@ -246,3 +246,34 @@ test('타임라인은 멈춤을 시간축에서 빼고 멈춤·미분석 구간�
   assert.equal(clipped.longestMs, 4 * min)
   assert.equal(clipped.segments.length, 1)
 })
+
+test('전송 확인 이력에서 알림 반응과 화면 복귀를 따로 집계한다', () => {
+  const { parseSessionSummary } = require('../../dist-electron/shared/report-contract.cjs')
+  const time = (second) => new Date(Date.UTC(2026, 10, 29, 1, 0, second)).toISOString()
+  const summary = { sessionId: '7', goalSnapshot: '기존 목표', startedAt: time(0), endedAt: time(400), targetDurationMs: 600_000, accumulatedActiveMs: 400_000, interventionCount: 9 }
+  const entry = (interventionId, second, more = {}) => ({ interventionId, type: 'OFF_TASK', status: 'ACKNOWLEDGED', deliveredAt: time(second), ...more })
+  const sent = [
+    entry('5', 250, { status: 'DISMISSED', returnedAt: time(350), returnedPromptly: false }),
+    entry('4', 200, { type: 'BREAK_SUGGESTION', returnedAt: time(220), returnedPromptly: true }),
+    entry('3', 150, { status: 'NOT_OFF_TASK', returnedAt: time(160), returnedPromptly: true }),
+    entry('2', 120, { returnedAt: null }),
+    entry('1', 60, { returnedAt: time(80), returnedPromptly: true, pageTitle: 'discarded' }),
+  ]
+  const stats = parseSessionSummary({ ...summary, interventionHistory: sent }).interventionStats
+  assert.deepEqual(stats.history.map(({ interventionId }) => interventionId), ['1', '2', '3', '4', '5'])
+  assert.equal(stats.history[0].pageTitle, undefined)
+  assert.deepEqual({ ...stats, history: undefined }, {
+    offTaskCount: 4, breakCount: 1, acknowledgedCount: 3, notOffTaskCount: 1,
+    promptlyReturnedCount: 1, returnCount: 2, averageReturnMs: 60_000, history: undefined,
+  })
+  assert.equal(parseSessionSummary(summary).interventionStats, undefined)
+  assert.equal(parseSessionSummary({ ...summary, interventionHistory: [...sent, sent[0]] }).interventionStats, undefined)
+  assert.equal(parseSessionSummary({ ...summary, interventionHistory: [] }).interventionStats.offTaskCount, 0)
+  assert.equal(parseSessionSummary({ ...summary, interventionHistory: [entry('x', 500)] }).interventionStats, undefined)
+  const missing = parseSessionSummary({ ...summary, interventionHistory: [entry('x', 200, { returnedAt: time(150) })] }).interventionStats
+  assert.equal(missing.promptlyReturnedCount, null)
+  assert.equal(missing.averageReturnMs, null)
+  const partial = parseSessionSummary({ ...summary, interventionHistory: [entry('x', 100, { returnedAt: time(120) })] }).interventionStats
+  assert.equal(partial.promptlyReturnedCount, null)
+  assert.equal(partial.averageReturnMs, 20_000)
+})

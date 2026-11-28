@@ -149,8 +149,8 @@ function ResultBody({ summary, learning, noLearning, shownMinutes, shownSeconds 
     ['시간', summary.startedAt && summary.endedAt ? `${timeFormat.format(new Date(summary.startedAt))} – ${timeFormat.format(new Date(summary.endedAt))}` : null],
     ['멈춤', pause],
     ['자동 멈춤', autoPause],
-    ['이탈 알림', summary.interventionCount === null ? null : `${summary.interventionCount}회`],
   ]
+  if (!summary.interventionStats) meta.push(['이탈 알림', summary.interventionCount === null ? null : `${summary.interventionCount}회`])
 
   return <>
     <header className="hero">
@@ -196,6 +196,7 @@ function ResultBody({ summary, learning, noLearning, shownMinutes, shownSeconds 
         <LearningBlock sessionId={summary.sessionId} learning={learning} noLearning={noLearning} />
       </div>
       <div className="col">
+        {summary.interventionStats && <InterventionSummary stats={summary.interventionStats} />}
         <section className="block meta-block" aria-labelledby="meta-title">
           <div className="block-head"><h2 id="meta-title">기록</h2></div>
           <dl className="meta">
@@ -205,6 +206,36 @@ function ResultBody({ summary, learning, noLearning, shownMinutes, shownSeconds 
       </div>
     </div>
   </>
+}
+
+const INTERVENTION_STATUS_LABEL = {
+  PENDING: '응답 없음', ACKNOWLEDGED: '확인', DISMISSED: '닫기', EXPIRED: '응답 없음', NOT_OFF_TASK: '이것도 공부야',
+} as const
+
+function InterventionSummary({ stats }: { stats: NonNullable<SessionSummary['interventionStats']> }) {
+  return <section className="block" aria-labelledby="interventions-title">
+    <div className="block-head"><h2 id="interventions-title">알림</h2></div>
+    {stats.history.length === 0 ? <p className="muted-note">알림이 없었어요.</p> : <>
+      <dl className="meta">
+        <div><dt>포키 이탈 알림</dt><dd>{stats.offTaskCount}회</dd></div>
+        <div><dt>휴식 제안</dt><dd>{stats.breakCount}회</dd></div>
+        <div><dt>알림 확인</dt><dd>{stats.acknowledgedCount}회</dd></div>
+        <div><dt>이것도 공부야</dt><dd>{stats.notOffTaskCount}회</dd></div>
+        {stats.promptlyReturnedCount !== null && <div><dt>바로 돌아옴</dt><dd>{stats.promptlyReturnedCount}회</dd></div>}
+        {stats.averageReturnMs !== null && <div><dt>평균 복귀 시간</dt><dd>{stats.averageReturnMs < 1000 ? '1초 미만' : activeTimeLabel(stats.averageReturnMs)}</dd></div>}
+      </dl>
+      {stats.returnCount > 0 && <p className="muted-note">복귀가 확인된 {stats.returnCount}건을 기준으로 계산했어요.</p>}
+      <details className="activity-breakdown">
+        <summary>알림 이력</summary>
+        <ol>
+          {stats.history.map(({ interventionId, type, status, deliveredAt }) => (
+            <li key={interventionId}><time dateTime={deliveredAt}>{pauseTimeFormat.format(new Date(deliveredAt))}</time>
+              {' · '}{type === 'OFF_TASK' ? '이탈 알림' : '휴식 제안'}{' · '}{INTERVENTION_STATUS_LABEL[status]}</li>
+          ))}
+        </ol>
+      </details>
+    </>}
+  </section>
 }
 
 function ActivityTimeline({ timeline, durationMs }: { timeline: NonNullable<ReturnType<typeof projectTimeline>>; durationMs: number }) {
