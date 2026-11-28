@@ -4,6 +4,7 @@ import type { IpcResult } from '../shared/auth-contract.cjs'
 import { REPORT_CHANNELS, isFocusComparisonInput, isNoteCursor, isValidDate, isValidMonth, isValidSessionId, parseCalendar, parseDaily, parseEarlierEndedSessions, parseLearningNoteList, parseLearningSummary, parseOffTaskBreakdown, parseSessionPauses, parseSessionSummary } from '../shared/report-contract.cjs'
 import type { CalendarMonth, DailyReport, FocusComparisonInput, LearningNoteList, LearningSummary, OffTaskReport, SessionPause, SessionSummary } from '../shared/report-contract.cjs'
 import { flowOf, projectTimeline } from '../shared/report-timeline.js'
+import { isPatternRange, parsePatternReport, type PatternRange, type PatternReport } from '../shared/report-patterns.cjs'
 import type { ApiResult } from './auth-api.cjs'
 import { isTrustedAuthSender } from './auth-ipc.cjs'
 import type { AuthService } from './auth-service.cjs'
@@ -21,6 +22,12 @@ export class ReportService {
 
   getDaily(date: string): Promise<ApiResult<DailyReport>> {
     return this.auth.authorizedRequest({ path: `/api/v1/reports/daily?date=${date}`, method: 'GET', expectedStatus: 200, parse: parseDaily, withDeviceId: true })
+  }
+
+  getPatterns(days: PatternRange): Promise<ApiResult<PatternReport>> {
+    const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
+    const query = new URLSearchParams({ days: String(days), timeZone })
+    return this.auth.authorizedRequest({ path: `/api/v1/reports/patterns?${query}`, method: 'GET', expectedStatus: 200, parse: parsePatternReport, withDeviceId: true })
   }
 
   getSessionSummary(sessionId: string): Promise<ApiResult<SessionSummary>> {
@@ -96,6 +103,7 @@ export function registerReportIpc(getMainWindow: () => BrowserWindow | null, ren
 
   handle(REPORT_CHANNELS.calendar, (args) => onlyKey(args, 'month', isValidMonth), (s, args) => s.getCalendar((args[0] as { month: string }).month))
   handle(REPORT_CHANNELS.daily, (args) => onlyKey(args, 'date', isValidDate), (s, args) => s.getDaily((args[0] as { date: string }).date))
+  handle(REPORT_CHANNELS.patterns, (args) => onlyKey(args, 'days', isPatternRange), (s, args) => s.getPatterns((args[0] as { days: PatternRange }).days))
   handle(REPORT_CHANNELS.sessionSummary, (args) => onlyKey(args, 'sessionId', isValidSessionId), (s, args) => s.getSessionSummary((args[0] as { sessionId: string }).sessionId))
   handle(REPORT_CHANNELS.previousFocusRate, (args) => args.length === 1 && isFocusComparisonInput(args[0]), (s, args) => s.getPreviousFocusRate(args[0] as FocusComparisonInput))
   handle(REPORT_CHANNELS.sessionPauses, (args) => onlyKey(args, 'sessionId', isValidSessionId), (s, args) => s.getSessionPauses((args[0] as { sessionId: string }).sessionId))

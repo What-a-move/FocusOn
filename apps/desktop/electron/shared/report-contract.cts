@@ -1,10 +1,12 @@
 import { parseActivityTimeline, type ActivityInterval } from './report-timeline.js'
+import type { PatternRange, PatternReport } from './report-patterns.cjs'
 import type { IpcResult } from './auth-contract.cjs'
 
 // IPC_CONTRACT.md 리포트 Channel. 홈 대시보드(집중 달력·지난 목표)가 쓴다.
 export const REPORT_CHANNELS = {
   calendar: 'report:calendar:get',
   daily: 'report:daily:get',
+  patterns: 'report:patterns:get',
   sessionSummary: 'report:session-summary:get',
   previousFocusRate: 'report:previous-focus-rate:get',
   sessionPauses: 'report:session-pauses:get',
@@ -91,6 +93,7 @@ export type FocusComparisonInput = { sessionId: string; startedAt: string }
 
 export type ReportsApi = {
   getCalendar(input: { month: string }): Promise<IpcResult<CalendarMonth>>
+  getPatterns(input: { days: PatternRange }): Promise<IpcResult<PatternReport>>
   getDaily(input: { date: string }): Promise<IpcResult<DailyReport>>
   getSessionSummary(input: { sessionId: string }): Promise<IpcResult<SessionSummary>>
   getPreviousFocusRate(input: FocusComparisonInput): Promise<IpcResult<number | null>>

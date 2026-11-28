@@ -1,16 +1,21 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
 import { dashboardApi, dayKey, monthKey, type DailySession } from '../../shared/api/dashboard-api'
 import type { DailyReport } from '../../electron/shared/report-contract.cjs'
 import { LoadError, SettingsShell } from '../../shared/ui/SettingsShell'
+import type { PatternRange } from '../../electron/shared/report-patterns.cjs'
+import { RecordPatterns } from './RecordPatterns'
 import './records.css'
 
 // 디자인 원본: FocusOn-design/records.html. 시안의 `기록 시안 보기`·`예시` 태그, 하루 흐름 막대, 회차 `n회 연장`은
 // 미리보기 요소이거나 일간 리포트 응답에 없는 값이라 넣지 않는다(records-PLAN.md).
 type Load<T> = { status: 'loading' } | { status: 'ready'; data: T } | { status: 'error'; code: string }
+
+const TABS = [{ id: 'daily', label: '날짜별' }, { id: 'pattern', label: '패턴' }] as const
+type Tab = typeof TABS[number]['id']
 
 const WEEKDAYS = '월화수목금토일'
 const fromKey = (key: string) => new Date(`${key}T12:00:00`)
@@ -24,6 +29,10 @@ const shortDate = (date: Date) => `${date.getMonth() + 1}월 ${date.getDate()}�
 
 /** 집중 기록: 고른 날이 속한 주(월~일)의 하루별 집중 시간과, 고른 날의 회차 목록. */
 export function Records() {
+  const [tab, setTab] = useState<Tab>('daily')
+  const [focusedTab, setFocusedTab] = useState<Tab | null>(null)
+  const [range, setRange] = useState<PatternRange>(30)
+  const tabRefs = useRef<Partial<Record<Tab, HTMLButtonElement | null>>>({})
   const [today, setToday] = useState<string | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
   // 기록 있음(서버 hasStudyActivity)인 날만 분으로 담는다.
@@ -36,8 +45,14 @@ export function Records() {
   useEffect(() => {
     // 정적 빌드라 주소의 ?date= 값은 화면이 열린 뒤 읽는다. 잘못됐거나 미래면 오늘이다.
     const now = dayKey(new Date())
-    const requested = new URLSearchParams(window.location.search).get('date')
-    queueMicrotask(() => { setToday(now); setSelected(isDayKey(requested) && requested <= now ? requested : now) })
+    const params = new URLSearchParams(window.location.search)
+    const requested = params.get('date')
+    queueMicrotask(() => {
+      setToday(now)
+      setSelected(isDayKey(requested) && requested <= now ? requested : now)
+      if (params.get('tab') === 'pattern') setTab('pattern')
+      if (params.get('range') === '7') setRange(7)
+    })
   }, [])
 
   const loadWeek = useCallback(async (startKey: string) => {
@@ -67,14 +82,23 @@ export function Records() {
 
   useEffect(() => {
     if (!selected) return
-    window.history.replaceState(null, '', `?date=${selected}`)
+    const params = new URLSearchParams({ date: selected })
+    if (tab === 'pattern') {
+      params.set('tab', tab)
+      params.set('range', String(range))
+    }
+    window.history.replaceState(null, '', `?${params}`)
+  }, [selected, tab, range])
+
+  useEffect(() => {
+    if (!selected || tab !== 'daily') return
     const startKey = dayKey(weekStart(selected))
     // 같은 주 안에서 날짜만 바꾸면 주간 막대는 다시 부르지 않는다.
     queueMicrotask(() => {
       if (shownWeek.current !== startKey) { shownWeek.current = startKey; void loadWeek(startKey) }
       void loadDay(selected)
     })
-  }, [selected, loadWeek, loadDay])
+  }, [selected, tab, loadWeek, loadDay])
 
   if (!today || !selected) return <SettingsShell active="records"><div className="fo-records" aria-busy="true" /></SettingsShell>
 
@@ -91,11 +115,30 @@ export function Records() {
   const shift = (delta: number) => pick(dayKey(addDays(fromKey(selected), delta)))
   const retry = () => { shownWeek.current = dayKey(start); void loadWeek(dayKey(start)); void loadDay(selected) }
 
+  function onTabKey(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+    const next = event.key === 'Home' ? TABS[0] : event.key === 'End' ? TABS[1]
+      : event.key === 'ArrowLeft' || event.key === 'ArrowRight' ? TABS[1 - index] : null
+    if (!next) return
+    event.preventDefault()
+    tabRefs.current[next.id]?.focus()
+  }
+
   return <SettingsShell active="records">
     <div className="fo-records">
       <header className="fo-records-head">
-        <h1>집중 기록</h1>
-        <div className="fo-records-tools">
+        <div className="fo-records-title">
+          <h1>집중 기록</h1>
+          <div className="fo-records-tabs" role="tablist" aria-label="집중 기록 보기"
+            onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setFocusedTab(null) }}>
+            {TABS.map(({ id, label }, index) => <button key={id} id={`records-tab-${id}`} type="button" role="tab"
+              aria-selected={tab === id} tabIndex={(focusedTab ?? tab) === id ? 0 : -1}
+              ref={(element) => { tabRefs.current[id] = element }}
+              onFocus={() => setFocusedTab(id)} onClick={() => setTab(id)} onKeyDown={(event) => onTabKey(event, index)}>
+              {label}
+            </button>)}
+          </div>
+        </div>
+        {tab === 'daily' && <div className="fo-records-tools">
           <button className="fo-icon-tool" type="button" aria-label="이전 주" onClick={() => shift(-7)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button>
           <span className="fo-week-range" aria-live="polite">{shortDate(start)} – {start.getMonth() === end.getMonth() ? `${end.getDate()}일` : shortDate(end)}</span>
           <button className="fo-icon-tool" type="button" aria-label="다음 주" onClick={() => shift(7)} disabled={dayKey(addDays(start, 7)) > today}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg></button>
@@ -104,37 +147,42 @@ export function Records() {
             <input type="date" aria-label="날짜 선택" max={today} value={selected} onChange={(event) => { if (isDayKey(event.target.value)) pick(event.target.value) }} />
           </label>
           <button className="fo-text-tool" type="button" onClick={() => pick(today)} disabled={selected === today}>오늘</button>
-        </div>
+        </div>}
       </header>
 
-      {/* 불러오지 못하면 빈 막대 자리를 남기지 않고 아래 오류 안내만 둔다. */}
-      {week.status !== 'error' && <div className="fo-week-wrap">
-        {/* 불러오는 중·실패면 합계를 비워 둔다. 자리는 남겨 막대 위치가 흔들리지 않게 한다. */}
-        <div className="fo-week-total">{week.status === 'ready' && <>
-          <span>{dayKey(start) === dayKey(weekStart(today)) ? '이번 주' : '이 주'}</span>
-          <strong>{minutesText(weekSum)}</strong>
-          {weekSum > 0 && <em>{days.filter((item) => item.minutes).length}일 집중</em>}
-        </>}</div>
-        <div className="fo-week" role="group" aria-label="주간 날짜">
-          {days.map(({ key, index, minutes }) => <button
-            className={`fo-day${key === today ? ' is-today' : ''}${minutes ? ' has-record' : ''}`}
-            type="button" key={key} disabled={key > today} aria-pressed={key === selected} onClick={() => pick(key)}
-            aria-label={`${shortDate(fromKey(key))}${minutes ? `, ${minutesText(minutes)} 집중` : ''}`}>
-            <span className="fo-bar-area">
-              <span className="fo-bar-val">{minutes ? minutesText(minutes) : ''}</span>
-              <span className="fo-bar" style={{ height: minutes ? `calc(${(minutes / scale) * 100}% - 18px)` : undefined, animationDelay: `${index * 0.04}s` }} />
-            </span>
-            <span className="fo-day-name">{key === today ? '오늘' : WEEKDAYS[index]}</span>
-            <span className="fo-day-num">{fromKey(key).getDate()}</span>
-          </button>)}
-        </div>
-      </div>}
+      <div role="tabpanel" aria-labelledby="records-tab-daily" hidden={tab !== 'daily'}>
+        {/* 불러오지 못하면 빈 막대 자리를 남기지 않고 아래 오류 안내만 둔다. */}
+        {week.status !== 'error' && <div className="fo-week-wrap">
+          {/* 불러오는 중·실패면 합계를 비워 둔다. 자리는 남겨 막대 위치가 흔들리지 않게 한다. */}
+          <div className="fo-week-total">{week.status === 'ready' && <>
+            <span>{dayKey(start) === dayKey(weekStart(today)) ? '이번 주' : '이 주'}</span>
+            <strong>{minutesText(weekSum)}</strong>
+            {weekSum > 0 && <em>{days.filter((item) => item.minutes).length}일 집중</em>}
+          </>}</div>
+          <div className="fo-week" role="group" aria-label="주간 날짜">
+            {days.map(({ key, index, minutes }) => <button
+              className={`fo-day${key === today ? ' is-today' : ''}${minutes ? ' has-record' : ''}`}
+              type="button" key={key} disabled={key > today} aria-pressed={key === selected} onClick={() => pick(key)}
+              aria-label={`${shortDate(fromKey(key))}${minutes ? `, ${minutesText(minutes)} 집중` : ''}`}>
+              <span className="fo-bar-area">
+                <span className="fo-bar-val">{minutes ? minutesText(minutes) : ''}</span>
+                <span className="fo-bar" style={{ height: minutes ? `calc(${(minutes / scale) * 100}% - 18px)` : undefined, animationDelay: `${index * 0.04}s` }} />
+              </span>
+              <span className="fo-day-name">{key === today ? '오늘' : WEEKDAYS[index]}</span>
+              <span className="fo-day-num">{fromKey(key).getDate()}</span>
+            </button>)}
+          </div>
+        </div>}
 
-      {week.status === 'error' ? <LoadError code={week.code} what="기록을" onRetry={retry} /> : <section className="fo-day-section" aria-label={`${longDate.format(fromKey(selected))} 기록`}>
-        {error ? <LoadError code={error.code} what="기록을" onRetry={retry} />
-          : day.status === 'loading' ? <div className="fo-records-skeleton" aria-hidden="true"><i /><i /><i /></div>
-          : day.status === 'ready' && <DayRecords date={selected} today={today} report={day.data} />}
-      </section>}
+        {week.status === 'error' ? <LoadError code={week.code} what="기록을" onRetry={retry} /> : <section className="fo-day-section" aria-label={`${longDate.format(fromKey(selected))} 기록`}>
+          {error ? <LoadError code={error.code} what="기록을" onRetry={retry} />
+            : day.status === 'loading' ? <div className="fo-records-skeleton" aria-hidden="true"><i /><i /><i /></div>
+            : day.status === 'ready' && <DayRecords date={selected} today={today} report={day.data} />}
+        </section>}
+      </div>
+      <div role="tabpanel" aria-labelledby="records-tab-pattern" hidden={tab !== 'pattern'}>
+        {tab === 'pattern' && <RecordPatterns range={range} onRange={setRange} />}
+      </div>
     </div>
   </SettingsShell>
 }

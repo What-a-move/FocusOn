@@ -69,6 +69,7 @@ const focusOnApi: FocusOnApi = {
   },
   reports: {
     getCalendar: (input) => ipcRenderer.invoke(REPORT_CHANNELS.calendar, { month: input.month }),
+    getPatterns: (input) => ipcRenderer.invoke(REPORT_CHANNELS.patterns, { days: input.days }),
     getDaily: (input) => ipcRenderer.invoke(REPORT_CHANNELS.daily, { date: input.date }),
     getSessionSummary: (input) => ipcRenderer.invoke(REPORT_CHANNELS.sessionSummary, { sessionId: input.sessionId }),
     getPreviousFocusRate: (input) => ipcRenderer.invoke(REPORT_CHANNELS.previousFocusRate, { sessionId: input.sessionId, startedAt: input.startedAt }),

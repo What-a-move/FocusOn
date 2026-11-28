@@ -4,7 +4,8 @@
 
 ## 가장 먼저 진행할 작업
 
-- [#406](https://github.com/What-a-move/FocusOn/issues/406) 지난 회차 비교 실계정 QA는 서버 활동 시간 집계가 반영된 뒤 모아서 진행한다. 다음 구현은 누적 패턴 탭이다. [결과](features/report-comparison-REPORT.md)
+- [#408](https://github.com/What-a-move/FocusOn/issues/408) 누적 패턴 탭은 모의 응답으로 확인했다. 제안 집계 API 연동 후 실계정 QA를 진행한다. 다음 구현은 일간 흐름과 학습 노트 개선이다. [결과](features/record-patterns-REPORT.md)
+- [#406](https://github.com/What-a-move/FocusOn/issues/406) 지난 회차 비교 실계정 QA는 서버 활동 시간 집계가 반영된 뒤 모아서 진행한다. [결과](features/report-comparison-REPORT.md)
 - [#404](https://github.com/What-a-move/FocusOn/issues/404) 포키 반응과 복귀 시간은 모의 응답으로 확인했다. 서버 종료 이력 반영 뒤 실계정 QA를 한다. [결과](features/report-poki-REPORT.md)
 
 - [#402](https://github.com/What-a-move/FocusOn/issues/402) 집중 흐름 타임라인과 최장 집중은 모의 응답 검증을 마쳤다. 확정 구간이 제공되면 실기기에서 확인한다. [결과](features/report-timeline-REPORT.md)

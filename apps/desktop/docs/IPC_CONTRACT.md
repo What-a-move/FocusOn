@@ -162,6 +162,7 @@ type AuthSessionChangedPayload = AuthSessionSnapshot
 | `report:learning-summary:get` | `{ sessionId }` | `{ status: QUEUED·GENERATING·READY·INSUFFICIENT_DATA·FAILED, overview, keyConcepts: [{ name, briefExplanation, sessionEvidence }] (최대 5), nextStartPrompt }` | `GET /api/v1/sessions/{id}/learning-summary` (핵심 개념·다음 시작 지점은 Issue #129에서 추가) |
 | `report:learning-notes:list` | `{ cursor: string \| null }` | `{ items: [{ sessionId, goalText, studyDate, accumulatedActiveMs, keyConcepts }], nextCursor }` | `GET /api/v1/learning-summaries?cursor=` (READY 노트만, endedAt 최신순, 형식이 다른 항목만 버림) |
 | `report:daily:get` | `{ date: 'YYYY-MM-DD' }` | `{ date, totalActiveMs, sessions[{ sessionId, goal, startedAt, endedAt, activeMs }] }` | `GET /api/v1/reports/daily` |
+| `report:patterns:get` | `{ days: 7 \| 30 }` | 검증한 시간대·종류별 비율, 첫 이탈 표본 | 제안 `GET /api/v1/reports/patterns?days=…&timeZone=…` |
 
 - Preload는 `window.focusOn.reports.getCalendar()`, `getDaily()`로 노출한다. Main은 실제로 있는 월·날짜만 받고, `AuthService.authorizedRequest`(X-Device-Id, GET 재시도)로 조회한다.
 - 일간 리포트 `sessions[]` 항목 필드는 Notion에 없어 `{ sessionId, goalTextSnapshot, startedAt, endedAt, accumulatedActiveMs }`로 읽는다(2026-10-24 확정, 결정 020). 형식이 다르면 `INVALID_RESPONSE`로 실패를 보여 준다.
