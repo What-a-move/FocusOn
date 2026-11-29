@@ -29,5 +29,6 @@ execFileSync('/usr/libexec/PlistBuddy', ['-c', `Set :CFBundleShortVersionString 
 execFileSync('/usr/libexec/PlistBuddy', ['-c', `Set :CFBundleVersion ${version}`, plist])
 writeFileSync(path.join(nativeOut, 'focuson-widget-group.txt'), group)
 const swift = ['swiftc', '-O', '-parse-as-library', '-target', `${arch}-apple-macos14.0`, path.join(widgetSources, 'ProgressSnapshot.swift')]
-execFileSync('xcrun', [...swift, '-application-extension', path.join(widgetSources, 'FocusOnProgress.swift'), '-o', widgetBin], { stdio: 'inherit' })
+// Match Xcode's App Extension entry point so WidgetKit can serve gallery descriptors.
+execFileSync('xcrun', [...swift, '-application-extension', '-Xlinker', '-e', '-Xlinker', '_NSExtensionMain', path.join(widgetSources, 'FocusOnProgress.swift'), '-o', widgetBin], { stdio: 'inherit' })
 execFileSync('xcrun', [...swift, path.join(widgetSources, 'PublishProgress.swift'), '-o', publisherBin], { stdio: 'inherit' })
