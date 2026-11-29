@@ -382,6 +382,13 @@ GET /api/v1/learning-summaries?cursor=&limit=
 
 `GET /api/v1/sessions/{sessionId}/summary` 응답 필드는 다음과 같다(2026-11-02 확정). 제목 필드만 `goalSnapshot`이다. 필수: `sessionId`, `goalSnapshot`, `targetDurationMs`, `accumulatedActiveMs`. 선택(없으면 화면에 `기록 없음`): `status`(`ENDED`·`ABANDONED`), `startedAt`, `endedAt`, `totalPausedMs`, `pauseCount`, `autoPauseCount`, `autoPauseReasons[]`, `relatedDurationMs`, `unrelatedDurationMs`, `uncertainDurationMs`, `extensionCount`, `extendedDurationMs`, `interventionCount`.
 
+- #417 구현: `relatedDurationMs`·`unrelatedDurationMs`·`uncertainDurationMs`와 선택 `activityTimeline: [{startedAt, endedAt, relation}]`, `goalFocusTimes: [{goalId, goalTextSnapshot, matchedActiveMs}]`를 돌려준다. 분석 기록이 없는 회차는 다섯 필드를 모두 생략한다.
+  - 한 판정은 다음 관측·멈춤·종료까지 이어진다(클라이언트는 화면이 바뀔 때만 관측을 보낸다). 순서가 밀린 관측은 쓰지 않는다.
+  - 제외·보호·분석 실패·처리 중과 첫 관측 전은 구간이 없다. 화면은 이 빈 시간을 "분석 안 됨"으로 본다. 멈춘 시간은 빠진다.
+  - 제목·앱 이름만 본 무관 판정(`APP_META`·`TAB_META`)은 실시간 이탈 정책처럼 `UNCERTAIN`으로 센다.
+  - `activityTimeline`은 시간순이며 겹치지 않고, 맞닿은 같은 판정은 하나로 잇는다.
+  - `goalFocusTimes`는 현재 할 일을 위치 순으로 모두(0ms 포함) 넣고, 중간에 교체된 할 일은 MATCHED 시간이 있을 때만 뒤에 붙인다. `matchedActiveMs`는 `RELATED + MATCHED` 구간만 더한다. 교체된 할 일 제목은 목표의 현재 이름이다.
+
 `GET /api/v1/sessions`와 `GET /api/v1/reports/weekly`만 P1이며 나머지는 MVP 범위다. 제외 도메인 API는 현재 사용자 목록을 조회하고 전체 교체한다. 빈 배열은 전체 삭제이며, host는 소문자·IDNA ASCII·후행 점 제거 기준으로 정규화한다. 사용자당 최대 50개를 저장하고 scheme·port·path·query·fragment·페이지 내용은 저장하지 않는다.
 
 ## 세션 규칙

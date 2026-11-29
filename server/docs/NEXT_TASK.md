@@ -1,5 +1,10 @@
 # Backend 다음 작업
 
+## Issue #417 회차 요약 판정별 시간·흐름 (2026-11-29)
+
+- Desktop #401·#403·#407: 실제 회차로 판정별 시간 합과 흐름 구간을 확인한다.
+- 문서 오너: Notion 세션 요약 명세에 `activityTimeline`·`goalFocusTimes` 추가.
+
 ## Issue #383 학습 메신저 보호와 이탈 집계
 
 - Desktop·Extension 담당자는 메신저 화면을 로컬에서 먼저 차단하고 `guardStatus: MESSENGER`, `metadata.messengerId`와 기존 관측 번호·전경 참조만 전송하도록 연결한다. shared-types에는 해당 요청만 추가한다.

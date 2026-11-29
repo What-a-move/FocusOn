@@ -1,5 +1,9 @@
 # Backend 작업 컨텍스트
 
+## Issue #417 회차 요약 판정별 시간·흐름 (2026-11-29)
+
+- 종료 요약에 판정별 시간 3종, `activityTimeline`, `goalFocusTimes`를 붙였다. 저장된 분석 기록을 순수 계산(`SessionActivityProjection`)으로 펼친다. DB 변경 없음.
+
 ## Issue #383 학습 메신저 보호와 이탈 집계 (2026-11-28)
 
 - `MESSENGER` 보호 입력을 받아 AI 호출 없이 공개 `PRIVACY_BLOCKED / SKIPPED`를 유지한다. 분석 행의 `messenger_scope`에는 선택 여부만 남긴다(V38).
