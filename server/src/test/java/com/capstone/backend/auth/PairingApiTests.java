@@ -350,6 +350,8 @@ class PairingApiTests {
     assertTrue(display.matches("[A-Z0-9]{3}-[A-Z0-9]{3}"));
     assertTrue(Instant.parse(issued.path("expiresAt").asText()).isAfter(now));
     assertEquals(3, issued.path("maxAttempts").asInt());
+    // 클라이언트 시계와 무관하게 쓰는 서버 기준 남은 초다.
+    assertEquals(300, issued.path("expiresInSeconds").asLong());
 
     // Extension이 실제로 전송하는 하이픈 없는 코드와 installationId를 사용한다.
     String body = json.writeValueAsString(new ClaimRequest(

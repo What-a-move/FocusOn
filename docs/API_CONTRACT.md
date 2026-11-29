@@ -89,6 +89,8 @@ POST   /api/v1/extension-pairings
 DELETE /api/v1/extension-pairings/{extensionDeviceId}
 ```
 
+`POST /api/v1/pairing-codes`(Desktop) 201 응답은 `{ pairingCodeId, codeDisplay, expiresAt, maxAttempts, expiresInSeconds }`다. `expiresInSeconds`(#437)는 서버 시각 기준 남은 초(발급 시 300)다. Desktop은 Mac 시계와 서버 시계가 달라도 **요청을 보낸 시점의 단조 시계(monotonic) + expiresInSeconds**로 만료를 계산한다. 응답 지연만큼 서버보다 먼저 만료로 보이므로 만료된 코드를 유효로 표시하지 않는다. `expiresAt`은 유지한다.
+
 `POST /api/v1/auth/google/exchange` 요청에는 `authorizationCode`, `codeVerifier`, `state`, `redirectUri`, `device`를 포함한다. `redirectUri`는 Desktop Main이 Google 인증 요청에 사용한 `http://127.0.0.1:<임시 포트>` 주소 그대로다. Main이 callback의 `state` 일치를 먼저 확인한다. Backend는 `redirectUri`의 scheme·host·port·경로를 엄격히 검증한 뒤 서버 설정의 Desktop Google Client ID, code, verifier, 동일한 `redirectUri`로 Google token endpoint에 요청하고 Google ID token을 검증한다. Backend가 사전에 `state`를 저장하지 않았다면 요청에 포함된 값만으로 일치 여부를 검증했다고 간주하지 않는다. [Notion API 정본](https://app.notion.com/p/00f3391cae454614bf51bffbe995f0dc)
 
 ### 기기 해제 (2026-11-18, #274)

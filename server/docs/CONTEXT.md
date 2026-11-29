@@ -1,5 +1,9 @@
 # Backend 작업 컨텍스트
 
+## Issue #437 연결 코드 남은 초 (2026-11-30)
+
+- `POST /pairing-codes` 응답에 `expiresInSeconds`를 더했다. 서버·Mac 시계 차이로 코드가 바로 사라지던 문제를 Desktop이 받은 시각 기준으로 계산해 피한다. DB 변경 없음.
+
 ## Issue #430 TokenLifecycleApiTests PostgreSQL 실패 (2026-11-29)
 
 - 테스트가 사용자당 활성 Extension 하나(V11) 제약을 어겨서 PostgreSQL에서만 실패했다. 현재 기기 Extension 폐기와 다른 기기 Extension 유지를 별도 테스트로 나누고, CI PostgreSQL 작업이 이 클래스 전체를 돌게 했다. 운영 코드 변경 없음.

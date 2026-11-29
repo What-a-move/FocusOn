@@ -108,7 +108,7 @@ public class PairingService {
     code.setExpiresAt(now.plusSeconds(300));
     codes.saveAndFlush(code);
     return new IssuedCode(code.getId().toString(), raw.substring(0, 3) + "-" + raw.substring(3),
-        code.getExpiresAt(), 3);
+        code.getExpiresAt(), 3, Duration.between(now, code.getExpiresAt()).toSeconds());
   }
 
   /** 공개 입력의 한도를 먼저 검사하고 실패 카운터를 commit한 뒤 오류를 반환한다. */
