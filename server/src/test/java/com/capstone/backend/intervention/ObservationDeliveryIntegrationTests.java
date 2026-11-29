@@ -223,6 +223,53 @@ class ObservationDeliveryIntegrationTests {
     assertTrue(events.findBySessionIdOrderByCreatedAtAscIdAsc(f.session()).isEmpty());
   }
 
+  /** Extension 전경에서만 현재 관측의 보호 상태를 내려주고 Desktop 전경은 null이다(#421). */
+  @Test
+  void chromeGuardFollowsCurrentExtensionObservation() throws Exception {
+    var f = fixture();
+    var linked = pairing.claim(new ClaimRequest(pairing.issue(f.principal()).codeDisplay(),
+        UUID.randomUUID().toString()), "127.0.0.182");
+    long deviceId = Long.parseLong(linked.device().deviceId());
+    var family = families.findByDeviceAndStatus(deviceId, TokenFamilyEntity.Status.ACTIVE)
+        .orElseThrow();
+    var extension = new FocusOnPrincipal(f.principal().userId(), deviceId, family.getId(),
+        UserDeviceEntity.DeviceType.CHROME_EXTENSION);
+    String context = contexts.put(f.principal(), f.device(), f.sessionString(),
+        contextRequest(1, Observer.EXTENSION)).observationContextId();
+    mvc.perform(auth(get(contextPath(f)), f)).andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.chromeGuard").isEmpty());
+
+    int sequence = 0;
+    for (var guard : List.of(AnalysisDtos.GuardStatus.EXCLUDED,
+        AnalysisDtos.GuardStatus.PRIVACY_BLOCKED)) {
+      sequence++;
+      var order = BigDecimal.valueOf(sequence);
+      var guarded = new AnalysisDtos.Request(UUID.randomUUID().toString(),
+          AnalysisDtos.ContentSource.TAB_META, Instant.now(), order, guard, null, null, order,
+          context);
+      store.complete(extension, store.prepare(extension, f.session(), guarded), guarded,
+          AnalysisDecision.guarded(guard));
+      mvc.perform(auth(get(contextPath(f)), f)).andExpect(status().isOk())
+          .andExpect(jsonPath("$.data.chromeGuard.status").value(
+              guard == AnalysisDtos.GuardStatus.EXCLUDED ? "EXCLUDED_SITE" : "PRIVACY_BLOCKED"))
+          .andExpect(jsonPath("$.data.chromeGuard.remainingMs").isNumber());
+    }
+    var page = chromeObservation(context, AnalysisDtos.ContentSource.CHROME_DOM, 3);
+    store.complete(extension, store.prepare(extension, f.session(), page), page,
+        new AnalysisDecision(AnalysisDtos.Relation.RELATED, .9,
+            AnalysisDtos.ReasonCode.SEMANTIC_GOAL_MATCH, AnalysisDtos.AnalysisStatus.COMPLETED,
+            "synthetic-test", "synthetic-test"));
+    String body = mvc.perform(auth(get(contextPath(f)), f)).andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.chromeGuard.status").value("CLEAR"))
+        .andReturn().getResponse().getContentAsString();
+    assertFalse(body.contains("example.com"));
+
+    contexts.put(f.principal(), f.device(), f.sessionString(),
+        contextRequest(2, Observer.DESKTOP));
+    mvc.perform(auth(get(contextPath(f)), f)).andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.chromeGuard").isEmpty());
+  }
+
   private AnalysisDtos.Request chromeObservation(String context,
       AnalysisDtos.ContentSource source, int sequence) {
     var order = BigDecimal.valueOf(sequence);

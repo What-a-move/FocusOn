@@ -1,5 +1,10 @@
 # Backend 다음 작업
 
+## Issue #421 관측 맥락 Chrome 보호 상태 (2026-11-29)
+
+- Extension 담당: Chrome 내부 페이지·사이트 권한 없음을 사용자 제외 사이트와 구분하려면 보호 사유 값 추가(예: `UNSUPPORTED_PAGE`)를 서버와 합의한다. 지금은 모두 `EXCLUDED_SITE`.
+- Desktop #399: 실제 Chrome 전경에서 말풍선 표시·제거 QA.
+
 ## Issue #383 학습 메신저 보호와 이탈 집계
 
 - Desktop·Extension 담당자는 메신저 화면을 로컬에서 먼저 차단하고 `guardStatus: MESSENGER`, `metadata.messengerId`와 기존 관측 번호·전경 참조만 전송하도록 연결한다. shared-types에는 해당 요청만 추가한다.

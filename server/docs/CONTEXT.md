@@ -1,5 +1,9 @@
 # Backend 작업 컨텍스트
 
+## Issue #421 관측 맥락 Chrome 보호 상태 (2026-11-29)
+
+- `GET .../observation-context`에 `chromeGuard`를 붙였다. 유효한 Extension 전경의 현재 관측으로 CLEAR·EXCLUDED_SITE·PRIVACY_BLOCKED를 정하고 lease 남은 시간을 준다. DB 변경 없음.
+
 ## Issue #383 학습 메신저 보호와 이탈 집계 (2026-11-28)
 
 - `MESSENGER` 보호 입력을 받아 AI 호출 없이 공개 `PRIVACY_BLOCKED / SKIPPED`를 유지한다. 분석 행의 `messenger_scope`에는 선택 여부만 남긴다(V38).
