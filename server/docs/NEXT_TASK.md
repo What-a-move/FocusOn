@@ -2,7 +2,7 @@
 
 ## Issue #437 연결 코드 남은 초 (2026-11-30)
 
-- Desktop: `받은 시각 + expiresInSeconds`로 만료 표시. 문서 오너: Notion 연결 코드 발급 응답에 필드 추가.
+- Desktop: 요청 시작 시점의 단조 시계 + `expiresInSeconds`로 만료 표시(응답 지연만큼 보수적). 문서 오너: Notion 연결 코드 발급 응답에 필드 추가.
 
 ## Issue #420 누적 패턴 API (2026-11-29)
 
