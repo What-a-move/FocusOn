@@ -88,16 +88,31 @@ def build_goal_match_state(
     }
 
 
-def build_goal_match_questions(goals: Sequence[Any]) -> dict[str, Noul]:
+def build_goal_match_questions(goals: Sequence[Any], *, metadata_only: bool = False) -> dict[str, Noul]:
     """Create per-goal direct relevance questions plus one off-target study question."""
     questions: dict[str, Noul] = {}
     for goal in goals:
-        questions[f"match_{goal.goal_id}"] = Noul(
-            instructions=(
+        if metadata_only:
+            instructions = (
+                f"Determine whether the browser tab title clearly and specifically identifies the goal "
+                f"'{goal.text}' (goal_id={goal.goal_id}). Only the title is provided (no body text)."
+            )
+            criteria = {
+                "true": (
+                    "The page title explicitly names the specific topic, API, or concept of this goal "
+                    "(do not reject solely because body text is omitted for TAB_META)."
+                ),
+                "false": (
+                    "The title is too generic (e.g., only a broad framework/home page), or refers to "
+                    "a different subtopic or unrelated technology."
+                ),
+            }
+        else:
+            instructions = (
                 f"Determine whether the screen content directly studies or practices the goal "
                 f"'{goal.text}' (goal_id={goal.goal_id})."
-            ),
-            criteria={
+            )
+            criteria = {
                 "true": (
                     "The screen directly addresses the specific topic, concept, or operation "
                     "of this goal."
@@ -106,8 +121,8 @@ def build_goal_match_questions(goals: Sequence[Any]) -> dict[str, Noul]:
                     "The screen is about a different subtopic, a neighbouring technology in the "
                     "same broad domain, or lacks sufficient context."
                 ),
-            },
-        )
+            }
+        questions[f"match_{goal.goal_id}"] = Noul(instructions=instructions, criteria=criteria)
     questions["is_different_study_topic"] = Noul(
         instructions=(
             "Determine whether the screen is genuine educational or technical study material "
@@ -182,7 +197,7 @@ class TypeSafeJevGoalMatcher:
             goals=goals,
             sanitized=sanitized,
         )
-        questions = build_goal_match_questions(sanitized.goals)
+        questions = build_goal_match_questions(sanitized.goals, metadata_only=(content_source == "TAB_META"))
 
         last_exc: Exception | None = None
         for attempt in range(self._max_retries + 1):
