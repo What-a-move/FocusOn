@@ -1,5 +1,9 @@
 # Backend 작업 컨텍스트
 
+## Issue #430 TokenLifecycleApiTests PostgreSQL 실패 (2026-11-29)
+
+- 테스트가 사용자당 활성 Extension 하나(V11) 제약을 어겨서 PostgreSQL에서만 실패했다. 현재 기기 Extension 폐기와 다른 기기 Extension 유지를 별도 테스트로 나누고, CI PostgreSQL 작업이 이 클래스 전체를 돌게 했다. 운영 코드 변경 없음.
+
 ## Issue #420 누적 패턴 API (2026-11-29)
 
 - `GET /api/v1/reports/patterns?days=7|30&timeZone=…`를 추가했다. 회차 요약과 같은 판정 투영으로 요일·시간대 관련/판정 시간과 첫 이탈 표본을 집계한다. 할 일 종류(`goalTypes`)는 분류가 없어 빈 배열이다. DB 변경 없음.
