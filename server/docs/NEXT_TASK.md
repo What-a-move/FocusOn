@@ -2,7 +2,7 @@
 
 ## Issue #416 학습 정리 AI 계약 맞춤 (2026-11-29)
 
-- 팀 결정: `observation`을 (A) AI가 개념 이름만으로 처리 / (B) 정제된 짧은 관찰 문장 저장 허용. B면 분석 근거 저장(#379)에 관찰 문장 컬럼과 DATA_PRIVACY 갱신이 필요하다.
+- 팀 결정(2026-11-29): **A. AI가 개념 이름만으로 정리**. AI가 `observation`을 선택값으로 바꿔 배포하면 서버의 고정 관찰 문장(`LearningSummaryWorker.observation`)을 빼고 `concept`만 보낸다. DATA_PRIVACY는 바꾸지 않는다.
 - AI #414 배포 뒤 테스트 서버에서 근거 2개 이상 회차가 READY가 되는지 같은 traceId로 확인한다.
 
 ## Issue #383 학습 메신저 보호와 이탈 집계
