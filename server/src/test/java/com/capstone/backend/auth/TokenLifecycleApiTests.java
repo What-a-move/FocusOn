@@ -236,13 +236,11 @@ class TokenLifecycleApiTests {
     final Session first = desktop();
     final Session second = desktop();
     final Session child = extension(first);
-    final Session otherChild = extension(second);
     mvc.perform(post("/api/v1/auth/logout").header("Authorization", "Bearer " + first.access()))
         .andExpect(status().isNoContent()).andExpect(content().string(""));
     me(first.access(), 401);
     me(child.access(), 401);
     me(second.access(), 200);
-    me(otherChild.access(), 200);
     assertEquals(UserDeviceEntity.Status.LOGGED_OUT,
         devices.findById(first.deviceId()).orElseThrow().getStatus());
     assertEquals(UserDeviceEntity.Status.REVOKED,
@@ -253,6 +251,21 @@ class TokenLifecycleApiTests {
     // 폐기 사유를 재사용 탐지로 덮지 않는다.
     assertEquals(TokenFamilyEntity.RevokedReason.LOGOUT,
         families.findById(first.familyId()).orElseThrow().getRevokedReason());
+  }
+
+  /** 활성 Extension은 사용자당 하나이므로, 다른 Desktop에 연결된 Extension 유지는 따로 본다. */
+  @Test
+  void logoutKeepsExtensionLinkedToAnotherDesktop() throws Exception {
+    final Session first = desktop();
+    final Session second = desktop();
+    final Session otherChild = extension(second);
+    mvc.perform(post("/api/v1/auth/logout").header("Authorization", "Bearer " + first.access()))
+        .andExpect(status().isNoContent());
+    me(first.access(), 401);
+    me(second.access(), 200);
+    me(otherChild.access(), 200);
+    assertEquals(UserDeviceEntity.Status.ACTIVE,
+        devices.findById(otherChild.deviceId()).orElseThrow().getStatus());
   }
 
   /** Extension의 독립 token 갱신을 허용하면서 Desktop 로그아웃 호출은 거절한다. */
@@ -341,7 +354,6 @@ class TokenLifecycleApiTests {
     final Session caller = desktop();
     final Session target = desktop();
     final Session targetChild = extension(target);
-    final Session callerChild = extension(caller);
     final long targetCode = Long.parseLong(pairing.issue(principal(target)).pairingCodeId());
     final long callerCode = Long.parseLong(pairing.issue(principal(caller)).pairingCodeId());
     mvc.perform(delete("/api/v1/devices/" + target.deviceId())
@@ -353,7 +365,6 @@ class TokenLifecycleApiTests {
     me(target.access(), 401);
     me(targetChild.access(), 401);
     me(caller.access(), 200);
-    me(callerChild.access(), 200);
     for (Session revoked : List.of(target, targetChild)) {
       assertEquals(UserDeviceEntity.Status.REVOKED,
           devices.findById(revoked.deviceId()).orElseThrow().getStatus());
@@ -366,6 +377,22 @@ class TokenLifecycleApiTests {
     // 재사용 탐지가 기존 폐기 사유를 덮지 않는다.
     assertEquals(TokenFamilyEntity.RevokedReason.DEVICE_REVOKED,
         families.findById(target.familyId()).orElseThrow().getRevokedReason());
+  }
+
+  /** 다른 Desktop 해제는 호출자에 연결된 Extension을 건드리지 않는다. */
+  @Test
+  void revokingAnotherDesktopKeepsCallerExtension() throws Exception {
+    final Session caller = desktop();
+    final Session target = desktop();
+    final Session callerChild = extension(caller);
+    mvc.perform(delete("/api/v1/devices/" + target.deviceId())
+            .header("Authorization", "Bearer " + caller.access()))
+        .andExpect(status().isNoContent());
+    me(target.access(), 401);
+    me(caller.access(), 200);
+    me(callerChild.access(), 200);
+    assertEquals(UserDeviceEntity.Status.ACTIVE,
+        devices.findById(callerChild.deviceId()).orElseThrow().getStatus());
   }
 
   /** Extension 하나만 해제하면 부모 Desktop은 유지된다. */

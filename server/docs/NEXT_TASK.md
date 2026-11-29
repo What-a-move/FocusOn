@@ -33,7 +33,7 @@
 ## Issue #389 세션 데이터 1년 보관 정리 (2026-11-28)
 
 - 배포 뒤 첫 실행 로그에 `session-retention` 실패가 없는지 확인한다.
-- 로컬 PostgreSQL에서 `TokenLifecycleApiTests` 2개가 `dev`에서도 실패한다(CI 통과). 원인 확인은 별도 이슈로.
+- (#430에서 해결) 로컬 PostgreSQL `TokenLifecycleApiTests` 실패는 테스트 fixture 문제였다.
 - 다음 마이그레이션은 V40부터.
 
 ## Issue #383 학습 메신저 보호와 이탈 집계
