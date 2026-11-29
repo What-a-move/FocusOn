@@ -320,6 +320,7 @@ POST /api/v1/sessions/{sessionId}/local-events
 
 `observation-context` 응답 항목에는 #421부터 `chromeGuard`가 있다. 유효한 Extension 전경 context일 때만 `{status: CLEAR | EXCLUDED_SITE | PRIVACY_BLOCKED, remainingMs}`이고, 그 밖(Desktop·NONE 전경, 그 context의 Extension 관측이 아직 없음, lease 만료)은 `null`이다.
 - 상태는 그 context에 묶인 Extension의 현재 관측(실시간 정책과 같은 순서 규칙)으로 정한다. `EXCLUDED` → `EXCLUDED_SITE`, `PRIVACY_BLOCKED` → `PRIVACY_BLOCKED`, 그 밖의 관측 → `CLEAR`.
+- 메신저 보호 관측도 `PRIVACY_BLOCKED`다. 지난 전경 context의 nonce 재시도 응답은 같은 context를 돌려주되 `chromeGuard`는 `null`이다.
 - `remainingMs`는 context lease 남은 시간이다. 전경이 바뀌면 새 context, 탭이 바뀌면 새 관측이 이전 상태를 대신한다. 도메인·제목·본문은 넣지 않는다.
 - 제한: Extension은 Chrome 내부 페이지·사이트 권한 없음도 `EXCLUDED`로 보내므로 지금은 `EXCLUDED_SITE`로 함께 보인다. 구분하려면 Extension의 보호 사유 값 추가가 먼저 필요하다.
 

@@ -145,7 +145,9 @@ public class ObservationContextService {
   private ChromeGuard chromeGuard(ObservationContextEntity value, LearningSessionEntity session,
       long remaining) {
     if (value.getObserver() != Observer.EXTENSION || value.getObserverDeviceId() == null
-        || remaining <= 0) {
+        || remaining <= 0 || !contexts.findFirstBySessionIdOrderByForegroundSequenceDesc(
+            session.getId()).map(latest -> latest.getId().equals(value.getId())).orElse(false)) {
+      // 지난 전경의 nonce 재시도 응답에는 이전 화면의 보호 상태를 싣지 않는다.
       return null;
     }
     return runs.findCurrent(session.getId(), value.getObserverDeviceId(), value.getId())
@@ -156,8 +158,7 @@ public class ObservationContextService {
       com.capstone.backend.analysis.persistence.AnalysisRunEntity run) {
     return switch (run.getRelation()) {
       case EXCLUDED -> ChromeGuardStatus.EXCLUDED_SITE;
-      case PRIVACY_BLOCKED -> run.getMessengerScope() == null
-          ? ChromeGuardStatus.PRIVACY_BLOCKED : ChromeGuardStatus.CLEAR;
+      case PRIVACY_BLOCKED -> ChromeGuardStatus.PRIVACY_BLOCKED;
       default -> ChromeGuardStatus.CLEAR;
     };
   }

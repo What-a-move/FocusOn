@@ -234,8 +234,9 @@ class ObservationDeliveryIntegrationTests {
         .orElseThrow();
     var extension = new FocusOnPrincipal(f.principal().userId(), deviceId, family.getId(),
         UserDeviceEntity.DeviceType.CHROME_EXTENSION);
-    String context = contexts.put(f.principal(), f.device(), f.sessionString(),
-        contextRequest(1, Observer.EXTENSION)).observationContextId();
+    var first = contextRequest(1, Observer.EXTENSION);
+    String context = contexts.put(f.principal(), f.device(), f.sessionString(), first)
+        .observationContextId();
     mvc.perform(auth(get(contextPath(f)), f)).andExpect(status().isOk())
         .andExpect(jsonPath("$.data.chromeGuard").isEmpty());
 
@@ -268,6 +269,10 @@ class ObservationDeliveryIntegrationTests {
         contextRequest(2, Observer.DESKTOP));
     mvc.perform(auth(get(contextPath(f)), f)).andExpect(status().isOk())
         .andExpect(jsonPath("$.data.chromeGuard").isEmpty());
+    // 이전 Extension context의 nonce 재시도는 같은 context를 돌려주되 지난 보호 상태는 숨긴다.
+    var retry = contexts.put(f.principal(), f.device(), f.sessionString(), first);
+    assertEquals(context, retry.observationContextId());
+    assertNull(retry.chromeGuard());
   }
 
   private AnalysisDtos.Request chromeObservation(String context,
