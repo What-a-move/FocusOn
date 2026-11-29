@@ -855,6 +855,27 @@ class AnalysisApiTests {
         .map(LearningReviewEvidenceEntity::getConceptLabel).toList());
   }
 
+  /** 필수 동의를 철회하면 그 사용자의 저장된 근거만 즉시 지운다(#415). */
+  @ParameterizedTest
+  @EnumSource(value = ConsentType.class, names = {
+      "TERMS_OF_SERVICE", "PRIVACY_POLICY", "SCREEN_ANALYSIS"
+  })
+  void withdrawalDeletesStoredEvidenceImmediately(ConsentType type) throws Exception {
+    var withdrawn = fixture();
+    var kept = fixture();
+    for (var f : List.of(withdrawn, kept)) {
+      when(ai.analyze(any(), any(), anyLong())).thenReturn(withEvidence(f.goalId(),
+          "stored concept"));
+      analyze(f, request(null));
+      assertEquals(1, evidenceOf(f.sessionId()).size());
+    }
+
+    updateConsent(withdrawn, type, false);
+
+    assertTrue(evidenceOf(withdrawn.sessionId()).isEmpty());
+    assertEquals(1, evidenceOf(kept.sessionId()).size());
+  }
+
   private void updateConsent(Fixture fixture, ConsentType type, boolean grant) throws Exception {
     mvc.perform(put("/api/v1/users/me/consents/" + type.name())
             .header("Authorization", "Bearer " + fixture.login().accessToken())
