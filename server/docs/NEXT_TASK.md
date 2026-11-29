@@ -1,5 +1,9 @@
 # Backend 다음 작업
 
+## Issue #437 연결 코드 남은 초 (2026-11-30)
+
+- Desktop: `받은 시각 + expiresInSeconds`로 만료 표시. 문서 오너: Notion 연결 코드 발급 응답에 필드 추가.
+
 ## Issue #420 누적 패턴 API (2026-11-29)
 
 - Desktop #409와 실계정 QA. 할 일 종류 분류(`goalTypes`)와 `reminder`는 기준이 정해지면 별도 Issue로 진행한다.
