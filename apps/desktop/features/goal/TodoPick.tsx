@@ -118,7 +118,8 @@ export function TodoPick() {
     }
     const code = result.error.code
     setReviewNote(code === 'GOAL_UPDATE_BLOCKED' ? { title: '이 할 일은 지금 고칠 수 없어요.', body: '다른 기기에서 이 할 일로 집중하고 있어요.' }
-      : regenerate ? { title: '범위를 다시 만들지 못했어요.', body: code === 'GOAL_ANALYSIS_UNAVAILABLE' || code === 'GOAL_ANALYSIS_TIMEOUT' ? '잠시 후 다시 시도해 주세요.' : errorText(result.error) }
+      : regenerate ? { title: '범위를 다시 만들지 못했어요.', body: code === 'GOAL_ANALYSIS_TIMEOUT' ? '범위 생성 시간이 초과됐어요. 잠시 후 다시 시도해 주세요.'
+        : code === 'GOAL_ANALYSIS_UNAVAILABLE' ? '지금은 범위 생성 기능을 사용할 수 없어요. 할 일 이름으로 집중을 시작할 수 있어요.' : errorText(result.error) }
         : { title: '바꾼 범위를 저장하지 못했어요.', body: errorText(result.error) })
     return false
   }
@@ -277,7 +278,7 @@ function ReviewSlide({ goal, order, total, profile, current, busy, locked, onCha
   return <section className="slide" data-c={order} aria-hidden={!current} inert={!current} aria-label={`${order}번 할 일`} aria-busy={busy}>
     <div className="slide-head"><span className="badge" aria-hidden="true">{order}</span><h2>{goal.goalText}</h2><span className="count">{order} / {total}</span></div>
     {!hasScope && <div className="missing">
-      <div><strong>{profile ? '등록된 범위가 없어요.' : '범위를 만들지 못했어요.'}</strong><span>할 일 이름만 보고 판단할게요.</span></div>
+      <div><strong>공부 범위가 아직 없어요.</strong><span>할 일 이름만 보고 판단할게요.</span></div>
       <button className="btn btn-ghost" type="button" disabled={locked} onClick={onRegenerate}>{busy ? '만드는 중…' : '다시 만들기'}</button>
     </div>}
     {profile && <>
