@@ -1,5 +1,10 @@
 # Backend 다음 작업
 
+## Issue #420 누적 패턴 API (2026-11-29)
+
+- Desktop #409와 실계정 QA. 할 일 종류 분류(`goalTypes`)와 `reminder`는 기준이 정해지면 별도 Issue로 진행한다.
+- 문서 오너: Notion API 명세에 patterns 응답 반영.
+
 ## Issue #421 관측 맥락 Chrome 보호 상태 (2026-11-29)
 
 - Extension 담당: Chrome 내부 페이지·사이트 권한 없음을 사용자 제외 사이트와 구분하려면 보호 사유 값 추가(예: `UNSUPPORTED_PAGE`)를 서버와 합의한다. 지금은 모두 `EXCLUDED_SITE`.

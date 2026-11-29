@@ -378,6 +378,7 @@ v2에서 확정 본문 관측의 `RELATED / FAR`가 유효 전경 기준으로 �
 GET /api/v1/reports/daily
 GET /api/v1/reports/calendar?month=YYYY-MM
 GET /api/v1/reports/progress?date=YYYY-MM-DD
+GET /api/v1/reports/patterns?days=7|30&timeZone=IANA
 GET /api/v1/reports/weekly                     # P1
 GET /api/v1/sessions/{sessionId}/summary
 GET /api/v1/sessions/{sessionId}/learning-summary
@@ -474,6 +475,13 @@ GET /api/v1/learning-summaries?cursor=&limit=
 하루 목표(2026-11-27 #374): 세션 시작 때 사용자 `dailyTargetMs`를 `learning_sessions.daily_target_ms_snapshot`에 고정한다(도입 전 세션은 NULL이며 판정 때 기본 60분). 달력 `days[].dailyTargetAchieved`는 그날 확정 세션 합계가 그날 첫 세션(시작 시각, 같으면 ID 순)의 고정 목표 이상이면 true다. 목표를 바꿔도 지난 날짜의 결과는 바뀌지 않는다.
 
 `GET /api/v1/reports/progress?date=YYYY-MM-DD`(#374, Desktop·`X-Device-Id`): `date`가 없으면 가장 최근 세션의 시간대(없으면 Asia/Seoul) 기준 오늘이다. 응답 `{ date, today: { totalActiveMs, dailyTargetMs, achieved }, week: { weekStart(월요일), totalActiveMs, weeklyTargetMs | null, dailyTotals: [{ date, totalActiveMs }] × 7 }, streak: { currentDays, longestDays } }`. 확정 ENDED·ABANDONED 세션만 집계하고 진행 중 세션은 Desktop이 더해 보여 준다. `today.dailyTargetMs`는 그날 첫 세션의 고정 목표, 그날 기록이 없으면 지금 설정값이다. 연속 기록은 어제까지 이어진 달성 일수에 오늘 달성을 더하고, 최장 기록은 기준일까지 전체다. 잘못된 date 400 `VALIDATION_ERROR`, Extension 403 `SESSION_QUERY_FORBIDDEN`.
+
+`GET /api/v1/reports/patterns?days=7|30&timeZone=Asia/Seoul`(#420, Desktop·`X-Device-Id`): 응답 `{ sessionCount, timeSlots: [{ weekday 1(월)~7(일), slot 0~6, relatedMs, judgedMs }], goalTypes: [], firstOffTaskMs: (ms|null)[], previousFirstOffTaskMs: (ms|null)[] }`.
+- 기간은 `timeZone`의 오늘을 포함한 `days`일, 비교 기간은 그 앞의 같은 길이다. 세션은 고정 `studyDate`로 기간에 넣고 확정 ENDED·ABANDONED만 센다(`sessionCount`는 현재 기간).
+- `slot`은 0–6·6–9·9–12·12–15·15–18·18–21·21–24시. 판정 구간을 `timeZone` 현지 경계에서 나눈다. `judgedMs`는 관련+무관이며 판단 보류·분석 안 됨·멈춤은 빠진다. 시간이 있는 칸만 한 행씩 준다. 표시 하한(30분)은 Desktop이 적용한다.
+- 첫 이탈 표본: 분석 기록이 있는 회차 중 최근 최대 10회, 오래된 순. 첫 무관 구간 시작까지의 활성 경과(멈춤 제외)이고, 무관 판정이 없으면 `null`, 분석 기록이 없는 회차는 생략한다.
+- `goalTypes`는 서버에 할 일 종류 분류가 없어 지금은 빈 배열이다. `reminder`는 아직 내려주지 않는다. 세션 ID·목표 원문·화면 정보는 넣지 않는다.
+- 잘못된 days·timeZone 또는 누락 400 `VALIDATION_ERROR`, Extension 403 `SESSION_QUERY_FORBIDDEN`.
 
 - #419: `GET /api/v1/reports/daily` 응답에 `relatedDurationMs`·`unrelatedDurationMs`·`uncertainDurationMs`를 더한다. 그날 종료 회차를 회차 요약(#417)과 같은 기준으로 계산한 합이며 멈춤은 빠진다. 분석 기록이 있는 회차가 없으면 생략한다. 화면은 `totalActiveMs`에서 세 값의 합을 뺀 시간을 분석 안 됨으로 본다.
 - #419: 회차 요약·일간 판정 시간은 보호한 미등록 메신저(#383, `messengerScope=OTHER`)를 실시간 정책처럼 `UNRELATED`로 센다.
