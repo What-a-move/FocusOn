@@ -9,7 +9,19 @@ files:
   - out/**/*
   - package.json
 # 화면 관측 도우미(Swift)는 앱 Resources에 둔다(index.cts: process.resourcesPath/focuson-observer).
+protocols:
+  - name: FocusOn
+    schemes: [focuson]
+extraFiles:
+  - from: build/native/FocusOnProgress.appex
+    to: PlugIns/FocusOnProgress.appex
 extraResources:
+  - from: resources
+    filter: ['focuson-statusTemplate*.png']
+  - from: build/native/focuson-widget-publisher
+    to: focuson-widget-publisher
+  - from: build/native/focuson-widget-group.txt
+    to: focuson-widget-group.txt
   - from: build/native/focuson-observer
     to: focuson-observer
 mac:
@@ -19,8 +31,9 @@ mac:
   category: public.app-category.productivity
   # macOS 26 아이콘 형식(Icon Composer). 옛 .icns만 있으면 Tahoe가 회색 상자에 넣는다. 컴파일에 Xcode 26 actool이 필요하다.
   icon: resources/icon.icon
-  # ponytail: Apple 개발자 인증서 없이 임시 서명(ad-hoc)만 한다. 공증(notarize)은 개발자 계정이 생기면 붙인다.
+  # QA 기본은 임시 서명이다. Developer ID 빌드는 identity와 hardenedRuntime을 지정한다.
   identity: "-"
+  sign: scripts/sign-macos.cjs
   hardenedRuntime: false
   extendInfo:
     NSCameraUsageDescription: 카메라 분석을 켠 경우에만, 얼굴·시선 상태를 이 Mac 안에서 계산해 오래 자리를 비운 순간을 알아차리는 데 써요. 영상은 저장하지 않아요.
