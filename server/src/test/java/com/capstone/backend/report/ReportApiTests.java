@@ -37,7 +37,13 @@ class ReportApiTests {
   @Autowired private EntityManager entities;
   @Autowired private AccessJwtService tokens;
   @Autowired private WebApplicationContext context;
+  @Autowired private com.capstone.backend.report.service.PatternService patternService;
   private MockMvc mvc;
+
+  @org.junit.jupiter.api.AfterEach
+  void restoreClock() {
+    ReflectionTestUtils.setField(patternService, "clock", java.time.Clock.systemUTC());
+  }
 
   @BeforeEach
   void setUp() {
@@ -123,7 +129,10 @@ class ReportApiTests {
   @Test
   void patternsCountEndedSessionsInWindowWithoutRawFields() throws Exception {
     var owner = identity(DeviceType.DESKTOP);
-    LocalDate today = LocalDate.now(java.time.ZoneId.of("Asia/Seoul"));
+    // 자정을 넘겨도 기간이 바뀌지 않도록 서비스 시계를 고정한다.
+    ReflectionTestUtils.setField(patternService, "clock",
+        java.time.Clock.fixed(Instant.parse("2026-11-29T03:00:00Z"), java.time.ZoneOffset.UTC));
+    LocalDate today = LocalDate.of(2026, 11, 29);
     terminalOn(owner, today);
     terminalOn(owner, today.minusDays(6));
     terminalOn(owner, today.minusDays(7));

@@ -16,6 +16,7 @@ import com.capstone.backend.report.persistence.ReportReadRepository;
 import com.capstone.backend.report.persistence.ReportReadRepository.PatternRow;
 import com.capstone.backend.report.service.SessionActivityProjection.Interval;
 import com.capstone.backend.report.service.SessionActivityProjection.Result;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -30,12 +31,13 @@ class PatternServiceTests {
   private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
   private final ReportReadRepository reports = mock(ReportReadRepository.class);
   private final SessionActivityReader reader = mock(SessionActivityReader.class);
-  private final PatternService service = new PatternService(reports, reader);
+  private final PatternService service = new PatternService(reports, reader,
+      Clock.fixed(Instant.parse("2026-11-29T14:59:59Z"), SEOUL));
   private final FocusOnPrincipal desktop = new FocusOnPrincipal(1L, 2L, 3L, DeviceType.DESKTOP);
 
   @Test
   void splitsCurrentAndPreviousWindowsAndKeepsLatestTenSamples() {
-    LocalDate today = LocalDate.now(SEOUL);
+    LocalDate today = LocalDate.of(2026, 11, 29);
     var rows = new ArrayList<PatternRow>();
     for (long id = 1; id <= 12; id++) {
       rows.add(row(id, today.minusDays(id % 7), Instant.parse("2026-01-01T00:00:00Z")

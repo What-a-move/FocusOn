@@ -7,6 +7,7 @@ import com.capstone.backend.common.api.ApiException;
 import com.capstone.backend.report.dto.PatternResponse;
 import com.capstone.backend.report.persistence.ReportReadRepository;
 import com.capstone.backend.report.persistence.ReportReadRepository.PatternRow;
+import java.time.Clock;
 import java.time.DateTimeException;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -28,6 +29,7 @@ public class PatternService {
   static final int MAX_SAMPLES = 10;
   private final ReportReadRepository reports;
   private final SessionActivityReader activityReader;
+  private final Clock clock;
 
   /** 비교 기간은 바로 앞의 같은 길이 날짜 구간이다. */
   public PatternResponse patterns(FocusOnPrincipal principal, int days, String timeZone) {
@@ -38,7 +40,7 @@ public class PatternService {
       throw new ApiException(ApiErrorCode.VALIDATION_ERROR);
     }
     ZoneId zone = zone(timeZone);
-    LocalDate end = LocalDate.now(zone).plusDays(1);
+    LocalDate end = LocalDate.now(clock.withZone(zone)).plusDays(1);
     LocalDate first = end.minusDays(days);
     var rows = reports.findPatternRows(principal.userId(), first.minusDays(days), end).stream()
         .sorted(Comparator.comparing(PatternRow::getStartedAt)

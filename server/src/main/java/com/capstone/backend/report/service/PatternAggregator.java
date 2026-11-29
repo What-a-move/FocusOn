@@ -75,13 +75,20 @@ final class PatternAggregator {
       return null;
     }
     Instant at = first.startedAt();
+    // 저장된 멈춤이 겹쳐도 같은 시각은 한 번만 뺀다.
+    var spans = pauses.stream().filter(pause -> pause.from() != null
+            && pause.from().isBefore(at))
+        .map(pause -> new Instant[] {pause.from(),
+            pause.to() == null || pause.to().isAfter(at) ? at : pause.to()})
+        .sorted(java.util.Comparator.comparing((Instant[] span) -> span[0])).toList();
     long paused = 0;
-    for (Pause pause : pauses) {
-      if (pause.from() == null || !pause.from().isBefore(at)) {
-        continue;
+    Instant covered = null;
+    for (Instant[] span : spans) {
+      Instant from = covered != null && covered.isAfter(span[0]) ? covered : span[0];
+      if (span[1].isAfter(from)) {
+        paused += Duration.between(from, span[1]).toMillis();
+        covered = span[1];
       }
-      Instant to = pause.to() == null || pause.to().isAfter(at) ? at : pause.to();
-      paused += Math.max(0, Duration.between(pause.from(), to).toMillis());
     }
     return Math.max(0, Duration.between(startedAt, at).toMillis() - paused);
   }

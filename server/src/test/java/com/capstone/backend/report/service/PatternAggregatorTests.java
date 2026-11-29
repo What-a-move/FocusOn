@@ -46,6 +46,9 @@ class PatternAggregatorTests {
         new Pause(start.plusSeconds(2000), start.plusSeconds(2100)));
 
     assertEquals(800_000L, PatternAggregator.firstOffTaskMs(start, timeline, pauses));
+    var overlapping = List.of(new Pause(start.plusSeconds(10), start.plusSeconds(30)),
+        new Pause(start.plusSeconds(20), start.plusSeconds(40)));
+    assertEquals(870_000L, PatternAggregator.firstOffTaskMs(start, timeline, overlapping));
     assertNull(PatternAggregator.firstOffTaskMs(start,
         List.of(new Interval(start, start.plusSeconds(60), Relation.RELATED)), List.of()));
   }
