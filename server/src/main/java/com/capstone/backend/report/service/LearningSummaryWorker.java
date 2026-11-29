@@ -146,14 +146,23 @@ public class LearningSummaryWorker {
     try {
       SafeApiLog.learningSummaryEvent(AnalysisEvent.AI_START, started, null);
       var request = job.evidences().stream().map(evidence -> new LearningSummaryAiClient.Evidence(
-          evidence.getId().toString(), evidence.getConceptLabel(), evidence.getEvidenceType(),
-          evidence.getObservedAt().toString())).toList();
+          evidence.getConceptLabel(), observation(evidence))).toList();
       LearningSummaryAiClient.Draft draft;
       try {
         draft = ai.generate(id + "-" + job.attempt(), id, job.goalSnapshot(), request, traceId);
       } catch (LearningSummaryAiClient.AiFailure failure) {
         SafeApiLog.learningSummaryEvent(AnalysisEvent.AI_FAIL, started, failure.code());
-        retryOrFail(id, job.attempt(), failure.code(), (int) distinct, clock.get());
+        if (LearningSummaryAiClient.INSUFFICIENT_DATA.equals(failure.code())) {
+          transactions.execute(status -> summaries.completeWithoutContent(id, job.attempt(),
+              Status.GENERATING, Status.INSUFFICIENT_DATA, null, null, (int) distinct,
+              clock.get()));
+        } else if (LearningSummaryAiClient.INVALID_INPUT.equals(failure.code())) {
+          transactions.execute(status -> summaries.completeWithoutContent(id, job.attempt(),
+              Status.GENERATING, Status.FAILED, null, failure.code(), (int) distinct,
+              clock.get()));
+        } else {
+          retryOrFail(id, job.attempt(), failure.code(), (int) distinct, clock.get());
+        }
         return;
       }
       String rejected = LearningSummaryOutputGuard.reject(draft);
@@ -177,6 +186,15 @@ public class LearningSummaryWorker {
     } finally {
       MDC.remove("traceId");
     }
+  }
+
+  /**
+   * AI 입력의 관찰 문장이다. 서버는 개인정보 기준상 화면 본문을 저장하지 않으므로 개념 이름으로 만든
+   * 고정 문장만 보낸다(#416). 팀 결정 A(개념 이름만으로 정리)에 따라 AI가 observation을
+   * 선택값으로 바꾸면 이 문장을 빼고 concept만 보낸다.
+   */
+  static String observation(LearningReviewEvidenceEntity evidence) {
+    return "화면에서 '" + evidence.getConceptLabel() + "' 개념을 확인했습니다.";
   }
 
   /** 재시도 간격은 실패한 시각부터 센다. */
