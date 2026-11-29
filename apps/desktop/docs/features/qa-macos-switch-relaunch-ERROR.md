@@ -19,6 +19,10 @@
 - #348은 메인 저장소와 리뷰 worktree에 따로 있었고 두 복사본과 #393 모두 `com.focuson.desktop`을 사용했다. 이전에는 리뷰 worktree의 등록만 해제했다. 앱 실행 후에도 `NSWorkspace`의 기본 경로는 메인 저장소의 #348이었다.
 - #348 복사본 두 개를 등록 해제하고 `.app.disabled`로 보관했다. 다른 QA 복사본은 Launch Services 등록만 해제한 뒤 대상 #393을 다시 등록했다. 로그인·권한 설정은 유지했다.
 
+## 후속 확인
+
+- 새 QA 앱 활성화 때 macOS가 리뷰 worktree의 `FocusOn.app.disabled`를 다시 기본 경로로 골랐다. 중복된 #348 두 보관본의 내부 `Contents`도 `Contents.disabled`로 바꿔 재등록을 차단했다.
+
 ## 확인 결과
 
 - [x] 앱이 완전히 종료된 상태에서 `NSWorkspace` 기본 경로가 #393과 일치한다.
