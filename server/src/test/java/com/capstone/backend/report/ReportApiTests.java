@@ -59,6 +59,7 @@ class ReportApiTests {
         .andExpect(jsonPath("$.data.sessions[0].goalTextSnapshot").value("리포트 목표"))
         .andExpect(jsonPath("$.data.sessions[0].accumulatedActiveMs").value(60000))
         .andExpect(jsonPath("$.data.sessions[0].sessionId").isString())
+        .andExpect(jsonPath("$.data.relatedDurationMs").doesNotExist())
         .andExpect(jsonPath("$.meta").doesNotExist());
     mvc.perform(get("/api/v1/reports/calendar").param("month", "2026-11")
             .header("Authorization", owner.token()).header("X-Device-Id", owner.device().getId()))

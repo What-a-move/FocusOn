@@ -1,7 +1,6 @@
 package com.capstone.backend.report.service;
 
 import com.capstone.backend.analysis.dto.AnalysisDtos.Relation;
-import com.capstone.backend.analysis.persistence.AnalysisRunRepository;
 import com.capstone.backend.auth.persistence.UserDeviceEntity.DeviceType;
 import com.capstone.backend.auth.security.FocusOnPrincipal;
 import com.capstone.backend.common.api.ApiErrorCode;
@@ -17,12 +16,10 @@ import com.capstone.backend.report.dto.SessionSummaryResponse.GoalFocusTime;
 import com.capstone.backend.report.dto.SessionSummaryResponse.InterventionHistoryItem;
 import com.capstone.backend.report.service.InterventionReturnProjection.Alert;
 import com.capstone.backend.report.service.SessionActivityProjection.Pause;
-import com.capstone.backend.report.service.SessionActivityProjection.Run;
 import com.capstone.backend.session.persistence.LearningSessionEntity;
 import com.capstone.backend.session.persistence.LearningSessionRepository;
 import com.capstone.backend.session.persistence.SessionExtensionRepository;
 import com.capstone.backend.session.persistence.SessionGoalRepository;
-import com.capstone.backend.session.persistence.SessionPauseRepository;
 import com.capstone.backend.session.persistence.SessionStatus;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -39,8 +36,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class SessionSummaryService {
   private final LearningSessionRepository sessions;
   private final SessionExtensionRepository extensions;
-  private final AnalysisRunRepository runs;
-  private final SessionPauseRepository pauses;
+  private final SessionActivityReader activityReader;
   private final SessionGoalRepository sessionGoals;
   private final GoalRepository goals;
   private final InterventionEventRepository interventions;
@@ -67,9 +63,8 @@ public class SessionSummaryService {
       throw new ApiException(ApiErrorCode.SESSION_STATE_INVALID);
     }
     var totals = extensions.summarize(id);
-    var stops = pauses.findBySessionIdOrderByPausedAtAscIdAsc(id).stream()
-        .map(pause -> new Pause(pause.getPausedAt(), pause.getResumedAt())).toList();
-    var activity = project(session, stops);
+    var stops = activityReader.pauses(id);
+    var activity = activityReader.read(id, session.getStartedAt(), session.getEndedAt(), stops);
     var timeline = activity == null ? List.<SessionActivityProjection.Interval>of()
         : activity.timeline();
     var history = history(session, timeline, stops);
@@ -117,17 +112,6 @@ public class SessionSummaryService {
           event.getStatus(), event.getDeliveryConfirmedAt(), returns.get(index), null));
     }
     return items;
-  }
-
-  private SessionActivityProjection.Result project(LearningSessionEntity session,
-      List<Pause> stops) {
-    var observed = runs.findAllBySessionIdOrderByObservedAtAscIdAsc(session.getId()).stream()
-        .map(run -> new Run(run.getId(), run.getObservedAt(), run.isCurrentEligible(),
-            run.getRelation(), run.getAnalysisStatus(), run.getContentSource(),
-            run.getMatchStatus(), run.getMatchedGoalId()))
-        .toList();
-    return SessionActivityProjection.project(session.getStartedAt(), session.getEndedAt(),
-        stops, observed);
   }
 
   /** 현재 할 일은 위치 순으로 모두 보이고, 중간에 교체된 할 일은 맞은 시간이 있을 때만 붙는다. */

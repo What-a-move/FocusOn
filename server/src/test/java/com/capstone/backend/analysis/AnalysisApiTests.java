@@ -878,6 +878,18 @@ class AnalysisApiTests {
         .andExpect(jsonPath("$.data.activityTimeline[0].endedAt").value(end.toString()))
         .andExpect(jsonPath("$.data.goalFocusTimes[0].goalId").value(Long.toString(f.goalId())))
         .andExpect(jsonPath("$.data.goalFocusTimes[0].matchedActiveMs").value(90_000));
+    // #419: 일간 리포트는 같은 기준의 판정별 합계를, 분석 이력은 contentSource를 돌려준다.
+    var studyDate = sessions.findById(f.sessionId()).orElseThrow().getStudyDate();
+    mvc.perform(get("/api/v1/reports/daily").param("date", studyDate.toString())
+            .header("Authorization", "Bearer " + f.login().accessToken())
+            .header("X-Device-Id", f.login().device().deviceId()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.relatedDurationMs").value(90_000))
+        .andExpect(jsonPath("$.data.unrelatedDurationMs").value(0));
+    mvc.perform(get(path(f.sessionId()))
+            .header("Authorization", "Bearer " + f.login().accessToken()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data[0].contentSource").value("CHROME_DOM"));
   }
 
   /** 필수 동의를 철회하면 그 사용자의 저장된 근거만 즉시 지운다(#415). */
