@@ -1,5 +1,10 @@
 # Backend 다음 작업
 
+## Issue #421 관측 맥락 Chrome 보호 상태 (2026-11-29)
+
+- Extension 담당: Chrome 내부 페이지·사이트 권한 없음을 사용자 제외 사이트와 구분하려면 보호 사유 값 추가(예: `UNSUPPORTED_PAGE`)를 서버와 합의한다. 지금은 모두 `EXCLUDED_SITE`.
+- Desktop #399: 실제 Chrome 전경에서 말풍선 표시·제거 QA.
+
 ## Issue #419 리포트 보조 필드 (2026-11-29)
 
 - Desktop #401·#411: `contentSource`로 브라우저/다른 앱 구분, 일간 분석 안 됨 시간, 노트 목록 "외 N개" 표시 확인.

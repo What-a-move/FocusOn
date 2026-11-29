@@ -1,5 +1,9 @@
 # Backend 작업 컨텍스트
 
+## Issue #421 관측 맥락 Chrome 보호 상태 (2026-11-29)
+
+- `GET .../observation-context`에 `chromeGuard`를 붙였다. 유효한 Extension 전경의 현재 관측으로 CLEAR·EXCLUDED_SITE·PRIVACY_BLOCKED를 정하고 lease 남은 시간을 준다. DB 변경 없음.
+
 ## Issue #419 리포트 보조 필드 (2026-11-29)
 
 - 분석 이력에 `contentSource`, 일간 리포트에 판정별 시간 3종, 학습 노트 목록에 `goalCount`를 추가했다. 회차 요약과 일간은 `SessionActivityReader`로 같은 기준을 쓰고, 미등록 메신저 보호 시간을 이탈로 센다.
