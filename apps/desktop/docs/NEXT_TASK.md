@@ -4,6 +4,8 @@
 
 ## 가장 먼저 진행할 작업
 
+- [#398](https://github.com/What-a-move/FocusOn/issues/398) Chrome 제외·민감 상태 알림. BE #428 적용 환경에서 제외 사이트, 내부 페이지·권한 없음, 민감 화면, 정상 탭으로 복귀를 Chrome↔Desktop으로 확인한다.
+
 - [#412](https://github.com/What-a-move/FocusOn/issues/412) 메뉴바와 위젯의 목표 진행률을 서명된 앱에서 QA했다. 디자인과 배포용 공증은 별도 작업이다. [결과](features/progress-surfaces-REPORT.md)
 
 - [#370](https://github.com/What-a-move/FocusOn/issues/370) 집중 리포트 일시정지 표시: Desktop 조회·시간 축·실제 시각 목록을 구현했다. 서버 [#356](https://github.com/What-a-move/FocusOn/pull/356)를 반영한 테스트 환경에서 멈춤·재개·멈춘 채 종료·이전 회차·조회 재시도를 확인했다. [기획](features/report-pause-timeline-PLAN.md) · [결과](features/report-pause-timeline-REPORT.md)

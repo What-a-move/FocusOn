@@ -275,7 +275,7 @@ Extension에는 기본 OCR이 없어 한국어 OCR 엔진을 따로 넣어야 �
 - Content Script를 상시 등록·주입하지 않는다. 15초가 지나고 제외·민감 사이트가 아닐 때만 `chrome.scripting.executeScript`로 `inspectPage`를 한 번 실행해 민감 입력칸 확인(`maxLength: 0`)과 본문 읽기(`maxLength: 2000`)를 한다. 그래서 `MESSAGE_CONTRACT.md`의 `DWELL_*`·`TAB_CONTEXT_*` Message는 쓰지 않는다.
 - 이벤트: `tabs.onActivated`, `webNavigation.onCommitted`·`onHistoryStateUpdated`(최상위 frame), `windows.onFocusChanged`(Chrome이 뒤로 가면 추적 중지, 그 시간은 Desktop이 본다).
 - 사이트 권한은 optional이라 서버 호출이 CORS로 막히지 않게 FocusOn 서버 origin 하나만 빌드 때 필수 `host_permissions`로 넣는다(`NEXT_PUBLIC_FOCUSON_API_BASE_URL`).
-- Chrome 내부 페이지·새 탭·사이트 권한이 없는 페이지는 `EXCLUDED`, 제외 목록을 한 번도 받지 못했을 때도 `EXCLUDED`로 보낸다(아무것도 보내지 않으면 서버가 직전 판정을 이어 간다).
+- Chrome 내부 페이지·새 탭·사이트 권한 없음·제외 목록 및 민감 여부 확인 실패는 `PRIVACY_BLOCKED`로 보낸다(#398·BE #428 후속). 제외 목록으로 확인한 사이트만 `EXCLUDED`로 보낸다. 두 경우 모두 제목·주소·본문 없이 상태만 보낸다.
 
 ### 결정 이유
 
