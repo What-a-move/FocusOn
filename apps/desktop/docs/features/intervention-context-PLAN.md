@@ -30,7 +30,7 @@
 - 진입 조건: 세션 RUNNING. 멈추거나 끝나면 context를 비운다(다시 시작하면 새 context).
 - 전경 context (`observation-context.cts`)
   - 1초 관찰 루프의 맨 앞 앱으로 observer를 정한다: Chrome → `EXTENSION`, 확인 불가 → `NONE`, 그 밖 → `DESKTOP`(FocusOn 자기 창·제외·민감 앱도 Desktop이 보호 상태를 보내므로 DESKTOP).
-  - 앱·창(bundleId + 창 제목)이 바뀌면 `foregroundSequence`를 1 늘려 파일에 저장하고 새 `clientContextId`로 PUT. 실패하면 같은 번호·nonce로 다시 보낸다.
+  - 앱·창이 바뀌면(Chrome은 bundleId + 창 제목, 다른 앱은 bundleId + windowId. 같은 창의 제목 변경은 같은 화면, #434) `foregroundSequence`를 1 늘려 파일에 저장하고 새 `clientContextId`로 PUT. 실패하면 같은 번호·nonce로 다시 보낸다.
   - 늦게 온 응답은 지금보다 작은 번호면 버린다. 응답의 `observationContextId`를 현재 context로 확정한다.
   - heartbeat가 context를 이어 주지 못한 채 25초가 지나면(lease 30초 전) 새 번호로 다시 등록한다.
 - heartbeat·analysis-runs: 현재 화면이 확정된 context일 때만 `observationContextId`를 붙인다. 바뀌는 중이거나 모르면 붙이지 않는다.

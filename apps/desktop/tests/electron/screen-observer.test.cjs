@@ -27,14 +27,35 @@ test('같은 화면이 15초 유지되면 APP_META 관측을 한 번만 만든�
   assert.deepEqual(hold(xcode, 14), [], '15초 전에는 만들지 않음')
   const made = hold(xcode, 30)
   assert.equal(made.length, 1, '같은 화면에서는 다시 만들지 않음')
-  assert.deepEqual(made[0], { observedAt: AT.toISOString(), guardStatus: null, contentSource: 'APP_META', metadata: { appName: 'Xcode', windowTitle: 'FocusOn — main.swift' }, key: 'com.apple.dt.Xcode\nFocusOn — main.swift', windowId: null })
+  assert.deepEqual(made[0], { observedAt: AT.toISOString(), guardStatus: null, contentSource: 'APP_META', metadata: { appName: 'Xcode', windowTitle: 'FocusOn — main.swift' }, key: 'com.apple.dt.Xcode\nFocusOn — main.swift\nFocusOn — main.swift', windowId: null })
 })
 
-test('15초 안에 창 제목이 바뀌면 처음부터 다시 센다', () => {
+test('창 번호가 없으면 제목이 곧 창이라 15초 안에 제목이 바뀌면 처음부터 다시 센다', () => {
   const { hold } = setup()
   hold(xcode, 10)
   assert.deepEqual(hold({ ...xcode, windowTitle: 'README.md' }, 14), [])
   assert.equal(hold({ ...xcode, windowTitle: 'README.md' }, 2).length, 1)
+})
+
+test('같은 창에서 제목만 1초마다 바뀌어도 15초 뒤 관측하고, 바뀐 제목은 30초 간격으로 다시 관측한다 (#434)', () => {
+  let clock = 0
+  const o = new ScreenObserver({ selfPid: 1, isExcluded: () => false, now: () => clock, wallClock: () => AT })
+  const made = []
+  for (let s = 0; s <= 70; s += 1) {
+    const r = o.observe({ ...xcode, windowId: 7, windowTitle: `Timer ${s}` })
+    if (r) made.push([s, r.metadata.windowTitle])
+    clock += 1000
+  }
+  assert.deepEqual(made, [[15, 'Timer 15'], [45, 'Timer 45']], '15초에 첫 관측, 이후 30초 간격')
+  assert.equal(o.currentKey(), 'com.apple.dt.Xcode\n7\nTimer 70', 'OCR 확인용 key는 제목까지 포함')
+})
+
+test('같은 창에서 제목이 그대로면 다시 관측하지 않는다', () => {
+  let clock = 0
+  const o = new ScreenObserver({ selfPid: 1, isExcluded: () => false, now: () => clock, wallClock: () => AT })
+  let count = 0
+  for (let s = 0; s <= 120; s += 1) { if (o.observe({ ...xcode, windowId: 7 })) count += 1; clock += 1000 }
+  assert.equal(count, 1)
 })
 
 test('맨 앞 앱을 확인할 수 없는 순간은 이탈로 보지 않고 15초 계산도 끊지 않는다', () => {

@@ -310,7 +310,8 @@ if (!hasSingleInstanceLock) {
     let frontChrome = false
     const chromeCameraReady = () => {
       const guard = context?.currentChromeGuard()
-      return !frontChrome || guard === 'CLEAR' || guard === 'EXCLUDED_SITE'
+      // 확장 판정 전(null)에도 켠다. 끄면 탭을 바꿀 때마다 휴대폰 이탈 누적이 지워진다(#435).
+      return !frontChrome || guard !== 'PRIVACY_BLOCKED'
     }
     // 맨 앞 창이 전체 화면인지. 바뀌면 떠 있는 포키도 바닥 위치를 다시 맞춘다(#225).
     let frontFullScreen = false
@@ -550,7 +551,8 @@ if (!hasSingleInstanceLock) {
               if (pendingShow && floatingWindow && !floatingWindow.isDestroyed()) sendLift(floatingWindow)
             }
             // 맨 앞 앱이 바뀌면 15초를 기다리지 않고 바로 전경 context를 바꾼다. Chrome은 Extension이 관측을 맡는다.
-            const foreground = front?.bundleId ? `${front.bundleId}\n${front.windowTitle ?? ''}` : null
+            // Chrome은 탭마다 보호 상태를 따로 받아야 해서 제목까지 본다. 다른 앱은 제목만 바뀌어도 같은 창이다(#434).
+            const foreground = front?.bundleId ? `${front.bundleId}\n${CHROME.has(front.bundleId) ? front.windowTitle ?? '' : front.windowId ?? front.windowTitle ?? ''}` : null
             const wasChrome = frontChrome
             if (front?.bundleId) frontChrome = CHROME.has(front.bundleId)
             void context?.update(session.sessionId, foreground, !foreground ? 'NONE' : frontChrome ? 'EXTENSION' : 'DESKTOP')
