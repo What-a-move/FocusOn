@@ -5,6 +5,10 @@
 - AI PR #414 형식으로 요청 `{sessionId, goalSnapshot, recordConsent, reviewEvidence[{concept, observation}]}`, 응답 `{status, summary{...}}`을 맞췄다. AI `INSUFFICIENT_DATA`는 같은 상태로, 422는 재시도 없이 FAILED로 끝낸다.
 - `observation`은 화면 본문이 없어 개념 이름으로 만든 고정 문장을 보낸다(임시, 팀 결정 대기).
 
+## Issue #415 동의 철회 시 학습 근거 즉시 삭제 (2026-11-29)
+
+- 필수 동의(약관·개인정보·화면 분석) 철회와 같은 transaction에서 그 사용자의 학습 정리 근거를 모두 지운다. 이미 만든 학습 정리는 세션 보관 기준을 따른다.
+
 ## Issue #389 세션 데이터 1년 보관 정리 (2026-11-28)
 
 - 종료 후 1년이 지난 세션과 하위 기록(개입·분석·학습 정리·회고·일시정지 등)을 1시간마다 지운다. 목표·동의·설정은 남긴다(V39 Index). 계획: `features/session-retention-PLAN.md`.
