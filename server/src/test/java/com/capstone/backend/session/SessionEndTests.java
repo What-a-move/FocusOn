@@ -370,6 +370,33 @@ class SessionEndTests {
         .andExpect(jsonPath("$.data.overview").isEmpty());
   }
 
+  /** AI 호출 중 동의를 철회하면 그 시도는 READY를 저장하지 못하고 근거도 지워진다(#415). */
+  @Test
+  void withdrawalDuringAiCallPreventsReady() throws Exception {
+    var ended = ended();
+    insertEvidence(ended, "트랜잭션 격리 수준", "a");
+    insertEvidence(ended, "MVCC 스냅샷", "b");
+    when(ai.generate(any(), org.mockito.ArgumentMatchers.anyLong(), any(), any(), any()))
+        .thenAnswer(call -> {
+          mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                  .put("/api/v1/users/me/consents/SCREEN_ANALYSIS")
+                  .header("Authorization", ended.fixture().token())
+                  .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                  .content("{\"isGranted\":false,\"consentVersion\":\"2026-09-17\","
+                      + "\"consentSource\":\"DESKTOP_SETTINGS\"}"))
+              .andExpect(status().isOk());
+          return new LearningSummaryAiClient.Draft("격리 수준을 살펴봤어요.",
+              java.util.List.of(new LearningSummaryResponse.KeyConcept("MVCC",
+                  "버전으로 동시 읽기를 처리합니다.", "스냅샷 동작을 확인")),
+              "다시 살펴보세요.", "summary-v1");
+        });
+    worker.processDue(ended.endedAt().plusSeconds(31));
+    assertSummary(ended, "INSUFFICIENT_DATA", 1);
+    org.junit.jupiter.api.Assertions.assertEquals(0, jdbc.queryForObject(
+        "SELECT count(*) FROM learning_review_evidences WHERE session_id = ?", Integer.class,
+        Long.valueOf(ended.fixture().id())));
+  }
+
   @Test
   void twoDistinctEvidencesProduceReadySummaryFromAiDraft() throws Exception {
     var ended = ended();

@@ -1,7 +1,10 @@
 package com.capstone.backend.report.service;
 
 import com.capstone.backend.intervention.service.RequiredConsentWithdrawal;
+import com.capstone.backend.report.dto.LearningSummaryResponse.Status;
 import com.capstone.backend.report.persistence.LearningReviewEvidenceRepository;
+import com.capstone.backend.report.persistence.LearningSummaryRepository;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
@@ -16,11 +19,17 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class LearningEvidenceConsentListener {
   private final LearningReviewEvidenceRepository evidences;
+  private final LearningSummaryRepository summaries;
 
-  /** 이미 만든 학습 정리는 세션 보관 기준(1년)을 따르고 근거만 지운다. */
+  /**
+   * 이미 만든 학습 정리는 세션 보관 기준(1년)을 따르고 근거만 지운다. 아직 끝나지 않은 정리는
+   * 근거 부족으로 닫아, 철회 전에 근거를 읽어 간 진행 중 시도가 READY를 저장하지 못하게 한다.
+   */
   @EventListener
   @Transactional(propagation = Propagation.MANDATORY)
   public void withdrawn(RequiredConsentWithdrawal event) {
     evidences.deleteByUserId(event.userId());
+    summaries.closeOpenForUser(event.userId(), List.of(Status.QUEUED, Status.GENERATING),
+        Status.INSUFFICIENT_DATA, event.withdrawnAt());
   }
 }

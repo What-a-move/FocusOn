@@ -69,4 +69,17 @@ public interface LearningSummaryRepository extends JpaRepository<LearningSummary
       + "order by ls.endedAt desc, ls.id desc")
   List<Object[]> findReadyPage(@Param("userId") Long userId, @Param("ready") Status ready,
       @Param("endedAt") Instant endedAt, @Param("sessionId") long sessionId, Pageable page);
+
+  /**
+   * 동의를 철회한 사용자의 끝나지 않은 정리를 근거 부족으로 닫는다. 진행 중인 시도는 완료 시
+   * GENERATING 상태를 확인하므로 철회 전에 읽은 근거로 READY를 저장하지 못한다(#415).
+   */
+  @Modifying(clearAutomatically = true, flushAutomatically = true)
+  @Query("update LearningSummaryEntity s set s.status = :closed, s.errorCode = 'CONSENT_WITHDRAWN', "
+      + "s.leaseUntil = null, s.nextAttemptAt = null, s.updatedAt = :now "
+      + "where s.status in :open and s.sessionId in ("
+      + "select l.id from LearningSessionEntity l where l.user.id = :userId)")
+  int closeOpenForUser(@Param("userId") long userId,
+      @Param("open") java.util.Collection<Status> open, @Param("closed") Status closed,
+      @Param("now") java.time.Instant now);
 }
