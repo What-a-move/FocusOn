@@ -63,20 +63,24 @@ export function SessionRetrospective() {
           </fieldset>
           {rating === 'BAD' && <div className="retro-reasons">
             <h2>어떤 점이 아쉬웠나요?</h2>
-            {Object.entries(REASONS).map(([group, choices]) => <fieldset disabled={busy} key={group}>
-              <legend>{group}</legend>
-              {choices.map(([code, label]) => <label key={code}>
-                <input type="checkbox" checked={reasons.includes(code)} onChange={(event) => {
-                  const checked = event.target.checked
-                  setReasons((current) => checked ? [...current, code] : current.filter((reason) => reason !== code))
-                }} />{label}
-              </label>)}
-            </fieldset>)}
-            <label htmlFor="retrospective-note">더 남길 말 (선택)</label>
-            <textarea id="retrospective-note" maxLength={100} disabled={busy} value={note}
-              aria-invalid={failure.sensitive} aria-describedby={failure.sensitive ? 'retrospective-error' : undefined}
-              onChange={(event) => { setNote(event.target.value); setFailure({ message: '', sensitive: false }) }} />
-            <small>{note.length}/100</small>
+            <div className="retro-details">
+              <div className="retro-reason-groups">{Object.entries(REASONS).map(([group, choices]) => <fieldset disabled={busy} key={group}>
+                <legend>{group}</legend>
+                {choices.map(([code, label]) => <label key={code}>
+                  <input type="checkbox" checked={reasons.includes(code)} onChange={(event) => {
+                    const checked = event.target.checked
+                    setReasons((current) => checked ? [...current, code] : current.filter((reason) => reason !== code))
+                  }} />{label}
+                </label>)}
+              </fieldset>)}</div>
+              <div className="retro-note">
+                <label htmlFor="retrospective-note">더 남길 말 (선택)</label>
+                <textarea id="retrospective-note" maxLength={100} disabled={busy} value={note}
+                  aria-invalid={failure.sensitive} aria-describedby={failure.sensitive ? 'retrospective-error' : undefined}
+                  onChange={(event) => { setNote(event.target.value); setFailure({ message: '', sensitive: false }) }} />
+                <small>{note.length}/100</small>
+              </div>
+            </div>
           </div>}
           {failure.message && <p id="retrospective-error" role="alert">회고를 저장하지 못했어요. {failure.message}</p>}
         </div>
