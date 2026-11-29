@@ -8,11 +8,12 @@ import '../../shared/styles/onboarding-window.css'
 import { CHANNELS, LEVELS, PREVIEW } from '../../shared/lib/intervention-options'
 import type { LearningMessenger } from '../../electron/shared/session-contract.cjs'
 import { sessionApi, type NotificationChannel } from '../../shared/api/session-api'
+import { getInstalledLearningMessengers, MESSENGER_SUPPORT_NOTE, supportedLearningMessengers, type InstalledLearningMessenger } from '../../shared/api/learning-messengers'
 import { onboardingApi } from '../../shared/api/onboarding-api'
 import { AccountPanel, DevicesPanel } from './AccountPanels'
 import { LoadError, SettingsShell, ToastView, failText, useToast } from '../../shared/ui/SettingsShell'
 import './settings.css'
-import { coreFocusSettings, MESSENGER_LABELS, settingsApi, type FocusSettings, type ThemeSource } from '../../shared/api/settings-api'
+import { coreFocusSettings, settingsApi, type FocusSettings, type ThemeSource } from '../../shared/api/settings-api'
 
 const TABS = [
   { id: 'account', label: '계정', poki: 'poki-celebrate.png' },
@@ -286,29 +287,32 @@ function AnalysisPanel({ showToast }: { showToast: ShowToast }) {
 }
 
 function LearningMessengerSettings({ showToast }: { showToast: ShowToast }) {
-  const [view, setView] = useState<Load<LearningMessenger[]>>({ status: 'loading' })
+  const [view, setView] = useState<Load<{ selected: LearningMessenger[]; installed: InstalledLearningMessenger[] }>>({ status: 'loading' })
   const [saving, setSaving] = useState(false)
   const pending = useRef(false)
 
   const load = useCallback(async () => {
     setView({ status: 'loading' })
-    const result = await sessionApi.getFocusSettings()
-    setView(result.success ? { status: 'ready', data: result.data.learningMessengers ?? [] } : { status: 'error', code: result.error.code })
+    const [settings, apps] = await Promise.all([sessionApi.getFocusSettings(), getInstalledLearningMessengers()])
+    if (!settings.success) { setView({ status: 'error', code: settings.error.code }); return }
+    if (!apps.success) { setView({ status: 'error', code: apps.error.code }); return }
+    setView({ status: 'ready', data: { selected: supportedLearningMessengers(settings.data.learningMessengers), installed: apps.data } })
   }, [])
   useEffect(() => { queueMicrotask(() => { void load() }) }, [load])
 
-  async function toggle(messenger: LearningMessenger) {
+  async function toggle(messenger: InstalledLearningMessenger['id']) {
     if (pending.current) return
     pending.current = true
     setSaving(true)
     try {
       const latest = await sessionApi.getFocusSettings()
       if (!latest.success) { showToast({ text: failText(latest.error.code) }); return }
-      const selected = latest.data.learningMessengers ?? []
+      const selected = supportedLearningMessengers(latest.data.learningMessengers)
       const learningMessengers = selected.includes(messenger) ? selected.filter((item) => item !== messenger) : [...selected, messenger]
       const result = await settingsApi.saveFocusSettings({ ...coreFocusSettings(latest.data), learningMessengers })
       if (!result.success) { showToast({ text: failText(result.error.code) }); return }
-      setView({ status: 'ready', data: result.data.learningMessengers ?? [] })
+      setView((current) => current.status === 'ready'
+        ? { status: 'ready', data: { ...current.data, selected: supportedLearningMessengers(result.data.learningMessengers) } } : current)
       showToast({ text: '저장했어요' })
     } finally {
       pending.current = false
@@ -317,13 +321,17 @@ function LearningMessengerSettings({ showToast }: { showToast: ShowToast }) {
   }
 
   return <div className="fo-field">
-    <strong className="fo-field-title" id="learning-messenger-title">학습용 메신저</strong>
+    <div className="fo-row-copy">
+      <strong id="learning-messenger-title">학습용 메신저</strong>
+      <small>{MESSENGER_SUPPORT_NOTE}</small>
+    </div>
     {view.status === 'error' ? <LoadError compact code={view.code} what="학습용 메신저를" onRetry={() => { void load() }} />
       : view.status === 'loading' ? <p role="status">학습용 메신저를 불러오고 있어요.</p>
+      : view.data.installed.length === 0 ? <p>이 Mac에서 지원하는 메신저 앱을 찾지 못했어요.</p>
       : <div className="fo-chips" role="group" aria-labelledby="learning-messenger-title">
-        {(Object.keys(MESSENGER_LABELS) as LearningMessenger[]).map((messenger) => <button className="fo-chip" type="button" role="checkbox"
-          key={messenger} disabled={saving} aria-checked={view.data.includes(messenger)} onClick={() => { void toggle(messenger) }}>
-          {MESSENGER_LABELS[messenger]}
+        {view.data.installed.map(({ id: messenger, label }) => <button className="fo-chip" type="button" role="checkbox"
+          key={messenger} disabled={saving} aria-checked={view.data.selected.includes(messenger)} onClick={() => { void toggle(messenger) }}>
+          {label}
         </button>)}
       </div>}
   </div>

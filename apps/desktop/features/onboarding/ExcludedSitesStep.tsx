@@ -6,7 +6,8 @@ import { OnboardingShell } from './OnboardingShell'
 import { ExcludedAppsField } from './ExcludedAppsField'
 import { analysisApi, describeError, onboardingApi, type ExcludedApp, type Notice } from '../../shared/api/onboarding-api'
 import { sessionApi } from '../../shared/api/session-api'
-import { coreFocusSettings, MESSENGER_LABELS, settingsApi } from '../../shared/api/settings-api'
+import { coreFocusSettings, settingsApi } from '../../shared/api/settings-api'
+import { getInstalledLearningMessengers, MESSENGER_SUPPORT_NOTE, supportedLearningMessengers, type InstalledLearningMessenger } from '../../shared/api/learning-messengers'
 import type { LearningMessenger } from '../../electron/shared/session-contract.cjs'
 import { DOMAIN, MAX_SITES, normalizeDomain } from '../../shared/lib/domain'
 
@@ -23,13 +24,15 @@ export function ExcludedSitesStep() {
   const [appsLoaded, setAppsLoaded] = useState(false)
   const [savedMessengers, setSavedMessengers] = useState<LearningMessenger[] | null>(null)
   const [messengers, setMessengers] = useState<LearningMessenger[]>([])
+  const [installedMessengers, setInstalledMessengers] = useState<InstalledLearningMessenger[]>([])
   const [messengerLoadFailed, setMessengerLoadFailed] = useState(false)
 
   async function loadMessengers() {
     setMessengerLoadFailed(false)
-    const result = await sessionApi.getFocusSettings()
-    if (!result.success) { setMessengerLoadFailed(true); return }
-    const selected = result.data.learningMessengers ?? []
+    const [settings, apps] = await Promise.all([sessionApi.getFocusSettings(), getInstalledLearningMessengers()])
+    if (!settings.success || !apps.success) { setMessengerLoadFailed(true); return }
+    const selected = supportedLearningMessengers(settings.data.learningMessengers)
+    setInstalledMessengers(apps.data)
     setSavedMessengers(selected)
     setMessengers(selected)
   }
@@ -76,7 +79,7 @@ export function ExcludedSitesStep() {
           setFeedback(describeError(saved.error, '학습용 메신저를 저장하지 못했어요.'))
           return
         }
-        setSavedMessengers(saved.data.learningMessengers ?? [])
+        setSavedMessengers(supportedLearningMessengers(saved.data.learningMessengers))
       }
       // 제외 앱은 이 기기에만 저장한다. 마지막 서버 호출에서 제외 사이트 단계의 완료를 기록한다.
       const savedApps = await analysisApi.saveExcludedApps(apps)
@@ -102,7 +105,7 @@ export function ExcludedSitesStep() {
       poki="/design/poki-floating-excluded-v2.png"
       backHref="/onboarding/permissions/"
       feedback={feedback}
-      next={{ label: sites.length || apps.length || messengers.length ? '다음' : '건너뛰기', blocked: false, busy: saving || !appsLoaded, onClick: () => { void finish() } }}
+      next={{ label: sites.length || apps.length || installedMessengers.some(({ id }) => messengers.includes(id)) ? '다음' : '건너뛰기', blocked: false, busy: saving || !appsLoaded, onClick: () => { void finish() } }}
     >
       <label className="field-label" htmlFor="site-input">분석 제외 사이트 <span className="tag">선택</span></label>
       <form className="name-row" onSubmit={add} noValidate>
@@ -132,18 +135,20 @@ export function ExcludedSitesStep() {
       <ExcludedAppsField apps={apps} onChange={(next) => { setApps(next); setFeedback(null) }} />
       <fieldset className="messenger-field" disabled={saving}>
         <legend className="field-label">학습에 쓰는 메신저 <span className="tag">선택</span></legend>
+        <p className="hint">{MESSENGER_SUPPORT_NOTE}</p>
         {savedMessengers === null ? messengerLoadFailed
           ? <div className="messenger-load-failed"><p role="status">학습용 메신저를 불러오지 못했어요.</p>
             <button className="btn btn-ghost" type="button" onClick={() => { void loadMessengers() }}>다시 시도</button></div>
           : <p role="status">학습용 메신저를 불러오고 있어요.</p>
+          : installedMessengers.length === 0 ? <p>이 Mac에서 지원하는 메신저 앱을 찾지 못했어요.</p>
           : <div className="messenger-chips">
-            {(Object.keys(MESSENGER_LABELS) as LearningMessenger[]).map((item) => <label key={item}>
+            {installedMessengers.map(({ id: item, label }) => <label key={item}>
               <input type="checkbox" checked={messengers.includes(item)} onChange={(event) => {
                 const selected = event.target.checked
                 setMessengers((current) => selected ? [...current, item] : current.filter((value) => value !== item))
                 setFeedback(null)
               }} />
-              {MESSENGER_LABELS[item]}
+              {label}
             </label>)}
           </div>}
       </fieldset>

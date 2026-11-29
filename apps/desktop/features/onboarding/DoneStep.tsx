@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { getInstalledLearningMessengers } from '../../shared/api/learning-messengers'
 import { sessionApi } from '../../shared/api/session-api'
 import { OnboardingShell } from './OnboardingShell'
 import { onboardingApi, type OnboardingSummary } from '../../shared/api/onboarding-api'
@@ -14,7 +15,9 @@ export function DoneStep() {
 
   useEffect(() => {
     // [유지보수] 요약은 서버가 확정한 값만 보여 준다. 불러오지 못하면 요약 없이 완료 안내만 둔다.
-    void sessionApi.getFocusSettings().then((result) => { if (result.success && result.data.learningMessengers) setMessengerCount(result.data.learningMessengers.length) })
+    void Promise.all([sessionApi.getFocusSettings(), getInstalledLearningMessengers()]).then(([settings, apps]) => {
+      if (settings.success && apps.success) setMessengerCount(apps.data.filter(({ id }) => settings.data.learningMessengers?.includes(id)).length)
+    })
     void onboardingApi.getSummary().then((result) => { if (result.success) setSummary(result.data) })
     void onboardingApi.getReadiness().then((result) => { if (result.success) setExtensionLinked(result.data.steps.extensionLinked) })
   }, [])
