@@ -22,12 +22,17 @@ import tools.jackson.databind.ObjectMapper;
 
 /**
  * AI 내부 학습 정리 API를 호출한다. 모델 호출은 AI가 담당하고 서버는 고정 입력만 보낸다.
- * 분석 AI와 같은 서비스 origin·서버 전용 키를 사용한다. 내부 경로·형식은 AI 팀 합의 전 제안이다.
+ * 분석 AI와 같은 서비스 origin·서버 전용 키를 사용한다. 형식은 AI PR #414의
+ * `POST /internal/v1/learning-summaries`를 따른다(#416). AI는 정의 밖 필드를 거절한다.
  */
 @Component
 public class LearningSummaryAiClient {
   static final Duration TIMEOUT = Duration.ofSeconds(20);
   private static final int MAX_RESPONSE_BYTES = 16_384;
+  /** AI가 근거 부족(동의 없음·유효 근거 2개 미만)으로 정리하지 않았다. 재시도하지 않는다. */
+  public static final String INSUFFICIENT_DATA = "AI_INSUFFICIENT_DATA";
+  /** AI가 입력 형식을 거절했다(422). 재시도하지 않는다. */
+  public static final String INVALID_INPUT = "AI_INVALID_INPUT";
   private final ObjectMapper mapper;
   private final URI endpoint;
   private final String key;
@@ -53,9 +58,8 @@ public class LearningSummaryAiClient {
         .connectTimeout(Duration.ofSeconds(3)).followRedirects(HttpClient.Redirect.NEVER).build();
   }
 
-  /** 근거 한 건의 내부 전송 형식이다. 원문·URL은 담지 않는다. */
-  public record Evidence(String evidenceId, String conceptLabel, String evidenceType,
-      String observedAt) {}
+  /** 근거 한 건의 내부 전송 형식이다. 화면 원문·URL은 담지 않는다. */
+  public record Evidence(String concept, String observation) {}
 
   /** AI가 돌려준 정리 후보다. 저장 전 서버가 다시 검증한다. */
   public record Draft(String overview, List<KeyConcept> keyConcepts, String nextStartPrompt,
@@ -83,8 +87,9 @@ public class LearningSummaryAiClient {
     if (endpoint == null || key.isBlank()) {
       throw new AiFailure("AI_NOT_CONFIGURED");
     }
-    var body = Map.of("requestId", requestId, "sessionId", Long.toString(sessionId),
-        "goalSnapshot", goalSnapshot, "reviewEvidence", evidences);
+    // 호출 전 서버가 동의를 다시 확인했으므로 recordConsent는 항상 true다(#384).
+    var body = Map.of("sessionId", Long.toString(sessionId), "goalSnapshot", goalSnapshot,
+        "recordConsent", true, "reviewEvidence", evidences);
     // 마감은 헤더뿐 아니라 본문을 다 읽을 때까지 적용한다. HttpRequest.timeout은 헤더를 받으면
     // 끝나므로, AI가 헤더만 보내고 본문을 멈추면 단일 worker 스레드가 영영 막힌다.
     long deadline = System.nanoTime() + timeout.toNanos();
@@ -115,6 +120,10 @@ public class LearningSummaryAiClient {
       bytes = readWithin(stream, deadline);
     } catch (java.io.IOException exception) {
       throw new AiFailure("AI_INVALID_RESPONSE");
+    }
+    if (response.statusCode() == 422) {
+      // 입력 형식 문제는 다시 보내도 같으므로 worker가 재시도하지 않는다.
+      throw new AiFailure(INVALID_INPUT);
     }
     if (response.statusCode() != 200) {
       throw new AiFailure("AI_STATUS");
@@ -175,7 +184,14 @@ public class LearningSummaryAiClient {
   }
 
   private static Draft parse(JsonNode value) {
-    JsonNode root = value.has("data") ? value.path("data") : value;
+    String status = value.path("status").isString() ? value.path("status").asString() : "";
+    if ("INSUFFICIENT_DATA".equals(status)) {
+      throw new AiFailure(INSUFFICIENT_DATA);
+    }
+    JsonNode root = value.path("summary");
+    if (!"READY".equals(status) || !root.isObject()) {
+      throw new AiFailure("AI_INVALID_RESPONSE");
+    }
     if (!root.path("overview").isString() || !root.path("nextStartPrompt").isString()
         || !root.path("keyConcepts").isArray()) {
       throw new AiFailure("AI_INVALID_RESPONSE");
@@ -192,7 +208,7 @@ public class LearningSummaryAiClient {
           item.path("sessionEvidence").isString() ? item.path("sessionEvidence").asString()
               : null));
     }
-    String model = root.path("modelVersion").isString() ? root.path("modelVersion").asString()
+    String model = value.path("modelVersion").isString() ? value.path("modelVersion").asString()
         : null;
     return new Draft(root.path("overview").asString(), concepts,
         root.path("nextStartPrompt").asString(), model);
