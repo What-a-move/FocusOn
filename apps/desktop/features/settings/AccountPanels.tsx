@@ -95,7 +95,7 @@ export function AccountPanel({ showToast }: { showToast: ShowToast }) {
       <span className="fo-account-avatar" aria-hidden="true" />
       <div className="fo-row-copy">
         {editing ? <>
-          <input className={`fo-text-input${nameError ? ' is-error' : ''}`} type="text" maxLength={12} autoComplete="off" autoFocus aria-label="새 닉네임" aria-describedby="name-hint" value={draft}
+          <input className={`fo-text-input${nameError ? ' is-error' : ''}`} type="text" maxLength={12} autoComplete="off" autoFocus aria-label="새 닉네임" aria-describedby="name-hint" aria-invalid={Boolean(nameError)} value={draft}
             onChange={(event) => { setDraft(event.target.value); setNameError('') }} onKeyDown={(event) => { if (event.key === 'Enter') void saveName(); if (event.key === 'Escape') setEditing(false) }} />
           <small id="name-hint" className={nameError ? 'fo-hint is-error' : ''} role={nameError ? 'alert' : undefined}>{nameError || '2~12자 · 한글·영문·숫자'}</small>
         </> : <><strong className="fo-account-name">{nickname}</strong><small>Google 계정</small></>}

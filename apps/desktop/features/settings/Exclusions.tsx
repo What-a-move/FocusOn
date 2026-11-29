@@ -16,7 +16,8 @@ const SUGGESTED = ['youtube.com', 'instagram.com', 'netflix.com', 'x.com']
 const DEFAULT_HINT = { kind: '' as '' | 'error' | 'success', text: '' }
 type Kind = 'sites' | 'apps'
 type Load<T> = { status: 'loading' } | { status: 'error'; code: string } | { status: 'ready'; data: T }
-type Item = { id: string; label: string }
+type Item = { id: string; label: string; icon?: string | null }
+type Installed = InstalledApp[] | 'loading' | 'error'
 
 /**
  * 분석 제외 목록 (FocusOn-design/exclusions.html). 사이트는 서버 전체 목록(PUT 전체 교체),
@@ -26,6 +27,8 @@ export function Exclusions() {
   const [kind, setKind] = useState<Kind>('sites')
   const [sites, setSites] = useState<Load<string[]>>({ status: 'loading' })
   const [apps, setApps] = useState<Load<ExcludedApp[]>>({ status: 'loading' })
+  const [installed, setInstalled] = useState<Installed>('loading')
+  const loadingInstalled = useRef(false)
   const [saving, setSaving] = useState(false)
   const [justAdded, setJustAdded] = useState('')
   const [toast, showToast, hideToast] = useToast()
@@ -44,6 +47,17 @@ export function Exclusions() {
     setApps(result.success ? { status: 'ready', data: result.data } : { status: 'error', code: result.error.code })
   }, [])
   useEffect(() => { queueMicrotask(() => { void loadSites(); void loadApps() }) }, [loadSites, loadApps])
+  const loadInstalled = useCallback(async () => {
+    if (loadingInstalled.current) return
+    loadingInstalled.current = true
+    setInstalled((current) => current === 'error' ? 'loading' : current)
+    const result = await analysisApi.listInstalledApps()
+    setInstalled((current) => result.success ? result.data : Array.isArray(current) ? current : 'error')
+    loadingInstalled.current = false
+  }, [])
+  useEffect(() => { if (kind === 'apps') queueMicrotask(() => { void loadInstalled() }) }, [kind, loadInstalled])
+  const icons = new Map(Array.isArray(installed) ? installed.map(({ bundleId, icon }) => [bundleId, icon]) : [])
+
 
   /** 저장이 성공했을 때만 화면 목록을 바꾼다. 실패 문구를 돌려준다. */
   async function saveSites(next: string[]): Promise<string | null> {
@@ -97,10 +111,10 @@ export function Exclusions() {
             toItems={(data) => data.map((domain) => ({ id: domain, label: domain }))} onRetry={() => { void loadSites() }} onRemove={(item) => remove('sites', item.id, item.label)} />
         </section>
         : <section className="fo-ex-panel" id="apps-panel" role="tabpanel" aria-labelledby="tab-apps" key="apps">
-          <AppPicker apps={apps.status === 'ready' ? apps.data : null} saving={saving} showToast={showToast}
+          <AppPicker apps={apps.status === 'ready' ? apps.data : null} installed={installed} load={loadInstalled} saving={saving} showToast={showToast}
             onAdd={async (app) => { if (apps.status !== 'ready') return; const error = await saveApps([app, ...apps.data]); if (error) showToast({ text: error }); else { setJustAdded(app.bundleId); showToast({ text: `제외했어요 · ${app.name}` }) } }} />
           <ExclusionList view={apps} saving={saving} justAdded={justAdded} title="제외한 앱" sub="macOS 앱" empty="아직 제외한 앱이 없어요"
-            toItems={(data) => data.map((app) => ({ id: app.bundleId, label: app.name }))} onRetry={() => { void loadApps() }} onRemove={(item) => remove('apps', item.id, item.label)} />
+            toItems={(data) => data.map((app) => ({ id: app.bundleId, label: app.name, icon: icons.get(app.bundleId) }))} onRetry={() => { void loadApps() }} onRemove={(item) => remove('apps', item.id, item.label)} />
         </section>}
     </div>
     <ToastView toast={toast} onHide={hideToast} />
@@ -173,15 +187,11 @@ function SiteForm({ sites, saving, onAdd }: { sites: string[] | null; saving: bo
 }
 
 /** 앱 추가: 시안의 예시 목록 대신 이 Mac에 설치된 앱(실행 중인 앱 먼저)을 보여 준다(Issue #54와 같음). */
-function AppPicker({ apps, saving, showToast, onAdd }: { apps: ExcludedApp[] | null; saving: boolean; showToast: (toast: Toast) => void; onAdd: (app: ExcludedApp) => Promise<void> }) {
+function AppPicker({ apps, installed, load, saving, showToast, onAdd }: {
+  apps: ExcludedApp[] | null; installed: Installed; load: () => Promise<void>
+  saving: boolean; showToast: (toast: Toast) => void; onAdd: (app: ExcludedApp) => Promise<void>
+}) {
   const dialogRef = useRef<HTMLDialogElement>(null)
-  const [installed, setInstalled] = useState<InstalledApp[] | 'loading' | 'error'>('loading')
-
-  async function load() {
-    setInstalled('loading')
-    const result = await analysisApi.listInstalledApps()
-    setInstalled(result.success ? result.data : 'error')
-  }
 
   const full = (apps?.length ?? 0) >= MAX_APPS
   return <>
@@ -201,8 +211,7 @@ function AppPicker({ apps, saving, showToast, onAdd }: { apps: ExcludedApp[] | n
           const added = apps?.some((item) => item.bundleId === app.bundleId) ?? false
           return <button className="fo-app-option" type="button" key={app.bundleId} disabled={added || saving}
             onClick={() => { dialogRef.current?.close(); void onAdd({ bundleId: app.bundleId, name: app.name }) }}>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            {app.icon ? <img className="fo-item-icon" src={app.icon} alt="" /> : <span className="fo-item-icon" aria-hidden="true">{[...app.name][0]}</span>}
+            <ItemIcon icon={app.icon} label={app.name} />
             {app.name}
             {added ? <small>추가됨</small> : app.running ? <small>실행 중</small> : null}
           </button>
@@ -211,6 +220,14 @@ function AppPicker({ apps, saving, showToast, onAdd }: { apps: ExcludedApp[] | n
       <div className="fo-dialog-actions single"><button className="fo-button fo-button-ghost" type="button" onClick={() => dialogRef.current?.close()}>닫기</button></div>
     </dialog>
   </>
+}
+
+function ItemIcon({ icon, label }: Pick<Item, 'icon' | 'label'>) {
+  const [failedIcon, setFailedIcon] = useState<string | null>(null)
+  return <span className="fo-item-icon" aria-hidden="true">
+    {/* eslint-disable-next-line @next/next/no-img-element */}
+    {icon && icon !== failedIcon ? <img src={icon} alt="" onError={() => setFailedIcon(icon)} /> : [...label][0]}
+  </span>
 }
 
 function ExclusionList<T>({ view, saving, justAdded, title, sub, empty, toItems, onRetry, onRemove }: {
@@ -232,7 +249,7 @@ function ExclusionList<T>({ view, saving, justAdded, title, sub, empty, toItems,
     <div className="fo-list-head"><strong>{title}</strong></div>
     <ul className="fo-ex-list">
       {items.map((item, index) => <li className={`fo-ex-item${item.id === justAdded ? ' is-new' : ''}`} key={item.id} style={{ animationDelay: `${index * 40}ms` }}>
-        <span className="fo-item-icon" aria-hidden="true">{[...item.label][0]}</span>
+        <ItemIcon icon={item.icon} label={item.label} />
         <div className="fo-item-copy"><strong>{item.label}</strong><small>{sub}</small></div>
         <button className="fo-remove" type="button" disabled={saving} aria-label={`${item.label} 제외 풀기`}
           onClick={() => { setPending(item); dialogRef.current?.showModal() }}>제외 풀기</button>

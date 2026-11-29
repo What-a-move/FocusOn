@@ -142,6 +142,7 @@
 .fo-ex-item.is-new { animation: fo-settings-rise .55s var(--fo-pop) both, fo-ex-added 1.4s ease; }
 @keyframes fo-ex-added { 0%, 40% { background: var(--fo-gold-soft); } 100% { background: transparent; } }
 .fo-item-icon { display: grid; place-items: center; flex: 0 0 40px; width: 40px; height: 40px; border-radius: 12px; background: var(--fo-field); font-size: 16px; font-weight: 700; text-transform: uppercase; }
+.fo-item-icon img { width: 80%; height: 80%; object-fit: contain; }
 .fo-ex-item:hover .fo-item-icon { background: var(--fo-surface); }
 .fo-item-copy { flex: 1; min-width: 0; }
 .fo-item-copy strong { display: block; overflow: hidden; font-size: 16px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
@@ -193,8 +194,9 @@
 .fo-account-hero { display: flex; align-items: center; gap: 16px; }
 .fo-account-avatar { flex: 0 0 56px; width: 56px; height: 56px; border: 1.5px solid var(--fo-line); border-radius: 50%; background: var(--fo-gold-soft) url('/design/poki-floating-logo-base-v1.png') 50% 62% / 165% no-repeat; }
 .fo-account-name { font-size: 20px; }
-.fo-account-hero .fo-text-input { max-width: 320px; height: 44px; }
-.fo-account-hero small.fo-hint { display: flex; gap: 6px; align-items: center; margin-top: 6px; }
+.fo-account-hero .fo-text-input { display: block; max-width: 320px; height: 44px; padding-inline: 14px; }
+.fo-account-hero #name-hint { margin-block-start: 10px; }
+.fo-account-hero #name-hint.is-error { display: flex; align-items: center; }
 .fo-account-actions { display: flex; gap: 8px; }
 .fo-danger-zone { padding-top: 8px; border-top: 1px solid var(--fo-line); }
 .fo-danger-label { margin: 12px 0 0; color: var(--fo-muted); font-size: 13px; font-weight: 600; }
