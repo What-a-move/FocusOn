@@ -56,6 +56,8 @@
 
 ### 진행 중인 작업
 
+- #391 QA 후속으로 분석 제외 사이트에 파비콘을 표시한다. Electron에서 YouTube·X·Netflix 및 로딩 실패 시 첫 글자 대체를 확인했다.
+
 - Issue #29(2026-11-26): Desktop에서 모의 응답으로 학습 정리 상태와 노트 열기·복사를 확인했다. #129 디자인 검토용으로 대기·생성·근거 부족·완료·실패 화면을 캡처했다. 신규 사용자용 화면 분석 동의에 복습 노트 생성 목적과 저장 범위·보관 기간을 반영했다. 현재 사용자가 없어 기존 사용자 이관은 생략한다. 실제 동의·근거 저장과 30초 경계 QA는 [다음 작업](NEXT_TASK.md#issue-29-학습-정리-동의와-실제-연동-qa)에 정리했다.
 
 - [#370](https://github.com/What-a-move/FocusOn/issues/370) 집중 리포트 일시정지 표시: Desktop 조회·시간 축·실제 시각 목록을 구현했다. 서버 [#356](https://github.com/What-a-move/FocusOn/pull/356)를 반영한 테스트 환경에서 멈춤·재개·멈춘 채 종료·이전 회차·조회 재시도를 확인했다. [기획](features/report-pause-timeline-PLAN.md) · [결과](features/report-pause-timeline-REPORT.md)

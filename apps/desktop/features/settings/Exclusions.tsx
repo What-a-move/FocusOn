@@ -108,7 +108,12 @@ export function Exclusions() {
           <SiteForm sites={sites.status === 'ready' ? sites.data : null} saving={saving}
             onAdd={async (domain) => { const error = await saveSites([domain, ...(sites.status === 'ready' ? sites.data : [])]); if (!error) setJustAdded(domain); return error }} />
           <ExclusionList view={sites} saving={saving} justAdded={justAdded} title="제외한 사이트" sub="하위 도메인 포함" empty="아직 제외한 사이트가 없어요"
-            toItems={(data) => data.map((domain) => ({ id: domain, label: domain }))} onRetry={() => { void loadSites() }} onRemove={(item) => remove('sites', item.id, item.label)} />
+            toItems={(data) => data.map((domain) => ({
+              id: domain,
+              label: domain,
+              // shortcut: 표준 경로만 조회하고, 다른 아이콘 경로 지원이 필요해지면 별도로 연결한다.
+              icon: DOMAIN.test(domain) ? `https://${domain}/favicon.ico` : null,
+            }))} onRetry={() => { void loadSites() }} onRemove={(item) => remove('sites', item.id, item.label)} />
         </section>
         : <section className="fo-ex-panel" id="apps-panel" role="tabpanel" aria-labelledby="tab-apps" key="apps">
           <AppPicker apps={apps.status === 'ready' ? apps.data : null} installed={installed} load={loadInstalled} saving={saving} showToast={showToast}
@@ -226,7 +231,7 @@ function ItemIcon({ icon, label }: Pick<Item, 'icon' | 'label'>) {
   const [failedIcon, setFailedIcon] = useState<string | null>(null)
   return <span className="fo-item-icon" aria-hidden="true">
     {/* eslint-disable-next-line @next/next/no-img-element */}
-    {icon && icon !== failedIcon ? <img src={icon} alt="" onError={() => setFailedIcon(icon)} /> : [...label][0]}
+    {icon && icon !== failedIcon ? <img src={icon} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailedIcon(icon)} /> : [...label][0]}
   </span>
 }
 
