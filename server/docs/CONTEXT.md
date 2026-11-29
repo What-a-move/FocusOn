@@ -1,5 +1,9 @@
 # Backend 작업 컨텍스트
 
+## Issue #420 누적 패턴 API (2026-11-29)
+
+- `GET /api/v1/reports/patterns?days=7|30&timeZone=…`를 추가했다. 회차 요약과 같은 판정 투영으로 요일·시간대 관련/판정 시간과 첫 이탈 표본을 집계한다. 할 일 종류(`goalTypes`)는 분류가 없어 빈 배열이다. DB 변경 없음.
+
 ## Issue #421 관측 맥락 Chrome 보호 상태 (2026-11-29)
 
 - `GET .../observation-context`에 `chromeGuard`를 붙였다. 유효한 Extension 전경의 현재 관측으로 CLEAR·EXCLUDED_SITE·PRIVACY_BLOCKED를 정하고 lease 남은 시간을 준다. DB 변경 없음.

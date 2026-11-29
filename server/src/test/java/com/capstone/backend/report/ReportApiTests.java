@@ -119,6 +119,46 @@ class ReportApiTests {
         .andExpect(jsonPath("$.data.sessions").isEmpty());
   }
 
+  /** 누적 패턴은 기간 안 종료 회차만 세고 집계값만 돌려준다(#420). */
+  @Test
+  void patternsCountEndedSessionsInWindowWithoutRawFields() throws Exception {
+    var owner = identity(DeviceType.DESKTOP);
+    LocalDate today = LocalDate.now(java.time.ZoneId.of("Asia/Seoul"));
+    terminalOn(owner, today);
+    terminalOn(owner, today.minusDays(6));
+    terminalOn(owner, today.minusDays(7));
+    terminalOn(identity(DeviceType.DESKTOP), today);
+    entities.flush();
+
+    String body = mvc.perform(get("/api/v1/reports/patterns").param("days", "7")
+            .param("timeZone", "Asia/Seoul").header("Authorization", owner.token())
+            .header("X-Device-Id", owner.device().getId()))
+        .andExpect(status().isOk()).andExpect(jsonPath("$.data.sessionCount").value(2))
+        .andExpect(jsonPath("$.data.timeSlots").isEmpty())
+        .andExpect(jsonPath("$.data.goalTypes").isEmpty())
+        .andExpect(jsonPath("$.data.firstOffTaskMs").isEmpty())
+        .andExpect(jsonPath("$.data.previousFirstOffTaskMs").isEmpty())
+        .andReturn().getResponse().getContentAsString();
+    org.junit.jupiter.api.Assertions.assertFalse(body.contains("리포트 목표"));
+    org.junit.jupiter.api.Assertions.assertFalse(body.contains("sessionId"));
+
+    for (var days : new String[] {"", "14", "7.0"}) {
+      mvc.perform(get("/api/v1/reports/patterns").param("days", days)
+              .param("timeZone", "Asia/Seoul").header("Authorization", owner.token())
+              .header("X-Device-Id", owner.device().getId()))
+          .andExpect(status().isBadRequest())
+          .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+    }
+    mvc.perform(get("/api/v1/reports/patterns").param("days", "30")
+            .header("Authorization", owner.token()).header("X-Device-Id", owner.device().getId()))
+        .andExpect(status().isBadRequest());
+    var extension = identity(DeviceType.CHROME_EXTENSION);
+    mvc.perform(get("/api/v1/reports/patterns").param("days", "30")
+            .param("timeZone", "Asia/Seoul").header("Authorization", extension.token())
+            .header("X-Device-Id", extension.device().getId()))
+        .andExpect(status().isForbidden());
+  }
+
   private Identity identity(DeviceType type) {
     var user = new UserEntity();
     entities.persist(user);
@@ -167,6 +207,19 @@ class ReportApiTests {
     ReflectionTestUtils.setField(session, "status", SessionStatus.ENDED);
     ReflectionTestUtils.setField(session, "accumulatedActiveMs", activeMs);
     ReflectionTestUtils.setField(session, "endedAt", now.plusSeconds(60));
+    entities.persist(session);
+  }
+
+  private void terminalOn(Identity identity, LocalDate date) {
+    var start = date.atTime(10, 0).atZone(java.time.ZoneId.of("Asia/Seoul")).toInstant();
+    var goal = GoalEntity.create(identity.user(), "리포트 목표",
+        GoalEntity.ConfirmationSource.MANUAL_CONFIRMED, start);
+    entities.persist(goal);
+    var session = LearningSessionEntity.create(identity.user(), goal, identity.device(),
+        300000, "Asia/Seoul", date, "{}", "v1", start);
+    ReflectionTestUtils.setField(session, "status", SessionStatus.ENDED);
+    ReflectionTestUtils.setField(session, "accumulatedActiveMs", 60000L);
+    ReflectionTestUtils.setField(session, "endedAt", start.plusSeconds(60));
     entities.persist(session);
   }
 
