@@ -75,8 +75,8 @@ public interface LearningSummaryRepository extends JpaRepository<LearningSummary
    * GENERATING 상태를 확인하므로 철회 전에 읽은 근거로 READY를 저장하지 못한다(#415).
    */
   @Modifying(clearAutomatically = true, flushAutomatically = true)
-  @Query("update LearningSummaryEntity s set s.status = :closed, s.errorCode = 'CONSENT_WITHDRAWN', "
-      + "s.leaseUntil = null, s.nextAttemptAt = null, s.updatedAt = :now "
+  @Query("update LearningSummaryEntity s set s.status = :closed, "
+      + "s.errorCode = 'CONSENT_WITHDRAWN', s.leaseUntil = null, s.nextAttemptAt = null, s.updatedAt = :now "
       + "where s.status in :open and s.sessionId in ("
       + "select l.id from LearningSessionEntity l where l.user.id = :userId)")
   int closeOpenForUser(@Param("userId") long userId,
