@@ -1,5 +1,10 @@
 # Backend 다음 작업
 
+## Issue #417 회차 요약 판정별 시간·흐름 (2026-11-29)
+
+- Desktop #401·#403·#407: 실제 회차로 판정별 시간 합과 흐름 구간을 확인한다.
+- 문서 오너: Notion 세션 요약 명세에 `activityTimeline`·`goalFocusTimes` 추가.
+
 ## Issue #416 학습 정리 AI 계약 맞춤 (2026-11-29)
 
 - 팀 결정(2026-11-29): **A. AI가 개념 이름만으로 정리**. AI가 `observation`을 선택값으로 바꿔 배포하면 서버의 고정 관찰 문장(`LearningSummaryWorker.observation`)을 빼고 `concept`만 보낸다. DATA_PRIVACY는 바꾸지 않는다.

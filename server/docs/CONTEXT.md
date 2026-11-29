@@ -1,5 +1,9 @@
 # Backend 작업 컨텍스트
 
+## Issue #417 회차 요약 판정별 시간·흐름 (2026-11-29)
+
+- 종료 요약에 판정별 시간 3종, `activityTimeline`, `goalFocusTimes`를 붙였다. 저장된 분석 기록을 순수 계산(`SessionActivityProjection`)으로 펼친다. DB 변경 없음.
+
 ## Issue #416 학습 정리 AI 계약 맞춤 (2026-11-29)
 
 - AI PR #414 형식으로 요청 `{sessionId, goalSnapshot, recordConsent, reviewEvidence[{concept, observation}]}`, 응답 `{status, summary{...}}`을 맞췄다. AI `INSUFFICIENT_DATA`는 같은 상태로, 422는 재시도 없이 FAILED로 끝낸다.

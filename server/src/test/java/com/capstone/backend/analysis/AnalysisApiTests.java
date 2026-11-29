@@ -855,6 +855,31 @@ class AnalysisApiTests {
         .map(LearningReviewEvidenceEntity::getConceptLabel).toList());
   }
 
+  /** 종료 요약은 저장된 판정을 시간 구간·할 일별 시간으로 돌려준다(#417). */
+  @Test
+  void summaryProjectsVerdictsIntoActivityAndGoalTime() throws Exception {
+    var f = fixture();
+    Instant observed = Instant.now().minusSeconds(120).truncatedTo(ChronoUnit.MILLIS);
+    when(ai.analyze(any(), any(), anyLong())).thenReturn(matched(f.goalId()));
+    analyze(f, ordered(ContentSource.CHROME_DOM, 1, 1L, observed, null));
+    Instant end = observed.plusSeconds(90);
+    tx.executeWithoutResult(ignored -> sessions.findById(f.sessionId()).orElseThrow()
+        .end(end, 90_000));
+
+    mvc.perform(get("/api/v1/sessions/" + f.sessionId() + "/summary")
+            .header("Authorization", "Bearer " + f.login().accessToken()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.relatedDurationMs").value(90_000))
+        .andExpect(jsonPath("$.data.unrelatedDurationMs").value(0))
+        .andExpect(jsonPath("$.data.uncertainDurationMs").value(0))
+        .andExpect(jsonPath("$.data.activityTimeline.length()").value(1))
+        .andExpect(jsonPath("$.data.activityTimeline[0].relation").value("RELATED"))
+        .andExpect(jsonPath("$.data.activityTimeline[0].startedAt").value(observed.toString()))
+        .andExpect(jsonPath("$.data.activityTimeline[0].endedAt").value(end.toString()))
+        .andExpect(jsonPath("$.data.goalFocusTimes[0].goalId").value(Long.toString(f.goalId())))
+        .andExpect(jsonPath("$.data.goalFocusTimes[0].matchedActiveMs").value(90_000));
+  }
+
   /** 필수 동의를 철회하면 그 사용자의 저장된 근거만 즉시 지운다(#415). */
   @ParameterizedTest
   @EnumSource(value = ConsentType.class, names = {
