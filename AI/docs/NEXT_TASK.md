@@ -135,3 +135,12 @@ Server → AI에서는 인증된 세션·목표·실행 문맥을 조회해 `Ver
 - **44건 평가셋 정량 검증 및 임계값 튜닝**: 평가 원자료(`--data`, `results.csv` 등)와 실제 `TYPESAFE_API_KEY`가 있는 환경에서 `MatchConfig`(`w_jev`, `jev_veto_threshold`, `jev_match_min`, `e5_min_floor`, `combined_match_floor`, `jev_far_min`)를 튜닝한다. (목표: 잘못된 연결 ≤ 2건, 올바른 연결 ≥ 13/14, 올바른 FAR ≥ 10/14, 잘못된 FAR ≤ 1건)
 - **구형 `TopicBank` 테스트 정리**: `AI/tests/test_fastapi_analysis.py` 내 구 `TopicBank` 및 동기 `create_app` 가정 테스트 18건은 `jev_goal_matcher_factory` 주입 또는 새 `goal_match` 계약에 맞게 정리한다.
 - **환경 의존성 확인**: `AI/requirements.txt`의 `scikit-learn==1.9.0`이 설치된 환경에서 실제 `ActivityClassifier` 초기화 및 E5 모델 로드 회귀 테스트를 실행한다.
+
+
+### Chrome `TAB_META` `MATCHED` 시 노트용 DOM 보충 연동 (Extension · Server 전달 사항)
+
+- **대상 파일(AI 외 영역, 담당팀 수정 필요)**:
+  - Chrome Extension: `apps/extension/extension/background/tab-analyzer.ts` (`TabAnalyzer.check`) 및 `RunResult` 타입
+  - Spring Server: `/api/v1/sessions/{sessionId}/analysis-runs` 응답 DTO에 `matchStatus`, `reviewEvidence` 전달 확인
+- **합의 조건**: `TAB_META` 응답이 `matchStatus == "MATCHED"`이고 `reviewEvidence`가 빈 배열(`[]`)일 때, 같은 탭·세션 상태(`stillShowing`)가 유지되면 Extension이 `CHROME_DOM`을 **1회만** 보충 전송한다.
+- **판정 우선순위**: 보충된 `CHROME_DOM` 결과로 최종 판정 및 `reviewEvidence`를 함께 갱신하되, DOM 읽기 실패/차단 시 기존 `TAB_META`의 `MATCHED` 판정을 유지하고 재보충 루프를 돌지 않는다.

@@ -341,3 +341,40 @@ def test_review_concept_extracts_from_goal_profile_and_text_without_topic_bank()
     content2 = _content(source=ContentSource.DESKTOP_APP_OCR, text=body2, page_title="React 상태")
     payload2 = {"contentSource": "DESKTOP_APP_OCR", "metadata": {"pageTitle": "React 상태"}, "contentPayload": {"text": body2}}
     assert review_concept(classifier, content2, payload2, goal_no_profile) == "React useState"
+
+
+def test_tab_meta_matched_returns_empty_evidence_then_dom_supplement_extracts_concept():
+    from fastapi.testclient import TestClient
+    from AI.src.main import create_app
+
+    KEY = "local-test-key-only-0123456789abcdef"
+    HEADERS = {"Authorization": f"Bearer {KEY}"}
+    base_payload = json.loads((Path(__file__).parents[1] / "examples/analysis-reception.json").read_text())
+
+    classifier = FakeClassifier({"JWT 인증 구현": 0.90})
+    jev = FakeJevJudge(JevGoalMatchResult(goal_scores={"goal-demo": 0.90}, different_study_topic=0.05))
+
+    # Step 1: TAB_META MATCHED -> reviewEvidence is [] (signals FE to supplement DOM once)
+    tab_req = json.loads(json.dumps(base_payload))
+    tab_req["request"]["contentSource"] = tab_req["context"]["contentSource"] = "TAB_META"
+    tab_req["request"].pop("contentPayload", None)
+
+    # Step 2: Follow-up CHROME_DOM -> extracts reviewEvidence concept
+    dom_req = json.loads(json.dumps(base_payload))
+    dom_req["request"]["sequence"] = dom_req["context"]["sequence"] = 2
+    dom_req["request"]["contentSource"] = dom_req["context"]["contentSource"] = "CHROME_DOM"
+    dom_req["request"]["contentPayload"]["text"] = (
+        "JWT 인증 구현 시 서명 검증과 만료 시간 확인이 필수입니다. " + LONG_BODY
+    )
+
+    with TestClient(
+        create_app(api_key=KEY, classifier_factory=lambda: classifier, jev_goal_matcher_factory=lambda: jev)
+    ) as client:
+        tab_res = client.post("/internal/v1/analysis-runs", json=tab_req, headers=HEADERS).json()
+        dom_res = client.post("/internal/v1/analysis-runs", json=dom_req, headers=HEADERS).json()
+
+    assert (tab_res["decision"], tab_res["matchStatus"], tab_res["reviewEvidence"]) == (
+        "RELATED", "MATCHED", []
+    )
+    assert (dom_res["decision"], dom_res["matchStatus"]) == ("RELATED", "MATCHED")
+    assert dom_res["reviewEvidence"] == [{"conceptLabel": "JWT 인증", "evidenceType": "CONCEPT"}]
