@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { app, BrowserWindow, ipcMain, Menu, nativeTheme, net, Notification, powerMonitor, protocol, screen, shell } from 'electron'
+import { app, BrowserWindow, ipcMain, Menu, nativeImage, nativeTheme, net, Notification, powerMonitor, protocol, screen, shell, Tray } from 'electron'
 import {
   APP_HOST,
   DEV_RENDERER_URL,
@@ -21,6 +21,8 @@ import { mediaStatus, registerPermissionIpc } from './permission-ipc.cjs'
 import { OnboardingService } from './onboarding-service.cjs'
 import { registerOnboardingIpc } from './onboarding-ipc.cjs'
 import { ReportService, registerReportIpc } from './report-ipc.cjs'
+import { ProgressSurfaces, progressMenuLines } from './progress-surfaces.cjs'
+import { createWidgetPublisher } from './widget-publisher.cjs'
 import { GoalService, registerGoalIpc } from './goal-ipc.cjs'
 import { SessionService, registerSessionIpc } from './session-ipc.cjs'
 import { NotificationReadiness } from './notification-readiness.cjs'
@@ -62,9 +64,11 @@ if (!hasSingleInstanceLock) {
   let mainWindow: BrowserWindow | null = null
   let sessionRuntime: SessionRuntime | null = null
   let isQuitting = false
+  let progressSurfaces: ProgressSurfaces | null = null
   const authStore = new AuthSessionStore((snapshot) => {
     // 로그아웃하면 Main에 남은 세션 타이머를 비운다.
     if (snapshot.status === 'SIGNED_OUT') sessionRuntime?.reset()
+    progressSurfaces?.setAuth(snapshot)
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send(AUTH_CHANNELS.sessionChanged, snapshot)
     }
@@ -185,6 +189,11 @@ if (!hasSingleInstanceLock) {
   })
   app.on('second-instance', () => showMainWindow())
   app.on('activate', () => showMainWindow())
+  app.on('open-url', (event, url) => {
+    if (url !== 'focuson://progress') return
+    event.preventDefault()
+    void app.whenReady().then(showMainWindow)
+  })
 
   void app.whenReady().then(() => {
     // 모듈 연동 로그 (Notion 모듈 연동 로깅 규칙). 개발 중에는 터미널에도 찍는다.
@@ -238,7 +247,7 @@ if (!hasSingleInstanceLock) {
     // 화면 모드는 창을 만들기 전에 적용해야 첫 화면부터 맞는 색으로 그린다.
     const themePreference = new ThemePreference(path.join(app.getPath('userData'), 'preferences.json'))
     nativeTheme.themeSource = themePreference.read()
-    registerSettingsIpc(() => mainWindow, rendererUrl, authService ? new SettingsService(authService) : null, {
+    registerSettingsIpc(() => mainWindow, rendererUrl, authService ? new SettingsService(authService, () => { void progressSurfaces?.refresh(true) }) : null, {
       get: () => nativeTheme.themeSource,
       set: (theme) => { themePreference.write(theme); nativeTheme.themeSource = theme },
     })
@@ -247,7 +256,28 @@ if (!hasSingleInstanceLock) {
     registerPermissionIpc(() => mainWindow, rendererUrl, notificationReadiness, { issue: () => cameraMonitor.issue(), clear: () => cameraMonitor.clearIssue() })
     // [주의] 화면 기록 준비 상태는 Renderer 주장이 아니라 Main이 macOS에서 직접 확인한 값으로 서버에 보낸다.
     registerOnboardingIpc(() => mainWindow, rendererUrl, authService ? new OnboardingService(authService, () => mediaStatus('screen') === 'granted') : null)
-    registerReportIpc(() => mainWindow, rendererUrl, authService ? new ReportService(authService) : null)
+    const reportService = authService ? new ReportService(authService) : null
+    registerReportIpc(() => mainWindow, rendererUrl, reportService)
+    if (process.platform === 'darwin' && reportService) {
+      const icon = nativeImage.createFromPath(path.join(app.isPackaged ? process.resourcesPath : path.join(app.getAppPath(), 'resources'), 'focuson-statusTemplate.png'))
+      icon.setTemplateImage(true)
+      const tray = new Tray(icon)
+      tray.setToolTip('FocusOn')
+      progressSurfaces = new ProgressSurfaces(reportService, (view) => {
+        tray.setContextMenu(Menu.buildFromTemplate([
+          ...progressMenuLines(view).map((label) => ({ label, enabled: false })),
+          { type: 'separator' },
+          { label: 'FocusOn 열기', click: showMainWindow },
+          { label: 'FocusOn 종료', role: 'quit' },
+        ]))
+      }, app.isPackaged ? createWidgetPublisher(process.resourcesPath) : () => {})
+      progressSurfaces.setAuth(authStore.getSnapshot())
+      const refresh = () => { void progressSurfaces?.refresh() }
+      app.on('browser-window-focus', refresh)
+      powerMonitor.on('resume', refresh)
+      const poll = setInterval(refresh, 60_000)
+      app.once('will-quit', () => { clearInterval(poll); tray.destroy() })
+    }
     registerGoalIpc(() => mainWindow, rendererUrl, authService ? new GoalService(authService) : null)
     const sessionReady = { screen: () => mediaStatus('screen') === 'granted', notification: () => notificationReadiness.isConfirmed() }
     let lastSession: SessionSnapshot | null = null
@@ -257,6 +287,10 @@ if (!hasSingleInstanceLock) {
       if (disconnected) void showFloating(disconnected)
       else if (pendingShow && (snapshot?.status !== 'RUNNING' || snapshot.sessionId !== lastSession?.sessionId || pendingShow.interventionId === DISCONNECTED_ID)) hideFloating()
       if (!snapshot || snapshot.status === 'ENDED' || snapshot.status === 'ABANDONED' || snapshot.sessionId !== lastSession?.sessionId) watcher?.reset()
+      if ((snapshot?.status === 'ENDED' || snapshot?.status === 'ABANDONED')
+        && (lastSession?.sessionId !== snapshot.sessionId || lastSession.status !== snapshot.status)) {
+        void progressSurfaces?.refresh(true)
+      }
       lastSession = snapshot
     }, sessionReady) : null
     const runtime = sessionRuntime
