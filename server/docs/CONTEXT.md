@@ -1,5 +1,10 @@
 # Backend 작업 컨텍스트
 
+## Issue #416 학습 정리 AI 계약 맞춤 (2026-11-29)
+
+- AI PR #414 형식으로 요청 `{sessionId, goalSnapshot, recordConsent, reviewEvidence[{concept, observation}]}`, 응답 `{status, summary{...}}`을 맞췄다. AI `INSUFFICIENT_DATA`는 같은 상태로, 422는 재시도 없이 FAILED로 끝낸다.
+- `observation`은 화면 본문이 없어 개념 이름으로 만든 고정 문장을 보낸다(임시, 팀 결정 대기).
+
 ## Issue #383 학습 메신저 보호와 이탈 집계 (2026-11-28)
 
 - `MESSENGER` 보호 입력을 받아 AI 호출 없이 공개 `PRIVACY_BLOCKED / SKIPPED`를 유지한다. 분석 행의 `messenger_scope`에는 선택 여부만 남긴다(V38).

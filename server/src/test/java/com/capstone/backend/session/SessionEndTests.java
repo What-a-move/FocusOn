@@ -425,6 +425,24 @@ class SessionEndTests {
         org.mockito.ArgumentMatchers.eq(Long.parseLong(ended.fixture().id())), any(), any(), any());
   }
 
+  /** AI 근거 부족은 INSUFFICIENT_DATA로, 입력 거절(422)은 재시도 없이 FAILED로 끝난다(#416). */
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.CsvSource({
+      "AI_INSUFFICIENT_DATA, INSUFFICIENT_DATA", "AI_INVALID_INPUT, FAILED"})
+  void aiTerminalOutcomesAreNotRetried(String code, String expected) throws Exception {
+    var ended = ended();
+    insertEvidence(ended, "인덱스 범위 스캔", "a");
+    insertEvidence(ended, "커버링 인덱스", "b");
+    when(ai.generate(any(), org.mockito.ArgumentMatchers.anyLong(), any(), any(), any()))
+        .thenThrow(new LearningSummaryAiClient.AiFailure(code));
+    java.time.Instant first = ended.endedAt().plusSeconds(31);
+    worker.processDue(first);
+    assertSummary(ended, expected, 1);
+    worker.processDue(first.plusSeconds(3600));
+    org.mockito.Mockito.verify(ai, org.mockito.Mockito.times(1)).generate(any(),
+        org.mockito.ArgumentMatchers.eq(Long.parseLong(ended.fixture().id())), any(), any(), any());
+  }
+
   /** AI 호출이 21초 걸려 실패하면 1분 재시도는 실패 시각부터 센다. */
   @Test
   void retryDelayStartsWhenAttemptFails() throws Exception {
