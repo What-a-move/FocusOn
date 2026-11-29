@@ -65,21 +65,18 @@ Issue Branch에서 작업한 PR의 대상은 `dev`로 설정한다. PR에는 작
 
 ### Desktop PR QA 빌드
 
-1. Desktop PR을 열거나 수정 커밋을 푸시할 때, 또는 테스트할 브랜치나 앱 코드가 바뀔 때마다 그 커밋으로 macOS 앱을 새로 빌드한다.
-2. PR을 테스트할 때는 GitHub에 올라간 최신 PR 커밋(`gh pr view <번호> --json headRefOid`)과 빌드한 커밋이 같은지 확인한다. 빌드 폴더 이름에는 PR 번호와 짧은 SHA를 넣는다. 예: `release/FocusOn-QA-351-93210fb`.
+1. Desktop PR을 열거나 변경 커밋을 푸시할 때, 또는 QA 대상 브랜치·앱 코드가 달라질 때 해당 커밋으로 macOS QA 앱을 새로 빌드한다. 먼저 `gh pr view <PR> --json headRefOid`로 원격 HEAD를 확인하고 `git rev-parse HEAD`와 대조한다. 빌드 폴더에 PR 번호와 짧은 SHA를 넣고, 빌드한 전체 SHA·번들의 절대 경로·`Contents/Resources/app.asar` SHA-256을 빌드 폴더에 기록한다. 기존 빌드를 재사용할 때도 패키지 내부나 빌드 기록을 검증한다.
+2. 진행 중인 집중이나 저장이 끝난 뒤 프로젝트의 이전 QA 앱을 정상 종료한다. Launch Services에서 같은 번들 ID(`com.focuson.desktop`)로 등록된 앱을 **경로별로** 조회한다. 다른 worktree와 보관 폴더도 확인한다. 다른 경로의 프로젝트 QA 복사본은 실제 절대 경로를 지정해 `lsregister -u`로 등록 해제한다. 반복해서 열리는 종료된 빌드는 등록 해제 후 `FocusOn.app.disabled`로 이름을 바꿔 보관한다. 사용자 데이터·Keychain·macOS 권한 DB와 프로젝트 외 설치 앱은 건드리지 않는다.
+3. 대상 `.app`을 `lsregister -f "<검증한 절대 경로>"`로 등록한 뒤 `open -n -a "<검증한 절대 경로>"`로 실행한다. QA 앱 실행에는 이름 검색이나 Dock·Spotlight·위젯을 사용하지 않는다. macOS 기본 선택은 아래 명령으로 별도 확인한다. 기본 경로와 대상이 다르면 권한 설정 단계로 넘어가기 전에 경합을 해결한다.
 
    ```bash
-   pnpm build &&
-     node --env-file=.env scripts/write-build-config.cjs &&
-     pnpm exec electron-builder --mac --arm64 --dir \
-       --config.directories.output="release/FocusOn-QA-<PR>-$(git rev-parse --short HEAD)"
+   swift -e 'import AppKit; let id = "com.focuson.desktop"; print("default:", NSWorkspace.shared.urlForApplication(withBundleIdentifier: id)?.path ?? "(none)"); NSWorkspace.shared.urlsForApplications(withBundleIdentifier: id).forEach { print("candidate:", $0.path) }'
    ```
 
-3. 실행 중인 앱에 집중 세션이나 저장 중인 작업이 있는지 확인한다. 진행 중이면 사용자에게 알리고, 끝낼 수 있는 상태면 기존 앱을 정상 종료한다.
-4. 이전 빌드는 실행 경로에서 `release/retired-builds/`로 옮기고 새 `.app`을 직접 실행한다. 사용자 데이터와 Keychain 로그인 정보는 지우지 않는다.
-5. 실행 뒤 프로세스의 실제 실행 경로가 새 앱 번들과 같은지 확인한다. 같은 이름의 이전 앱이 열릴 수 있으므로, 이 확인을 마쳐야 전환 완료로 본다.
-6. 새 빌드에서 화면 기록·알림 권한을 다시 허용해야 하면 그 상태를 알린다. 설치·실행 확인과 실제 기능 테스트 결과는 따로 기록한다.
-7. 끝나면 PR 번호, 커밋 SHA, 실행한 앱의 전체 경로, 확인한 항목을 짧게 알린다.
+4. OS 프로세스의 PID와 실제 실행 경로(`proc_pidpath`)가 대상 번들의 `Contents/MacOS/FocusOn`과 일치하는지 확인한다. **권한 테스트는 앱이 종료된 상태에서 macOS 기본 선택도 확인하고, 통제된 재실행에서 같은 경로가 뜨는 것까지 확인한다.** 시스템 설정의 ‘종료 및 다시 열기’ 이후에도 PID와 경로를 다시 대조한다. 경로나 커밋이 달라지면 그 실행에서 한 QA를 무효로 하고 수정 후 다시 시작한다.
+5. 앱을 전달할 때 PR 번호, 원격 HEAD SHA, 실제 실행한 `.app` 절대 경로와 확인한 항목을 기록한다. 서명 상태·권한 재허용·실제 기능 QA 상태는 각각 확인한 사실대로 적는다.
+
+[macOS 권한 재실행 장애 기록](../apps/desktop/docs/features/qa-macos-switch-relaunch-ERROR.md)
 
 ## Merge 후
 
