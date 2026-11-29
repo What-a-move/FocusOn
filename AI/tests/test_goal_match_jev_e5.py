@@ -319,3 +319,25 @@ def test_evaluator_counts_wrong_goal_match_and_far_missed_as_match():
     assert metrics["expectedFarTotal"] == 1
     assert metrics["correctFar"] == 0
     assert metrics["wrongFar"] == 0
+
+
+def test_review_concept_extracts_from_goal_profile_and_text_without_topic_bank():
+    from AI.src.models.screen_activity.goal_match import review_concept
+
+    classifier = FakeClassifier({})
+    goal_with_profile = _goal(
+        "g1",
+        "MongoDB aggregation 파이프라인으로 집계하기",
+        main_topic="집계 파이프라인",
+        core_topics=("$match 스테이지", "$group 스테이지"),
+    )
+    body = "MongoDB에서 $group 스테이지를 사용하면 문서들을 특정 키로 묶어 합계나 평균을 계산할 수 있습니다. " + LONG_BODY
+    content = _content(text=body, page_title="MongoDB 집계")
+    payload = {"contentSource": "CHROME_DOM", "metadata": {"pageTitle": "MongoDB 집계"}, "contentPayload": {"text": body}}
+    assert review_concept(classifier, content, payload, goal_with_profile) == "$group 스테이지"
+
+    goal_no_profile = _goal("g2", "React useState 사용법")
+    body2 = "함수형 컴포넌트에서 react usestate를 호출하면 상태 값과 갱신 함수를 얻을 수 있습니다. " + LONG_BODY
+    content2 = _content(source=ContentSource.DESKTOP_APP_OCR, text=body2, page_title="React 상태")
+    payload2 = {"contentSource": "DESKTOP_APP_OCR", "metadata": {"pageTitle": "React 상태"}, "contentPayload": {"text": body2}}
+    assert review_concept(classifier, content2, payload2, goal_no_profile) == "React useState"

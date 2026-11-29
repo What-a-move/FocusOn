@@ -342,8 +342,6 @@ def test_review_evidence_requires_matched_goal_and_observed_concept(
             "React useState\n" + body_prefix + "React useEffect를 비교합니다. " + LONG_BODY
         )
     model = FixedScores(similarities={goal: goal_score})
-    model.topic_bank = TopicBank([(0., 0., 1.)], [(0., 0., 1.)],
-                                topics=["React useState", "React useEffect"])
     jev = FixedJev(
         {"goal-demo": 0.90 if status == "MATCHED" else 0.20},
         different_study_topic=0.88 if status == "FAR" else 0.10,

@@ -4,7 +4,9 @@ from __future__ import annotations
 import asyncio
 from dataclasses import dataclass
 import math
+import re
 from typing import Any, Literal, Sequence
+import unicodedata
 
 from starlette.concurrency import run_in_threadpool
 
@@ -58,11 +60,52 @@ def _clean_body_payload(payload: dict[str, Any], content) -> dict[str, Any]:
     return {**payload, "contentPayload": {"text": body}}
 
 
+_CONCEPT_STOPWORDS = frozenset({
+    "공부", "학습", "실습", "이해", "연습", "구현", "정리", "사용", "사용법", "활용", "방법",
+    "기초", "기본", "원리", "개념", "작성", "비교", "분석", "테스트", "예제", "만들기",
+    "하기", "알아보기", "파악", "설정", "관리", "모듈", "코드", "문서", "자료",
+    "study", "learn", "learning", "using", "use", "guide", "tutorial", "basics",
+})
+_TRAILING_PARTICLE = re.compile(r"(?:은|는|이|가|을|를|의|에|에서|로|으로|와|과|도)$")
+_PARTICLE_MATCH_SUFFIX = r"(?:은|는|이|가|을|를|의|에|에서|로|으로|와|과|도)?"
+
+
+def _concept_candidates(goal) -> tuple[str, ...]:
+    """Extract ordered concept candidates from goal profile and goal text."""
+    candidates: list[str] = []
+    profile = getattr(goal, "profile", None)
+    if profile is not None:
+        candidates.extend(getattr(profile, "core_topics", ()) or ())
+        if getattr(profile, "main_topic", ""):
+            candidates.append(profile.main_topic)
+
+    raw_tokens = [
+        _TRAILING_PARTICLE.sub("", token.strip())
+        for token in unicodedata.normalize("NFC", goal.text).split()
+    ]
+    clean_tokens = [
+        token for token in raw_tokens
+        if token and token.casefold() not in _CONCEPT_STOPWORDS
+    ]
+    # Prefer the full cleaned goal phrase when profile topics are absent,
+    # avoiding false positives on a broad single brand word such as "React".
+    if clean_tokens:
+        candidates.append(" ".join(clean_tokens))
+
+    unique: list[str] = []
+    seen: set[str] = set()
+    for item in candidates:
+        normalized = unicodedata.normalize("NFC", item).strip()
+        key = normalized.casefold()
+        if len(normalized) < 2 or len(normalized) > 40 or key in _CONCEPT_STOPWORDS or key in seen:
+            continue
+        seen.add(key)
+        unique.append(normalized)
+    return tuple(sorted(unique, key=lambda label: (-len(label), label)))
+
+
 def review_concept(classifier, content, payload, goal) -> str | None:
-    """Return a concept label only when a legacy topic bank is explicitly attached."""
-    topic_bank = getattr(classifier, "topic_bank", None)
-    if topic_bank is None or not hasattr(topic_bank, "observed_concept"):
-        return None
+    """Return a goal/profile concept observed in a complete DOM or OCR body."""
     if (content.content_source not in {ContentSource.CHROME_DOM, ContentSource.DESKTOP_APP_OCR}
             or content.extraction_status is not ExtractionStatus.SUCCESS):
         return None
@@ -70,7 +113,22 @@ def review_concept(classifier, content, payload, goal) -> str | None:
     body = text.removeprefix(title).strip()
     if len(body) < MIN_BODY_CHARS:
         return None
-    return topic_bank.observed_concept(body, _match_terms(goal))
+
+    topic_bank = getattr(classifier, "topic_bank", None)
+    if topic_bank is not None and hasattr(topic_bank, "observed_concept"):
+        matched = topic_bank.observed_concept(body, _match_terms(goal))
+        if matched:
+            return matched
+
+    normalized_body = unicodedata.normalize("NFC", body).casefold()
+    for label in _concept_candidates(goal):
+        term = label.casefold()
+        if term not in normalized_body:
+            continue
+        pattern = rf"(?<!\w){re.escape(term)}{_PARTICLE_MATCH_SUFFIX}(?!\w)"
+        if re.search(pattern, normalized_body):
+            return label
+    return None
 
 
 @dataclass(frozen=True, slots=True)
