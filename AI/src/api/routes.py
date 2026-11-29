@@ -4,7 +4,7 @@ import logging
 import re
 import secrets
 from time import perf_counter
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Header, HTTPException, Request, Security
@@ -216,3 +216,106 @@ async def generate_confirmed_profile(
         raise HTTPException(503, "AI_UNAVAILABLE") from None
     finally:
         await generator.aclose()
+
+
+class LearningSummaryEvidenceInput(InternalSchema):
+    concept: str = Field(min_length=1, max_length=120, repr=False)
+    observation: str = Field(min_length=1, max_length=2_000, repr=False)
+    label: Literal["RELATED", "SUPPORTING", "OFF_TASK", "UNCERTAIN", "UNRELATED"] = "RELATED"
+    page_type: str = Field(default="DOCUMENTATION", alias="pageType", min_length=1, max_length=64)
+
+
+class LearningSummaryRequest(InternalSchema):
+    session_id: str = Field(alias="sessionId", min_length=1, max_length=128)
+    goal_snapshot: str = Field(alias="goalSnapshot", min_length=2, max_length=40, repr=False)
+    record_consent: bool = Field(alias="recordConsent")
+    review_evidence: list[LearningSummaryEvidenceInput] = Field(alias="reviewEvidence", max_length=30, repr=False)
+
+
+class LearningSummaryConceptOutput(InternalSchema):
+    name: str
+    brief_explanation: str = Field(alias="briefExplanation")
+    session_evidence: str = Field(alias="sessionEvidence")
+
+
+class LearningSummaryPayloadOutput(InternalSchema):
+    overview: str
+    key_concepts: list[LearningSummaryConceptOutput] = Field(alias="keyConcepts")
+    next_start_prompt: str = Field(alias="nextStartPrompt")
+
+
+class LearningSummaryResponse(InternalSchema):
+    status: Literal["READY", "INSUFFICIENT_DATA"]
+    summary: LearningSummaryPayloadOutput | None = None
+    accepted_count: int = Field(alias="acceptedCount")
+    failure_codes: list[str] = Field(default_factory=list, alias="failureCodes")
+    model_version: str = Field(alias="modelVersion")
+    prompt_version: str = Field(alias="promptVersion")
+    model_config = {"serialize_by_alias": True}
+
+
+@router.post("/internal/v1/learning-summaries", response_model=LearningSummaryResponse,
+             dependencies=[Security(require_backend)])
+async def create_learning_summary(
+    body: LearningSummaryRequest,
+    request: Request,
+    trace_header: Annotated[str | None, Header(alias="X-Trace-Id")] = None,
+) -> LearningSummaryResponse:
+    """Generate a grounded session learning summary from validated reviewEvidence."""
+    from ..learning_summary_demo import DemoEvidence
+    from ..learning_summary_openai import (
+        DEFAULT_MODEL,
+        PROMPT_VERSION,
+        generate_synthetic_evidence_summary,
+    )
+
+    try:
+        trace_id = str(UUID(trace_header)) if trace_header and len(trace_header) == 36 else None
+    except ValueError:
+        trace_id = None
+    log_fields = {"module": "ai", "component": "learning-summary", "traceId": trace_id,
+                  "path": "/internal/v1/learning-summaries"}
+    started = perf_counter()
+    log_event(logger, "ai.call.start", durMs=0, **log_fields)
+
+    evidences = [
+        DemoEvidence(
+            concept=item.concept,
+            observation=item.observation,
+            label=item.label,
+            page_type=item.page_type,
+        )
+        for item in body.review_evidence
+    ]
+    client_factory = getattr(request.app.state, "learning_summary_client_factory", None)
+    client = client_factory() if client_factory else None
+
+    outcome = await run_in_threadpool(
+        generate_synthetic_evidence_summary,
+        body.goal_snapshot,
+        evidences,
+        record_consent=body.record_consent,
+        client=client,
+    )
+    dur_ms = round((perf_counter() - started) * 1000, 1)
+
+    if outcome.status == "FAILED":
+        error_code = outcome.failure_codes[0] if outcome.failure_codes else "SUMMARY_FAILED"
+        log_event(logger, "ai.call.fail", level=logging.WARNING, error_code=error_code,
+                  durMs=dur_ms, **log_fields)
+        if outcome.failure_codes == ("INVALID_INPUT",):
+            raise HTTPException(422, "INVALID_INPUT")
+        raise HTTPException(503, error_code)
+
+    log_event(logger, "ai.call.ok", durMs=dur_ms, **log_fields)
+    summary_payload = None
+    if outcome.summary is not None:
+        summary_payload = LearningSummaryPayloadOutput.model_validate(outcome.summary)
+    return LearningSummaryResponse(
+        status=outcome.status,
+        summary=summary_payload,
+        acceptedCount=outcome.accepted_count,
+        failureCodes=list(outcome.failure_codes),
+        modelVersion=DEFAULT_MODEL,
+        promptVersion=PROMPT_VERSION,
+    )

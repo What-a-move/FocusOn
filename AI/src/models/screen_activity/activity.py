@@ -7,8 +7,6 @@ from pathlib import Path
 
 import numpy as np
 import torch
-from sklearn.feature_extraction import FeatureHasher
-from sklearn.feature_extraction.text import HashingVectorizer
 from torch.nn import functional as F
 from transformers import AutoModel, AutoTokenizer
 
@@ -61,6 +59,9 @@ def validate_route(payload):
 
 class ScreenEncoder:
     def __init__(self, directory):
+        from sklearn.feature_extraction import FeatureHasher
+        from sklearn.feature_extraction.text import HashingVectorizer
+
         self.device = "mps" if torch.backends.mps.is_available() else "cpu"
         # transformers 4.57.3 warns about a Mistral regex for any local config saved by
         # 4.57.3. This XLM-R tokenizer uses Metaspace, so the flag only silences that false alarm.

@@ -62,6 +62,9 @@ class DemoOutcome:
     status: str
     summary: dict[str, object] | None = None
     accepted_count: int = 0
+    failure_codes: tuple[str, ...] = ()
+    repair_attempted: bool = False
+    repair_explanation: str | None = None
 
 
 def _has_sensitive_value(text: str) -> bool:
