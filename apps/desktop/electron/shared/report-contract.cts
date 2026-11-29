@@ -21,7 +21,8 @@ export type CalendarMonth = { month: string; studyDayCount: number; days: Calend
 
 /** GET /api/v1/reports/daily 의 세션 카드. 항목 형식은 2026-10-24 확정(결정 020). */
 export type DailySession = { sessionId: string; goal: string; startedAt: string; endedAt: string | null; activeMs: number }
-export type DailyReport = { date: string; totalActiveMs: number; sessions: DailySession[] }
+export type DailyFlow = { relatedMs: number; unrelatedMs: number; uncertainMs: number; unavailableMs: number }
+export type DailyReport = { date: string; totalActiveMs: number; sessions: DailySession[]; flow?: DailyFlow }
 
 /**
  * GET /api/v1/sessions/{id}/summary. 시간 필드 이름은 리포트 설계서 3.1을 따른다.
@@ -75,7 +76,7 @@ export type LearningSummaryStatus = 'QUEUED' | 'GENERATING' | 'READY' | 'INSUFFI
 export type KeyConcept = { name: string; briefExplanation: string; sessionEvidence: string | null }
 export type LearningSummary = { status: LearningSummaryStatus; overview: string | null; keyConcepts: KeyConcept[]; nextStartPrompt: string | null }
 /** GET /api/v1/learning-summaries 의 노트 한 장. 서버는 정리가 끝난(READY) 회차만 endedAt 최신순으로 준다. */
-export type LearningNote = { sessionId: string; goalText: string; studyDate: string; accumulatedActiveMs: number; keyConcepts: KeyConcept[] }
+export type LearningNote = { sessionId: string; goalText: string; studyDate: string; accumulatedActiveMs: number; keyConcepts: KeyConcept[]; goalCount?: number }
 export type LearningNoteList = { items: LearningNote[]; nextCursor: string | null }
 
 export type SessionPause = { pausedAt: string; resumedAt: string | null; pauseReason: string }
@@ -138,7 +139,12 @@ export function parseDaily(value: unknown): DailyReport | null {
     if (!(item.endedAt === null || isTime(item.endedAt)) || !isCount(item.accumulatedActiveMs)) return null
     sessions.push({ sessionId: item.sessionId, goal: item.goalTextSnapshot, startedAt: item.startedAt, endedAt: item.endedAt, activeMs: item.accumulatedActiveMs })
   }
-  return { date: value.date, totalActiveMs: value.totalActiveMs, sessions }
+  const { relatedDurationMs: relatedMs, unrelatedDurationMs: unrelatedMs, uncertainDurationMs: uncertainMs, totalActiveMs } = value
+  const flow = isCount(relatedMs) && isCount(unrelatedMs) && isCount(uncertainMs)
+    && totalActiveMs > 0 && relatedMs + unrelatedMs + uncertainMs <= totalActiveMs
+    ? { relatedMs, unrelatedMs, uncertainMs, unavailableMs: totalActiveMs - relatedMs - unrelatedMs - uncertainMs }
+    : undefined
+  return { date: value.date, totalActiveMs, sessions, ...(flow ? { flow } : {}) }
 }
 
 // 세션 ID는 문자열이다(API에서 BIGINT를 string으로 보냄). 경로에 넣으므로 영문·숫자·하이픈만 받는다.
@@ -335,7 +341,11 @@ export const isNoteCursor = (value: unknown): value is string | null => value ==
 export function parseLearningNoteList(value: unknown): LearningNoteList | null {
   if (!isRecord(value) || !Array.isArray(value.items) || !isNoteCursor(value.nextCursor ?? null)) return null
   const items = value.items.flatMap((item): LearningNote[] => isRecord(item) && isValidSessionId(item.sessionId) && typeof item.goalSnapshot === 'string' && isValidDate(item.studyDate) && isCount(item.accumulatedActiveMs)
-    ? [{ sessionId: item.sessionId, goalText: item.goalSnapshot, studyDate: item.studyDate, accumulatedActiveMs: item.accumulatedActiveMs, keyConcepts: parseConcepts(item.keyConcepts) }] : [])
+    ? [{
+      sessionId: item.sessionId, goalText: item.goalSnapshot, studyDate: item.studyDate, accumulatedActiveMs: item.accumulatedActiveMs,
+      keyConcepts: parseConcepts(item.keyConcepts),
+      ...(isCount(item.goalCount) && item.goalCount >= 1 && item.goalCount <= 3 ? { goalCount: item.goalCount } : {}),
+    }] : [])
   return { items, nextCursor: (value.nextCursor as string | null | undefined) ?? null }
 }
 

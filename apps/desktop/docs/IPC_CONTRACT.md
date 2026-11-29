@@ -160,8 +160,8 @@ type AuthSessionChangedPayload = AuthSessionSnapshot
 | `report:off-task-breakdown:get` | `{ sessionId }` | `OffTaskReport` (종류 비율과 연속 이탈 시각 후보) | `GET /api/v1/sessions/{id}/analysis-runs` |
 | `report:session-pauses:get` | `{ sessionId }` | `SessionPause[]` (재개 없이 끝난 구간의 `resumedAt`은 null) | `GET /api/v1/sessions/{id}/pauses` |
 | `report:learning-summary:get` | `{ sessionId }` | `{ status: QUEUED·GENERATING·READY·INSUFFICIENT_DATA·FAILED, overview, keyConcepts: [{ name, briefExplanation, sessionEvidence }] (최대 5), nextStartPrompt }` | `GET /api/v1/sessions/{id}/learning-summary` (핵심 개념·다음 시작 지점은 Issue #129에서 추가) |
-| `report:learning-notes:list` | `{ cursor: string \| null }` | `{ items: [{ sessionId, goalText, studyDate, accumulatedActiveMs, keyConcepts }], nextCursor }` | `GET /api/v1/learning-summaries?cursor=` (READY 노트만, endedAt 최신순, 형식이 다른 항목만 버림) |
-| `report:daily:get` | `{ date: 'YYYY-MM-DD' }` | `{ date, totalActiveMs, sessions[{ sessionId, goal, startedAt, endedAt, activeMs }] }` | `GET /api/v1/reports/daily` |
+| `report:learning-notes:list` | `{ cursor: string \| null }` | `{ items: [{ sessionId, goalText, studyDate, accumulatedActiveMs, keyConcepts, goalCount? }], nextCursor }` | `GET /api/v1/learning-summaries?cursor=` (READY 노트만, endedAt 최신순, 형식이 다른 항목만 버림) |
+| `report:daily:get` | `{ date: 'YYYY-MM-DD' }` | `{ date, totalActiveMs, sessions[{ sessionId, goal, startedAt, endedAt, activeMs }], flow? }` | `GET /api/v1/reports/daily` |
 | `report:patterns:get` | `{ days: 7 \| 30 }` | 검증한 시간대·종류별 비율, 첫 이탈 표본 | 제안 `GET /api/v1/reports/patterns?days=…&timeZone=…` |
 
 - Preload는 `window.focusOn.reports.getCalendar()`, `getDaily()`로 노출한다. Main은 실제로 있는 월·날짜만 받고, `AuthService.authorizedRequest`(X-Device-Id, GET 재시도)로 조회한다.

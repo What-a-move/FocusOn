@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 're
 import Image from 'next/image'
 import Link from 'next/link'
 import { dashboardApi, dayKey, monthKey, type DailySession } from '../../shared/api/dashboard-api'
-import type { DailyReport } from '../../electron/shared/report-contract.cjs'
+import type { DailyFlow, DailyReport } from '../../electron/shared/report-contract.cjs'
 import { LoadError, SettingsShell } from '../../shared/ui/SettingsShell'
 import type { PatternRange } from '../../electron/shared/report-patterns.cjs'
 import { RecordPatterns } from './RecordPatterns'
@@ -199,6 +199,7 @@ function DayRecords({ date, today, report }: { date: string; today: string; repo
       </span>
       <span className="fo-day-count">{sessions.filter((item) => item.endedAt).length}회</span>
     </div>
+    {report.flow && <DayFlow flow={report.flow} />}
     {sessions.length === 0 ? <div className="fo-records-empty">
       <Image src="/design/poki-looking.png" alt="두리번거리는 포키" width={240} height={240} />
       <h2>이날은 기록이 없어요</h2>
@@ -223,4 +224,23 @@ function DayRecords({ date, today, report }: { date: string; today: string; repo
       })}
     </ol>}
   </div>
+}
+
+const FLOW_PARTS = [
+  ['relatedMs', '목표 활동'],
+  ['unrelatedMs', '다른 활동'],
+  ['uncertainMs', '판단 보류'],
+  ['unavailableMs', '분석 안 됨'],
+] as const
+
+function DayFlow({ flow }: { flow: DailyFlow }) {
+  return <section className="fo-day-flow" aria-labelledby="day-flow-heading">
+    <h2 id="day-flow-heading">하루 활동 흐름</h2>
+    <div className="fo-day-flow-track" aria-hidden="true">{FLOW_PARTS.map(([key]) =>
+      flow[key] > 0 && <span key={key} data-part={key} style={{ flexGrow: flow[key] }} />,
+    )}</div>
+    <ul>{FLOW_PARTS.map(([key, label]) => <li key={key}>
+      <i data-part={key} aria-hidden="true" />{label} <b>{flow[key] > 0 && flow[key] < 60_000 ? '1분 미만' : minutesText(Math.floor(flow[key] / 60_000))}</b>
+    </li>)}</ul>
+  </section>
 }

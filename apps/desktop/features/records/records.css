@@ -89,3 +89,15 @@
 @media (max-width: 760px) {
   .fo-records-head { flex-wrap: wrap; }
 }
+
+.fo-day-flow { margin-top: 16px; }
+.fo-day-flow h2 { margin: 0 0 10px; font-size: 14px; font-weight: 700; }
+.fo-day-flow-track { display: flex; height: 12px; overflow: hidden; border-radius: 99px; }
+.fo-day-flow-track span { flex-basis: 0; }
+.fo-day-flow ul { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 10px 0 0; padding: 0; list-style: none; color: var(--fo-muted); font-size: 13px; }
+.fo-day-flow li b { color: var(--fo-ink); }
+.fo-day-flow li i { display: inline-block; width: 10px; height: 10px; margin-inline-end: 6px; border-radius: 3px; }
+.fo-day-flow [data-part="relatedMs"] { background: var(--fo-gold); }
+.fo-day-flow [data-part="unrelatedMs"] { background: var(--fo-flow-other); }
+.fo-day-flow [data-part="uncertainMs"] { background: var(--fo-flow-hold); }
+.fo-day-flow [data-part="unavailableMs"] { background: repeating-linear-gradient(45deg, var(--fo-stripe-1) 0 4px, var(--fo-stripe-2) 4px 8px); }

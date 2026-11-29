@@ -19,6 +19,7 @@
 
 ### 완료된 작업
 
+- 날짜별 집중 기록에 선택 일간 흐름을 표시하고 학습 노트의 돌아가기·복사 안내를 개선했다. [#410](https://github.com/What-a-move/FocusOn/issues/410) · [결과](features/daily-flow-note-REPORT.md)
 - 집중 기록 패턴 탭에서 기간별 요일·시간대/할 일 종류 집중률과 첫 이탈 변화를 표시한다. 서버 집계는 제안 단계다. [#408](https://github.com/What-a-move/FocusOn/issues/408) · [결과](features/record-patterns-REPORT.md)
 - 종료 리포트에 직전 비교 가능 회차 대비 목표 활동 비율 차이를 표시한다. [#406](https://github.com/What-a-move/FocusOn/issues/406) · [결과](features/report-comparison-REPORT.md)
 - 종료 리포트의 포키 반응·복귀 시간은 전송과 복귀가 확인된 종료 이력으로 표시한다. [#404](https://github.com/What-a-move/FocusOn/issues/404) · [결과](features/report-poki-REPORT.md)

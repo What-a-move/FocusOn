@@ -339,3 +339,28 @@ test('기록 없음과 예전 응답은 비교하지 않고, 잘못된 커서나
   assert.deepEqual(await service.getPreviousFocusRate(comparisonInput), failure)
   assert.equal((await service.getPreviousFocusRate({ ...comparisonInput, sessionId: '../42' })).error.code, 'VALIDATION_ERROR')
 })
+
+test('일간 분류 시간은 종료 합계 안에서만 채택하고 나머지는 분석 안 됨으로 남긴다', () => {
+  const raw = { ...daily, relatedDurationMs: 700000, unrelatedDurationMs: 120000, uncertainDurationMs: 30000 }
+  assert.deepEqual(parseDaily(raw).flow, {
+    relatedMs: 700000, unrelatedMs: 120000, uncertainMs: 30000, unavailableMs: 650000,
+  })
+  for (const sample of [
+    { ...raw, totalActiveMs: 0 }, { ...raw, relatedDurationMs: 1500000 },
+    { ...raw, uncertainDurationMs: -1 }, { ...raw, uncertainDurationMs: undefined },
+  ]) {
+    assert.equal(parseDaily(sample).flow, undefined)
+    assert.equal(parseDaily(sample).sessions.length, 1)
+  }
+  assert.equal(parseDaily({ ...raw, relatedDurationMs: 0, unrelatedDurationMs: 0, uncertainDurationMs: 0 }).flow.unavailableMs, 1500000)
+})
+
+test('여러 할 일의 개수는 선택 필드로 읽고 예전 노트 카드를 보존한다', () => {
+  const { parseLearningNoteList } = require('../../dist-electron/shared/report-contract.cjs')
+  const note = { sessionId: '7', goalSnapshot: '힙 정리하기', studyDate: '2026-10-24', accumulatedActiveMs: 60000 }
+  const counts = [undefined, 1, 3, 0, 4, '2']
+  const items = counts.map((goalCount) => ({ ...note, goalCount }))
+  const parsed = parseLearningNoteList({ items, nextCursor: null })
+  assert.deepEqual(parsed.items.map((item) => item.goalCount), [undefined, 1, 3, undefined, undefined, undefined])
+  assert(parsed.items.every((item) => item.goalText === note.goalSnapshot))
+})
