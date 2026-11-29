@@ -20,7 +20,7 @@ class SessionSummaryServiceTests {
   void extensionIsRejectedBeforeReadingData() {
     var sessions = mock(LearningSessionRepository.class);
     var extensions = mock(SessionExtensionRepository.class);
-    var service = new SessionSummaryService(sessions, extensions, null, null, null, null);
+    var service = new SessionSummaryService(sessions, extensions, null, null, null, null, null);
     var principal = new FocusOnPrincipal(1, 2, 3, DeviceType.CHROME_EXTENSION);
     assertEquals(ApiErrorCode.SESSION_QUERY_FORBIDDEN,
         assertThrows(ApiException.class, () -> service.get(principal, "1")).code());
