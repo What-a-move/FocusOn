@@ -1,5 +1,9 @@
 # Backend 작업 컨텍스트
 
+## Issue #418 회차 요약 포키 반응 이력 (2026-11-29)
+
+- 종료 요약에 `interventionHistory`를 붙였다. 첫 SENT 확인 알림만, 복귀는 같은 실행 구간의 첫 RELATED 시각으로 연결한다. `returnedPromptly`는 기준 결정 전이라 null.
+
 ## Issue #417 회차 요약 판정별 시간·흐름 (2026-11-29)
 
 - 종료 요약에 판정별 시간 3종, `activityTimeline`, `goalFocusTimes`를 붙였다. 저장된 분석 기록을 순수 계산(`SessionActivityProjection`)으로 펼친다. DB 변경 없음.

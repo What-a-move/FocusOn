@@ -662,6 +662,30 @@ class ObservationDeliveryIntegrationTests {
     return events.findBySessionIdOrderByCreatedAtAscIdAsc(f.session()).getFirst().getId();
   }
 
+  /** 종료 요약은 SENT가 확인된 알림만 전송 순서로 돌려준다(#418). */
+  @Test
+  void summaryListsOnlySentInterventions() throws Exception {
+    var f = fixture();
+    long event = generate(f);
+    String path = "/api/v1/sessions/" + f.session() + "/summary";
+    tx.executeWithoutResult(ignored -> sessions.findById(f.session()).orElseThrow()
+        .end(Instant.now(), 1000));
+    mvc.perform(get(path).header("Authorization", "Bearer " + f.account().accessToken()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.interventionHistory.length()").value(0));
+
+    deliveries.receive(f.principal(), f.device(), Long.toString(event),
+        delivery(UUID.randomUUID().toString(), InterventionDtos.DispatchStatus.SENT));
+    mvc.perform(get(path).header("Authorization", "Bearer " + f.account().accessToken()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.interventionHistory.length()").value(1))
+        .andExpect(jsonPath("$.data.interventionHistory[0].interventionId")
+            .value(Long.toString(event)))
+        .andExpect(jsonPath("$.data.interventionHistory[0].type").value("OFF_TASK"))
+        .andExpect(jsonPath("$.data.interventionHistory[0].deliveredAt").isNotEmpty())
+        .andExpect(jsonPath("$.data.interventionHistory[0].returnedPromptly").isEmpty());
+  }
+
   /** 유예가 지난 삭제 계정의 학습 기록만 지우고, 동의 이력과 다른 사용자 기록은 남긴다(#299). */
   @Test
   void deletedAccountLearningDataIsPurgedAfterGraceOnly() {

@@ -388,6 +388,10 @@ GET /api/v1/learning-summaries?cursor=&limit=
   - 제목·앱 이름만 본 무관 판정(`APP_META`·`TAB_META`)은 실시간 이탈 정책처럼 `UNCERTAIN`으로 센다.
   - `activityTimeline`은 시간순이며 겹치지 않고, 맞닿은 같은 판정은 하나로 잇는다.
   - `goalFocusTimes`는 현재 할 일을 위치 순으로 모두(0ms 포함) 넣고, 중간에 교체된 할 일은 MATCHED 시간이 있을 때만 뒤에 붙인다. `matchedActiveMs`는 `RELATED + MATCHED` 구간만 더한다. 교체된 할 일 제목은 목표의 현재 이름이다.
+- #418 구현: `interventionHistory: [{interventionId, type, status, deliveredAt, returnedAt, returnedPromptly}]`를 늘 돌려준다(전송 0건이면 빈 배열).
+  - 첫 SENT receipt가 확인된 `OFF_TASK`·`BREAK_SUGGESTION`만 `deliveredAt`(첫 SENT 시각) 순으로 넣는다. `GOAL_ADD_PROMPT`는 넣지 않는다.
+  - `returnedAt`: 오판 신고(`NOT_OFF_TASK`)가 아닌 `OFF_TASK`에만, 전송 이후 첫 `RELATED` 시각(전송 때 이미 관련 화면이면 전송 시각)을 넣는다. 다음 이탈 알림 전이어야 하고 사이에 멈춤이 없어야 한다. 아니면 null. 버튼 확인을 복귀로 추정하지 않는다.
+  - `returnedPromptly`는 팀 기준이 정해질 때까지 null이다. 문구·화면 원문·URL·제목은 넣지 않는다.
 
 `GET /api/v1/sessions`와 `GET /api/v1/reports/weekly`만 P1이며 나머지는 MVP 범위다. 제외 도메인 API는 현재 사용자 목록을 조회하고 전체 교체한다. 빈 배열은 전체 삭제이며, host는 소문자·IDNA ASCII·후행 점 제거 기준으로 정규화한다. 사용자당 최대 50개를 저장하고 scheme·port·path·query·fragment·페이지 내용은 저장하지 않는다.
 

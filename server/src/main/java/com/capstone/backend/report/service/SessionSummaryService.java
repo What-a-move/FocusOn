@@ -8,9 +8,14 @@ import com.capstone.backend.common.api.ApiErrorCode;
 import com.capstone.backend.common.api.ApiException;
 import com.capstone.backend.goal.persistence.GoalEntity;
 import com.capstone.backend.goal.persistence.GoalRepository;
+import com.capstone.backend.intervention.dto.InterventionDtos;
+import com.capstone.backend.intervention.persistence.InterventionEventEntity;
+import com.capstone.backend.intervention.persistence.InterventionEventRepository;
 import com.capstone.backend.report.dto.SessionSummaryResponse;
 import com.capstone.backend.report.dto.SessionSummaryResponse.ActivityInterval;
 import com.capstone.backend.report.dto.SessionSummaryResponse.GoalFocusTime;
+import com.capstone.backend.report.dto.SessionSummaryResponse.InterventionHistoryItem;
+import com.capstone.backend.report.service.InterventionReturnProjection.Alert;
 import com.capstone.backend.report.service.SessionActivityProjection.Pause;
 import com.capstone.backend.report.service.SessionActivityProjection.Run;
 import com.capstone.backend.session.persistence.LearningSessionEntity;
@@ -20,6 +25,7 @@ import com.capstone.backend.session.persistence.SessionGoalRepository;
 import com.capstone.backend.session.persistence.SessionPauseRepository;
 import com.capstone.backend.session.persistence.SessionStatus;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -37,6 +43,7 @@ public class SessionSummaryService {
   private final SessionPauseRepository pauses;
   private final SessionGoalRepository sessionGoals;
   private final GoalRepository goals;
+  private final InterventionEventRepository interventions;
 
   /** 종료된 세션은 추가 명령이 불가능하므로 누적 시간을 현재 시각으로 추정하지 않는다. */
   @Transactional(readOnly = true)
@@ -60,15 +67,20 @@ public class SessionSummaryService {
       throw new ApiException(ApiErrorCode.SESSION_STATE_INVALID);
     }
     var totals = extensions.summarize(id);
-    var activity = project(session);
+    var stops = pauses.findBySessionIdOrderByPausedAtAscIdAsc(id).stream()
+        .map(pause -> new Pause(pause.getPausedAt(), pause.getResumedAt())).toList();
+    var activity = project(session, stops);
+    var timeline = activity == null ? List.<SessionActivityProjection.Interval>of()
+        : activity.timeline();
+    var history = history(session, timeline, stops);
     if (activity == null) {
       return new SessionSummaryResponse(session.getId().toString(),
           session.getGoalTextSnapshot(), session.getTargetDurationMs(),
           session.getAccumulatedActiveMs(), session.getStatus(), session.getStartedAt(),
           session.getEndedAt(), totals.getExtensionCount(), totals.getExtendedDurationMs(),
-          null, null, null, null, null);
+          null, null, null, null, null, history);
     }
-    var timeline = activity.timeline().stream()
+    var intervals = timeline.stream()
         .map(item -> new ActivityInterval(item.startedAt(), item.endedAt(), item.relation()))
         .toList();
     return new SessionSummaryResponse(session.getId().toString(), session.getGoalTextSnapshot(),
@@ -76,18 +88,44 @@ public class SessionSummaryService {
         session.getStartedAt(), session.getEndedAt(), totals.getExtensionCount(),
         totals.getExtendedDurationMs(), activity.durations().get(Relation.RELATED),
         activity.durations().get(Relation.UNRELATED),
-        activity.durations().get(Relation.UNCERTAIN), timeline,
-        goalFocusTimes(session, principal.userId(), activity.matchedMsByGoal()));
+        activity.durations().get(Relation.UNCERTAIN), intervals,
+        goalFocusTimes(session, principal.userId(), activity.matchedMsByGoal()), history);
   }
 
-  private SessionActivityProjection.Result project(LearningSessionEntity session) {
+  /**
+   * 첫 SENT receipt가 확인된 이탈 알림·휴식 제안만 전송 순서대로 넣는다. 할 일 추가 제안은 포키
+   * 반응 집계 대상이 아니다. 복귀는 오판 신고가 아닌 이탈 알림에만 찾는다.
+   */
+  private List<InterventionHistoryItem> history(LearningSessionEntity session,
+      List<SessionActivityProjection.Interval> timeline, List<Pause> stops) {
+    var sent = interventions.findBySessionIdOrderByCreatedAtAscIdAsc(session.getId()).stream()
+        .filter(event -> event.getDeliveryConfirmedAt() != null
+            && (event.getType() == InterventionDtos.Type.OFF_TASK
+                || event.getType() == InterventionDtos.Type.BREAK_SUGGESTION))
+        .sorted(Comparator.comparing(InterventionEventEntity::getDeliveryConfirmedAt)
+            .thenComparing(InterventionEventEntity::getId))
+        .toList();
+    var alerts = sent.stream().map(event -> new Alert(event.getDeliveryConfirmedAt(),
+        event.getType() == InterventionDtos.Type.OFF_TASK
+            && event.getStatus() != InterventionDtos.Status.NOT_OFF_TASK)).toList();
+    var returns = InterventionReturnProjection.returns(alerts, timeline, stops,
+        session.getEndedAt());
+    List<InterventionHistoryItem> items = new ArrayList<>();
+    for (int index = 0; index < sent.size(); index++) {
+      var event = sent.get(index);
+      items.add(new InterventionHistoryItem(event.getId().toString(), event.getType(),
+          event.getStatus(), event.getDeliveryConfirmedAt(), returns.get(index), null));
+    }
+    return items;
+  }
+
+  private SessionActivityProjection.Result project(LearningSessionEntity session,
+      List<Pause> stops) {
     var observed = runs.findAllBySessionIdOrderByObservedAtAscIdAsc(session.getId()).stream()
         .map(run -> new Run(run.getId(), run.getObservedAt(), run.isCurrentEligible(),
             run.getRelation(), run.getAnalysisStatus(), run.getContentSource(),
             run.getMatchStatus(), run.getMatchedGoalId()))
         .toList();
-    var stops = pauses.findBySessionIdOrderByPausedAtAscIdAsc(session.getId()).stream()
-        .map(pause -> new Pause(pause.getPausedAt(), pause.getResumedAt())).toList();
     return SessionActivityProjection.project(session.getStartedAt(), session.getEndedAt(),
         stops, observed);
   }
