@@ -20,6 +20,10 @@
 
 .fo-settings-panel { padding-top: clamp(16px, 5.5vh, 56px); }
 .fo-settings-panel > * + * { margin-top: clamp(14px, 6.5vh, 72px); }
+#analysis.fo-settings-panel { padding-top: clamp(16px, 3vh, 24px); }
+#analysis.fo-settings-panel > * + * { margin-top: 16px; }
+#analysis .fo-row { min-height: 48px; }
+#analysis .fo-field .fo-chips { margin-top: 10px; }
 /* 탭을 바꾸면 줄들이 차례로 올라온다 */
 .fo-settings-panel > * { animation: fo-settings-rise .55s var(--fo-pop) both; animation-delay: calc(var(--n, 0) * 50ms); }
 .fo-settings-status { margin: 0; color: var(--fo-muted); font-size: 15px; }
