@@ -4,7 +4,7 @@
 
 ## 가장 먼저 진행할 작업
 
-- [#398](https://github.com/What-a-move/FocusOn/issues/398) Chrome 제외·민감 상태 알림. 서버 전경 응답과 Extension 상태 갱신 계약을 연결한 뒤 Chrome↔Desktop 실기기 QA를 한다.
+- [#398](https://github.com/What-a-move/FocusOn/issues/398) Chrome 제외·민감 상태 알림. BE #428 적용 환경에서 제외 사이트, 내부 페이지·권한 없음, 민감 화면, 정상 탭으로 복귀를 Chrome↔Desktop으로 확인한다.
 
 - [#370](https://github.com/What-a-move/FocusOn/issues/370) 집중 리포트 일시정지 표시: Desktop 조회·시간 축·실제 시각 목록을 구현했다. 서버 [#356](https://github.com/What-a-move/FocusOn/pull/356)를 반영한 테스트 환경에서 멈춤·재개·멈춘 채 종료·이전 회차·조회 재시도를 확인했다. [기획](features/report-pause-timeline-PLAN.md) · [결과](features/report-pause-timeline-REPORT.md)
 

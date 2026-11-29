@@ -522,7 +522,7 @@ if (!hasSingleInstanceLock) {
             void context?.update(session.sessionId, foreground, !foreground ? 'NONE' : frontChrome ? 'EXTENSION' : 'DESKTOP')
             if (frontChrome) {
               const guard = context?.currentChromeGuard()
-              runtime.setScreenNotice(guard === 'EXCLUDED_SITE' ? 'EXCLUDED_SITE' : guard === 'PRIVACY_BLOCKED' ? 'PRIVACY' : null)
+              runtime.setScreenNotice(guard === 'EXCLUDED_SITE' ? 'EXCLUDED_SITE' : guard === 'PRIVACY_BLOCKED' ? 'CHROME_PROTECTED' : null)
               void context?.refreshChromeGuard().catch(() => {
                 log('WARN', 'api.request.fail', { component: 'observation-context', code: 'LOCAL_APP_ERROR' })
               })

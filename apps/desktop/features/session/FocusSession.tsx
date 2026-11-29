@@ -28,6 +28,7 @@ const NOTICE: Record<NonNullable<SessionSnapshot['notice']>, { title: string; co
   OFFLINE: { title: '인터넷 연결이 끊겼어요.', copy: '집중 시간은 계속 흘러요.', error: true, caption: '오프라인' },
   EXCLUDED_APP: { title: '이 앱은 안 볼게', caption: '분석 제외' },
   EXCLUDED_SITE: { title: '이 사이트는 안 볼게', caption: '분석 제외' },
+  CHROME_PROTECTED: { title: '이 Chrome 화면은 분석하지 않을게', caption: '분석 보호' },
   PRIVACY: { title: '민감한 화면이라 안 볼게', caption: '개인정보 보호' },
   CAMERA_OFF: { title: '카메라 분석만 멈췄어요.', copy: '화면 분석은 그대로예요.', error: true },
 }
@@ -172,7 +173,7 @@ export function FocusSession() {
   }
 
   const excludesCurrentPage = running && snapshot.notice === 'EXCLUDED_SITE'
-  const protectedScreen = excludesCurrentPage || (running && snapshot.notice === 'PRIVACY')
+  const protectedScreen = excludesCurrentPage || (running && (snapshot.notice === 'CHROME_PROTECTED' || snapshot.notice === 'PRIVACY'))
   const poki = permissionLost ? POKI.worried : paused ? POKI.paused : protectedScreen ? POKI.excluded : POKI.focus
 
   // 리포트로 넘어가는 동안은 빈 화면만 둔다.

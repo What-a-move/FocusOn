@@ -100,14 +100,14 @@ export class TabAnalyzer {
   /** 제외·민감 화면이면 보낼 상태. 내용 없이 상태만 보낸다. */
   private async guardOf(target: Target): Promise<Guard | null> {
     const host = hostOf(target.url)
-    if (!isWebPage(target.url) || !host) return 'EXCLUDED'
-    // [주의] 제외 목록을 한 번도 받지 못했으면 제외 사이트인지 알 수 없어 내용을 보내지 않는다.
+    // shortcut: 별도 보호 사유가 계약에 생기기 전까지 확인할 수 없는 화면은 공통 보호 상태로 보낸다.
+    if (!isWebPage(target.url) || !host) return 'PRIVACY_BLOCKED'
     const domains = await this.deps.excludedDomains()
-    if (!domains || isExcludedHost(host, domains)) return 'EXCLUDED'
-    if (isPrivateHost(host)) return 'PRIVACY_BLOCKED'
-    if (!(await this.deps.hasSiteAccess(target.url))) return 'EXCLUDED'
+    if (!domains) return 'PRIVACY_BLOCKED'
+    if (isExcludedHost(host, domains)) return 'EXCLUDED'
+    if (isPrivateHost(host) || !(await this.deps.hasSiteAccess(target.url))) return 'PRIVACY_BLOCKED'
     const page = await this.deps.inspect(target.tabId, 0)
-    return page?.sensitive ? 'PRIVACY_BLOCKED' : null
+    return !page || page.sensitive ? 'PRIVACY_BLOCKED' : null
   }
 
   /** 응답을 기다리는 사이 다른 화면으로 옮겼으면 그 결과로 다음 단계를 보내지 않는다(AI 분석 계약 8). */

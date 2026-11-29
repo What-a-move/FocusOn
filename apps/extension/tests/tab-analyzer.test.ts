@@ -116,9 +116,10 @@ test('Worker가 꺼졌다 깨어나면 저장된 시작 시각으로 이어서 �
 test('제외·민감·지원하지 않는 페이지는 내용 없이 상태만 보낸다', async () => {
   const cases: Array<[Parameters<typeof setup>[0], Target, string]> = [
     [{ excluded: ['tanstack.com'] }, docs, 'EXCLUDED'],
-    [{ excluded: null }, docs, 'EXCLUDED'],
-    [{}, { ...docs, url: 'chrome://newtab/' }, 'EXCLUDED'],
-    [{ access: false }, docs, 'EXCLUDED'],
+    [{ excluded: null }, docs, 'PRIVACY_BLOCKED'],
+    [{}, { ...docs, url: 'chrome://newtab/' }, 'PRIVACY_BLOCKED'],
+    [{ access: false }, docs, 'PRIVACY_BLOCKED'],
+    [{ page: null }, docs, 'PRIVACY_BLOCKED'],
     [{}, { ...docs, url: 'https://mail.google.com/mail/u/0' }, 'PRIVACY_BLOCKED'],
     [{ page: { sensitive: true, text: '' } }, docs, 'PRIVACY_BLOCKED'],
   ]
@@ -131,6 +132,8 @@ test('제외·민감·지원하지 않는 페이지는 내용 없이 상태만 �
     assert.equal(t.sent.length, 1, `${target.url} ${guard}`)
     assert.equal(t.sent[0].guardStatus, guard)
     assert.equal('metadata' in t.sent[0], false)
+    assert.equal('contentPayload' in t.sent[0], false)
+    assert.equal(t.inspected.some((length) => length > 0), false)
   }
 })
 

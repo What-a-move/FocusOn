@@ -15,7 +15,7 @@ export function parseContext(value: unknown): Remote | null {
   return { observationContextId, foregroundSequence: foregroundSequence as number }
 }
 
-// 서버 연동 제안. 현재 서버처럼 chromeGuard가 없으면 확인되지 않은 상태로 처리한다.
+// 서버 #428 전경 응답. chromeGuard가 없으면 보호 여부를 확인하지 못한 상태로 처리한다.
 function parseChromeGuardContext(value: unknown): (Remote & { guard: ChromeGuard | null }) | null {
   const context = parseContext(value)
   if (!context || typeof value !== 'object' || value === null) return null

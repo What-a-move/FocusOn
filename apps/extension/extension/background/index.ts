@@ -28,7 +28,7 @@ async function excludedDomains(): Promise<string[] | null> {
     const domains = (data as { domains?: unknown } | null)?.domains
     return Array.isArray(domains) && domains.every((domain) => typeof domain === 'string') ? domains as string[] : null
   }, { headers: await deviceHeaders() })
-  if (!result.success) return cached?.domains ?? null
+  if (!result.success) return null
   await chrome.storage.local.set({ [KEYS.excluded]: { domains: result.data, fetchedAt: Date.now() } })
   return result.data
 }
