@@ -5,6 +5,17 @@
 - Desktop #401·#403·#407: 실제 회차로 판정별 시간 합과 흐름 구간을 확인한다.
 - 문서 오너: Notion 세션 요약 명세에 `activityTimeline`·`goalFocusTimes` 추가.
 
+## Issue #416 학습 정리 AI 계약 맞춤 (2026-11-29)
+
+- 팀 결정(2026-11-29): **A. AI가 개념 이름만으로 정리**. AI가 `observation`을 선택값으로 바꿔 배포하면 서버의 고정 관찰 문장(`LearningSummaryWorker.observation`)을 빼고 `concept`만 보낸다. DATA_PRIVACY는 바꾸지 않는다.
+- AI #414 배포 뒤 테스트 서버에서 근거 2개 이상 회차가 READY가 되는지 같은 traceId로 확인한다.
+
+## Issue #389 세션 데이터 1년 보관 정리 (2026-11-28)
+
+- 배포 뒤 첫 실행 로그에 `session-retention` 실패가 없는지 확인한다.
+- 로컬 PostgreSQL에서 `TokenLifecycleApiTests` 2개가 `dev`에서도 실패한다(CI 통과). 원인 확인은 별도 이슈로.
+- 다음 마이그레이션은 V40부터.
+
 ## Issue #383 학습 메신저 보호와 이탈 집계
 
 - Desktop·Extension 담당자는 메신저 화면을 로컬에서 먼저 차단하고 `guardStatus: MESSENGER`, `metadata.messengerId`와 기존 관측 번호·전경 참조만 전송하도록 연결한다. shared-types에는 해당 요청만 추가한다.
