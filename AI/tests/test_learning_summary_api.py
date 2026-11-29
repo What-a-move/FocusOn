@@ -120,3 +120,43 @@ def test_learning_summary_returns_503_on_provider_error():
         app.state.learning_summary_client_factory = lambda: SimpleNamespace(messages=BrokenMessages())
         res = client.post(PATH, json=_sample_request(), headers=HEADERS)
     assert res.status_code == 503
+
+
+def test_learning_summary_accepts_concept_only_without_observation():
+    draft = {
+        "keyConcepts": [
+            {
+                "name": "useMutation",
+                "briefExplanation": "데이터 변경 요청을 처리하는 훅입니다.",
+                "sessionEvidence": "세션에서 useMutation 개념을 확인했습니다.",
+                "evidenceIds": ["e1"],
+                "evidenceQuotes": ["useMutation"],
+            },
+            {
+                "name": "invalidateQueries",
+                "briefExplanation": "지정한 키의 캐시를 갱신 대상으로 표시합니다.",
+                "sessionEvidence": "세션에서 invalidateQueries 개념을 확인했습니다.",
+                "evidenceIds": ["e2"],
+                "evidenceQuotes": ["invalidateQueries"],
+            },
+        ]
+    }
+    req = {
+        "sessionId": "session-123",
+        "goalSnapshot": "React Query 캐시 무효화 구현",
+        "recordConsent": True,
+        "reviewEvidence": [
+            {"concept": "useMutation", "label": "RELATED", "pageType": "DOCUMENTATION"},
+            {"concept": "invalidateQueries", "observation": None, "label": "RELATED", "pageType": "DOCUMENTATION"},
+        ],
+    }
+    app = create_app(api_key=KEY, classifier_factory=lambda: None)
+    with TestClient(app) as client:
+        app.state.learning_summary_client_factory = lambda: _fake_claude_client(draft)
+        res = client.post(PATH, json=req, headers=HEADERS)
+
+    assert res.status_code == 200
+    body = res.json()
+    assert body["status"] == "READY"
+    assert body["acceptedCount"] == 2
+    assert len(body["summary"]["keyConcepts"]) == 2

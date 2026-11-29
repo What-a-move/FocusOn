@@ -237,7 +237,7 @@ def _check_concept(
     if len(refs) != len(set(refs)) or len(refs) != len(item.evidenceQuotes) or any(ref not in allowed for ref in refs):
         return "INVALID_CITATION"
     if any(
-        not MIN_EVIDENCE_QUOTE_CHARS <= len(quote.strip()) <= 120
+        not min(MIN_EVIDENCE_QUOTE_CHARS, len(allowed[ref])) <= len(quote.strip()) <= 120
         or " ".join(quote.split()) not in allowed[ref]
         for ref, quote in zip(refs, item.evidenceQuotes)
     ):
@@ -280,9 +280,12 @@ def _check_draft(output: Any, evidence: list[DemoEvidence], *, repair: bool = Fa
     else:
         candidates = list(enumerate(draft.keyConcepts, 1))
         explanation = draft.repairExplanation.strip() if isinstance(draft, RepairDraft) else None
-    allowed = {f"e{i}": " ".join(item.observation.split()) for i, item in enumerate(evidence, 1)}
+    allowed = {
+        f"e{i}": (" ".join(item.observation.split()) if item.observation.strip() else " ".join(item.concept.split()))
+        for i, item in enumerate(evidence, 1)
+    }
     source_sentences = {
-        normalized for item in evidence
+        normalized for item in evidence if item.observation.strip()
         for sentence in re.split(r"(?<=[.!?。！？])\s+", item.observation)
         if len(normalized := _normalized(sentence).rstrip(".!?。！？")) >= 12
     }
@@ -356,7 +359,8 @@ def generate_synthetic_evidence_summary(
                      label=item.label, page_type=item.page_type.strip())
         for item in evidences
         if item.page_type.strip() and not _has_sensitive_value(item.page_type)
-        and len(" ".join(item.observation.split())) >= MIN_EVIDENCE_QUOTE_CHARS
+        and item.concept.strip()
+        and (not item.observation.strip() or len(" ".join(item.observation.split())) >= MIN_EVIDENCE_QUOTE_CHARS)
     ]
     evidence = eligible_evidence(normalized, record_consent=record_consent)
     if len(evidence) < 2:
@@ -370,7 +374,12 @@ def _generate_synthetic_evidence_summary(
     payload = {
         "goalSnapshot": goal.strip(),
         "reviewEvidence": [
-            {"id": f"e{index}", "pageType": item.page_type, "text": item.observation}
+            {
+                "id": f"e{index}",
+                "pageType": item.page_type,
+                "concept": item.concept,
+                "text": item.observation if item.observation else item.concept,
+            }
             for index, item in enumerate(evidence, 1)
         ],
         "dataOrigin": "SYNTHETIC_DOM_FIXTURE",

@@ -220,7 +220,7 @@ async def generate_confirmed_profile(
 
 class LearningSummaryEvidenceInput(InternalSchema):
     concept: str = Field(min_length=1, max_length=120, repr=False)
-    observation: str = Field(min_length=1, max_length=2_000, repr=False)
+    observation: str | None = Field(default=None, max_length=2_000, repr=False)
     label: Literal["RELATED", "SUPPORTING", "OFF_TASK", "UNCERTAIN", "UNRELATED"] = "RELATED"
     page_type: str = Field(default="DOCUMENTATION", alias="pageType", min_length=1, max_length=64)
 
@@ -281,7 +281,7 @@ async def create_learning_summary(
     evidences = [
         DemoEvidence(
             concept=item.concept,
-            observation=item.observation,
+            observation=(item.observation or "").strip(),
             label=item.label,
             page_type=item.page_type,
         )
