@@ -1,5 +1,9 @@
 # Backend 작업 컨텍스트
 
+## Issue #419 리포트 보조 필드 (2026-11-29)
+
+- 분석 이력에 `contentSource`, 일간 리포트에 판정별 시간 3종, 학습 노트 목록에 `goalCount`를 추가했다. 회차 요약과 일간은 `SessionActivityReader`로 같은 기준을 쓰고, 미등록 메신저 보호 시간을 이탈로 센다.
+
 ## Issue #418 회차 요약 포키 반응 이력 (2026-11-29)
 
 - 종료 요약에 `interventionHistory`를 붙였다. 첫 SENT 확인 알림만, 복귀는 같은 실행 구간의 첫 RELATED 시각으로 연결한다. `returnedPromptly`는 기준 결정 전이라 null.

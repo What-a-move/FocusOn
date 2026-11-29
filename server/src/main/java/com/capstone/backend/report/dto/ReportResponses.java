@@ -31,8 +31,14 @@ public final class ReportResponses {
   /** 하루 목표를 이어서 달성한 일수다. */
   public record Streak(long currentDays, long longestDays) {}
 
-  /** 목록과 합계는 동일한 종료 스냅샷 조회 결과를 사용한다. */
-  public record Daily(LocalDate date, long totalActiveMs, List<DailySession> sessions) {}
+  /**
+   * 목록과 합계는 동일한 종료 스냅샷 조회 결과를 사용한다. 판정별 시간은 회차 요약과 같은 기준의
+   * 합이며, 그날 분석 기록이 있는 회차가 없으면 생략한다.
+   */
+  @com.fasterxml.jackson.annotation.JsonInclude(
+      com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+  public record Daily(LocalDate date, long totalActiveMs, List<DailySession> sessions,
+      Long relatedDurationMs, Long unrelatedDurationMs, Long uncertainDurationMs) {}
 
   /** summary의 goalSnapshot과 별개인 기존 일간 응답 필드를 유지한다. */
   public record DailySession(String sessionId, String goalTextSnapshot, Instant startedAt,

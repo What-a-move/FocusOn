@@ -19,14 +19,16 @@ import java.util.Map;
  * <p>클라이언트는 화면이 바뀔 때만 관측을 보내므로, 한 판정은 다음 관측·멈춤·종료까지 이어진다
  * (실시간 이탈 정책과 같은 전제). 순서가 밀린 관측(current_eligible=false)은 쓰지 않는다.
  * 제외·보호·분석 실패·처리 중은 판정이 없는 구간으로 두어 화면에서 "분석 안 됨"으로 보인다.
- * 제목·앱 이름만 본 무관 판정은 실시간 정책처럼 판단 보류(UNCERTAIN)로 센다.
+ * 제목·앱 이름만 본 무관 판정은 실시간 정책처럼 판단 보류(UNCERTAIN)로 센다. 보호한 미등록
+ * 메신저(#383)는 실시간 정책처럼 이탈(UNRELATED)로 센다.
  */
 public final class SessionActivityProjection {
   private SessionActivityProjection() {}
 
   /** 계산에 필요한 분석 기록 값만 담는다. */
   public record Run(long id, Instant observedAt, boolean currentEligible, Relation relation,
-      AnalysisStatus status, ContentSource source, MatchStatus matchStatus, Long matchedGoalId) {}
+      AnalysisStatus status, ContentSource source, MatchStatus matchStatus, Long matchedGoalId,
+      boolean messengerOffTask) {}
 
   /** 멈춘 구간이다. 끝이 없으면 회차 종료까지 멈춘 것으로 본다. */
   public record Pause(Instant from, Instant to) {}
@@ -73,6 +75,9 @@ public final class SessionActivityProjection {
   }
 
   private static Relation effective(Run run) {
+    if (run.messengerOffTask()) {
+      return Relation.UNRELATED;
+    }
     if (run.status() != AnalysisStatus.COMPLETED
         && run.status() != AnalysisStatus.NEEDS_CONFIRMATION) {
       return null;

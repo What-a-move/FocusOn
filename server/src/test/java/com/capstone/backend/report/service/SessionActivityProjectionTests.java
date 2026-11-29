@@ -24,12 +24,12 @@ class SessionActivityProjectionTests {
 
   private static Run run(long id, long second, Relation relation) {
     return new Run(id, at(second), true, relation, AnalysisStatus.COMPLETED,
-        ContentSource.CHROME_DOM, null, null);
+        ContentSource.CHROME_DOM, null, null, false);
   }
 
   private static Run matched(long id, long second, long goalId) {
     return new Run(id, at(second), true, Relation.RELATED, AnalysisStatus.COMPLETED,
-        ContentSource.CHROME_DOM, MatchStatus.MATCHED, goalId);
+        ContentSource.CHROME_DOM, MatchStatus.MATCHED, goalId, false);
   }
 
   @Test
@@ -64,11 +64,11 @@ class SessionActivityProjectionTests {
   @Test
   void guardedFailedAndStaleRunsBecomeGaps() {
     var stale = new Run(3, at(150), false, Relation.UNRELATED, AnalysisStatus.COMPLETED,
-        ContentSource.CHROME_DOM, null, null);
+        ContentSource.CHROME_DOM, null, null, false);
     var failed = new Run(4, at(200), true, Relation.UNCERTAIN, AnalysisStatus.ERROR,
-        ContentSource.CHROME_DOM, null, null);
+        ContentSource.CHROME_DOM, null, null, false);
     var blocked = new Run(5, at(300), true, Relation.PRIVACY_BLOCKED, AnalysisStatus.SKIPPED,
-        ContentSource.APP_META, null, null);
+        ContentSource.APP_META, null, null, false);
     var result = SessionActivityProjection.project(T0, at(400), List.of(), List.of(
         run(1, 0, Relation.RELATED), stale, failed, blocked));
     assertEquals(200_000L, result.durations().get(Relation.RELATED));
@@ -79,10 +79,18 @@ class SessionActivityProjectionTests {
   @Test
   void metadataOnlyUnrelatedCountsAsUncertain() {
     var meta = new Run(1, T0, true, Relation.UNRELATED, AnalysisStatus.COMPLETED,
-        ContentSource.APP_META, null, null);
+        ContentSource.APP_META, null, null, false);
     var result = SessionActivityProjection.project(T0, at(60), List.of(), List.of(meta));
     assertEquals(60_000L, result.durations().get(Relation.UNCERTAIN));
     assertEquals(0L, result.durations().get(Relation.UNRELATED));
+  }
+
+  @Test
+  void unregisteredMessengerCountsAsOffTask() {
+    var messenger = new Run(1, T0, true, Relation.PRIVACY_BLOCKED, AnalysisStatus.SKIPPED,
+        ContentSource.APP_META, null, null, true);
+    var result = SessionActivityProjection.project(T0, at(60), List.of(), List.of(messenger));
+    assertEquals(60_000L, result.durations().get(Relation.UNRELATED));
   }
 
   @Test
