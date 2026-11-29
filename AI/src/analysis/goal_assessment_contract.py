@@ -41,19 +41,31 @@ def build_goal_assessment_question_specs() -> dict[str, dict[str, Any]]:
                 "primary learning goals that should not be completed as one session goal."
             ),
             "criteria": {
-                "true": "Two or more independent primary goals",
+                "true": (
+                    "Two or more distinct subjects or independent tasks joined together "
+                    "(e.g., doing task A and task B), even if both relate to software development."
+                ),
                 "false": "One primary goal, even if it includes subordinate steps",
             },
         },
         "has_unclear_term": {
             "type": "noul",
             "instructions": (
-                "Determine whether an abbreviation, typo, slang expression, or ambiguous "
-                "term prevents confident interpretation of the effective learning goal."
+                "Determine whether the effective learning goal contains any unexpanded "
+                "abbreviation, shorthand, syllable-clipped Korean contraction, typo, or slang "
+                "that has not yet been clarified in clarification_answers."
             ),
             "criteria": {
-                "true": "A term must be confirmed with the user before interpretation",
-                "false": "The meaning can be interpreted confidently without guessing",
+                "true": (
+                    "Contains an unexpanded 2-4 letter shorthand/abbreviation, a Korean "
+                    "syllable-clipped contraction of a longer subject name, a typo, or slang "
+                    "(even if guessable from surrounding words)."
+                ),
+                "false": (
+                    "All terms are full words or universally established standard technology, "
+                    "tool, or language names (such as Docker, React, SQL, FastAPI, PyTorch, JWT), "
+                    "or already clarified in clarification_answers."
+                ),
             },
         },
         "specificity_level": {
