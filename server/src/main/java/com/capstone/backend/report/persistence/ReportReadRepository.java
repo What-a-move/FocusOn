@@ -55,6 +55,15 @@ public interface ReportReadRepository extends Repository<LearningSessionEntity, 
     Long getDailyTargetMsSnapshot();
   }
 
+  /** 누적 패턴용 종료 세션 행이다(#420). 판정 구간은 서비스에서 회차별로 투영한다. */
+  @Query("select s.id as sessionId, s.studyDate as studyDate, s.startedAt as startedAt, "
+      + "s.endedAt as endedAt from LearningSessionEntity s "
+      + "where s.user.id = :userId and s.studyDate >= :first and s.studyDate < :end "
+      + "and s.status in (com.capstone.backend.session.persistence.SessionStatus.ENDED, "
+      + "com.capstone.backend.session.persistence.SessionStatus.ABANDONED)")
+  List<PatternRow> findPatternRows(@Param("userId") long userId,
+      @Param("first") LocalDate first, @Param("end") LocalDate end);
+
   /** 가장 최근 세션의 시작 시간대다. 진행 요약의 기본 날짜를 정할 때 쓴다. */
   @Query("select s.userTimeZoneSnapshot from LearningSessionEntity s where s.user.id = :userId "
       + "order by s.startedAt desc, s.id desc")
@@ -68,6 +77,17 @@ public interface ReportReadRepository extends Repository<LearningSessionEntity, 
     long getTotalActiveMs();
 
     long getSessionCount();
+  }
+
+  /** 누적 패턴 집계용 최소 행이다. */
+  interface PatternRow {
+    Long getSessionId();
+
+    LocalDate getStudyDate();
+
+    Instant getStartedAt();
+
+    Instant getEndedAt();
   }
 
   /** 목표 테이블을 다시 읽지 않는 종료 당시 스냅샷이다. */

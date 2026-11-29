@@ -21,11 +21,18 @@ const parseDomains = (value: unknown): { domains: string[] } | null => (isRecord
 
 /** 설정 화면 Backend 계약 (Notion FocusOn API 명세서 focus-settings·analysis-excluded-domains). */
 export class SettingsService {
-  constructor(private readonly auth: Pick<AuthService, 'authorizedRequest' | 'currentDeviceId' | 'updateOnboardingStatus'>) {}
+  constructor(
+    private readonly auth: Pick<AuthService, 'authorizedRequest' | 'currentDeviceId' | 'updateOnboardingStatus'>,
+    private readonly onFocusSettingsSaved: () => void = () => {},
+  ) {}
 
   /** 전체 객체를 저장한다. 서버가 저장한 값을 돌려준다(200 저장된 설정 전체). */
   saveFocusSettings(input: FocusSettings): Promise<ApiResult<FocusSettings>> {
     return this.auth.authorizedRequest({ path: '/api/v1/users/me/focus-settings', method: 'PUT', expectedStatus: 200, parse: parseFocusSettings, body: input })
+      .then((result) => {
+        if (result.success) this.onFocusSettingsSaved()
+        return result
+      })
   }
 
   getExcludedDomains(): Promise<ApiResult<{ domains: string[] }>> {

@@ -318,7 +318,13 @@ POST /api/v1/interventions/{interventionId}/deliveries
 POST /api/v1/sessions/{sessionId}/local-events
 ```
 
-`GET /api/v1/sessions/{sessionId}/analysis-runs`는 Desktop 전용이며 `Authorization`을 사용한다. 본인 세션의 저장된 분석 결과를 `data` 배열로 반환한다. 각 항목은 `analysisRunId`, `analysisStatus`, `relation`, `confidence`, `reasonCode`, `observedAt`, `policyVersion`, `matchStatus`, `matchedGoalId`, `offTaskCategory`를 포함한다. `observedAt` 오름차순이며 동일 시각은 저장 ID 오름차순이다. 이력이 없으면 빈 배열, 세션이 없거나 타인 소유면 `404 SESSION_NOT_FOUND`를 반환한다. [Notion API 명세](https://app.notion.com/p/d6db8ba5fb1e44d8b3eb6cb08a43a2b1)
+`observation-context` 응답 항목에는 #421부터 `chromeGuard`가 있다. 유효한 Extension 전경 context일 때만 `{status: CLEAR | EXCLUDED_SITE | PRIVACY_BLOCKED, remainingMs}`이고, 그 밖(Desktop·NONE 전경, 그 context의 Extension 관측이 아직 없음, lease 만료)은 `null`이다.
+- 상태는 그 context에 묶인 Extension의 현재 관측(실시간 정책과 같은 순서 규칙)으로 정한다. `EXCLUDED` → `EXCLUDED_SITE`, `PRIVACY_BLOCKED` → `PRIVACY_BLOCKED`, 그 밖의 관측 → `CLEAR`.
+- 메신저 보호 관측도 `PRIVACY_BLOCKED`다. 지난 전경 context의 nonce 재시도 응답은 같은 context를 돌려주되 `chromeGuard`는 `null`이다.
+- `remainingMs`는 context lease 남은 시간이다. 전경이 바뀌면 새 context, 탭이 바뀌면 새 관측이 이전 상태를 대신한다. 도메인·제목·본문은 넣지 않는다.
+- 제한: Extension은 Chrome 내부 페이지·사이트 권한 없음도 `EXCLUDED`로 보내므로 지금은 `EXCLUDED_SITE`로 함께 보인다. 구분하려면 Extension의 보호 사유 값 추가가 먼저 필요하다.
+
+`GET /api/v1/sessions/{sessionId}/analysis-runs`는 Desktop 전용이며 `Authorization`을 사용한다. 본인 세션의 저장된 분석 결과를 `data` 배열로 반환한다. 각 항목은 `analysisRunId`, `analysisStatus`, `relation`, `confidence`, `reasonCode`, `observedAt`, `policyVersion`, `matchStatus`, `matchedGoalId`, `offTaskCategory`, `contentSource`(#419: `APP_META`·`TAB_META`·`CHROME_DOM`·`DESKTOP_APP_OCR`)를 포함한다. `observedAt` 오름차순이며 동일 시각은 저장 ID 오름차순이다. 이력이 없으면 빈 배열, 세션이 없거나 타인 소유면 `404 SESSION_NOT_FOUND`를 반환한다. [Notion API 명세](https://app.notion.com/p/d6db8ba5fb1e44d8b3eb6cb08a43a2b1)
 
 `GET /api/v1/sessions/{sessionId}/interventions`는 배열을 반환하고 각 항목은 `{ interventionId, type, status, channels, createdAt, policyVersion, observationContextId, remainingTtlMs, breakEvidence }`이다. `breakEvidence`는 `BREAK_SUGGESTION`에만 있는 `{ repeatCount, windowMinutes }`(예: 최근 9분 동안 3회)이고 `OFF_TASK`는 `null`이다(2026-11-21 #301 — 서버 제안, 문서 오너 확인 필요). `interventionId`는 acknowledgements 경로에 쓰는 문자열 ID다. MVP `type`은 `OFF_TASK`(이탈 알림)·`BREAK_SUGGESTION`(휴식 제안)·`GOAL_ADD_PROMPT`(할 일 추가 안내)이며, 종료 확인은 heartbeat의 `AWAITING_END_CONFIRMATION`으로 처리하므로 개입 목록에 넣지 않는다. Desktop은 정하지 않은 `type`을 표시하지 않는다(2026-11-02 확정).
 
@@ -372,15 +378,27 @@ v2에서 확정 본문 관측의 `RELATED / FAR`가 유효 전경 기준으로 �
 GET /api/v1/reports/daily
 GET /api/v1/reports/calendar?month=YYYY-MM
 GET /api/v1/reports/progress?date=YYYY-MM-DD
+GET /api/v1/reports/patterns?days=7|30&timeZone=IANA
 GET /api/v1/reports/weekly                     # P1
 GET /api/v1/sessions/{sessionId}/summary
 GET /api/v1/sessions/{sessionId}/learning-summary
 GET /api/v1/learning-summaries?cursor=&limit=
 ```
 
-`GET /api/v1/learning-summaries`(학습 노트 목록, 2026-11-19 #289 구현): Desktop 전용(Extension 403 `SESSION_QUERY_FORBIDDEN`). 본인 `READY` 정리만 세션 `endedAt DESC, sessionId DESC`로 반환한다. `limit` 기본 20·1~50. 응답은 `{items:[{sessionId,goalSnapshot,studyDate,startedAt,endedAt,accumulatedActiveMs,overview,keyConcepts}],nextCursor}`이며 마지막 페이지면 `nextCursor=null`이다. `nextCursor`는 불투명 문자열이므로 그대로 `cursor`로 보낸다. 잘못된 limit·cursor는 400 `VALIDATION_ERROR`다. `nextStartPrompt`는 목록에 없고 회차 단건 조회에서 본다. 검증에 실패한 정리는 목록에서 빠지므로 한 페이지 항목 수가 `limit`보다 적어도 `nextCursor`가 있으면 계속 이어서 조회한다.
+`GET /api/v1/learning-summaries`(학습 노트 목록, 2026-11-19 #289 구현): Desktop 전용(Extension 403 `SESSION_QUERY_FORBIDDEN`). 본인 `READY` 정리만 세션 `endedAt DESC, sessionId DESC`로 반환한다. `limit` 기본 20·1~50. 응답은 `{items:[{sessionId,goalSnapshot,studyDate,startedAt,endedAt,accumulatedActiveMs,overview,keyConcepts,goalCount}],nextCursor}`(#419: `goalSnapshot`은 대표 할 일, `goalCount`는 회차 할 일 수 1~3)이며 마지막 페이지면 `nextCursor=null`이다. `nextCursor`는 불투명 문자열이므로 그대로 `cursor`로 보낸다. 잘못된 limit·cursor는 400 `VALIDATION_ERROR`다. `nextStartPrompt`는 목록에 없고 회차 단건 조회에서 본다. 검증에 실패한 정리는 목록에서 빠지므로 한 페이지 항목 수가 `limit`보다 적어도 `nextCursor`가 있으면 계속 이어서 조회한다.
 
 `GET /api/v1/sessions/{sessionId}/summary` 응답 필드는 다음과 같다(2026-11-02 확정). 제목 필드만 `goalSnapshot`이다. 필수: `sessionId`, `goalSnapshot`, `targetDurationMs`, `accumulatedActiveMs`. 선택(없으면 화면에 `기록 없음`): `status`(`ENDED`·`ABANDONED`), `startedAt`, `endedAt`, `totalPausedMs`, `pauseCount`, `autoPauseCount`, `autoPauseReasons[]`, `relatedDurationMs`, `unrelatedDurationMs`, `uncertainDurationMs`, `extensionCount`, `extendedDurationMs`, `interventionCount`.
+
+- #417 구현: `relatedDurationMs`·`unrelatedDurationMs`·`uncertainDurationMs`와 선택 `activityTimeline: [{startedAt, endedAt, relation}]`, `goalFocusTimes: [{goalId, goalTextSnapshot, matchedActiveMs}]`를 돌려준다. 분석 기록이 없는 회차는 다섯 필드를 모두 생략한다.
+  - 한 판정은 다음 관측·멈춤·종료까지 이어진다(클라이언트는 화면이 바뀔 때만 관측을 보낸다). 순서가 밀린 관측은 쓰지 않는다.
+  - 제외·보호·분석 실패·처리 중과 첫 관측 전은 구간이 없다. 화면은 이 빈 시간을 "분석 안 됨"으로 본다. 멈춘 시간은 빠진다.
+  - 제목·앱 이름만 본 무관 판정(`APP_META`·`TAB_META`)은 실시간 이탈 정책처럼 `UNCERTAIN`으로 센다.
+  - `activityTimeline`은 시간순이며 겹치지 않고, 맞닿은 같은 판정은 하나로 잇는다.
+  - `goalFocusTimes`는 현재 할 일을 위치 순으로 모두(0ms 포함) 넣고, 중간에 교체된 할 일은 MATCHED 시간이 있을 때만 뒤에 붙인다. `matchedActiveMs`는 `RELATED + MATCHED` 구간만 더한다. 교체된 할 일 제목은 목표의 현재 이름이다.
+- #418 구현: `interventionHistory: [{interventionId, type, status, deliveredAt, returnedAt, returnedPromptly}]`를 늘 돌려준다(전송 0건이면 빈 배열).
+  - 첫 SENT receipt가 확인된 `OFF_TASK`·`BREAK_SUGGESTION`만 `deliveredAt`(첫 SENT 시각) 순으로 넣는다. `GOAL_ADD_PROMPT`는 넣지 않는다.
+  - `returnedAt`: 오판 신고(`NOT_OFF_TASK`)가 아닌 `OFF_TASK`에만, 전송 이후 첫 `RELATED` 시각(전송 때 이미 관련 화면이면 전송 시각)을 넣는다. 다음 이탈 알림 전이어야 하고 사이에 멈춤이 없어야 한다. 아니면 null. 버튼 확인을 복귀로 추정하지 않는다.
+  - `returnedPromptly`는 팀 기준이 정해질 때까지 null이다. 문구·화면 원문·URL·제목은 넣지 않는다.
 
 `GET /api/v1/sessions`와 `GET /api/v1/reports/weekly`만 P1이며 나머지는 MVP 범위다. 제외 도메인 API는 현재 사용자 목록을 조회하고 전체 교체한다. 빈 배열은 전체 삭제이며, host는 소문자·IDNA ASCII·후행 점 제거 기준으로 정규화한다. 사용자당 최대 50개를 저장하고 scheme·port·path·query·fragment·페이지 내용은 저장하지 않는다.
 
@@ -457,6 +475,16 @@ GET /api/v1/learning-summaries?cursor=&limit=
 하루 목표(2026-11-27 #374): 세션 시작 때 사용자 `dailyTargetMs`를 `learning_sessions.daily_target_ms_snapshot`에 고정한다(도입 전 세션은 NULL이며 판정 때 기본 60분). 달력 `days[].dailyTargetAchieved`는 그날 확정 세션 합계가 그날 첫 세션(시작 시각, 같으면 ID 순)의 고정 목표 이상이면 true다. 목표를 바꿔도 지난 날짜의 결과는 바뀌지 않는다.
 
 `GET /api/v1/reports/progress?date=YYYY-MM-DD`(#374, Desktop·`X-Device-Id`): `date`가 없으면 가장 최근 세션의 시간대(없으면 Asia/Seoul) 기준 오늘이다. 응답 `{ date, today: { totalActiveMs, dailyTargetMs, achieved }, week: { weekStart(월요일), totalActiveMs, weeklyTargetMs | null, dailyTotals: [{ date, totalActiveMs }] × 7 }, streak: { currentDays, longestDays } }`. 확정 ENDED·ABANDONED 세션만 집계하고 진행 중 세션은 Desktop이 더해 보여 준다. `today.dailyTargetMs`는 그날 첫 세션의 고정 목표, 그날 기록이 없으면 지금 설정값이다. 연속 기록은 어제까지 이어진 달성 일수에 오늘 달성을 더하고, 최장 기록은 기준일까지 전체다. 잘못된 date 400 `VALIDATION_ERROR`, Extension 403 `SESSION_QUERY_FORBIDDEN`.
+
+`GET /api/v1/reports/patterns?days=7|30&timeZone=Asia/Seoul`(#420, Desktop·`X-Device-Id`): 응답 `{ sessionCount, timeSlots: [{ weekday 1(월)~7(일), slot 0~6, relatedMs, judgedMs }], goalTypes: [], firstOffTaskMs: (ms|null)[], previousFirstOffTaskMs: (ms|null)[] }`.
+- 기간은 `timeZone`의 오늘을 포함한 `days`일, 비교 기간은 그 앞의 같은 길이다. 세션은 고정 `studyDate`로 기간에 넣고 확정 ENDED·ABANDONED만 센다(`sessionCount`는 현재 기간).
+- `slot`은 0–6·6–9·9–12·12–15·15–18·18–21·21–24시. 판정 구간을 `timeZone` 현지 경계에서 나눈다. `judgedMs`는 관련+무관이며 판단 보류·분석 안 됨·멈춤은 빠진다. 시간이 있는 칸만 한 행씩 준다. 표시 하한(30분)은 Desktop이 적용한다.
+- 첫 이탈 표본: 분석 기록이 있는 회차 중 최근 최대 10회, 오래된 순. 첫 무관 구간 시작까지의 활성 경과(멈춤 제외)이고, 무관 판정이 없으면 `null`, 분석 기록이 없는 회차는 생략한다.
+- `goalTypes`는 서버에 할 일 종류 분류가 없어 지금은 빈 배열이다. `reminder`는 아직 내려주지 않는다. 세션 ID·목표 원문·화면 정보는 넣지 않는다.
+- 잘못된 days·timeZone 또는 누락 400 `VALIDATION_ERROR`, Extension 403 `SESSION_QUERY_FORBIDDEN`.
+
+- #419: `GET /api/v1/reports/daily` 응답에 `relatedDurationMs`·`unrelatedDurationMs`·`uncertainDurationMs`를 더한다. 그날 종료 회차를 회차 요약(#417)과 같은 기준으로 계산한 합이며 멈춤은 빠진다. 분석 기록이 있는 회차가 없으면 생략한다. 화면은 `totalActiveMs`에서 세 값의 합을 뺀 시간을 분석 안 됨으로 본다.
+- #419: 회차 요약·일간 판정 시간은 보호한 미등록 메신저(#383, `messengerScope=OTHER`)를 실시간 정책처럼 `UNRELATED`로 센다.
 
 `GET /api/v1/reports/daily?date=YYYY-MM-DD`의 `sessions[]` 항목은 다음 형태로 맞춘다. 날짜는 고정한 `studyDate`이며 조회 시점의 시간대로 재배정하지 않는다. API의 기존 `REVIEW` 상태를 구현 완료로 바꾸지는 않는다.
 

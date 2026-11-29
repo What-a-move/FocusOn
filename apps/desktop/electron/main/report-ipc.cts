@@ -1,8 +1,8 @@
 import type { BrowserWindow, IpcMainInvokeEvent } from 'electron'
 import { ipcMain } from 'electron'
 import type { IpcResult } from '../shared/auth-contract.cjs'
-import { REPORT_CHANNELS, isNoteCursor, isValidDate, isValidMonth, isValidSessionId, parseCalendar, parseDaily, parseLearningNoteList, parseLearningSummary, parseSessionPauses, parseSessionSummary } from '../shared/report-contract.cjs'
-import type { CalendarMonth, DailyReport, LearningNoteList, LearningSummary, SessionPause, SessionSummary } from '../shared/report-contract.cjs'
+import { REPORT_CHANNELS, isNoteCursor, isValidDate, isValidMonth, isValidSessionId, parseCalendar, parseDaily, parseFocusProgress, parseLearningNoteList, parseLearningSummary, parseSessionPauses, parseSessionSummary } from '../shared/report-contract.cjs'
+import type { CalendarMonth, DailyReport, FocusProgress, LearningNoteList, LearningSummary, SessionPause, SessionSummary } from '../shared/report-contract.cjs'
 import type { ApiResult } from './auth-api.cjs'
 import { isTrustedAuthSender } from './auth-ipc.cjs'
 import type { AuthService } from './auth-service.cjs'
@@ -20,6 +20,18 @@ export class ReportService {
 
   getDaily(date: string): Promise<ApiResult<DailyReport>> {
     return this.auth.authorizedRequest({ path: `/api/v1/reports/daily?date=${date}`, method: 'GET', expectedStatus: 200, parse: parseDaily, withDeviceId: true })
+  }
+
+  getProgress(date: string): Promise<ApiResult<FocusProgress>> {
+    if (!isValidDate(date)) return Promise.resolve(INVALID_REQUEST)
+    return this.auth.authorizedRequest({
+      path: `/api/v1/reports/progress?date=${date}`, method: 'GET', expectedStatus: 200,
+      parse: (response) => {
+        const progress = parseFocusProgress(response)
+        return progress?.date === date ? progress : null
+      },
+      withDeviceId: true,
+    })
   }
 
   getSessionSummary(sessionId: string): Promise<ApiResult<SessionSummary>> {

@@ -1,6 +1,6 @@
 # Desktop 작업 컨텍스트
 
-- Chrome 제외·민감 안내의 Desktop 소비 및 Extension 탭 전환 보호를 구현했다. 실제 전경 상태 전달은 서버 계약과 연결 대기 중이다. [#398](https://github.com/What-a-move/FocusOn/issues/398)
+- Chrome 제외·민감 안내의 Desktop 소비 및 Extension 탭 전환 보호를 구현했다. BE #428 전경 상태를 소비한다. 등록한 사이트만 제외로 표시하고, 분석 제한 화면은 공통 보호로 안내한다. [#398](https://github.com/What-a-move/FocusOn/issues/398)
 
 > Frontend(`apps`) 담당자가 Desktop 작업을 시작할 때 읽는 플랫폼 전용 문서다.
 > 작업이 끝나면 현재 상태와 다음 담당자가 알아야 할 내용을 갱신한다.
@@ -20,6 +20,8 @@
 ## 현재 상태
 
 ### 완료된 작업
+
+- macOS 메뉴바와 WidgetKit 소형·중형 목표 진행률을 서버 진행 요약에 연결했다. [#412](https://github.com/What-a-move/FocusOn/issues/412) · [결과](features/progress-surfaces-REPORT.md)
 
 - 집중 중 오프라인·제외 앱·민감 화면·카메라 사용 불가 안내를 연결했다. macOS 앱 기동과 브라우저에서 안내 4종 및 해제를 확인했다. 실제 계정으로 집중을 시작한 뒤 기기 상태를 바꾸는 검증은 남아 있다. [결과](features/session-notices-REPORT.md)
 
