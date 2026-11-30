@@ -7,6 +7,8 @@ export const DWELL_MS = 15_000
 // ponytail: 서버 요청 제한이 분 단위라 429면 1분 쉰다.
 const RATE_LIMIT_PAUSE_MS = 60_000
 const RETRY_MS = 30_000
+// 제외 사이트는 사용자가 목록에서 빼면 바로 분석돼야 한다. 같은 탭이라도 1분마다 목록을 다시 확인한다(목록 캐시도 1분).
+export const EXCLUDED_RECHECK_MS = 60_000
 
 export type Target = { tabId: number; url: string; title: string }
 export type Tracking = { key: string; navigationId: string; startedAt: number; done: boolean }
@@ -98,8 +100,9 @@ export class TabAnalyzer {
     const guard = await this.guardOf(target)
     if (guard) {
       const result = await this.send(tracking, session.sessionId, 'TAB_META', guard)
-      if (result.ok) await this.finish(tracking)
-      else await this.retry(tracking)
+      if (!result.ok) await this.retry(tracking)
+      else if (guard.guardStatus === 'EXCLUDED') await this.retry(tracking, EXCLUDED_RECHECK_MS)
+      else await this.finish(tracking)
       return
     }
     const metadata = { appName: 'Google Chrome' as const, pageTitle: target.title, urlHost: hostOf(target.url) ?? '' }
@@ -120,9 +123,9 @@ export class TabAnalyzer {
     if (await this.stillShowing(tracking)) await this.deps.saveTracking({ ...tracking, done: true })
   }
 
-  private async retry(tracking: Tracking): Promise<void> {
+  private async retry(tracking: Tracking, wait = RETRY_MS): Promise<void> {
     if (!(await this.stillShowing(tracking))) return
-    const delay = Math.max(RETRY_MS, this.pausedUntil - this.deps.now())
+    const delay = Math.max(wait, this.pausedUntil - this.deps.now())
     await this.deps.saveTracking({ ...tracking, startedAt: this.deps.now() + delay - DWELL_MS, done: false })
     this.deps.schedule(delay, () => { void this.check(tracking.navigationId) })
   }

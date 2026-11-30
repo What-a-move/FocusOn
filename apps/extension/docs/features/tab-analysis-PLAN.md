@@ -35,7 +35,7 @@
 - 수집하지 않을 값: URL 경로·query·hash, 입력칸·textarea·contenteditable 값, 다른 탭·시크릿 창, 화면 이미지.
 - 수집 시작 조건: 서버 세션이 `RUNNING`이고, Chrome 창이 맨 앞이며, 같은 탭·주소가 15초 유지됨.
 - 수집 중지 조건: 탭 전환·주소 이동·Chrome이 뒤로 감·세션이 `RUNNING` 아님.
-- 분석 제외 도메인 처리: 서버 목록(5분 캐시)과 host·하위 도메인 비교, 맞으면 `guardStatus: EXCLUDED`만. 목록을 한 번도 받지 못했으면 내용 없이 `PRIVACY_BLOCKED`(확인 불가 시 수집 보류).
+- 분석 제외 도메인 처리: 서버 목록(1분 캐시)과 host·하위 도메인 비교, 맞으면 `guardStatus: EXCLUDED`만 보내고 같은 탭도 1분 뒤 다시 확인한다(목록에서 빼면 1분 안에 분석 재개). 목록을 한 번도 받지 못했으면 내용 없이 `PRIVACY_BLOCKED`(확인 불가 시 수집 보류).
 
 ## Extension 상세 동작
 

@@ -12,6 +12,7 @@ function setup(options: { relation?: string; relations?: string[]; matchStatus?:
   let tracking: Tracking | null = null
   let sequences: Awaited<ReturnType<Deps['loadSequences']>> = null
   let session = options.session === undefined ? 'RUNNING' : options.session
+  let excluded = options.excluded
   const sent: RunBody[] = []
   const inspected: number[] = []
   const timers: Array<() => void> = []
@@ -23,7 +24,7 @@ function setup(options: { relation?: string; relations?: string[]; matchStatus?:
     activeSession: async () => session === 'FAILED' ? undefined : session === null ? null : { sessionId: '901', status: session },
     excludedDomains: async () => {
       options.beforeGuard?.()
-      return options.excluded === undefined ? [] : options.excluded
+      return excluded === undefined ? [] : excluded
     },
     hasSiteAccess: async () => options.access ?? true,
     inspect: async (_tabId, max) => { inspected.push(max); return options.page === undefined ? { sensitive: false, text: 'staleTime 기본값은 0이다' } : options.page },
@@ -47,6 +48,7 @@ function setup(options: { relation?: string; relations?: string[]; matchStatus?:
     advance: (ms: number) => { clock += ms },
     show: (next: Target | null) => { target = next },
     setSession: (value: string | null) => { session = value },
+    setExcluded: (value: string[]) => { excluded = value },
     fire: async () => { const run = timers.shift(); run?.(); await new Promise((resolve) => setTimeout(resolve, 0)) },
     tracking: () => tracking,
   }
@@ -89,6 +91,19 @@ test('집중 중이 아니면 같은 탭을 다시 확인하지 않는다', asyn
     await t.fire()
     assert.equal(t.sent.length, 0, `${session}: 30초 재시도 없음`)
   }
+})
+
+test('제외 사이트에서 빼면 같은 탭도 1분 뒤 다시 분석한다', async () => {
+  const t = setup({ excluded: ['tanstack.com'] })
+  await t.analyzer.onChange()
+  t.advance(DWELL_MS)
+  await t.fire()
+  assert.deepEqual(t.sent.map((body) => body.guardStatus), ['EXCLUDED'])
+  assert.equal(t.tracking()?.done, false, '제외 판단은 끝냄으로 표시하지 않음')
+  t.setExcluded([])
+  t.advance(60_000)
+  await t.fire()
+  assert.deepEqual(t.sent.map((body) => body.guardStatus), ['EXCLUDED', null])
 })
 
 test('요청 제한 후 1분이 지나면 같은 탭을 다시 관측한다', async () => {
