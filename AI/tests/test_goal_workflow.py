@@ -90,7 +90,11 @@ async def test_two_answers_never_generate_a_third_question(candidate_fallback):
         conversationTurn=2,
         previousAnswers=[{"question": "첫 질문", "answer": "첫 답변"}, {"question": "둘째 질문", "answer": "둘째 답변"}],
     ))
+    # The last answer must not end in an empty NEEDS_QUESTION (no question, no options).
+    assert result.clarity_status is ClarityStatus.CLEAR
     assert result.question is None
+    assert result.goal_profile_draft is not None
+    assert result.recommended_goals == []
     assert result.requires_user_confirmation is True
     assert result.fallback_allowed is True
     generator.generate_question.assert_not_called()
@@ -322,3 +326,31 @@ async def test_real_claude_client_duplicate_titles_reach_deduplication(
     assert len(calls) == 1
     assert result.clarity_status is expected_status
     assert [goal.title for goal in result.recommended_goals] == expected_titles
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("turn", [0, 1])
+async def test_question_is_still_asked_before_the_last_turn(turn):
+    answers = [{"question": f"질문 {i}", "answer": f"답변 {i}"} for i in range(turn)]
+    result = await GoalAssistanceWorkflow(
+        Settings(), FakeJevClient([score(unclear=0.9)], []), FakeGoalGenerationClient()
+    ).run(req(conversationTurn=turn, previousAnswers=answers))
+    assert result.clarity_status is ClarityStatus.UNRECOGNIZED_TERM
+    assert result.question is not None
+    assert len(result.question.options) >= 2
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "assessment",
+    [score(unclear=0.9), score(specificity=0.5), score(usable=0.5)],
+)
+async def test_last_answer_always_returns_something_to_show(assessment):
+    answers = [{"question": "첫 질문", "answer": "React 훅"}, {"question": "둘째 질문", "answer": "useEffect 정리"}]
+    result = await GoalAssistanceWorkflow(
+        Settings(), FakeJevClient([assessment], []), FakeGoalGenerationClient()
+    ).run(req(conversationTurn=2, previousAnswers=answers))
+    has_question = result.question is not None and len(result.question.options) >= 2
+    has_choices = len(result.recommended_goals) >= 2
+    assert result.clarity_status is ClarityStatus.CLEAR or has_question or has_choices
+    assert result.clarity_status is not ClarityStatus.CLEAR or result.goal_profile_draft is not None
