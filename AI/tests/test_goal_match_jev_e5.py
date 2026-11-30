@@ -549,18 +549,19 @@ def _concept(source, body, goal):
     return review_concept(FakeClassifier({}), content, payload, goal)
 
 
-def test_review_concept_uses_body_identifiers_when_korean_profile_phrases_are_absent():
-    """#462: AI-written profile phrases rarely appear verbatim, so MATCHED screens had no evidence."""
+def test_review_concept_never_returns_raw_body_identifiers_and_uses_profile_concepts():
+    """Body code identifiers (even 3+ word PascalCase) must not leak into reviewEvidence; only goal/profile concepts."""
     goal = _goal("g1", "Spring Security JWT 필터 구현", **SPRING_JWT_PROFILE)
-    memo = ("JWT 필터 구현 메모. OncePerRequestFilter를 상속한 JwtAuthenticationFilter를 만들고 "
+    memo = ("JWT 필터 구현 메모. OncePerRequestFilter를 상속한 KimJwtAuthenticationFilter를 만들고 "
             "Authorization 헤더의 Bearer 토큰을 검증한 뒤 SecurityContextHolder에 인증을 넣는다.")
-    docs = ("A Review of Filters. FilterChainProxy delegates to a SecurityFilterChain, which holds the "
-            "security filters that run for each request in the configured order of the application.")
+    docs = ("A Review of Filters. FilterChainProxy delegates to a SecurityFilterChain using filter chain "
+            "configuration, which holds the security filters that run in the configured order.")
     first = _concept(ContentSource.DESKTOP_APP_OCR, memo, goal)
     second = _concept(ContentSource.CHROME_DOM, docs, goal)
-    assert first == "JwtAuthenticationFilter"
-    assert second == "SecurityFilterChain"
-    assert first != second  # two screens of one goal can reach the summary's two-concept minimum
+    assert first == "JWT"
+    assert second == "필터 체인 설정"
+    assert "KimJwtAuthenticationFilter" not in {first, second}
+    assert "SecurityFilterChain" not in {first, second}
 
 
 def test_review_concept_falls_back_to_a_specific_goal_term():
@@ -592,13 +593,14 @@ def test_broad_brand_word_or_lookalike_identifier_is_not_evidence(body):
     ("Spring Security JWT 필터 구현", SPRING_JWT_PROFILE, "jwtQx7Kd9PmZr2Lt"),
     ("Spring Security JWT 필터 구현", SPRING_JWT_PROFILE, "jwtSecretKey"),
     ("Spring Security JWT 필터 구현", SPRING_JWT_PROFILE, "KimSecurity"),
+    ("Spring Security JWT 필터 구현", SPRING_JWT_PROFILE, "KimJwtAuthenticationFilter"),
     ("Spring Security JWT 필터 구현", SPRING_JWT_PROFILE, "iCloudSecurity"),
     ("Java 컬렉션 공부", {}, "JavaScript"),
 ])
-def test_body_identifier_rejects_lowercase_digits_and_short_two_word_names(goal_title, profile, identifier):
+def test_body_identifier_never_leaks_any_raw_code_name_from_body(goal_title, profile, identifier):
     goal = _goal("g1", goal_title, **profile)
     body = (
         f"화면에서 {identifier} 항목이 보이지만 학습 개념 이름으로 저장하면 안 되는 예시 문장입니다. "
-        "세션 중 임의 변수명이나 사람 이름, 두 단어짜리 이름만으로는 근거를 만들지 않습니다."
+        "세션 중 임의 변수명이나 사람 이름이 섞인 클래스명, 두 단어짜리 이름만으로는 근거를 만들지 않습니다."
     )
     assert _concept(ContentSource.CHROME_DOM, body, goal) is None
