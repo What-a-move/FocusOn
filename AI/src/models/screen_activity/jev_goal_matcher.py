@@ -32,6 +32,7 @@ from ..errors import (
 # attempt plus its retry must finish well inside that (observed JEV latency ~0.2s).
 DEFAULT_JEV_MATCH_TIMEOUT_SECONDS = 1.5
 DEFAULT_JEV_TOTAL_BUDGET_SECONDS = 3.0
+DEFAULT_JEV_MIN_RETRY_REMAINING_SECONDS = 0.8
 DEFAULT_JEV_MAX_BODY_CHARS = 2_000
 
 
@@ -178,7 +179,7 @@ def build_goal_match_questions(goals: Sequence[Any], *, metadata_only: bool = Fa
 
 
 class TypeSafeJevGoalMatcher:
-    """Async JEV matcher with 3s timeout and a single retry on transient failure."""
+    """Async JEV matcher with 1.5s per-attempt timeout and budgeted single retry."""
 
     def __init__(
         self,
@@ -186,10 +187,12 @@ class TypeSafeJevGoalMatcher:
         *,
         timeout_seconds: float = DEFAULT_JEV_MATCH_TIMEOUT_SECONDS,
         max_retries: int = 1,
+        min_retry_remaining_seconds: float = DEFAULT_JEV_MIN_RETRY_REMAINING_SECONDS,
     ) -> None:
         self._timeout_seconds = timeout_seconds
         self._max_retries = max_retries
         self._total_budget_seconds = max(timeout_seconds, DEFAULT_JEV_TOTAL_BUDGET_SECONDS)
+        self._min_retry_remaining_seconds = min_retry_remaining_seconds
         # TYPESAFE_LOG_LEVEL=debug makes the SDK log full request bodies (screen text and
         # goals). Never allow that level for this client.
         sdk_logger = logging.getLogger("typesafe_sdk")
@@ -213,6 +216,7 @@ class TypeSafeJevGoalMatcher:
         body: str,
         content_source: str,
         goals: Sequence[Any],
+        budget_seconds: float | None = None,
     ) -> JevGoalMatchResult:
         if self._client is None:
             raise ModelConfigurationError("TypeSafe API 설정을 사용할 수 없습니다.")
@@ -238,11 +242,21 @@ class TypeSafeJevGoalMatcher:
         questions = build_goal_match_questions(sanitized.goals, metadata_only=(content_source == "TAB_META"))
 
         last_exc: Exception | None = None
-        deadline = time.monotonic() + self._total_budget_seconds
+        effective_budget = (
+            self._total_budget_seconds
+            if budget_seconds is None
+            else min(self._total_budget_seconds, max(0.0, budget_seconds))
+        )
+        deadline = time.monotonic() + effective_budget
         for attempt in range(self._max_retries + 1):
             remaining = deadline - time.monotonic()
-            if remaining <= 0.1:
-                raise last_exc or ModelUnavailableError("JEV 호출 시간 예산을 초과했습니다.")
+            min_required = 0.1 if attempt == 0 else self._min_retry_remaining_seconds
+            if remaining < min_required:
+                if last_exc is not None:
+                    raise last_exc
+                timeout_exc = ModelUnavailableError("JEV 호출 시간 예산을 초과했습니다.")
+                timeout_exc.timed_out = True  # type: ignore[attr-defined]
+                raise timeout_exc
             try:
                 response = await asyncio.wait_for(
                     self._client.system_one(state=state, questions=questions),
@@ -277,8 +291,14 @@ class TypeSafeJevGoalMatcher:
                 last_exc = InvalidModelResponseError("JEV 응답 형식이 올바르지 않습니다.")
                 if attempt >= self._max_retries:
                     raise last_exc from exc
-            except (TimeoutError, asyncio.TimeoutError, TypeSafeError) as exc:
-                last_exc = ModelUnavailableError("JEV 호출이 시간 초과되었거나 일시적으로 실패했습니다.")
+            except (TimeoutError, asyncio.TimeoutError) as exc:
+                timeout_exc = ModelUnavailableError("JEV 호출이 시간 초과되었습니다.")
+                timeout_exc.timed_out = True  # type: ignore[attr-defined]
+                last_exc = timeout_exc
+                if attempt >= self._max_retries:
+                    raise last_exc from exc
+            except TypeSafeError as exc:
+                last_exc = ModelUnavailableError("JEV 호출이 일시적으로 실패했습니다.")
                 if attempt >= self._max_retries:
                     raise last_exc from exc
 

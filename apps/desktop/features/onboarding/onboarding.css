@@ -98,9 +98,11 @@
 .onboarding-window .app-field { margin-top: 28px; }
 .onboarding-window .site-list:empty { display: none; }
 .onboarding-window #site-hint:empty { min-height: 0; margin: 0; }
-.onboarding-window .app-add { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-.onboarding-window .app-add p { margin: 0; color: var(--muted); font-size: 15px; }
+.onboarding-window .app-add { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 10px; }
+.onboarding-window .app-add .field-label { margin: 0; }
+.onboarding-window .app-add p:not(.field-label) { margin: 0; color: var(--muted); font-size: 15px; }
 .onboarding-window .app-field .hint:empty { min-height: 0; margin: 0; }
+.onboarding-window .app-field .site-list { margin-top: 0; }
 .onboarding-window .app-dialog { width: min(420px, calc(100% - 48px)); }
 .onboarding-window .app-dialog h2 { font-size: 21px; font-weight: 700; }
 .onboarding-window .app-dialog > p { margin: 8px 0 0; color: var(--muted); font-size: 14px; line-height: 1.6; word-break: keep-all; }
@@ -124,9 +126,10 @@
 .onboarding-window .messenger-field { margin-top: 28px; }
 .onboarding-window .messenger-field > .hint { margin: 4px 0 16px; }
 .onboarding-window .messenger-field > p:not(.hint), .onboarding-window .messenger-load-failed p { margin: 0; color: var(--muted); font-size: 15px; }
-/* 4/4는 메신저 불러오기·사이트 추가로 내용 높이가 자주 바뀐다. 가운데 정렬이면 내용 전체가 위아래로 움직여서 위쪽 기준으로 고정한다. */
-.onboarding-window .step:has(.messenger-field) { align-items: start; padding-top: max(24px, 4vh); }
-.onboarding-window .step:has(.messenger-field) > .speaker { align-self: center; }
+/* 4/4는 다른 단계처럼 가운데 정렬한다. 사이트·앱 목록은 두 줄까지만 보이고 안에서 스크롤해 화면이 늘어나지 않게 하고,
+   메신저 자리는 불러오는 중에도 선택지 높이를 잡아 둬 내용이 위아래로 움직이지 않게 한다. */
+.onboarding-window .step:has(.messenger-field) .site-list { max-height: 88px; overflow-y: auto; padding-right: 4px; }
+.onboarding-window .messenger-field > :last-child { min-height: 42px; display: flex; align-items: center; }
 
 /* 제외 단계는 사이트·앱·메신저가 한 화면에 모두 있어 낮은 창에서 높이를 줄인다 */
 @media (max-height: 760px) {
@@ -134,7 +137,7 @@
   .onboarding-window .step:has(.messenger-field) .text-input { height: 48px; }
   .onboarding-window .step:has(.messenger-field) .site-list { margin-top: 12px; }
   .onboarding-window .step:has(.messenger-field) .site-list li { height: 36px; }
-  .onboarding-window .app-field, .onboarding-window .messenger-field { margin-top: 20px; }
-  .onboarding-window .step:has(.messenger-field) { padding-top: 8px; }
+  .onboarding-window .step:has(.messenger-field) .site-list { max-height: 72px; }
+  .onboarding-window .app-field, .onboarding-window .messenger-field { margin-top: 18px; }
   .onboarding-window .messenger-field > .hint { margin: 4px 0 12px; }
 }
