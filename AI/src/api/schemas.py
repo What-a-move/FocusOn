@@ -246,6 +246,12 @@ class RecommendedGoal(CamelModel):
     reason: str = Field(min_length=1)
 
 
+class RecommendedGoalDrafts(CamelModel):
+    """Claude output before deduplication. Final responses use RecommendedGoalBatch."""
+
+    goals: list[RecommendedGoal] = Field(min_length=2, max_length=3)
+
+
 class RecommendedGoalBatch(CamelModel):
     goals: list[RecommendedGoal] = Field(min_length=2, max_length=3)
 

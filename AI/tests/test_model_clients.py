@@ -164,7 +164,8 @@ async def test_initial_jev_assessment_sends_four_typed_questions_in_one_call():
         "is_usable_goal", "has_multiple_main_goals", "has_unclear_term", "specificity_level"
     }
     unclear_term_question = transport.calls[0]["questions"]["has_unclear_term"]
-    assert "abbreviation, typo, slang" in unclear_term_question.instructions
+    assert "abbreviation, shorthand" in unclear_term_question.instructions
+    assert "typo, or slang" in unclear_term_question.instructions
     specificity_question = transport.calls[0]["questions"]["specificity_level"]
     assert "specific and actionable" in specificity_question.instructions
     assert "Missing essential topic" in specificity_question.criteria[1]
@@ -741,3 +742,22 @@ def test_fallback_questions_comply_with_haeyoche_and_standalone_rules():
         )
         third = ClaudeGoalGenerationClient._fallback_question(third_request, status)
         _validate_question_text(third.text)
+
+
+def test_unclear_term_criteria_accept_common_acronyms_and_flag_shorthand():
+    """Regression for #427: DB/OS/UI/API are names; ds/dp/자구/컴구 need a confirmation question."""
+    from src.analysis.goal_assessment_contract import build_goal_assessment_question_specs
+
+    import re
+
+    criteria = build_goal_assessment_question_specs()["has_unclear_term"]["criteria"]
+
+    def names(term, text):
+        return re.search(rf"(?<![\w]){re.escape(term)}(?![\w])", text) is not None
+
+    for acronym in ("DB", "OS", "UI", "API", "CSS", "HTTP", "AWS", "ORM", "JPA"):
+        assert names(acronym, criteria["false"])
+        assert not names(acronym, criteria["true"])
+    for shorthand in ("ds", "dp", "fe", "자구", "컴구", "알고"):
+        assert names(shorthand, criteria["true"])
+        assert not names(shorthand, criteria["false"])

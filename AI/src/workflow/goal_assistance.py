@@ -14,11 +14,16 @@ from src.api.schemas import (
     GoalProfileDraft,
     RecommendedGoal,
     RecommendedGoalBatch,
+    RecommendedGoalDrafts,
 )
 from src.config import Settings
 from src.models.errors import InputValidationError
 from src.models.jev_client import GoalJudgmentClient
 from src.models.llm_client import GoalGenerationClient
+
+
+# GoalClarifyRequest allows at most two answered questions (conversationTurn <= 2).
+MAX_QUESTION_TURNS = 2
 
 
 def _normalize_title(title: str) -> str:
@@ -50,7 +55,7 @@ class GoalAssistanceState(TypedDict, total=False):
     request: GoalClarifyRequest
     assessment: GoalAssessment
     clarity_status: ClarityStatus
-    candidates: RecommendedGoalBatch | None
+    candidates: RecommendedGoalBatch | RecommendedGoalDrafts | None
     profile: GoalProfileDraft
     question: ClarificationQuestion
     failed_checks: list[str]
@@ -84,6 +89,7 @@ class GoalAssistanceWorkflow:
         graph.add_node("validate_candidates", self._validate_candidates)
         graph.add_node("generate_question", self._generate_question)
         graph.add_node("generate_fallback_question", self._generate_fallback_question)
+        graph.add_node("finalize_as_clear", self._finalize_as_clear)
         graph.add_node("build_generated_response", self._build_generated_response)
         graph.add_node("build_question_response", self._build_question_response)
         graph.add_node("build_invalid_response", self._build_invalid_response)
@@ -97,6 +103,7 @@ class GoalAssistanceWorkflow:
                 "profile": "generate_profile",
                 "candidates": "generate_candidates",
                 "question": "generate_question",
+                "final": "finalize_as_clear",
                 "invalid": "build_invalid_response",
             },
         )
@@ -109,9 +116,11 @@ class GoalAssistanceWorkflow:
             {
                 "pass": "build_generated_response",
                 "fallback": "generate_fallback_question",
+                "final": "finalize_as_clear",
             },
         )
         graph.add_edge("generate_fallback_question", "build_question_response")
+        graph.add_edge("finalize_as_clear", "generate_profile")
         graph.add_edge("build_generated_response", END)
         graph.add_edge("build_question_response", END)
         graph.add_edge("build_invalid_response", END)
@@ -201,7 +210,7 @@ class GoalAssistanceWorkflow:
 
     def _route_clarity(
         self, state: GoalAssistanceState
-    ) -> Literal["profile", "candidates", "question", "invalid"]:
+    ) -> Literal["profile", "candidates", "question", "final", "invalid"]:
         status = state["clarity_status"]
         if status is ClarityStatus.CLEAR:
             return "profile"
@@ -212,7 +221,21 @@ class GoalAssistanceWorkflow:
             return "candidates"
         if status is ClarityStatus.INVALID:
             return "invalid"
+        if self._questions_exhausted(state):
+            return "final"
         return "question"
+
+    @staticmethod
+    def _questions_exhausted(state: GoalAssistanceState) -> bool:
+        return state["request"].conversation_turn >= MAX_QUESTION_TURNS
+
+    async def _finalize_as_clear(self, state: GoalAssistanceState) -> dict[str, Any]:
+        """After the last allowed answer, finish with a profile the user confirms.
+
+        Returning NEEDS_QUESTION without a question left clients with nothing to show.
+        The profile prompt applies every clarification answer.
+        """
+        return {"clarity_status": ClarityStatus.CLEAR, "candidates": None}
 
     async def _generate_profile(self, state: GoalAssistanceState) -> dict[str, Any]:
         return {"profile": await self._generator.generate_profile(state["request"])}
@@ -225,8 +248,6 @@ class GoalAssistanceWorkflow:
         }
 
     async def _generate_question(self, state: GoalAssistanceState) -> dict[str, Any]:
-        if state["request"].conversation_turn >= 2:
-            return {}
         return {
             "question": await self._generator.generate_question(
                 state["request"], state["clarity_status"], self._question_progress
@@ -256,16 +277,16 @@ class GoalAssistanceWorkflow:
 
     def _route_candidate_validation(
         self, state: GoalAssistanceState
-    ) -> Literal["pass", "fallback"]:
+    ) -> Literal["pass", "fallback", "final"]:
         if state.get("candidates") is not None and not state.get("failed_checks"):
             return "pass"
+        if self._questions_exhausted(state):
+            return "final"
         return "fallback"
 
     async def _generate_fallback_question(
         self, state: GoalAssistanceState
     ) -> dict[str, Any]:
-        if state["request"].conversation_turn >= 2:
-            return {"clarity_status": ClarityStatus.NEEDS_QUESTION}
         return {
             "clarity_status": ClarityStatus.NEEDS_QUESTION,
             "question": await self._generator.generate_question(
