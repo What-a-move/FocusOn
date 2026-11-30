@@ -42,11 +42,15 @@ export class AuthSessionStore {
     error: null,
   }
 
-  constructor(private readonly notify: (snapshot: AuthSessionSnapshot) => void) {}
+  constructor(
+    private readonly notify: (snapshot: AuthSessionSnapshot) => void,
+    private readonly demoPending: (snapshot: AuthSessionSnapshot) => boolean = () => false,
+  ) {}
 
   getSnapshot(): AuthSessionSnapshot {
     return {
       ...this.snapshot,
+      ...(this.demoPending(this.snapshot) ? { demoPending: true } : {}),
       user: this.snapshot.user ? { ...this.snapshot.user } : null,
       error: this.snapshot.error ? { ...this.snapshot.error } : null,
     }
@@ -55,7 +59,7 @@ export class AuthSessionStore {
   // [유지보수] 인증 결과를 받으면 이 메서드로만 갱신해 revision과 Event 순서를 한곳에서 관리한다.
   publish(next: Omit<AuthSessionSnapshot, 'revision'>): void {
     // [주의] 미래의 서버 응답 객체에 Token이 섞여도 화면용 필드만 남긴다.
-    const safeSnapshot = parseAuthSessionSnapshot({ ...next, revision: this.snapshot.revision + 1 })
+    const safeSnapshot = parseAuthSessionSnapshot({ ...next, demoPending: undefined, revision: this.snapshot.revision + 1 })
     if (!safeSnapshot) throw new TypeError('Invalid authentication snapshot')
     this.snapshot = safeSnapshot
     this.notify(this.getSnapshot())
@@ -91,6 +95,7 @@ export function registerAuthIpc(
   store: AuthSessionStore,
   oauthFlow: Pick<GoogleOAuthFlow, 'start' | 'dispose'> | null = null,
   authService: AuthService | null = null,
+  startDemo?: () => Promise<IpcResult<{ started: true }>>,
 ): void {
   function accepts(event: IpcMainInvokeEvent, args: unknown[]): boolean {
     return isValidAuthRequest(event, args, getMainWindow(), rendererUrl)
@@ -117,6 +122,11 @@ export function registerAuthIpc(
     // [주의] 이미 진행 중인 code 교환이 늦게 끝나도 새 시도를 덮어쓰지 않도록 이전 시도를 무효화한다.
     authService.invalidatePendingLogin()
     return beginGoogleLogin(store, oauthFlow)
+  })
+
+  ipcMain.handle(AUTH_CHANNELS.startDemo, async (event, ...args: unknown[]) => {
+    if (!accepts(event, args) || !startDemo) return INVALID_REQUEST
+    return startDemo()
   })
 
   ipcMain.handle(AUTH_CHANNELS.logout, async (event, ...args: unknown[]): Promise<IpcResult<{ loggedOut: true }>> => {

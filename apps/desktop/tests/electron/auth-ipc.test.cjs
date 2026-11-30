@@ -92,3 +92,21 @@ test('설정 누락 또는 브라우저 실패를 로그인 성공으로 취급�
   assert.deepEqual(thrown, { success: false, error: { code: 'LOCAL_BROWSER_OPEN_FAILED', retryable: true } })
   assert.equal(store.getSnapshot().status, 'SIGNED_OUT')
 })
+
+test('시연 버튼 상태는 Main이 계산하며 진입 뒤 이전 Snapshot을 다시 보내도 유지되지 않는다', () => {
+  const notifications = []
+  let entered = false
+  const store = new AuthSessionStore((snapshot) => notifications.push(snapshot),
+    (snapshot) => !entered && snapshot.status === 'SIGNED_IN' && snapshot.user?.userId === 'demo')
+
+  const signedIn = { status: 'SIGNED_IN', user: { userId: 'normal', nickname: null }, onboardingStatus: 'COMPLETED', error: null }
+  store.publish({ ...signedIn, demoPending: true })
+  assert.equal(notifications.at(-1).demoPending, undefined)
+  store.publish({ ...signedIn, user: { userId: 'demo', nickname: null } })
+  const pending = store.getSnapshot()
+  assert.equal(parseAuthSessionSnapshot(pending).demoPending, true)
+  entered = true
+  store.publish(pending)
+  assert.equal(notifications.at(-1).demoPending, undefined)
+  assert.equal(notifications.at(-1).revision, pending.revision + 1)
+})

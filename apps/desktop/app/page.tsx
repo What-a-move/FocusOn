@@ -20,13 +20,14 @@ function Logo({ className = '' }: { className?: string }) {
   </span>
 }
 
-type AuthAction = 'login' | 'retry' | 'logout'
+type AuthAction = 'login' | 'retry' | 'logout' | 'demo'
 // 오류 제목은 그 오류가 생길 때 진행 중이던 동작 기준이다. 로그아웃 정리가 실패해도 로그인 화면으로 오기 때문이다.
 // 동작과 상관없이(만료 등) 생긴 오류는 로그인 기준으로 본다.
 const FAILED_TITLE: Record<AuthAction, string> = {
   login: '로그인하지 못했어요.',
   retry: '로그인 상태를 확인하지 못했어요.',
   logout: '로그아웃하지 못했어요.',
+  demo: '시연을 시작하지 못했어요.',
 }
 
 function Alert({ message, action }: { message: string | null; action: AuthAction }) {
@@ -51,8 +52,8 @@ function LoadingScreen() {
   </main>
 }
 
-function LoginScreen({ onLogin, onRetry, busy, authenticating, message, action, available, offline }: {
-  onLogin: () => void; onRetry: () => void; busy: boolean; authenticating: boolean; message: string | null; action: AuthAction; available: boolean; offline: boolean
+function LoginScreen({ onLogin, onRetry, onDemo, busy, authenticating, message, action, available, offline }: {
+  onLogin: () => void; onRetry: () => void; onDemo?: () => void; busy: boolean; authenticating: boolean; message: string | null; action: AuthAction; available: boolean; offline: boolean
 }) {
   return <main className="fo-auth-window">
     <div className="fo-auth-brand"><Logo /></div>
@@ -60,11 +61,13 @@ function LoginScreen({ onLogin, onRetry, busy, authenticating, message, action, 
       <section className="fo-auth-copy" aria-labelledby="login-title">
         <h1 id="login-title">오늘도 함께<br />집중해 볼까요?</h1>
         <p className="fo-auth-sub">목표 하나만 정하면 포키가 곁에서 도와드려요.</p>
-        <button className="fo-google-button" type="button" onClick={offline ? onRetry : onLogin} disabled={busy || !available}>
+        {onDemo ? <button className="fo-google-button" type="button" onClick={onDemo} disabled={busy}>
+          {busy ? '연결 확인 중…' : '시연 시작'}
+        </button> : <button className="fo-google-button" type="button" onClick={offline ? onRetry : onLogin} disabled={busy || !available}>
           <Image src="/design/google-mark.svg" alt="" width={22} height={22} />
           {/* 로그인 중에는 안내 상자 없이 버튼 글자만 바꾼다. 누르면 Google 로그인 창을 다시 연다(브라우저 탭을 닫은 경우). */}
           <span>{busy || authenticating ? '로그인 중…' : offline ? '연결 다시 확인하기' : 'Google로 계속하기'}</span>
-        </button>
+        </button>}
         <div className="fo-login-state" aria-live="polite">
           {offline ? <div className="fo-notice" role="alert"><strong>로그인 상태를 확인하지 못했어요.</strong><span>{message ?? errorText({ code: 'LOCAL_NETWORK_UNAVAILABLE' })}</span></div> : <Alert message={message} action={action} />}
           {!available && <p className="fo-app-only">Google 로그인은 FocusOn 데스크톱 앱에서 사용할 수 있어요.</p>}
@@ -161,6 +164,16 @@ export default function Page() {
     finally { setBusy(false); running.current = null }
   }
 
+  const startDemo = async () => {
+    const auth = window.focusOn?.auth
+    if (!auth || running.current) return
+    setBusy(true); setRequestError(null); setAction('demo'); running.current = 'demo'
+    try { const result = await auth.startDemo(); if (!result.success) setRequestError(result.error) }
+    catch { setRequestError({ code: 'LOCAL_APP_ERROR', retryable: false }) }
+    finally { setBusy(false); running.current = null }
+  }
+
+  const demoPending = snapshot?.demoPending === true
   const view = selectAuthView(snapshot)
   const shownError = requestError ?? snapshot?.error ?? null
   const message = shownError ? errorText(shownError) : null
@@ -168,6 +181,6 @@ export default function Page() {
   // 두 번째부터는 로그인 확인(보통 수십 ms) 동안 로고 없이 빈 화면으로 기다린다.
   if (intro === null || view === 'loading') return <main className="fo-loading" aria-busy="true" />
   if (view === 'onboarding' && snapshot?.user) return <OnboardingRedirect reconnect={snapshot.status === 'LINK_REQUIRED'} />
-  if (view === 'home' && snapshot?.user) return <HomeDashboard name={snapshot.user.nickname || 'FocusOn 사용자'} onLogout={() => { void logout() }} busy={busy} message={message} />
-  return <LoginScreen onLogin={() => { void login() }} onRetry={() => { void retry() }} busy={busy} authenticating={snapshot?.status === 'AUTHENTICATING'} message={message} action={action} available={available} offline={view === 'offline'} />
+  if (view === 'home' && snapshot?.user && !demoPending) return <HomeDashboard name={snapshot.user.nickname || 'FocusOn 사용자'} onLogout={() => { void logout() }} busy={busy} message={message} />
+  return <LoginScreen onLogin={() => { void login() }} onRetry={() => { void retry() }} onDemo={demoPending ? () => { void startDemo() } : undefined} busy={busy} authenticating={snapshot?.status === 'AUTHENTICATING'} message={message} action={action} available={available} offline={view === 'offline'} />
 }

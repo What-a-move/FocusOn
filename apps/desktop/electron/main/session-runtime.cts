@@ -58,7 +58,7 @@ export class SessionRuntime {
 
   constructor(
     private readonly auth: Pick<AuthService, 'authorizedRequest'>,
-    private readonly emit: (snapshot: SessionSnapshot | null) => void,
+    private readonly emit: (snapshot: SessionSnapshot | null, trigger: string) => void,
     private readonly ready: { screen: () => boolean; notification: () => boolean },
     private readonly now: () => number = () => performance.now(),
     private readonly wallClock: () => Date = () => new Date(),
@@ -384,6 +384,6 @@ export class SessionRuntime {
       log('INFO', 'state.transition', { component: 'session', sessionId: prev.sessionId, from: prev.status, to: null, trigger, heldMono: Math.round(mono - prev.mono), heldWall: wall - prev.wall, sleepSuspected: (wall - prev.wall) - (mono - prev.mono) > 5_000 })
       this.last = null
     }
-    this.emit(snapshot)
+    this.emit(snapshot, trigger)
   }
 }

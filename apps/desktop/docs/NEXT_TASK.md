@@ -6,6 +6,8 @@
 
 ## 가장 먼저 진행할 작업
 
+- #508 전용 계정 ID와 예시 기록을 확인하고 EC2 주소가 같은 Desktop DMG·Chrome ZIP으로 실제 세션 종료와 리포트를 리허설한다. [시연 절차](features/software-wave-demo-REPORT.md#다음-작업)
+
 - 배포 서버 QA 후속: 목표 `+` 연타·확장 연결 대기 중 요청 수(1분 60회 한도), 사이드바 이름, 4/4 메신저 영역 위치 고정, 파비콘·확장 아이콘을 실기기에서 확인한다. [오류](features/settings-target-stepper-rate-limit-ERROR.md) · [오류](features/onboarding-extension-poll-rate-limit-ERROR.md)
 
 - 재동의 후 실제 계정에서 기존 제외 사이트·앱과 메신저 선택이 유지되는지 확인한다.

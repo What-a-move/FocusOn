@@ -11,6 +11,7 @@ export const AUTH_CHANNELS = {
   getSession: 'auth:session:get',
   retrySession: 'auth:session:retry',
   startGoogleLogin: 'auth:google-login:start',
+  startDemo: 'auth:demo:start',
   logout: 'auth:logout',
   sessionChanged: 'auth:session:changed',
 } as const
@@ -35,6 +36,7 @@ export type AuthSessionSnapshot = {
   user: { userId: string; nickname: string | null } | null
   onboardingStatus: 'INCOMPLETE' | 'COMPLETED' | null
   error: IpcError | null
+  demoPending?: true
 }
 
 export type FocusOnApi = {
@@ -42,6 +44,7 @@ export type FocusOnApi = {
     getSession(): Promise<IpcResult<AuthSessionSnapshot>>
     retrySession(): Promise<IpcResult<AuthSessionSnapshot>>
     startGoogleLogin(): Promise<IpcResult<{ started: boolean }>>
+    startDemo(): Promise<IpcResult<{ started: true }>>
     logout(): Promise<IpcResult<{ loggedOut: true }>>
     onSessionChanged(callback: (snapshot: AuthSessionSnapshot) => void): () => void
   }
@@ -87,6 +90,7 @@ export function parseAuthSessionSnapshot(value: unknown): AuthSessionSnapshot | 
     status: value.status as AuthUiStatus,
     user: user === null ? null : { userId: user.userId as string, nickname: user.nickname as string | null },
     onboardingStatus,
+    ...(value.demoPending === true ? { demoPending: true } : {}),
     error: error === null ? null : { code: error.code as string, retryable: error.retryable as boolean },
   }
 }

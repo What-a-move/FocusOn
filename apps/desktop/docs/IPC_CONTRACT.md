@@ -109,6 +109,7 @@ type AuthSessionSnapshot = {
 | `auth:session:get` | Renderer → Main | `void` | `AuthSessionSnapshot` |
 | `auth:session:retry` | Renderer → Main | `void` | `AuthSessionSnapshot` |
 | `auth:google-login:start` | Renderer → Main | `void` | `{ started: boolean }` |
+| `auth:demo:start` | `void` | `{ started: true }` | 부스 전용 계정의 기존 세션·확장 연결·화면 기록 확인 |
 | `auth:logout` | Renderer → Main | `void` | `{ loggedOut: true }` |
 
 실제 Channel을 추가하면 입력·출력 Type을 `electron/shared/`에 정의하고 이 표를 갱신한다.
