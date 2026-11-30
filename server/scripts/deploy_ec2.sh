@@ -132,6 +132,8 @@ if $deploy_backend; then
   echo "== Backend 재배포"
   backend_port="$(grep -E '^BACKEND_HOST_PORT=' server/.env 2>/dev/null | tail -n 1 | cut -d= -f2- | tr -d '"'"'"' ' || true)"
   backend_port="${backend_port:-8080}"
+  # 교체 도중 실패해도 다음 자동 배포가 Backend를 다시 시도하게 한다.
+  rm -f -- "$STATE_DIR/backend.sha"
   (cd server && $DOCKER compose up -d --build backend)
   for i in $(seq 1 30); do
     if curl -fsS "http://127.0.0.1:$backend_port/actuator/health" >/dev/null 2>&1; then
@@ -153,7 +155,9 @@ fi
 
 if $deploy_ai; then
   echo "== AI 재배포"
-  # 의존성·인코더는 서비스를 멈추기 전에 준비한다. 실패하면 기존 AI는 그대로 둔다.
+  # 실행 중인 서비스와 같은 venv를 갱신하므로 의존성 변경 전에 성공 기록을 비운다.
+  rm -f -- "$STATE_DIR/ai.sha"
+  # 의존성·인코더는 서비스를 멈추기 전에 준비한다.
   "$AI_VENV/bin/python" -m pip install -q -r AI/requirements.txt
   PYTHONPATH="AI:." "$AI_VENV/bin/python" -m AI.src.models.screen_activity.setup_encoder
 
