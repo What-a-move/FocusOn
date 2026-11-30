@@ -127,7 +127,8 @@ public class InterventionPolicyService {
       return;
     }
     timeline = timeline.completeEffective(run.getId(), run.effectiveRelation(),
-        run.getReceivedAt(), now, session.getInterventionPolicyVersion(), offTaskRatio.enabled());
+        run.getObservedAt(), run.getReceivedAt(), now, session.getInterventionPolicyVersion(),
+        offTaskRatio.enabled());
     state.transition(json.writeValueAsString(timeline.snapshot()));
     if (timeline.onHold()) {
       // v2 판단 보류: 딴짓 시간은 멈춘 채 유지하지만, 보류 전에 만든 아직 표시되지 않은 알림은
@@ -170,6 +171,33 @@ public class InterventionPolicyService {
       return;
     }
     evaluate(session, binding.get(), state, timeline, current, now);
+  }
+
+  /**
+   * 알림 조회 시점의 경과 시간 평가다(#487). 저장 상태가 지금 실행·목표·화면과 그대로 맞을 때만
+   * 후보를 만든다. 어긋난 상태의 초기화와 만료는 신호·분석 경로가 맡고 조회는 바꾸지 않는다.
+   */
+  public void evaluateElapsed(LearningSessionEntity session, Instant now) {
+    var binding = binding(session, now).orElse(null);
+    var state = states.findById(session.getId()).orElse(null);
+    if (binding == null || state == null) {
+      return;
+    }
+    var timeline = read(state);
+    var snapshot = timeline.snapshot();
+    if (snapshot.goalVersion() != session.getGoalVersion()
+        || !Objects.equals(snapshot.runningSince(), session.getLastResumedAt())
+        || !snapshot.context().equals(binding.context())) {
+      return;
+    }
+    var current = runs.findCurrent(session.getId(), binding.deviceId(),
+        Long.parseLong(binding.context())).orElse(null);
+    if (current == null || current.isOrderingUntrusted()
+        || current.getGoalVersion() != session.getGoalVersion()
+        || !Objects.equals(current.getId(), snapshot.latestRun())) {
+      return;
+    }
+    evaluate(session, binding, state, timeline, current, now);
   }
 
   /** 실제 앱이 아직 보내지 않는 context를 기기별 번호/시각으로 만들어내지 않는다. */

@@ -338,6 +338,8 @@ v2에서 확정 본문 관측의 `RELATED / FAR`가 유효 전경 기준으로 �
 
 `POST /api/v1/interventions/{interventionId}/acknowledgements`의 `action`은 `ACKNOWLEDGED`(확인·돌아가기)·`DISMISSED`(닫기)·`NOT_OFF_TASK`(「이것도 공부야」, 딴짓 판정이 틀림)다(2026-11-21 #300 — 서버 제안, 문서 오너 확인 필요). `NOT_OFF_TASK`는 `OFF_TASK` 알림에만 쓰며 `BREAK_SUGGESTION`에 보내면 400 `VALIDATION_ERROR`다. 상태와 응답 `status`도 같은 값(`NOT_OFF_TASK`)이 되고, 다른 반응처럼 첫 결정만 남는다. 서버는 이 반응을 알림을 만든 판정 기록 id와만 잇고 제목·URL은 저장하지 않는다. 만료된 알림에 보내면 지금처럼 `EXPIRED`를 돌려준다.
 
+딴짓 시간은 무관 판정을 받은 분석 요청의 `observedAt`(그 화면을 보기 시작한 시각)부터 센다(#487, 2026-11-30 FE 요청). 현재 실행 구간 시작·이미 센 구간·서버 접수 20초 전보다 이르면 그중 가장 늦은 시각으로, 서버 시각보다 미래면 서버 시각으로 맞춘다. 서버는 유효 heartbeat와 runner Desktop의 `GET /interventions`에서 경과 시간을 평가하므로, 기준 시간(약하게 180초·보통 60초·적극 30초)을 넘긴 뒤 첫 조회에 알림이 담긴다. 조회 평가는 구간을 끊거나 기존 알림을 초기화하지 않으며 전송·표시 영수증이 아니다.
+
 ### 실제 알림 연결 (#182, 2026-11-09 사용자 승인)
 
 - 전경 PUT: Authorization·X-Device-Id, RUNNING runner Desktop만. JSON 필수 `clientContextId`(UUID-v4), `foregroundSequence`(양의 JS 안전 정수), `observer`(DESKTOP|EXTENSION|NONE). 실제 Extension device는 활성 연결에서 서버가 결정한다. nonce 재시도는 같은 context, 충돌/낮은 번호는409 IDEMPOTENCY_CONFLICT. 전경 순번은 session+runner 전체 영속 counter다.

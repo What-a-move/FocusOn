@@ -717,6 +717,22 @@ class ObservationDeliveryIntegrationTests {
     return events.findBySessionIdOrderByCreatedAtAscIdAsc(f.session()).getFirst().getId();
   }
 
+  @Test
+  void listingEvaluatesElapsedOffTaskTimeWithoutWaitingForHeartbeat() throws Exception {
+    var f = fixture();
+    String context = contexts.put(f.principal(), f.device(), f.sessionString(),
+        contextRequest(1, Observer.DESKTOP)).observationContextId();
+    seedUnrelatedContext(f, context);
+    assertTrue(events.findBySessionIdOrderByCreatedAtAscIdAsc(f.session()).isEmpty());
+    mvc.perform(auth(get(interventionsPath(f)), f)).andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.length()").value(1))
+        .andExpect(jsonPath("$.data[0].observationContextId").value(context));
+    // 다시 조회해도 같은 근거로 알림을 하나 더 만들지 않는다.
+    mvc.perform(auth(get(interventionsPath(f)), f)).andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.length()").value(1));
+    assertEquals(1, events.findBySessionIdOrderByCreatedAtAscIdAsc(f.session()).size());
+  }
+
   /** 종료 요약은 SENT가 확인된 알림만 전송 순서로 돌려준다(#418). */
   @Test
   void summaryListsOnlySentInterventions() throws Exception {

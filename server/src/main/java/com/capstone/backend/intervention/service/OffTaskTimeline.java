@@ -13,6 +13,8 @@ import java.util.Objects;
 public final class OffTaskTimeline {
   private static final Duration WINDOW = Duration.ofMinutes(10);
   private static final Duration MIN_OFF_TASK_EPISODE = Duration.ofSeconds(15);
+  /** 접수 전으로 거슬러 세는 한도. 가장 짧은 기준(30초)보다 작아 느린 기기 시계만으로 알림이 뜨지 않는다. */
+  private static final Duration MAX_BACKDATE = Duration.ofSeconds(20);
   /** 판단 보류·분석 장애가 딴짓 구간을 끊지 않고 멈추게 하는 정책 버전이다(#296). */
   public static final String POLICY_V2 = "v2";
   /** 휴식 제안: 이탈 시작 사이 최대 간격과 최소 반복 횟수(설계서 8.1). */
@@ -75,6 +77,16 @@ public final class OffTaskTimeline {
 
   OffTaskTimeline completeEffective(long runId, Relation effective, Instant receivedAt, Instant at,
       String policyVersion, boolean trackRatio) {
+    return completeEffective(runId, effective, at, receivedAt, at, policyVersion, trackRatio);
+  }
+
+  /**
+   * 무관 판정의 딴짓 시간은 화면을 보기 시작한 시각(observedAt)부터 센다(#487). 분석이 걸린 시간도
+   * 그 화면을 보고 있었기 때문이다. 실행 구간 시작이나 이미 센 구간, 접수 20초 전보다 앞서거나 서버
+   * 시각을 넘지 않게 맞춘다.
+   */
+  OffTaskTimeline completeEffective(long runId, Relation effective, Instant observedAt,
+      Instant receivedAt, Instant at, String policyVersion, boolean trackRatio) {
     if (!Objects.equals(state.pendingRun(), runId)) {
       return this;
     }
@@ -99,8 +111,26 @@ public final class OffTaskTimeline {
     }
     long episode = state.openEpisode() == null ? state.episode() + 1 : state.openEpisode();
     var spans = new ArrayList<>(state.spans());
-    spans.add(new Span(episode, now, null));
+    spans.add(new Span(episode, spanStart(observedAt, receivedAt, now, spans), null));
     return copy(now, episode, null, runId, now, receivedAt, episode, spans, runId, related);
+  }
+
+  private Instant spanStart(Instant observedAt, Instant receivedAt, Instant now,
+      List<Span> counted) {
+    Instant start = observedAt.isAfter(now) ? now : observedAt;
+    Instant floor = receivedAt.minus(MAX_BACKDATE);
+    if (start.isBefore(floor)) {
+      start = floor.isAfter(now) ? now : floor;
+    }
+    if (start.isBefore(state.runningSince())) {
+      start = state.runningSince();
+    }
+    for (Span span : counted) {
+      if (span.end() != null && start.isBefore(span.end())) {
+        start = span.end();
+      }
+    }
+    return start;
   }
 
   /** 보호/미관찰/실행 또는 context 전이는 처리 중 여부와 무관하게 구간을 끊는다. */
