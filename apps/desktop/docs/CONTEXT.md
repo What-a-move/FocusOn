@@ -23,7 +23,7 @@
 
 - 재동의 화면은 현재 문서에 동의한 필수 항목과 기존 카메라 동의를 불러온다. 바꾸지 않은 카메라 동의는 저장 대상에서 제외한다. [#461](https://github.com/What-a-move/FocusOn/issues/461)
 
-- Desktop 할 일 교체, 목표 진행·하루 달성·연속 기록, 종료 회고, 설정·온보딩에서 설치된 학습용 메신저 선택을 저장한다. 메신저별 분석 보호 연동은 대기 중이다. 달성일 포키와 체크 배지의 표시 영역을 분리했다. [#391](https://github.com/What-a-move/FocusOn/issues/391) · [결과](features/desktop-session-redesign-REPORT.md)
+- Desktop 할 일 교체, 목표 진행·하루 달성·연속 기록, 종료 회고, 설정·온보딩에서 설치된 학습용 메신저 선택을 지원한다. 지원 메신저는 캡처·OCR 없이 보호 상태와 고정 ID만 보낸다. 달성일 포키와 체크 배지의 표시 영역을 분리했다. [#391](https://github.com/What-a-move/FocusOn/issues/391) · [결과](features/desktop-session-redesign-REPORT.md)
 - macOS 메뉴바와 WidgetKit 소형·중형 목표 진행률을 서버 진행 요약에 연결했다. [#412](https://github.com/What-a-move/FocusOn/issues/412) · [결과](features/progress-surfaces-REPORT.md)
 
 - 날짜별 집중 기록에 선택 일간 흐름을 표시하고 학습 노트의 돌아가기·복사 안내를 개선했다. [#410](https://github.com/What-a-move/FocusOn/issues/410) · [결과](features/daily-flow-note-REPORT.md)

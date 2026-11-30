@@ -83,8 +83,21 @@ test('안내는 관측 대기 없이 제외 앱과 민감한 화면을 구분하
 test('제외 앱은 EXCLUDED, 민감 앱·창 제목은 PRIVACY_BLOCKED로 메타데이터 없이 만든다', () => {
   const { hold } = setup(['com.apple.dt.Xcode'])
   assert.deepEqual(hold(xcode, 15), [{ observedAt: AT.toISOString(), guardStatus: 'EXCLUDED' }])
-  assert.deepEqual(hold({ bundleId: 'com.kakao.KakaoTalkMac', appName: '카카오톡', pid: 60, windowTitle: '친구' }, 15), [{ observedAt: AT.toISOString(), guardStatus: 'PRIVACY_BLOCKED' }])
+  assert.deepEqual(hold({ ...xcode, bundleId: 'com.apple.mail' }, 15), [{ observedAt: AT.toISOString(), guardStatus: 'PRIVACY_BLOCKED' }])
   assert.deepEqual(hold({ bundleId: 'com.apple.Notes', appName: '메모', pid: 61, windowTitle: '은행 비밀번호 정리' }, 15), [{ observedAt: AT.toISOString(), guardStatus: 'PRIVACY_BLOCKED' }])
+})
+
+test('메신저는 번들 ID로 즉시 보호하고 15초 뒤 고정 ID만 관측한다. 사용자 제외가 우선이다', () => {
+  for (const [bundleId, messengerId] of [
+    ['com.hnc.Discord', 'DISCORD'], ['com.tinyspeck.slackmacgap', 'SLACK'],
+    ['com.kakao.KakaoTalkMac', 'KAKAOTALK'], ['com.microsoft.teams2', 'TEAMS'], ['com.apple.MobileSMS', 'OTHER'],
+  ]) {
+    const front = { ...xcode, bundleId, windowTitle: '비공개 대화' }
+    const { observer, hold } = setup()
+    assert.equal(observer.screenNotice(front), 'PRIVACY')
+    assert.deepEqual(hold(front, 15), [{ observedAt: AT.toISOString(), guardStatus: 'MESSENGER', contentSource: 'APP_META', messengerId }])
+    assert.deepEqual(setup([bundleId]).hold(front, 15), [{ observedAt: AT.toISOString(), guardStatus: 'EXCLUDED' }])
+  }
 })
 
 test('지원하지 않는 브라우저와 FocusOn 자기 창은 내용 없이 EXCLUDED로만 알려 직전 판정을 끊는다', () => {

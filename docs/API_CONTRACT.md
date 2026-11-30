@@ -326,6 +326,8 @@ POST /api/v1/sessions/{sessionId}/local-events
 - `remainingMs`는 context lease 남은 시간이다. 전경이 바뀌면 새 context, 탭이 바뀌면 새 관측이 이전 상태를 대신한다. 도메인·제목·본문은 넣지 않는다.
 - 제한: Extension은 Chrome 내부 페이지·사이트 권한 없음도 `EXCLUDED`로 보내므로 지금은 `EXCLUDED_SITE`로 함께 보인다. 구분하려면 Extension의 보호 사유 값 추가가 먼저 필요하다.
 
+메신저 보호 요청(#383·#391)은 기본 관측 필드에 `guardStatus: MESSENGER`와 `metadata: { messengerId }`만 추가한다. Desktop은 `APP_META`, Extension은 `TAB_META`를 사용한다. 본문·제목·앱 이름·호스트는 보내지 않는다. 서버는 현재 집중 설정에서 선택한 메신저의 시간은 이탈 집계에서 제외하고, 감지됐지만 선택하지 않은 메신저의 시간은 이탈로 센다.
+
 `GET /api/v1/sessions/{sessionId}/analysis-runs`는 Desktop 전용이며 `Authorization`을 사용한다. 본인 세션의 저장된 분석 결과를 `data` 배열로 반환한다. 각 항목은 `analysisRunId`, `analysisStatus`, `relation`, `confidence`, `reasonCode`, `observedAt`, `policyVersion`, `matchStatus`, `matchedGoalId`, `offTaskCategory`, `contentSource`(#419: `APP_META`·`TAB_META`·`CHROME_DOM`·`DESKTOP_APP_OCR`)를 포함한다. `observedAt` 오름차순이며 동일 시각은 저장 ID 오름차순이다. 이력이 없으면 빈 배열, 세션이 없거나 타인 소유면 `404 SESSION_NOT_FOUND`를 반환한다. [Notion API 명세](https://app.notion.com/p/d6db8ba5fb1e44d8b3eb6cb08a43a2b1)
 
 `GET /api/v1/sessions/{sessionId}/interventions`는 배열을 반환하고 각 항목은 `{ interventionId, type, status, channels, createdAt, policyVersion, observationContextId, remainingTtlMs, breakEvidence }`이다. `breakEvidence`는 `BREAK_SUGGESTION`에만 있는 `{ repeatCount, windowMinutes }`(예: 최근 9분 동안 3회)이고 `OFF_TASK`는 `null`이다(2026-11-21 #301 — 서버 제안, 문서 오너 확인 필요). `interventionId`는 acknowledgements 경로에 쓰는 문자열 ID다. MVP `type`은 `OFF_TASK`(이탈 알림)·`BREAK_SUGGESTION`(휴식 제안)·`GOAL_ADD_PROMPT`(할 일 추가 안내)이며, 종료 확인은 heartbeat의 `AWAITING_END_CONFIRMATION`으로 처리하므로 개입 목록에 넣지 않는다. Desktop은 정하지 않은 `type`을 표시하지 않는다(2026-11-02 확정).

@@ -9,7 +9,7 @@
 - [#391 QA 후속] 실제 계정의 분석 제외 사이트에서 파비콘과 아이콘 없는 사이트의 첫 글자 대체를 확인한다.
 
 - [#391](https://github.com/What-a-move/FocusOn/issues/391) 실기기 QA. 집중 중 교체, 목표 저장·달성·연속 기록 표시, 종료 회고, 달성 포키 표시, 온보딩과 설정의 메신저 선택을 실제 계정으로 확인한다. [결과](features/desktop-session-redesign-REPORT.md)
-- [#391 QA 후속] 회고는 넓은 창에서 사유와 메모를 나란히 배치한다. 학습용 메신저는 감지한 앱만 고를 수 있고 분석 보호 연동을 추적한다. [공부 범위 장애 기록](features/desktop-session-redesign-goal-profile-ERROR.md)
+- [#391 QA 후속] 같은 메신저를 학습용으로 선택한 회차와 해제한 회차에서 보호 표시, 카메라 중지, 이탈 시간 차이를 확인한다. Chrome 확장에서도 같은 흐름을 확인한다.
 
 - [#398](https://github.com/What-a-move/FocusOn/issues/398) Chrome 제외·민감 상태 알림. BE #428 적용 환경에서 제외 사이트, 내부 페이지·권한 없음, 민감 화면, 정상 탭으로 복귀를 Chrome↔Desktop으로 확인한다.
 
