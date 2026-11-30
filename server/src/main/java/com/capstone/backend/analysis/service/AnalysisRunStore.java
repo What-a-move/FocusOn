@@ -87,8 +87,8 @@ public class AnalysisRunStore {
     }
     final Instant now = Instant.now();
     // observedAt은 기기 시각이다. 서버 startedAt/lastResumedAt/now와 직접 비교하지 않는다.
-    limits.check("analysis:" + sessionId + ":" + principal.deviceId(), 8,
-        Duration.ofMinutes(1));
+    limits.check("analysis:" + sessionId + ":" + principal.deviceId(),
+        AuthRateLimiter.ANALYSIS_PER_MINUTE, Duration.ofMinutes(1));
     if (runs.existsBySessionIdAndClientRunId(sessionId, request.runUuid())) {
       throw new ApiException(ApiErrorCode.IDEMPOTENCY_CONFLICT);
     }

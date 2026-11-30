@@ -1111,7 +1111,9 @@ class AnalysisApiTests {
     mvc.perform(call(f, input)).andExpect(status().isOk());
     mvc.perform(call(f, input)).andExpect(status().isConflict())
         .andExpect(jsonPath("$.code").value("IDEMPOTENCY_CONFLICT"));
-    for (int i = 0; i < 6; i++) {
+    // 위의 첫 요청과 중복 요청 2회를 뺀 나머지 한도를 채운다.
+    int remaining = com.capstone.backend.auth.service.AuthRateLimiter.ANALYSIS_PER_MINUTE - 2;
+    for (int i = 0; i < remaining; i++) {
       mvc.perform(call(f, request(GuardStatus.EXCLUDED))).andExpect(status().isOk());
     }
     mvc.perform(call(f, request(GuardStatus.EXCLUDED))).andExpect(status().isTooManyRequests())
