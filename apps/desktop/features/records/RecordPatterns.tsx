@@ -51,19 +51,17 @@ function PatternContent({ range, onRange }: { range: PatternRange; onRange: (ran
 
   return <>
     <PatternHeatmap slots={data.slots} />
-    <div className="fo-pattern-columns">
-      <section aria-labelledby="pattern-goals-heading">
+    <div className={data.goalTypes.length ? 'fo-pattern-columns' : 'fo-pattern-columns fo-pattern-columns-single'}>
+      {data.goalTypes.length > 0 && <section aria-labelledby="pattern-goals-heading">
         <h2 id="pattern-goals-heading">할 일 종류별 집중률</h2>
-        {data.goalTypes.length === 0 ? <p>아직 분류된 할 일 기록이 없어요.</p> : <>
-          <ul className="fo-pattern-goals">
-            {data.goalTypes.slice(0, 5).map(({ label, rate, judgedMs }) => <li key={label}>
-              <div><strong>{label}</strong><small>분석 {minutes(judgedMs)}분</small><b>{rate}%</b></div>
-              <span className="fo-topic-track" aria-hidden="true"><i style={{ width: `${rate}%` }} /></span>
-            </li>)}
-          </ul>
-          {data.goalTypes.length > 5 && <p>그 밖 {data.goalTypes.length - 5}개</p>}
-        </>}
-      </section>
+        <ul className="fo-pattern-goals">
+          {data.goalTypes.slice(0, 5).map(({ label, rate, judgedMs }) => <li key={label}>
+            <div><strong>{label}</strong><small>분석 {minutes(judgedMs)}분</small><b>{rate}%</b></div>
+            <span className="fo-topic-track" aria-hidden="true"><i style={{ width: `${rate}%` }} /></span>
+          </li>)}
+        </ul>
+        {data.goalTypes.length > 5 && <p>그 밖 {data.goalTypes.length - 5}개</p>}
+      </section>}
       <FirstOffTask data={data} />
     </div>
   </>
