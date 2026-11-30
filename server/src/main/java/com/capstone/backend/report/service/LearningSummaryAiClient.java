@@ -61,7 +61,7 @@ public class LearningSummaryAiClient {
   }
 
   /** 근거 한 건의 내부 전송 형식이다. 화면 원문·URL은 담지 않는다. */
-  public record Evidence(String concept, String observation) {}
+  public record Evidence(String concept) {}
 
   /** AI가 돌려준 정리 후보다. 저장 전 서버가 다시 검증한다. */
   public record Draft(String overview, List<KeyConcept> keyConcepts, String nextStartPrompt,
