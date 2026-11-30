@@ -139,7 +139,9 @@ test('화면 분석 재동의는 기존 필수 동의와 변경하지 않은 카
   const version = '2026-09-17'
   const required = ['TERMS_OF_SERVICE', 'PRIVACY_POLICY', 'SCREEN_ANALYSIS']
   const consents = [...required, 'CAMERA_ANALYSIS'].map((consentType) => ({
-    consentType, consentVersion: version, isGranted: consentType !== 'SCREEN_ANALYSIS',
+    consentType,
+    consentVersion: consentType === 'CAMERA_ANALYSIS' ? '2026-08-01' : version,
+    isGranted: consentType !== 'SCREEN_ANALYSIS',
   }))
   const { auth, calls } = signedIn({
     'GET /api/v1/users/me/consents': { success: true, data: { currentVersion: version, consents } },
@@ -158,6 +160,16 @@ test('화면 분석 재동의는 기존 필수 동의와 변경하지 않은 카
   assert.equal((await service.savePermissionsStep(required, false)).success, true)
   assert.deepEqual(calls.find(({ path }) => path.endsWith('/CAMERA_ANALYSIS')).body,
     { isGranted: false, consentVersion: version, consentSource: 'ONBOARDING' })
+})
+
+test('저장 직전 기존 동의를 다시 조회하지 못하면 어떤 동의도 쓰지 않는다', async () => {
+  const error = { success: false, error: { code: 'SERVICE_UNAVAILABLE', retryable: false } }
+  const { auth, calls } = signedIn({ 'GET /api/v1/users/me/consents': error })
+  await auth.restore()
+  const result = await new OnboardingService(auth, () => true)
+    .savePermissionsStep(['TERMS_OF_SERVICE', 'PRIVACY_POLICY', 'SCREEN_ANALYSIS'], null)
+  assert.deepEqual(result, error)
+  assert.deepEqual(calls.map(({ method }) => method), ['GET', 'GET', 'GET'])
 })
 
 test('닉네임 저장이 성공하면 화면의 닉네임도 서버 값으로 바뀐다', async () => {
