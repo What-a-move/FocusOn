@@ -1,5 +1,7 @@
 # Extension 작업 컨텍스트
 
+- YouTube `/watch`에서는 현재 URL의 영상 ID와 일치하는 시청 화면에서 제목, 채널명, 설명·해시태그, 챕터만 읽는다. 추천·댓글·숨겨진 요소는 제외하고, 영상 전환 중에는 DOM 준비를 잠시 기다린다. 기존 민감정보 검사와 `CHROME_DOM` 계약을 유지한다. [오류 및 검증 기록](features/tab-analysis-youtube-watch-dom-ERROR.md)
+
 - 활성 세션 조회나 첫 분석 요청이 실패하면 같은 탭을 다시 확인한다. 요청 제한은 1분 후 재시도한다.
 
 - Chrome 제외·민감 안내의 Desktop 소비 및 Extension 탭 전환 보호를 구현했다. BE #428 전경 상태를 소비한다. 등록한 사이트만 제외로 표시하고, 분석 제한 화면은 공통 보호로 안내한다. [#398](https://github.com/What-a-move/FocusOn/issues/398)

@@ -12,6 +12,6 @@ public record PatternResponse(long sessionCount, List<TimeSlot> timeSlots,
   /** weekday 월=1~일=7, slot 0~6은 0–6·6–9·9–12·12–15·15–18·18–21·21–24시다. */
   public record TimeSlot(int weekday, int slot, long relatedMs, long judgedMs) {}
 
-  /** 서버가 분류한 할 일 종류별 합계다. 아직 분류가 없어 빈 배열로 내려간다. */
+  /** 서버가 할 일 단어로 분류한 종류별 합계다(#478). label은 고정 이름만 쓴다. */
   public record GoalType(String label, long relatedMs, long judgedMs) {}
 }

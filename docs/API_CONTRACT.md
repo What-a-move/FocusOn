@@ -113,7 +113,7 @@ DELETE /api/v1/extension-pairings/{extensionDeviceId}
 - `POST /auth/refresh`는 Bearer 없이 `{refreshToken}`으로 인증하고 `200 data.{accessToken,refreshToken,accessTokenExpiresAt}`을 반환한다.
 - 갱신 성공마다 기존 token은 즉시 ROTATED이고 새 token·family의 만료는 현재부터 30일로 연장한다. 앱을 계속 사용해 유효 갱신이 이어지면 유지되며, 30일간 갱신하지 않으면 재로그인이 필요하다.
 - 누락·빈 값·미확인·만료는 401 AUTH_RELOGIN_REQUIRED, ROTATED/REVOKED 재사용은 401 AUTH_TOKEN_REUSE_DETECTED와 해당 family 폐기다. 폐기는 오류 응답 전에 commit한다.
-- 공개 refresh IP 보호는 300회/10분, 유효 token의 userId+deviceId는 일반 인증 60회/분 한도를 공유한다. 공개/인증 한도 공간은 분리한다.
+- 공개 refresh IP 보호는 300회/10분, 유효 token의 userId+deviceId는 일반 인증 한도와 따로 60회/분(#495)이다. 공개/인증 한도 공간은 분리한다.
 - `POST /auth/logout`은 현재 활성 Desktop Bearer를 사용하고 204 빈 본문이다. 해당 Desktop과 연결 Extension을 폐기하며 다른 Desktop은 유지한다. Extension의 직접 logout은 허용하지 않고 unlink 계약을 사용한다.
 - 사용자→family 순서의 잠금으로 rotation·logout·재로그인을 직렬화한다. Client single-flight와 원 요청 1회 재시도를 유지하며 token 재전송 grace는 없다.
 - #59 구현·QA 기록은 `server/docs/features/auth-lifecycle-*`를 따른다. 30일 연장·한도 세부값은 사용자가 승인한 최신 결정이며 이번 작업에서 Notion 원문은 수정하지 않았다.
@@ -219,7 +219,7 @@ PUT /api/v1/users/me/analysis-excluded-domains
 
 Desktop은 읽은 `currentVersion`을 `PUT /api/v1/users/me/consents/{consentType}`의 `consentVersion`으로 그대로 보낸다. 이전 초안의 `type`, `agreed`, `version`, `agreedAt`은 사용하지 않는다. Frontend의 임시 fallback이 있어도 서버가 `currentVersion`을 생략해도 된다는 뜻은 아니다.
 
-Extension 연결 화면의 readiness 조회는 3초 간격, 연결 코드의 5분 수명 동안 최대 약 100회다. 기본 약 20회/분이므로 일반 인증 한도 60회/분 안에 들어간다. 다른 API와 재시도까지 같은 사용자·기기 한도를 공유하므로 중복 polling을 막고, 완료·만료·화면 이탈 시 중단하며 429에서는 `Retry-After`를 따른다.
+Extension 연결 화면의 readiness 조회는 3초 간격, 연결 코드의 5분 수명 동안 최대 약 100회다. 기본 약 20회/분이므로 일반 인증 한도 180회/분(#495) 안에 들어간다. 다른 API와 재시도까지 같은 사용자·기기 한도를 공유하므로 중복 polling을 막고, 완료·만료·화면 이탈 시 중단하며 429에서는 `Retry-After`를 따른다.
 
 ### 목표
 
@@ -395,6 +395,7 @@ GET /api/v1/learning-summaries?cursor=&limit=
 
 `GET /api/v1/sessions/{sessionId}/summary` 응답 필드는 다음과 같다(2026-11-02 확정). 제목 필드만 `goalSnapshot`이다. 필수: `sessionId`, `goalSnapshot`, `targetDurationMs`, `accumulatedActiveMs`. 선택(없으면 화면에 `기록 없음`): `status`(`ENDED`·`ABANDONED`), `startedAt`, `endedAt`, `totalPausedMs`, `pauseCount`, `autoPauseCount`, `autoPauseReasons[]`, `relatedDurationMs`, `unrelatedDurationMs`, `uncertainDurationMs`, `excludedDurationMs`, `extensionCount`, `extendedDurationMs`, `interventionCount`.
 
+- #477 구현: `waitingIntervals: [{startedAt, endedAt}]`는 목표 시간에 닿은 뒤 연장하거나 종료하기까지 기다린 구간이다. 항상 배열이며 없으면 빈 배열이다. 이 구간은 활동 시간이 아니므로 판정별 시간·`activityTimeline`·할 일별 시간·누적 패턴에서 빠진다. 일시정지 목록(`/pauses`)과 멈춤 횟수에는 넣지 않는다. 시작은 해당 실행 구간의 확정 활동 시간이 끝난 시각이다. 이 기능 배포 전에 지나간 대기는 구간이 없고, 응답하지 않는 구버전 서버도 같다.
 - #417 구현: `relatedDurationMs`·`unrelatedDurationMs`·`uncertainDurationMs`와 선택 `activityTimeline: [{startedAt, endedAt, relation}]`, `goalFocusTimes: [{goalId, goalTextSnapshot, matchedActiveMs}]`를 돌려준다. 분석 기록이 없는 회차는 판정별 시간과 `activityTimeline`·`goalFocusTimes`를 생략한다.
   - 한 판정은 다음 관측·멈춤·종료까지 이어진다(클라이언트는 화면이 바뀔 때만 관측을 보낸다). 순서가 밀린 관측은 쓰지 않는다.
   - `excludedDurationMs`는 서버에 `EXCLUDED / SKIPPED`로 확정된 활성 시간이다. 분석 기록이 있고 제외 시간이 없으면 0이다. 해당 구간은 `activityTimeline`에서 `relation: EXCLUDED`로 반환한다.
@@ -485,11 +486,11 @@ GET /api/v1/learning-summaries?cursor=&limit=
 
 `GET /api/v1/reports/progress?date=YYYY-MM-DD`(#374, Desktop·`X-Device-Id`): `date`가 없으면 가장 최근 세션의 시간대(없으면 Asia/Seoul) 기준 오늘이다. 응답 `{ date, today: { totalActiveMs, dailyTargetMs, achieved }, week: { weekStart(월요일), totalActiveMs, weeklyTargetMs | null, dailyTotals: [{ date, totalActiveMs }] × 7 }, streak: { currentDays, longestDays } }`. 확정 ENDED·ABANDONED 세션만 집계하고 진행 중 세션은 Desktop이 더해 보여 준다. `today.dailyTargetMs`는 그날 첫 세션의 고정 목표, 그날 기록이 없으면 지금 설정값이다. 연속 기록은 어제까지 이어진 달성 일수에 오늘 달성을 더하고, 최장 기록은 기준일까지 전체다. 잘못된 date 400 `VALIDATION_ERROR`, Extension 403 `SESSION_QUERY_FORBIDDEN`.
 
-`GET /api/v1/reports/patterns?days=7|30&timeZone=Asia/Seoul`(#420, Desktop·`X-Device-Id`): 응답 `{ sessionCount, timeSlots: [{ weekday 1(월)~7(일), slot 0~6, relatedMs, judgedMs }], goalTypes: [], firstOffTaskMs: (ms|null)[], previousFirstOffTaskMs: (ms|null)[] }`.
+`GET /api/v1/reports/patterns?days=7|30&timeZone=Asia/Seoul`(#420, Desktop·`X-Device-Id`): 응답 `{ sessionCount, timeSlots: [{ weekday 1(월)~7(일), slot 0~6, relatedMs, judgedMs }], goalTypes: [{ label, relatedMs, judgedMs }], firstOffTaskMs: (ms|null)[], previousFirstOffTaskMs: (ms|null)[] }`.
 - 기간은 `timeZone`의 오늘을 포함한 `days`일, 비교 기간은 그 앞의 같은 길이다. 세션은 고정 `studyDate`로 기간에 넣고 확정 ENDED·ABANDONED만 센다(`sessionCount`는 현재 기간).
 - `slot`은 0–6·6–9·9–12·12–15·15–18·18–21·21–24시. 판정 구간을 `timeZone` 현지 경계에서 나눈다. `judgedMs`는 관련+무관이며 판단 보류·분석 안 됨·멈춤은 빠진다. 시간이 있는 칸만 한 행씩 준다. 표시 하한(30분)은 Desktop이 적용한다.
 - 첫 이탈 표본: 분석 기록이 있는 회차 중 최근 최대 10회, 오래된 순. 첫 무관 구간 시작까지의 활성 경과(멈춤 제외)이고, 무관 판정이 없으면 `null`, 분석 기록이 없는 회차는 생략한다.
-- `goalTypes`는 서버에 할 일 종류 분류가 없어 지금은 빈 배열이다. `reminder`는 아직 내려주지 않는다. 세션 ID·목표 원문·화면 정보는 넣지 않는다.
+- `goalTypes`(#478)는 회차의 첫 번째 할 일 문장을 서버의 단어 규칙으로 `문제 풀이`·`강의·영상`·`읽기·정리`·`코딩`·`기타` 중 하나로 나눠 `relatedMs`·`judgedMs`를 합친 것이다. 판정 시간이 있는 종류만 `judgedMs`가 큰 순서로 주고, 분류 결과는 저장하지 않는다. 표시 하한(1분)은 Desktop이 적용한다. `reminder`는 아직 내려주지 않는다. 세션 ID·목표 원문·화면 정보는 넣지 않는다.
 - 잘못된 days·timeZone 또는 누락 400 `VALIDATION_ERROR`, Extension 403 `SESSION_QUERY_FORBIDDEN`.
 
 - #419: `GET /api/v1/reports/daily` 응답에 `relatedDurationMs`·`unrelatedDurationMs`·`uncertainDurationMs`를 더한다. 그날 종료 회차를 회차 요약(#417)과 같은 기준으로 계산한 합이며 멈춤은 빠진다. 분석 기록이 있는 회차가 없으면 생략한다. 화면은 `totalActiveMs`에서 세 값의 합을 뺀 시간을 분석 안 됨으로 본다.
@@ -520,11 +521,11 @@ GET /api/v1/learning-summaries?cursor=&limit=
 | 대상 | 기준 | 제한 |
 | --- | --- | --- |
 | Google 로그인 교환 | IP + installationId | 10분당 5회 |
-| Refresh Token 갱신 | IP 보호 + 유효 token의 userId/deviceId | IP 10분당 300회 + 일반 인증 분당 60회 공유 |
+| Refresh Token 갱신 | IP 보호 + 유효 token의 userId/deviceId | IP 10분당 300회 + 갱신 전용 분당 60회 |
 | 연결 코드 발급 | userId + Desktop deviceId | 10분당 3회 |
 | 연결 코드 입력 | IP + Extension installationId | 10분당 10회 |
-| 분석 요청 | sessionId + deviceId | 분당 8회 |
-| 일반 인증 API | userId + deviceId | 분당 60회 |
+| 분석 요청 | sessionId + deviceId | 분당 40회 |
+| 일반 인증 API | userId + deviceId | 분당 180회 |
 
 ## 공통 오류 코드
 

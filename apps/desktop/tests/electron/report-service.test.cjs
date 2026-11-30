@@ -463,3 +463,22 @@ test('멈춤 기록은 일시정지 목록에서 직접 멈춤 횟수·시간과
   assert.deepEqual(pauseRecord(pauses, '2026-11-30T02:23:30Z'), { pauseCount: 2, totalPausedMs: 103_000, autoPauseCount: 1, autoReasons: ['APP_RESTART'] })
   assert.deepEqual(pauseRecord([], null), { pauseCount: 0, totalPausedMs: 0, autoPauseCount: 0, autoReasons: [] })
 })
+
+test('연장 대기 구간을 빼고 흐름을 시간순으로 배치한다', () => {
+  const { projectTimeline, parseWaitingIntervals } = require('../../dist-electron/shared/report-timeline.js')
+  const at = (minute) => new Date(Date.UTC(2026, 10, 30, 0, minute)).toISOString()
+  const interval = (from, to, relation) => ({ startedAt: at(from), endedAt: at(to), relation })
+  // 5분 목표 → 3분 대기 → 연장해 4분 진행. 서버는 대기 구간의 판정을 뺀다.
+  const summary = {
+    startedAt: at(0), endedAt: at(12), accumulatedActiveMs: 9 * 60_000, extensionCount: 1,
+    activityTimeline: [interval(0, 5, 'RELATED'), interval(8, 12, 'UNRELATED')],
+    relatedDurationMs: 5 * 60_000, unrelatedDurationMs: 4 * 60_000, uncertainDurationMs: 0, excludedDurationMs: 0,
+  }
+  assert.equal(projectTimeline(summary, []), null)
+  const timeline = projectTimeline({ ...summary, waitingIntervals: [{ startedAt: at(5), endedAt: at(8) }] }, [])
+  assert.deepEqual(timeline.segments.map(({ offsetMs, relation, durationMs }) => [offsetMs / 60_000, relation, durationMs / 60_000]),
+    [[0, 'RELATED', 5], [5, 'UNRELATED', 4]])
+  assert.equal(parseWaitingIntervals(undefined), undefined)
+  assert.equal(parseWaitingIntervals([{ startedAt: at(2), endedAt: at(1) }]), undefined)
+  assert.deepEqual(parseWaitingIntervals([]), [])
+})

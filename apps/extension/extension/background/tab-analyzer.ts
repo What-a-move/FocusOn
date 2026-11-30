@@ -2,6 +2,7 @@
 // [주의] 이 파일은 node --test로도 실행하므로 상대 import는 확장자(.ts)를 붙인다.
 import type { AnalysisObservationData, AnalysisRunRequest, ContentSource, MatchStatus } from '@focuson/shared-types'
 import { cleanPageText, hostOf, isExcludedHost, isPrivateHost, isWebPage, MAX_TEXT_LENGTH, messengerIdForHost } from '../shared/page-rules.ts'
+import type { PageInspection } from '../content/inspect-page.ts'
 
 // 포키 알림 기준 시간(적극 30초)은 화면을 보기 시작한 순간부터 센다. 탭을 스쳐 지나가는 것만 거르려고 2초만 기다린다.
 export const DWELL_MS = 2_000
@@ -32,7 +33,7 @@ export type Deps = {
   excludedDomains(): Promise<string[] | null>
   hasSiteAccess(url: string): Promise<boolean>
   /** 페이지 안에서 민감 입력칸 확인·본문 읽기. 읽을 수 없으면 null. */
-  inspect(tabId: number, maxLength: number, expectedUrl: string): Promise<{ sensitive: boolean; text: string } | null>
+  inspect(tabId: number, maxLength: number, expectedUrl: string): Promise<PageInspection | null>
   post(sessionId: string, body: RunBody, stillShowing: () => Promise<boolean>): Promise<RunResult>
   loadTracking(): Promise<Tracking | null>
   saveTracking(tracking: Tracking | null): Promise<void>
@@ -99,7 +100,8 @@ export class TabAnalyzer {
     if (session === undefined || this.deps.now() < this.pausedUntil) { await this.retry(tracking); return }
     if (session?.status !== 'RUNNING') { await this.finish(tracking); return }
 
-    const guard = await this.guardOf(target)
+    const { guard, title, pending } = await this.pageState(target)
+    if (pending) { await this.retryPendingPage(tracking); return }
     if (guard) {
       const result = await this.send(tracking, session.sessionId, 'TAB_META', guard)
       if (!result.ok) await this.retry(tracking)
@@ -108,7 +110,7 @@ export class TabAnalyzer {
       else await this.finish(tracking)
       return
     }
-    const metadata = { appName: 'Google Chrome' as const, pageTitle: target.title, urlHost: hostOf(target.url) ?? '' }
+    const metadata = { appName: 'Google Chrome' as const, pageTitle: title ?? target.title, urlHost: hostOf(target.url) ?? '' }
     const meta = await this.send(tracking, session.sessionId, 'TAB_META', { guardStatus: null, metadata })
     if (!meta.ok) { await this.retry(tracking); return }
     await this.finish(tracking)
@@ -117,9 +119,16 @@ export class TabAnalyzer {
     if (!(await this.stillShowing(tracking))) return
     const page = await this.deps.inspect(target.tabId, MAX_TEXT_LENGTH, target.url)
     if (!page || !(await this.stillShowing(tracking))) return
+    if (page.pending) { await this.retryPendingPage(tracking); return }
     const cleaned = cleanPageText(page.text)
     if (page.sensitive || cleaned.sensitive) { await this.send(tracking, session.sessionId, 'CHROME_DOM', { guardStatus: 'PRIVACY_BLOCKED' }); return }
-    if (cleaned.text) await this.send(tracking, session.sessionId, 'CHROME_DOM', { guardStatus: null, metadata, contentPayload: { text: cleaned.text } })
+    if (cleaned.text) await this.send(tracking, session.sessionId, 'CHROME_DOM', { guardStatus: null, metadata: { ...metadata, pageTitle: page.title ?? metadata.pageTitle }, contentPayload: { text: cleaned.text } })
+  }
+
+  private async retryPendingPage(tracking: Tracking): Promise<void> {
+    // A watch page may retain old video elements briefly; do not poll indefinitely if its markup changes.
+    if (tracking.seenAt !== undefined && this.deps.now() - tracking.seenAt < 10_000) await this.retry(tracking, DWELL_MS)
+    else await this.finish(tracking)
   }
 
   private async finish(tracking: Tracking): Promise<void> {
@@ -134,18 +143,19 @@ export class TabAnalyzer {
   }
 
   /** 제외·민감 화면이면 보낼 상태. 내용 없이 상태만 보낸다. */
-  private async guardOf(target: Target): Promise<Exclude<AnalysisObservationData, { guardStatus: null }> | null> {
+  private async pageState(target: Target): Promise<{ guard?: Exclude<AnalysisObservationData, { guardStatus: null }>; title?: string; pending?: true }> {
     const host = hostOf(target.url)
+    const blocked = { guard: { guardStatus: 'PRIVACY_BLOCKED' } } as const
     // shortcut: 별도 보호 사유가 계약에 생기기 전까지 확인할 수 없는 화면은 공통 보호 상태로 보낸다.
-    if (!isWebPage(target.url) || !host) return { guardStatus: 'PRIVACY_BLOCKED' }
+    if (!isWebPage(target.url) || !host) return blocked
     const domains = await this.deps.excludedDomains()
-    if (!domains) return { guardStatus: 'PRIVACY_BLOCKED' }
-    if (isExcludedHost(host, domains)) return { guardStatus: 'EXCLUDED' }
+    if (!domains) return blocked
+    if (isExcludedHost(host, domains)) return { guard: { guardStatus: 'EXCLUDED' } }
     const messengerId = messengerIdForHost(host)
-    if (messengerId) return { guardStatus: 'MESSENGER', metadata: { messengerId } }
-    if (isPrivateHost(host) || !(await this.deps.hasSiteAccess(target.url))) return { guardStatus: 'PRIVACY_BLOCKED' }
+    if (messengerId) return { guard: { guardStatus: 'MESSENGER', metadata: { messengerId } } }
+    if (isPrivateHost(host) || !(await this.deps.hasSiteAccess(target.url))) return blocked
     const page = await this.deps.inspect(target.tabId, 0, target.url)
-    return !page || page.sensitive ? { guardStatus: 'PRIVACY_BLOCKED' } : null
+    return !page || page.sensitive ? blocked : { title: page.title, pending: page.pending }
   }
 
   /** 응답을 기다리는 사이 다른 화면으로 옮겼으면 그 결과로 다음 단계를 보내지 않는다(AI 분석 계약 8). */

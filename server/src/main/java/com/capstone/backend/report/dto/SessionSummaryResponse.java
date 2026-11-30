@@ -15,7 +15,11 @@ public record SessionSummaryResponse(String sessionId, String goalSnapshot,
     Long relatedDurationMs, Long unrelatedDurationMs, Long uncertainDurationMs,
     Long excludedDurationMs,
     List<ActivityInterval> activityTimeline, List<GoalFocusTime> goalFocusTimes,
-    List<InterventionHistoryItem> interventionHistory) {
+    List<InterventionHistoryItem> interventionHistory,
+    List<WaitingInterval> waitingIntervals) {
+  /** 목표 시간에 닿은 뒤 연장·종료까지 기다린 구간이다. 활동 시간과 판정 합계에 들어가지 않는다. */
+  public record WaitingInterval(Instant startedAt, Instant endedAt) {}
+
 
   /** 판정이 확정된 시간 구간이다. 시간순이며 겹치지 않는다. */
   public record ActivityInterval(Instant startedAt, Instant endedAt, Relation relation) {}
