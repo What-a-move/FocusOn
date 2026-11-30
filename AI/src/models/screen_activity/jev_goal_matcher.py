@@ -113,22 +113,23 @@ def build_goal_match_questions(goals: Sequence[Any], *, metadata_only: bool = Fa
                 ),
             }
         else:
+            # "Directly studies" rejected reference pages a learner reads for the goal (e.g. the
+            # Spring Security filter-chain docs for a JWT filter goal, #462). Ask whether the
+            # screen is material for the goal, including concepts and APIs the goal relies on.
             instructions = (
-                f"Determine whether the screen content directly studies or practices the goal "
-                f"'{goal.text}' (goal_id={goal.goal_id}). For an implementation goal, assess "
-                "whether the screen explains how the specific behavior or component works, "
-                "even if it is reference documentation and does not show the user's own code."
+                f"Determine whether the screen content is study material for the goal "
+                f"'{goal.text}' (goal_id={goal.goal_id}): it covers the goal's topic, a concept, API "
+                f"or mechanism the goal relies on, or a closely related part of the same technology "
+                f"that someone working on this goal would read."
             )
             criteria = {
                 "true": (
-                    "The screen directly addresses the specific topic, concept, or operation "
-                    "of this goal. Reference documentation for the exact API, component, "
-                    "or execution flow needed to implement the goal is direct study."
+                    "The screen explains or practices the goal's topic, or a concept, API, component or "
+                    "mechanism of the same technology that the goal directly uses or builds on."
                 ),
                 "false": (
-                    "The screen is about a different subtopic, a neighbouring technology in the "
-                    "same broad domain, or lacks sufficient context. A shared framework or "
-                    "a passing mention of the technology alone is insufficient."
+                    "The screen is about a different technology or subject, an unrelated area of a broad "
+                    "framework that the goal does not use, is not study material, or lacks context."
                 ),
             }
         questions[f"match_{goal.goal_id}"] = Noul(instructions=instructions, criteria=criteria)

@@ -519,3 +519,14 @@ def test_review_concept_keeps_exact_profile_phrase_first():
 def test_broad_brand_word_or_lookalike_identifier_is_not_evidence(body):
     goal = _goal("g2", "React useState 사용법")
     assert _concept(ContentSource.CHROME_DOM, body, goal) is None
+
+
+def test_body_match_question_accepts_material_the_goal_relies_on():
+    """#462: "directly studies" rejected reference docs a learner reads for the goal."""
+    questions = build_goal_match_questions([_goal("g1", "Spring Security JWT 필터 구현")])
+    match = questions["match_g1"]
+    assert "study material for the goal" in match.instructions
+    assert "API" in match.criteria["true"]
+    assert "different technology" in match.criteria["false"]
+    title_only = build_goal_match_questions([_goal("g1", "Spring Security JWT 필터 구현")], metadata_only=True)
+    assert "tab title" in title_only["match_g1"].instructions
