@@ -26,20 +26,20 @@
 
 1. 연결 코드로 연결하면 `연결됐어요!` → `다음` → E01b `사이트 접근을 허용해 주세요` → `사이트 접근 허용하기`(Chrome 권한 창).
 2. 거부하면 E01b 허용 거부(`허용하기 전에는 집중을 시작할 수 없어요`). 허용하면 세션 화면(E02).
-3. 집중 중 탭을 15초 이상 보면 Extension이 탭 제목·도메인을 보낸다. 결과가 관련 없음·판단 보류면 페이지 본문 일부를 다시 보낸다.
+3. 집중 중 탭을 2초 이상 보면 Extension이 탭 제목·도메인을 보낸다. 결과가 관련 없음·판단 보류면 페이지 본문 일부를 다시 보낸다.
 4. 집중 중 사이트 접근 권한을 끄면 서버에 알리고(세션 자동 일시정지), 팝업은 E06 `사이트 접근 권한이 꺼졌어요`를 보여 준다.
 
 ## 수집 범위
 
 - 수집할 값: 현재 활성 탭의 제목·도메인(host), 필요할 때 본문 최소 텍스트(제목·h1~h3·본문 문단·코드 블록 제목, 최대 2,000자).
 - 수집하지 않을 값: URL 경로·query·hash, 입력칸·textarea·contenteditable 값, 다른 탭·시크릿 창, 화면 이미지.
-- 수집 시작 조건: 서버 세션이 `RUNNING`이고, Chrome 창이 맨 앞이며, 같은 탭·주소가 15초 유지됨.
+- 수집 시작 조건: 서버 세션이 `RUNNING`이고, Chrome 창이 맨 앞이며, 같은 탭·주소가 2초 유지됨(포키 알림 기준 시간이 보기 시작한 시각부터라서). `observedAt`은 보기 시작한 시각.
 - 수집 중지 조건: 탭 전환·주소 이동·Chrome이 뒤로 감·세션이 `RUNNING` 아님.
-- 분석 제외 도메인 처리: 서버 목록(5분 캐시)과 host·하위 도메인 비교, 맞으면 `guardStatus: EXCLUDED`만. 목록을 한 번도 받지 못했으면 내용 없이 `PRIVACY_BLOCKED`(확인 불가 시 수집 보류).
+- 분석 제외 도메인 처리: 서버 목록(1분 캐시)과 host·하위 도메인 비교, 맞으면 `guardStatus: EXCLUDED`만 보내고 같은 탭도 1분 뒤 다시 확인한다(목록에서 빼면 1분 안에 분석 재개). 목록을 한 번도 받지 못했으면 내용 없이 `PRIVACY_BLOCKED`(확인 불가 시 수집 보류).
 
 ## Extension 상세 동작
 
-- **15초 타이머(결정 014, 결정 007 변경):** Service Worker가 `setTimeout`으로 15초를 센다. 시작 정보 `{ tabId, url, navigationId, startedAt }`를 `chrome.storage.session`에 두고, Worker가 꺼졌다 깨어나면(30초 `chrome.alarms` 보조) 저장된 시작 시각으로 이어서 판단한다. Content Script를 상시 넣지 않는다.
+- **머무름 타이머(결정 014, 결정 007 변경, 2026-11-30 15초→2초):** Service Worker가 `setTimeout`으로 2초를 센다. 시작 정보 `{ tabId, url, navigationId, startedAt }`를 `chrome.storage.session`에 두고, Worker가 꺼졌다 깨어나면(30초 `chrome.alarms` 보조) 저장된 시작 시각으로 이어서 판단한다. Content Script를 상시 넣지 않는다.
 - **이벤트:** `tabs.onActivated`, `webNavigation.onCommitted`·`onHistoryStateUpdated`(최상위 frame, SPA 이동 포함), `windows.onFocusChanged`(Chrome이 뒤로 가면 중지). 같은 탭·주소면 다시 시작하지 않는다.
 - **15초 뒤 판정 순서:** 현재 탭·주소가 같은지, 세션이 `RUNNING`인지 다시 확인 → Chrome 내부·지원 안 하는 페이지, 제외 목록 확인 실패 `PRIVACY_BLOCKED` → 제외 도메인 `EXCLUDED` → 메신저 도메인 `MESSENGER` → 메일 도메인·사이트 권한 없음 `PRIVACY_BLOCKED` → 페이지에 비밀번호·일회용 코드·카드 입력칸 `PRIVACY_BLOCKED` → `TAB_META { pageTitle, urlHost }` 전송.
 - **본문으로 다시 보내기(AI 분석 계약 4.1, 2026-10-26):** `TAB_META` 결과가 `UNRELATED`·`UNCERTAIN`이고 아직 같은 화면이면 `scripting.executeScript`로 본문을 읽어 `CHROME_DOM { metadata, contentPayload: { text } }`로 보낸다. 이메일·전화번호·긴 토큰은 지우고, 민감 단어가 있으면 버리고 `PRIVACY_BLOCKED`. 읽지 못하면 보내지 않는다(서버는 메타 근거 UNRELATED를 이탈로 세지 않음).
