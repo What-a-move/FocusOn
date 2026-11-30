@@ -51,9 +51,9 @@ const analyzer = new TabAnalyzer({
   async hasSiteAccess(url) {
     return chrome.permissions.contains({ origins: [`${new URL(url).origin}/*`] }).catch(() => false)
   },
-  async inspect(tabId, maxLength) {
+  async inspect(tabId, maxLength, expectedUrl) {
     try {
-      const [result] = await chrome.scripting.executeScript({ target: { tabId }, func: inspectPage, args: [maxLength] })
+      const [result] = await chrome.scripting.executeScript({ target: { tabId }, func: inspectPage, args: [maxLength, expectedUrl] })
       return result?.result ?? null
     } catch {
       return null
@@ -65,6 +65,7 @@ const analyzer = new TabAnalyzer({
     const context = await client.authorized(`/api/v1/sessions/${sessionId}/observation-context`, 'GET', 200, (data) => ({ data }), { headers })
     const observationContextId = context.success ? pickContextId(context.data.data, headers['X-Device-Id'] ?? null) : null
     if (!(await stillShowing())) return { ok: false, code: 'LOCAL_STALE_OBSERVATION' }
+    const metadata = body.guardStatus === null ? body.metadata : undefined
     const result = await client.authorized(`/api/v1/sessions/${sessionId}/analysis-runs`, 'POST', 200, (data) => {
       const run = data as { relation?: unknown; matchStatus?: unknown } | null
       if (typeof run?.relation !== 'string') return null
@@ -75,7 +76,7 @@ const analyzer = new TabAnalyzer({
       body: observationContextId ? { ...body, observationContextId } : body, headers,
       // 로그를 서버 판정 기록과 잇도록 traceId는 clientRunId를 그대로 쓴다. 제목·본문은 로거가 글자 수로만 남긴다.
       traceId: body.clientRunId,
-      logFields: { sessionId, contentSource: body.contentSource, guardStatus: body.guardStatus, domain: body.metadata?.urlHost, title: body.metadata?.pageTitle, text: body.contentPayload?.text },
+      logFields: { sessionId, contentSource: body.contentSource, guardStatus: body.guardStatus, domain: metadata?.urlHost, title: metadata?.pageTitle, text: body.contentPayload?.text },
     })
     return result.success ? { ok: true, ...result.data } : { ok: false, code: result.error.code }
   },

@@ -4,6 +4,7 @@ const os = require('node:os')
 const path = require('node:path')
 const { mkdtempSync } = require('node:fs')
 const { AnalysisSender } = require('../../dist-electron/main/analysis-sender.cjs')
+const { analyzeObservation } = require('../../dist-electron/main/screen-analysis.cjs')
 
 const run = { analysisRunId: '7001', relation: 'UNRELATED', confidence: 0.91, reasonCode: 'SEMANTIC_GOAL_MISMATCH', observedAt: '2026-10-25T10:00:15Z', policyVersion: 'v1' }
 const meta = { observedAt: '2026-10-25T10:00:15Z', guardStatus: null, contentSource: 'APP_META', metadata: { appName: 'Xcode', windowTitle: 'main.swift' } }
@@ -41,6 +42,20 @@ test('제외·민감 화면은 상태만 보내고 앱 정보를 넣지 않는�
   assert.equal(calls[0].body.guardStatus, 'PRIVACY_BLOCKED')
   assert.equal('metadata' in calls[0].body, false)
   assert.equal('contentPayload' in calls[0].body, false)
+})
+
+test('메신저 관측은 전경 context와 고정 ID만 보내고 OCR은 실행하지 않는다', async () => {
+  const { sender, calls } = setup([])
+  await analyzeObservation({
+    send: (sessionId, observation) => sender.send(sessionId, observation, 'context-1'),
+    ocr: () => assert.fail('메신저에서 화면 캡처 금지'),
+    stillShowing: () => true,
+  }, '901', { observedAt: meta.observedAt, guardStatus: 'MESSENGER', contentSource: 'APP_META', messengerId: 'TEAMS', windowId: 12 })
+  assert.equal(calls.length, 1)
+  assert.deepEqual({ ...calls[0].body, clientRunId: 'x' }, {
+    clientRunId: 'x', contentSource: 'APP_META', observedAt: meta.observedAt, sequence: 1,
+    observationContextId: 'context-1', guardStatus: 'MESSENGER', metadata: { messengerId: 'TEAMS' },
+  })
 })
 
 test('세션이 바뀌면 sequence를 1부터 다시 센다', async () => {

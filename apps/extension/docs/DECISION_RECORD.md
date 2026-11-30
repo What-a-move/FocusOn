@@ -255,7 +255,7 @@ Desktop Main이 monotonic 타이머와 10초 heartbeat를 맡는다. 팝업에�
 - 늦게 도착한 이전 AI 결과는 최신 상태를 덮지 않는다(2026-10-26). 관측마다 번호를 붙이고, 응답이 지금 화면의 관측이 아니면 화면에 반영하지 않으며 그 응답으로 다음 단계도 보내지 않는다. 예: 화면 A의 2차 요청 중 제외 대상으로 옮겨 `EXCLUDED`를 보냈다면, 늦게 온 A 결과는 버린다. 서버도 같은 기기에서는 `contentSource`와 관계없이 `observedAt`이 가장 늦은 관측을 현재 상태로 본다(AI 분석 계약 8).
 - 탭이 바뀌고 15초 유지되면 보낸다(기존 15초 체류 흐름). 같은 페이지는 다시 보내지 않고, 내용 변경은 최대 30초에 한 번 보낸다.
   - (2026-10-26) 같은 페이지 안 내용 변경(스크롤 등) 재전송은 미루고 아직 구현하지 않았다. 지금은 주소·탭이 바뀔 때만 보낸다.
-- 제외 도메인이면 `guardStatus: EXCLUDED`, 비밀번호·일회용 코드·카드 입력 칸이 있거나 메일 작성 URL·메신저 도메인이면 `guardStatus: PRIVACY_BLOCKED`만 보낸다. DOM 텍스트에 민감 패턴이 있으면 버리고 `PRIVACY_BLOCKED`로 보낸다.
+- 제외 도메인이면 `guardStatus: EXCLUDED`를 보낸다. 지원 메신저 도메인은 DOM을 열기 전에 `guardStatus: MESSENGER`와 `metadata.messengerId`만 보낸다(#383·#391). 비밀번호·일회용 코드·카드 입력 칸, 메일 도메인, DOM 텍스트의 민감 패턴에는 `PRIVACY_BLOCKED`만 보낸다.
 - manifest를 Notion 권한 정책에 맞춘다: 필수 `host_permissions`·정적 `content_scripts`를 없애고 `optional_host_permissions` + `scripting`으로 Chrome 분석을 켤 때 요청한다. 권한 제거(`chrome.permissions.onRemoved`) 시 `local-events`를 보낸다.
 
 ### 결정 이유

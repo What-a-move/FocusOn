@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { cleanPageText, hostOf, isExcludedHost, isPrivateHost, isWebPage } from '../extension/shared/page-rules.ts'
+import { runInNewContext } from 'node:vm'
+import { inspectPage } from '../extension/content/inspect-page.ts'
+import { cleanPageText, hostOf, isExcludedHost, isPrivateHost, isWebPage, messengerIdForHost } from '../extension/shared/page-rules.ts'
 
 test('웹 페이지만 분석하고 host만 남긴다', () => {
   assert.equal(isWebPage('https://tanstack.com/query/latest?x=1#a'), true)
@@ -16,6 +18,18 @@ test('제외 도메인은 같은 host와 하위 도메인만 맞고, 비슷한 �
   assert.equal(isExcludedHost('notyoutube.com', ['youtube.com']), false)
   assert.equal(isPrivateHost('mail.google.com'), true)
   assert.equal(isPrivateHost('docs.google.com'), false)
+})
+
+test('메신저 호스트를 포함하는 주소에 속지 않고, 탭 이동 직후 새 DOM을 읽지 않는다', () => {
+  assert.equal(messengerIdForHost(hostOf('https://discord.com.attacker.example/')!), null)
+  assert.equal(messengerIdForHost(hostOf('https://notdiscord.com/')!), null)
+  assert.equal(messengerIdForHost(hostOf('https://canary.discord.com/channels/private')!), 'DISCORD')
+  const result = runInNewContext(`(${inspectPage})(2000, 'https://example.com/doc')`, {
+    location: { href: 'https://discord.com/channels/private' },
+    document: { querySelector: () => assert.fail('이동한 페이지의 DOM 접근 금지') },
+  })
+  assert.equal(result.sensitive, true)
+  assert.equal(result.text, '')
 })
 
 test('본문은 이메일·전화·주소·긴 토큰을 지우고 2,000자로 자른다', () => {

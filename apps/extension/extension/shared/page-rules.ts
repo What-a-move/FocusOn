@@ -1,4 +1,5 @@
 // Chrome 탭 분석의 개인정보 규칙 (결정 013, Notion 화면 분석 6·AI 분석 계약 2.3). 순수 함수만 둔다.
+import type { MessengerId } from '@focuson/shared-types'
 
 export const MAX_TEXT_LENGTH = 2000
 
@@ -21,14 +22,24 @@ export function isExcludedHost(host: string, domains: readonly string[]): boolea
   return domains.some((domain) => host === domain || host.endsWith(`.${domain}`))
 }
 
-// 메일·메신저는 내용을 보지 않는다(민감 화면). ponytail: 고정 목록이라 놓친 곳은 사용자가 제외 도메인으로 추가한다.
+// shortcut: 고정 목록은 지원 메신저 변경 시 갱신한다. 다른 호스트는 사용자가 제외 목록에 추가할 수 있다.
+const MESSENGER_HOSTS: ReadonlyArray<readonly [MessengerId, readonly string[]]> = [
+  ['DISCORD', ['discord.com']],
+  ['SLACK', ['app.slack.com']],
+  ['TEAMS', ['teams.microsoft.com', 'teams.cloud.microsoft']],
+  ['OTHER', ['web.whatsapp.com', 'web.telegram.org', 'messenger.com', 'talk.naver.com']],
+]
+
+export function messengerIdForHost(host: string): MessengerId | null {
+  return MESSENGER_HOSTS.find(([, domains]) => isExcludedHost(host, domains))?.[0] ?? null
+}
+
 const PRIVATE_HOSTS = [
   'mail.google.com', 'outlook.live.com', 'outlook.office.com', 'outlook.office365.com', 'mail.naver.com', 'mail.daum.net', 'mail.yahoo.com',
-  'web.whatsapp.com', 'web.telegram.org', 'messenger.com', 'discord.com', 'app.slack.com', 'teams.microsoft.com', 'talk.naver.com',
 ]
 
 export function isPrivateHost(host: string): boolean {
-  return isExcludedHost(host, PRIVATE_HOSTS)
+  return isExcludedHost(host, PRIVATE_HOSTS) || messengerIdForHost(host) !== null
 }
 
 const SENSITIVE_WORDS = /비밀번호|password|passcode|인증\s?번호|인증\s?코드|verification code|\botp\b|카드\s?번호|계좌\s?번호|cvc|cvv|api\s?key|secret key|access token/iu

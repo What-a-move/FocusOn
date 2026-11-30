@@ -69,7 +69,9 @@ test('관련 없음·판단 보류면 정리한 본문으로 한 번 더 보낸�
     await t.fire()
     assert.deepEqual(t.sent.map((body) => [body.contentSource, body.sequence]), [['TAB_META', 1], ['CHROME_DOM', 1]], relation)
     assert.deepEqual(t.sent[1].contentPayload, { text: 'staleTime 기본값은 0이다' })
-    assert.equal(t.sent[1].metadata?.urlHost, 'tanstack.com')
+    const body = t.sent[1]
+    assert.equal(body.guardStatus, null)
+    assert.equal(body.metadata?.urlHost, 'tanstack.com')
   }
 })
 
@@ -144,6 +146,28 @@ test('본문에 민감한 단어가 있으면 본문 대신 민감 화면으로 
   await t.fire()
   assert.deepEqual(t.sent.map((body) => [body.contentSource, body.guardStatus]), [['TAB_META', null], ['CHROME_DOM', 'PRIVACY_BLOCKED']])
   assert.equal('contentPayload' in t.sent[1], false)
+})
+
+test('메신저 호스트는 DOM에 접근하지 않고 고정 ID만 보낸다. 제외 도메인이 우선이다', async () => {
+  const cases = [
+    ['https://discord.com/channels/private', 'DISCORD', []],
+    ['https://app.slack.com/client/private', 'SLACK', []],
+    ['https://teams.cloud.microsoft/v2/', 'TEAMS', []],
+    ['https://web.telegram.org/a/', 'OTHER', []],
+    ['https://discord.com/channels/private', null, ['discord.com']],
+  ] as const
+  for (const [url, messengerId, excluded] of cases) {
+    const t = setup({ excluded: [...excluded] })
+    t.show({ ...docs, url, title: '비공개 대화' })
+    await t.analyzer.onChange()
+    t.advance(DWELL_MS)
+    await t.fire()
+    assert.deepEqual(t.inspected, [])
+    assert.deepEqual(t.sent.map(({ clientRunId, ...body }) => body), [{
+      contentSource: 'TAB_META', observedAt: new Date(1_000_000 + DWELL_MS).toISOString(), sequence: 1,
+      ...(messengerId ? { guardStatus: 'MESSENGER', metadata: { messengerId } } : { guardStatus: 'EXCLUDED' }),
+    }])
+  }
 })
 
 test('세션이 진행 중이 아니면 보내지 않는다', async () => {
