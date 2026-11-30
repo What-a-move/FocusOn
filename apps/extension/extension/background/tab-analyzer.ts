@@ -22,7 +22,8 @@ export type Deps = {
   /** 지금 Chrome 창이 맨 앞이고 시크릿이 아닐 때의 활성 탭. 아니면 null. */
   currentTarget(): Promise<Target | null>
   /** 서버 활성 세션. 확인할 수 없으면 null. */
-  activeSession(): Promise<{ sessionId: string; status: string } | null>
+  /** 진행 중인 세션이 없으면 null, 조회에 실패하면 undefined다. */
+  activeSession(): Promise<{ sessionId: string; status: string } | null | undefined>
   /** 서버 제외 도메인(캐시 포함). 한 번도 받지 못했으면 null. */
   excludedDomains(): Promise<string[] | null>
   hasSiteAccess(url: string): Promise<boolean>
@@ -90,10 +91,9 @@ export class TabAnalyzer {
     const target = await this.deps.currentTarget()
     if (!target || keyOf(target) !== tracking.key) return
     const session = await this.deps.activeSession()
-    if (session?.status !== 'RUNNING' || this.deps.now() < this.pausedUntil) {
-      await this.retry(tracking)
-      return
-    }
+    // 조회 실패·서버 한도로 쉬는 중이면 30초 뒤 다시 본다. 집중 중이 아니면 다시 보지 않는다(세션 조회가 계속 나가지 않게).
+    if (session === undefined || this.deps.now() < this.pausedUntil) { await this.retry(tracking); return }
+    if (session?.status !== 'RUNNING') { await this.finish(tracking); return }
 
     const guard = await this.guardOf(target)
     if (guard) {
