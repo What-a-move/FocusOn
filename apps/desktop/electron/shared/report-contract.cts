@@ -1,4 +1,4 @@
-import { parseActivityTimeline, type ActivityInterval } from './report-timeline.js'
+import { parseActivityTimeline, parseWaitingIntervals, type ActivityInterval, type WaitingInterval } from './report-timeline.js'
 import type { PatternRange, PatternReport } from './report-patterns.cjs'
 import type { IpcResult } from './auth-contract.cjs'
 
@@ -66,6 +66,8 @@ export type SessionSummary = {
   accumulatedActiveMs: number
   totalPausedMs: number | null
   activityTimeline?: ActivityInterval[]
+  /** 목표 도달 뒤 연장·종료까지 기다린 구간(#477). 구버전 서버는 주지 않는다. */
+  waitingIntervals?: WaitingInterval[]
   goalFocusTimes?: GoalFocusTime[]
   relatedDurationMs: number | null
   unrelatedDurationMs: number | null
@@ -297,6 +299,7 @@ export function parseSessionSummary(value: unknown): SessionSummary | null {
   if (!isCount(value.targetDurationMs) || !isCount(value.accumulatedActiveMs)) return null
   const interventionStats = parseInterventionStats(value.interventionHistory, value.startedAt, value.endedAt)
   const activityTimeline = parseActivityTimeline(value.activityTimeline)
+  const waitingIntervals = parseWaitingIntervals(value.waitingIntervals)
   const relatedDurationMs = optionalCount(value.relatedDurationMs)
   const goalFocusTimes = parseGoalFocusTimes(value.goalFocusTimes, relatedDurationMs !== null && relatedDurationMs <= value.accumulatedActiveMs ? relatedDurationMs : null)
   return {
@@ -310,6 +313,7 @@ export function parseSessionSummary(value: unknown): SessionSummary | null {
     totalPausedMs: optionalCount(value.totalPausedMs),
     relatedDurationMs,
     ...(activityTimeline === undefined ? {} : { activityTimeline }),
+    ...(waitingIntervals === undefined ? {} : { waitingIntervals }),
     ...(goalFocusTimes === undefined ? {} : { goalFocusTimes }),
     unrelatedDurationMs: optionalCount(value.unrelatedDurationMs),
     uncertainDurationMs: optionalCount(value.uncertainDurationMs),
