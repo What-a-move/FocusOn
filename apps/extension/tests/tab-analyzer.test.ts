@@ -61,7 +61,7 @@ test('같은 탭을 15초 보면 탭 제목·도메인만 보내고, 할 일까�
   await t.fire()
   assert.equal(t.sent.length, 1)
   assert.deepEqual({ ...t.sent[0], clientRunId: 'x' }, {
-    clientRunId: 'x', contentSource: 'TAB_META', observedAt: new Date(1_000_000 + DWELL_MS).toISOString(), sequence: 1, guardStatus: null,
+    clientRunId: 'x', contentSource: 'TAB_META', observedAt: new Date(1_000_000).toISOString(), sequence: 1, guardStatus: null,
     metadata: { appName: 'Google Chrome', pageTitle: docs.title, urlHost: 'tanstack.com' },
   })
   assert.deepEqual(t.inspected, [0], '민감 입력칸 확인만 하고 본문은 읽지 않음')
@@ -104,6 +104,8 @@ test('제외 사이트에서 빼면 같은 탭도 1분 뒤 다시 분석한다',
   t.advance(60_000)
   await t.fire()
   assert.deepEqual(t.sent.map((body) => body.guardStatus), ['EXCLUDED', null])
+  assert.equal(t.sent[0].observedAt, new Date(1_000_000).toISOString(), '처음 판단은 화면을 보기 시작한 시각')
+  assert.equal(t.sent[1].observedAt, new Date(1_000_000 + DWELL_MS + 60_000).toISOString(), '제외에서 뺀 뒤에는 다시 확인한 시각부터 센다')
 })
 
 test('요청 제한 후 1분이 지나면 같은 탭을 다시 관측한다', async () => {
@@ -220,7 +222,7 @@ test('메신저 호스트는 DOM에 접근하지 않고 고정 ID만 보낸다. 
     await t.fire()
     assert.deepEqual(t.inspected, [])
     assert.deepEqual(t.sent.map(({ clientRunId, ...body }) => body), [{
-      contentSource: 'TAB_META', observedAt: new Date(1_000_000 + DWELL_MS).toISOString(), sequence: 1,
+      contentSource: 'TAB_META', observedAt: new Date(1_000_000).toISOString(), sequence: 1,
       ...(messengerId ? { guardStatus: 'MESSENGER', metadata: { messengerId } } : { guardStatus: 'EXCLUDED' }),
     }])
   }
