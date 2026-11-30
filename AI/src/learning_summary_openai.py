@@ -258,8 +258,11 @@ def _check_concept(
     cited_numbers = set(_NUMBER.findall(cited))
     cited_words = set(re.findall(r"[a-z0-9_]+", cited))
     for field in fields:
+        # Short letter-only acronyms can explain a cited concept without being its name.
         if set(_NUMBER.findall(field)) - cited_numbers or any(
-            token.casefold() not in cited_words for token in _IDENTIFIER.findall(field)
+            token.casefold() not in cited_words
+            for token in _IDENTIFIER.findall(field)
+            if field == item.name or not (token.isalpha() and token.isupper() and len(token) <= 6)
         ):
             return "UNSUPPORTED_DETAIL"
     return None

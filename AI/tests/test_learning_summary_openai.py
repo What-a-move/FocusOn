@@ -317,3 +317,40 @@ class ConceptOnlyEvidenceTests(unittest.TestCase):
         with self.assertLogs("src.learning_summary_openai", level="INFO") as logs:
             generate_synthetic_evidence_summary("React 훅 공부하기", self.EVIDENCE, client=client, trace_id=trace)
         self.assertTrue(any(trace in line for line in logs.output))
+
+
+class IdentifierConceptTests(unittest.TestCase):
+    """#462: identifier labels such as JwtDecoder are explained with common acronyms."""
+
+    EVIDENCE = [DemoEvidence("JwtDecoder"), DemoEvidence("SecurityFilterChain")]
+
+    def _concept(self, name, explanation, ref):
+        return {"name": name, "briefExplanation": explanation, "sessionEvidence": "세션에서 다룬 개념",
+                "evidenceIds": [ref], "evidenceQuotes": [name]}
+
+    def test_common_acronyms_do_not_reject_the_explanation(self):
+        from src.learning_summary_openai import generate_synthetic_evidence_summary
+
+        client = Mock()
+        client.messages.create.return_value = claude_response({"keyConcepts": [
+            self._concept("JwtDecoder", "JWT 토큰을 파싱하고 서명을 검증하는 구성 요소", "e1"),
+            self._concept("SecurityFilterChain", "HTTP 요청에 적용할 보안 필터의 순서를 정하는 설정", "e2"),
+        ]})
+        result = generate_synthetic_evidence_summary("Spring Security JWT 필터 구현", self.EVIDENCE, client=client)
+        self.assertEqual(result.status, "READY")
+        self.assertEqual(len(result.summary["keyConcepts"]), 2)
+
+    def test_invented_code_identifier_is_still_rejected(self):
+        from src.learning_summary_openai import generate_synthetic_evidence_summary
+
+        for identifier in ("SecurityContextHolder", "JWT123"):
+            with self.subTest(identifier=identifier):
+                client = Mock()
+                client.messages.create.return_value = claude_response({"keyConcepts": [
+                    self._concept("JwtDecoder", f"검증 뒤 결과를 {identifier}에 넣는 구성 요소", "e1"),
+                ]})
+                result = generate_synthetic_evidence_summary(
+                    "Spring Security JWT 필터 구현", self.EVIDENCE, client=client
+                )
+                self.assertEqual(result.status, "FAILED")
+                self.assertIn("UNSUPPORTED_DETAIL", result.failure_codes)
