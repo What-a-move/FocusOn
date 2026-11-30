@@ -246,13 +246,19 @@ class RecommendedGoal(CamelModel):
     reason: str = Field(min_length=1)
 
 
+class RecommendedGoalDrafts(CamelModel):
+    """Claude output before deduplication. Final responses use RecommendedGoalBatch."""
+
+    goals: list[RecommendedGoal] = Field(min_length=2, max_length=3)
+
+
 class RecommendedGoalBatch(CamelModel):
     goals: list[RecommendedGoal] = Field(min_length=2, max_length=3)
 
     @field_validator("goals")
     @classmethod
     def require_unique_titles(cls, goals: list[RecommendedGoal]) -> list[RecommendedGoal]:
-        titles = {goal.title.casefold() for goal in goals}
+        titles = {" ".join(goal.title.casefold().split()) for goal in goals}
         if len(titles) != len(goals):
             raise ValueError("추천 목표 제목은 서로 달라야 합니다.")
         return goals

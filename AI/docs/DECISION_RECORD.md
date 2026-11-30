@@ -1,5 +1,11 @@
 # AI 결정 기록
 
+## 2026-11-26 목표 보조 지연·중복 500·질문 문구 개선
+
+- **목표 보조 2차 JEV 사후 검증 제거 (`CLEAR`·`NEEDS_SUGGESTION`·`NEEDS_SELECTION`):** 1차 JEV에서 명확성 판정을 마친 뒤 생성된 `GoalProfileDraft`·추천 후보·분할 후보를 2차 JEV(`preserves_user_intent`·`contains_one_goal`·`is_specific_enough`)로 재검수하면, 확장 항목·범위 축소(추천)·복수 분리(분할)가 *"지어낸 범위/원래 의도 미보존"* 으로 탈락해 `repair` → `generate_fallback_question`으로 Claude 3~6회 호출(6~9.8초) 및 `NEEDS_QUESTION` 오강등이 발생했다(Live 실측으로 확인). 1차 JEV 1회 + Claude 구조화 생성 1회 + 결정적 스키마/중복 검증(`_validate_candidates`)으로 단순화한다.
+- **후보 중복 제목 500 차단:** `RecommendedGoalBatch.require_unique_titles`의 공백·대소문자 무시 정규화, `_validate_candidates` 중복 제거(2개 이상 정상 반환, 2개 미만 fallback 질문 전환), `goal_routes.py`의 내부 `ValidationError` 502 변환으로 HTTP 500을 원천 차단한다.
+- **질문 문구 해요체·보기 비의존 고정:** Backend가 `question.options`를 버리고 `question.text`만 전달하는 계약에 맞춰, `SYSTEM_PROMPT`·`question_prompt`·`_validate_question_text`에서 보기 전제 표현(`다음 중`, `아래에서`, `선택지` 등)과 모든 하십시오체(`~습니다`/`~습니까` 및 모음 어간 `~ㅂ니다`/`~ㅂ니까`)를 금지한다.
+
 ## #29 학습 정리용 화면 근거
 
 - 사용자가 확인한 기준에 따라 `RELATED + MATCHED`인 성공 DOM·OCR 본문에서만 근거를 만든다. 매칭된 할 일의 문구·대표 주제·핵심 주제와 본문 양쪽에서 이름을 확인한 고정 주제 목록의 개념 라벨을 최대 1개 반환한다. 이름이 확인되지 않으면 빈 배열을 반환한다. 본문은 로컬에서 처리한다.
