@@ -5,12 +5,13 @@ import { DWELL_MS, TabAnalyzer, type Deps, type RunBody, type Target, type Track
 
 const docs: Target = { tabId: 7, url: 'https://tanstack.com/query/latest?utm=1', title: 'Important Defaults - TanStack Query' }
 
-function setup(options: { relation?: string; relations?: string[]; matchStatus?: MatchStatus | null; page?: { sensitive: boolean; text: string } | null; excluded?: string[] | null; access?: boolean; session?: string | null; beforeGuard?: () => void; beforePost?: () => void } = {}) {
+function setup(options: { relation?: string; relations?: string[]; matchStatus?: MatchStatus | null; page?: { sensitive: boolean; text: string } | null; excluded?: string[] | null; access?: boolean; session?: string | null; failures?: string[]; beforeGuard?: () => void; beforePost?: () => void } = {}) {
   let clock = 1_000_000
   let ids = 0
   let target: Target | null = docs
   let tracking: Tracking | null = null
   let sequences: Awaited<ReturnType<Deps['loadSequences']>> = null
+  let session = options.session === undefined ? 'RUNNING' : options.session
   const sent: RunBody[] = []
   const inspected: number[] = []
   const timers: Array<() => void> = []
@@ -19,7 +20,7 @@ function setup(options: { relation?: string; relations?: string[]; matchStatus?:
     now: () => clock,
     uuid: () => `id-${++ids}`,
     currentTarget: async () => target,
-    activeSession: async () => options.session === null ? null : { sessionId: '901', status: options.session ?? 'RUNNING' },
+    activeSession: async () => session === null ? null : { sessionId: '901', status: session },
     excludedDomains: async () => {
       options.beforeGuard?.()
       return options.excluded === undefined ? [] : options.excluded
@@ -29,6 +30,8 @@ function setup(options: { relation?: string; relations?: string[]; matchStatus?:
     post: async (_sessionId, body, stillShowing) => {
       options.beforePost?.()
       if (!(await stillShowing())) return { ok: false, code: 'LOCAL_STALE_OBSERVATION' }
+      const failure = options.failures?.shift()
+      if (failure) return { ok: false, code: failure }
       sent.push(body)
       return { ok: true, relation: relations.shift() ?? 'RELATED', matchStatus: options.matchStatus === undefined ? 'MATCHED' : options.matchStatus }
     },
@@ -43,6 +46,7 @@ function setup(options: { relation?: string; relations?: string[]; matchStatus?:
     analyzer, sent, inspected,
     advance: (ms: number) => { clock += ms },
     show: (next: Target | null) => { target = next },
+    setSession: (value: string | null) => { session = value },
     fire: async () => { const run = timers.shift(); run?.(); await new Promise((resolve) => setTimeout(resolve, 0)) },
     tracking: () => tracking,
   }
@@ -59,6 +63,29 @@ test('같은 탭을 15초 보면 탭 제목·도메인만 보내고, 할 일까�
     metadata: { appName: 'Google Chrome', pageTitle: docs.title, urlHost: 'tanstack.com' },
   })
   assert.deepEqual(t.inspected, [0], '민감 입력칸 확인만 하고 본문은 읽지 않음')
+})
+
+test('세션 조회 실패 후 같은 탭에서 재시도하고 진행 중이면 관측한다', async () => {
+  const t = setup({ session: null })
+  await t.analyzer.onChange()
+  t.advance(DWELL_MS)
+  await t.fire()
+  assert.equal(t.sent.length, 0)
+  t.setSession('RUNNING')
+  t.advance(30_000)
+  await t.fire()
+  assert.equal(t.sent.length, 1)
+})
+
+test('요청 제한 후 1분이 지나면 같은 탭을 다시 관측한다', async () => {
+  const t = setup({ failures: ['TOO_MANY_REQUESTS'] })
+  await t.analyzer.onChange()
+  t.advance(DWELL_MS)
+  await t.fire()
+  assert.equal(t.sent.length, 0)
+  t.advance(60_000)
+  await t.fire()
+  assert.equal(t.sent.length, 1)
 })
 
 test('관련 없음·판단 보류면 정리한 본문으로 한 번 더 보낸다', async () => {

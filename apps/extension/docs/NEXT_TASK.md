@@ -8,6 +8,8 @@
 
 ## 가장 먼저 진행할 작업
 
+- 실제 Chrome에서 세션 조회 실패 후 같은 탭을 유지해도 분석이 재개되는지 확인한다.
+
 - [#398](https://github.com/What-a-move/FocusOn/issues/398) Chrome 제외·민감 상태 알림. BE #428 적용 환경에서 제외 사이트, 내부 페이지·권한 없음, 민감 화면, 정상 탭으로 복귀를 Chrome↔Desktop으로 확인한다.
 - [#391](https://github.com/What-a-move/FocusOn/issues/391) 같은 Chrome 메신저를 학습용 선택 전후에 열어 Desktop 보호 표시와 이탈 시간 차이를 실계정으로 확인한다.
 
