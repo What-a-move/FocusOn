@@ -135,6 +135,31 @@ test('동의 버전이 다르거나 없으면 온보딩에서 어떤 동의도 �
   }
 })
 
+test('화면 분석 재동의는 기존 필수 동의와 변경하지 않은 카메라 동의를 다시 쓰지 않는다', async () => {
+  const version = '2026-09-17'
+  const required = ['TERMS_OF_SERVICE', 'PRIVACY_POLICY', 'SCREEN_ANALYSIS']
+  const consents = [...required, 'CAMERA_ANALYSIS'].map((consentType) => ({
+    consentType, consentVersion: version, isGranted: consentType !== 'SCREEN_ANALYSIS',
+  }))
+  const { auth, calls } = signedIn({
+    'GET /api/v1/users/me/consents': { success: true, data: { currentVersion: version, consents } },
+    'PUT /api/v1/users/me/consents/SCREEN_ANALYSIS': { success: true, data: {} },
+    'PUT /api/v1/users/me/consents/CAMERA_ANALYSIS': { success: true, data: {} },
+    'PUT /api/v1/users/me/onboarding-readiness': { success: true, data: {} },
+  })
+  await auth.restore()
+  const service = new OnboardingService(auth, () => true)
+  assert.deepEqual(await service.savePermissionsStep(required, null), { success: true, data: { saved: true } })
+  assert.deepEqual(calls.slice(1).map(({ path }) => path), [
+    '/api/v1/users/me/consents/SCREEN_ANALYSIS',
+    '/api/v1/users/me/onboarding-readiness',
+  ])
+  calls.length = 0
+  assert.equal((await service.savePermissionsStep(required, false)).success, true)
+  assert.deepEqual(calls.find(({ path }) => path.endsWith('/CAMERA_ANALYSIS')).body,
+    { isGranted: false, consentVersion: version, consentSource: 'ONBOARDING' })
+})
+
 test('닉네임 저장이 성공하면 화면의 닉네임도 서버 값으로 바뀐다', async () => {
   const { auth, store } = signedIn({ 'PUT /api/v1/users/me/profile': { success: true, data: { nickname: '포커스온' } } })
   await auth.restore()
