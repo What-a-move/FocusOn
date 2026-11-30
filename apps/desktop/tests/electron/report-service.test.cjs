@@ -119,3 +119,259 @@ test('일시정지는 순서와 열린 마지막 구간을 검증하고 본인 �
   } })
   assert.deepEqual(await service.getSessionPauses('7'), { success: true, data: [pause, last] })
 })
+
+test('딴짓 비율은 유효하게 분류된 UNRELATED 기록만 쓰고 기타와 예전 누락 값을 구분한다', async () => {
+  const record = (offTaskCategory) => ({ relation: 'UNRELATED', offTaskCategory })
+  const data = [
+    record('SNS'),
+    record('VIDEO'),
+    record('VIDEO'),
+    record('OTHER'),
+    record(null),
+    record(undefined),
+    record('UNKNOWN_CATEGORY'),
+    { relation: 'RELATED', offTaskCategory: 'GAME' },
+    { relation: 'UNCERTAIN', offTaskCategory: 'NEWS' },
+    null,
+  ]
+  const service = new ReportService({ authorizedRequest: async ({ path, method, parse }) => {
+    assert.equal(path, '/api/v1/sessions/7/analysis-runs')
+    assert.equal(method, 'GET')
+    assert.deepEqual(parse([record(null), record(undefined)]), { categories: [], consecutive: [] })
+    assert.deepEqual(parse([]), { categories: [], consecutive: [] })
+    assert.equal(parse({ items: data }), null)
+    return { success: true, data: parse(data) }
+  } })
+  assert.deepEqual(await service.getOffTaskBreakdown('7'), {
+    success: true,
+    data: {
+      categories: [
+        { category: 'VIDEO', share: 0.5 },
+        { category: 'SNS', share: 0.25 },
+        { category: 'OTHER', share: 0.25 },
+      ],
+      consecutive: [],
+    },
+  })
+})
+
+test('첫 이탈은 서로 다른 시각에 연속해 확정된 기록만 후보에 넣는다', () => {
+  const { parseOffTaskBreakdown } = require('../../dist-electron/shared/report-contract.cjs')
+  const run = (minute, relation = 'UNRELATED', analysisStatus = 'COMPLETED') => ({ relation, analysisStatus, observedAt: `2026-11-29T01:${minute}:00Z` })
+  const report = parseOffTaskBreakdown([
+    run('01'), run('01'), run('02', 'UNCERTAIN', 'NEEDS_CONFIRMATION'),
+    run('03'), run('04', 'UNRELATED', 'ERROR'),
+    run('05'), run('06'), run('07', 'PRIVACY_BLOCKED', 'SKIPPED'), run('08'),
+  ])
+  assert.deepEqual(report.consecutive, [{ firstAt: run('05').observedAt, secondAt: run('06').observedAt }])
+})
+
+test('할 일별 시간은 회차의 사본·확정 활동 시간을 검증하고 기존 요약을 계속 읽는다', () => {
+  const { parseSessionSummary } = require('../../dist-electron/shared/report-contract.cjs')
+  const summary = { sessionId: '7', goalSnapshot: '기존 목표', targetDurationMs: 600_000, accumulatedActiveMs: 540_000, relatedDurationMs: 360_000 }
+  const goalFocusTimes = [
+    { goalId: '13', goalTextSnapshot: 'API 응답 조건 확인', matchedActiveMs: 180_000 },
+    { goalId: '14', goalTextSnapshot: '교체 후 응답 테스트', matchedActiveMs: 120_000 },
+  ]
+  assert.deepEqual(parseSessionSummary({ ...summary, goalFocusTimes }).goalFocusTimes, goalFocusTimes)
+  assert.equal(parseSessionSummary(summary).goalFocusTimes, undefined)
+  assert.equal(parseSessionSummary({ ...summary, relatedDurationMs: null, goalFocusTimes }).goalFocusTimes, undefined)
+  assert.equal(parseSessionSummary({ ...summary, relatedDurationMs: 600_000, goalFocusTimes }).goalFocusTimes, undefined)
+  for (const invalid of [[goalFocusTimes[0], goalFocusTimes[0]], [{ ...goalFocusTimes[0], matchedActiveMs: -1 }],
+    [...goalFocusTimes, { goalId: '15', goalTextSnapshot: '추가 할 일', matchedActiveMs: 61_000 }],
+    [{ ...goalFocusTimes[0], goalTextSnapshot: ' ' }]]) {
+    const result = parseSessionSummary({ ...summary, goalFocusTimes: invalid })
+    assert.equal(result.goalFocusTimes, undefined)
+    assert.equal(result.goalText, '기존 목표')
+  }
+  const zero = [{ ...goalFocusTimes[0], matchedActiveMs: 0 }]
+  assert.deepEqual(parseSessionSummary({ ...summary, relatedDurationMs: 0, goalFocusTimes: zero }).goalFocusTimes, zero)
+})
+
+test('이탈 경로는 출처가 확인된 모든 확정 딴짓 기록으로만 계산한다', () => {
+  const { parseOffTaskBreakdown } = require('../../dist-electron/shared/report-contract.cjs')
+  const run = (contentSource, relation = 'UNRELATED', analysisStatus = 'COMPLETED') => ({ contentSource, relation, analysisStatus })
+  const records = [
+    run('TAB_META'), run('CHROME_DOM'), run('APP_META'),
+    run('DESKTOP_APP_OCR', 'RELATED'), run('APP_META', 'UNRELATED', 'ERROR'),
+  ]
+  assert.deepEqual(parseOffTaskBreakdown(records).routes, { browser: 2 / 3, otherApp: 1 / 3 })
+  assert.deepEqual(parseOffTaskBreakdown([run('DESKTOP_APP_OCR')]).routes, { browser: 0, otherApp: 1 })
+  assert.equal(parseOffTaskBreakdown([...records, run(undefined)]).routes, undefined)
+  assert.equal(parseOffTaskBreakdown([...records, run('UNKNOWN_SOURCE')]).routes, undefined)
+  assert.equal(parseOffTaskBreakdown([run('APP_META', 'UNCERTAIN')]).routes, undefined)
+})
+
+test('확정 흐름만 읽고, 순서가 다르거나 겹치면 기존 리포트로 돌아간다', () => {
+  const { parseSessionSummary } = require('../../dist-electron/shared/report-contract.cjs')
+  const t = (min) => new Date(Date.UTC(2026, 10, 29, 1, min)).toISOString()
+  const summary = { sessionId: '7', goalSnapshot: '기존 목표', targetDurationMs: 600_000, accumulatedActiveMs: 540_000, relatedDurationMs: 360_000 }
+  const activityTimeline = [
+    { startedAt: t(0), endedAt: t(2), relation: 'RELATED' },
+    { startedAt: t(2), endedAt: t(4), relation: 'UNCERTAIN' },
+  ]
+  assert.deepEqual(parseSessionSummary({ ...summary, activityTimeline }).activityTimeline, activityTimeline)
+  for (const invalid of [[...activityTimeline].reverse(), [activityTimeline[0], activityTimeline[0]],
+    [{ ...activityTimeline[0], startedAt: '2026-11-29' }], [{ ...activityTimeline[0], relation: 'EXCLUDED' }]]) {
+    const result = parseSessionSummary({ ...summary, activityTimeline: invalid })
+    assert.equal(result.activityTimeline, undefined)
+    assert.equal(result.relatedDurationMs, 360_000)
+  }
+})
+
+test('타임라인은 멈춤을 시간축에서 빼고 멈춤·미분석 구간을 최장 집중에 이어 붙이지 않는다', () => {
+  const { projectTimeline } = require('../../dist-electron/shared/report-timeline.js')
+  const min = 60_000
+  const time = (minute) => new Date(Date.UTC(2026, 10, 29, 1, minute)).toISOString()
+  const interval = (start, end, relation) => ({ startedAt: time(start), endedAt: time(end), relation })
+  const summary = {
+    startedAt: time(0), endedAt: time(14), accumulatedActiveMs: 11 * min,
+    activityTimeline: [
+      interval(0, 2, 'RELATED'), interval(2, 6, 'RELATED'), interval(6, 9, 'UNCERTAIN'),
+      interval(10, 12, 'UNRELATED'), interval(12, 14, 'RELATED'),
+    ],
+  }
+  const pauses = [
+    { pausedAt: time(3), resumedAt: time(5), pauseReason: 'USER' },
+    { pausedAt: time(13), resumedAt: null, pauseReason: 'USER' },
+  ]
+  const result = projectTimeline(summary, pauses)
+  assert.deepEqual(result.segments.map(({ relation, durationMs }) => [relation, durationMs / min]), [
+    ['RELATED', 3], ['RELATED', 1], ['UNCERTAIN', 3], ['UNAVAILABLE', 1], ['UNRELATED', 2], ['RELATED', 1],
+  ])
+  assert.equal(result.longestMs, 3 * min)
+  assert.deepEqual(result.totals, { RELATED: 5 * min, UNRELATED: 2 * min, UNCERTAIN: 3 * min, UNAVAILABLE: min })
+  assert.equal(projectTimeline({ ...summary, activityTimeline: [interval(3, 5, 'RELATED')] }, pauses), null)
+  const clipped = projectTimeline({ ...summary, accumulatedActiveMs: 4 * min }, [])
+  assert.equal(clipped.longestMs, 4 * min)
+  assert.equal(clipped.segments.length, 1)
+})
+
+test('전송 확인 이력에서 알림 반응과 화면 복귀를 따로 집계한다', () => {
+  const { parseSessionSummary } = require('../../dist-electron/shared/report-contract.cjs')
+  const time = (second) => new Date(Date.UTC(2026, 10, 29, 1, 0, second)).toISOString()
+  const summary = { sessionId: '7', goalSnapshot: '기존 목표', startedAt: time(0), endedAt: time(400), targetDurationMs: 600_000, accumulatedActiveMs: 400_000, interventionCount: 9 }
+  const entry = (interventionId, second, more = {}) => ({ interventionId, type: 'OFF_TASK', status: 'ACKNOWLEDGED', deliveredAt: time(second), ...more })
+  const sent = [
+    entry('5', 250, { status: 'DISMISSED', returnedAt: time(350), returnedPromptly: false }),
+    entry('4', 200, { type: 'BREAK_SUGGESTION', returnedAt: time(220), returnedPromptly: true }),
+    entry('3', 150, { status: 'NOT_OFF_TASK', returnedAt: time(160), returnedPromptly: true }),
+    entry('2', 120, { returnedAt: null }),
+    entry('1', 60, { returnedAt: time(80), returnedPromptly: true, pageTitle: 'discarded' }),
+  ]
+  const stats = parseSessionSummary({ ...summary, interventionHistory: sent }).interventionStats
+  assert.deepEqual(stats.history.map(({ interventionId }) => interventionId), ['1', '2', '3', '4', '5'])
+  assert.equal(stats.history[0].pageTitle, undefined)
+  assert.deepEqual({ ...stats, history: undefined }, {
+    offTaskCount: 4, breakCount: 1, acknowledgedCount: 3, notOffTaskCount: 1,
+    promptlyReturnedCount: 1, returnCount: 2, averageReturnMs: 60_000, history: undefined,
+  })
+  assert.equal(parseSessionSummary(summary).interventionStats, undefined)
+  assert.equal(parseSessionSummary({ ...summary, interventionHistory: [...sent, sent[0]] }).interventionStats, undefined)
+  assert.equal(parseSessionSummary({ ...summary, interventionHistory: [] }).interventionStats.offTaskCount, 0)
+  assert.equal(parseSessionSummary({ ...summary, interventionHistory: [entry('x', 500)] }).interventionStats, undefined)
+  const missing = parseSessionSummary({ ...summary, interventionHistory: [entry('x', 200, { returnedAt: time(150) })] }).interventionStats
+  assert.equal(missing.promptlyReturnedCount, null)
+  assert.equal(missing.averageReturnMs, null)
+  const partial = parseSessionSummary({ ...summary, interventionHistory: [entry('x', 100, { returnedAt: time(120) })] }).interventionStats
+  assert.equal(partial.promptlyReturnedCount, null)
+  assert.equal(partial.averageReturnMs, 20_000)
+})
+
+const comparisonInput = { sessionId: '9007199254740997', startedAt: '2026-11-29T01:00:00Z' }
+const previousSummary = (sessionId, values) => ({
+  sessionId, status: 'ENDED', goalSnapshot: '이전 회차', startedAt: '2026-11-29T00:00:00Z',
+  endedAt: '2026-11-29T00:10:00Z', targetDurationMs: 600_000, accumulatedActiveMs: 600_000,
+  uncertainDurationMs: 180_000, ...values,
+})
+
+test('이전 완료 회차만 ID 순으로 조회하고 부족한 표본과 겹치는 회차를 건너뛴다', async () => {
+  const paths = []
+  const ids = ['9007199254740996', '9007199254740995', '9007199254740994', '9007199254740993', '9007199254740992']
+  const values = [
+    { endedAt: '2026-11-29T01:10:00Z', relatedDurationMs: 60_000, unrelatedDurationMs: 0 },
+    { relatedDurationMs: 30_000, unrelatedDurationMs: 29_999 },
+    { relatedDurationMs: 0, unrelatedDurationMs: 60_000 },
+  ]
+  const service = new ReportService({ authorizedRequest: async ({ path, parse, withDeviceId }) => {
+    paths.push(path)
+    if (path.includes('?')) {
+      assert.equal(withDeviceId, true)
+      return { success: true, data: parse({ items: ids.map((sessionId, i) => ({ sessionId, status: i === 0 ? 'ABANDONED' : 'ENDED' })) }) }
+    }
+    const id = path.split('/')[4]
+    return { success: true, data: parse(previousSummary(id, values[ids.indexOf(id) - 1])) }
+  } })
+  assert.deepEqual(await service.getPreviousFocusRate(comparisonInput), { success: true, data: 0 })
+  assert.deepEqual(paths, [
+    '/api/v1/sessions?from=2025-11-29&to=2026-11-30&cursor=9007199254740997&limit=10',
+    ...ids.slice(1, 4).map((id) => `/api/v1/sessions/${id}/summary`),
+  ])
+})
+
+test('이전 회차의 타임라인과 일시정지에 현재와 같은 비율 규칙을 적용한다', async () => {
+  const id = '42'
+  const time = (m) => `2026-11-29T00:0${m}:00Z`
+  const service = new ReportService({ authorizedRequest: async ({ path, parse }) => {
+    const data = path.includes('?') ? { items: [{ sessionId: id, status: 'ENDED' }] } : path.endsWith('/pauses')
+      ? [{ pausedAt: time(0), resumedAt: time(1), pauseReason: 'USER' }]
+      : previousSummary(id, { activityTimeline: [
+        { startedAt: time(0), endedAt: time(3), relation: 'RELATED' },
+        { startedAt: time(3), endedAt: time(4), relation: 'UNRELATED' },
+        { startedAt: time(4), endedAt: time(7), relation: 'UNCERTAIN' },
+      ] })
+    return { success: true, data: parse(data) }
+  } })
+  assert.deepEqual(await service.getPreviousFocusRate(comparisonInput), { success: true, data: 67 })
+})
+
+test('기록 없음과 예전 응답은 비교하지 않고, 잘못된 커서나 조회 실패는 전달한다', async () => {
+  const { parseEarlierEndedSessions } = require('../../dist-electron/shared/report-contract.cjs')
+  assert.equal(parseEarlierEndedSessions({ items: [{ ...comparisonInput, status: 'ENDED' }] }, comparisonInput.sessionId), null)
+  assert.deepEqual(await new ReportService({ authorizedRequest: async ({ parse }) => ({ success: true, data: parse({ items: [] }) }) }).getPreviousFocusRate(comparisonInput), { success: true, data: null })
+  const legacy = new ReportService({ authorizedRequest: async ({ path, parse }) => ({
+    success: true,
+    data: parse(path.includes('?') ? { items: [{ sessionId: '42', status: 'ENDED' }] } : previousSummary('42', {})),
+  }) })
+  assert.deepEqual(await legacy.getPreviousFocusRate(comparisonInput), { success: true, data: null })
+  const failure = { success: false, error: { code: 'SERVICE_UNAVAILABLE', retryable: true } }
+  const service = new ReportService({ authorizedRequest: async () => failure })
+  assert.deepEqual(await service.getPreviousFocusRate(comparisonInput), failure)
+  assert.equal((await service.getPreviousFocusRate({ ...comparisonInput, sessionId: '../42' })).error.code, 'VALIDATION_ERROR')
+})
+
+test('일간 분류 시간은 종료 합계 안에서만 채택하고 나머지는 분석 안 됨으로 남긴다', () => {
+  const raw = { ...daily, relatedDurationMs: 700000, unrelatedDurationMs: 120000, uncertainDurationMs: 30000 }
+  assert.deepEqual(parseDaily(raw).flow, {
+    relatedMs: 700000, unrelatedMs: 120000, uncertainMs: 30000, unavailableMs: 650000,
+  })
+  for (const sample of [
+    { ...raw, totalActiveMs: 0 }, { ...raw, relatedDurationMs: 1500000 },
+    { ...raw, uncertainDurationMs: -1 }, { ...raw, uncertainDurationMs: undefined },
+  ]) {
+    assert.equal(parseDaily(sample).flow, undefined)
+    assert.equal(parseDaily(sample).sessions.length, 1)
+  }
+  assert.equal(parseDaily({ ...raw, relatedDurationMs: 0, unrelatedDurationMs: 0, uncertainDurationMs: 0 }).flow.unavailableMs, 1500000)
+})
+
+test('여러 할 일의 개수는 선택 필드로 읽고 예전 노트 카드를 보존한다', () => {
+  const { parseLearningNoteList } = require('../../dist-electron/shared/report-contract.cjs')
+  const note = { sessionId: '7', goalSnapshot: '힙 정리하기', studyDate: '2026-10-24', accumulatedActiveMs: 60000 }
+  const counts = [undefined, 1, 3, 0, 4, '2']
+  const items = counts.map((goalCount) => ({ ...note, goalCount }))
+  const parsed = parseLearningNoteList({ items, nextCursor: null })
+  assert.deepEqual(parsed.items.map((item) => item.goalCount), [undefined, 1, 3, undefined, undefined, undefined])
+  assert(parsed.items.every((item) => item.goalText === note.goalSnapshot))
+})
+
+test('멈춤 기록은 일시정지 목록에서 직접 멈춤 횟수·시간과 자동 멈춤 사유를 센다', () => {
+  const { pauseRecord } = require('../../dist-electron/shared/report-timeline.js')
+  const pauses = [
+    { pausedAt: '2026-11-30T02:21:01Z', resumedAt: '2026-11-30T02:22:14Z', pauseReason: 'USER' },
+    { pausedAt: '2026-11-30T02:22:30Z', resumedAt: '2026-11-30T02:22:40Z', pauseReason: 'APP_RESTART' },
+    { pausedAt: '2026-11-30T02:23:00Z', resumedAt: null, pauseReason: 'USER' },
+  ]
+  assert.deepEqual(pauseRecord(pauses, '2026-11-30T02:23:30Z'), { pauseCount: 2, totalPausedMs: 103_000, autoPauseCount: 1, autoReasons: ['APP_RESTART'] })
+  assert.deepEqual(pauseRecord([], null), { pauseCount: 0, totalPausedMs: 0, autoPauseCount: 0, autoReasons: [] })
+})

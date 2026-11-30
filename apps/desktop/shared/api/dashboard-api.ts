@@ -1,5 +1,7 @@
 import type { CalendarMonth, DailyReport, DailySession } from '../../electron/shared/report-contract.cjs'
 
+import type { PatternRange, PatternReport } from '../../electron/shared/report-patterns.cjs'
+
 export type ApiError = { code: string; retryable: boolean }
 export type ApiResult<T> = { success: true; data: T } | { success: false; error: ApiError }
 export type { CalendarMonth, DailySession }
@@ -19,6 +21,7 @@ async function viaReports<T>(call: (api: NonNullable<Window['focusOn']>['reports
 
 export const dashboardApi = {
   getCalendar: (month: string) => viaReports<CalendarMonth>((api) => api.getCalendar({ month })),
+  getPatterns: (days: PatternRange) => viaReports<PatternReport>((api) => api.getPatterns({ days })),
   getDaily: (date: string) => viaReports<DailyReport>((api) => api.getDaily({ date })),
 }
 
