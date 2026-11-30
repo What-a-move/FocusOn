@@ -52,9 +52,10 @@ function LoadingScreen() {
   </main>
 }
 
-function LoginScreen({ onLogin, onRetry, onDemo, demoOnly, busy, authenticating, message, action, available, offline }: {
-  onLogin: () => void; onRetry: () => void; onDemo?: () => void; demoOnly?: boolean; busy: boolean; authenticating: boolean; message: string | null; action: AuthAction; available: boolean; offline: boolean
+function LoginScreen({ onLogin, onRetry, onDemo, demoOnly, askCode, busy, authenticating, message, action, available, offline }: {
+  onLogin: () => void; onRetry: () => void; onDemo?: (ticket?: string) => void; demoOnly?: boolean; askCode?: boolean; busy: boolean; authenticating: boolean; message: string | null; action: AuthAction; available: boolean; offline: boolean
 }) {
+  const [code, setCode] = useState('')
   return <main className="fo-auth-window">
     <div className="fo-auth-brand"><Logo /></div>
     <div className="fo-auth-content">
@@ -66,10 +67,16 @@ function LoginScreen({ onLogin, onRetry, onDemo, demoOnly, busy, authenticating,
             <Image src="/design/google-mark.svg" alt="" width={22} height={22} />
             <span>{busy || authenticating ? '로그인 중…' : offline ? '연결 다시 확인하기' : 'Google로 계속하기'}</span>
           </button>}
-          {onDemo && <button className="fo-google-button" type="button" onClick={onDemo} disabled={busy}>
+          {onDemo && !askCode && <button className="fo-google-button" type="button" onClick={() => onDemo()} disabled={busy}>
             {busy && action === 'demo' ? 'Chrome 연결을 확인하고 있어요…' : '시연 시작'}
           </button>}
         </div>
+        {onDemo && askCode && <form className="fo-demo-code" onSubmit={(event) => { event.preventDefault(); if (code.trim()) onDemo(code.trim()) }}>
+          <input aria-label="시연 코드" placeholder="시연 코드" value={code} onChange={(event) => setCode(event.target.value)} autoComplete="off" spellCheck={false} disabled={busy} autoFocus />
+          <button className="fo-google-button" type="submit" disabled={busy || !code.trim()}>
+            {busy && action === 'demo' ? 'Chrome 연결을 확인하고 있어요…' : '시연 시작'}
+          </button>
+        </form>}
         <div className="fo-login-state" aria-live="polite">
           {offline ? <div className="fo-notice" role="alert"><strong>로그인 상태를 확인하지 못했어요.</strong><span>{message ?? errorText({ code: 'LOCAL_NETWORK_UNAVAILABLE' })}</span></div> : <Alert message={message} action={action} />}
           {!available && <p className="fo-app-only">Google 로그인은 FocusOn 데스크톱 앱에서 사용할 수 있어요.</p>}
@@ -97,6 +104,7 @@ export default function Page() {
   const [snapshot, setSnapshot] = useState<AuthSessionSnapshot | null>(null)
   const [requestError, setRequestError] = useState<IpcError | null>(null)
   const [busy, setBusy] = useState(false)
+  const [askCode, setAskCode] = useState(false)
   // 진행 중인 동작. 그동안 도착한 Snapshot 오류와 요청 오류에 이 동작을 붙인다.
   const running = useRef<AuthAction | null>(null)
   const [action, setAction] = useState<AuthAction>('login')
@@ -166,11 +174,18 @@ export default function Page() {
     finally { setBusy(false); running.current = null }
   }
 
-  const startDemo = async () => {
+  const startDemo = async (ticket?: string) => {
     const auth = window.focusOn?.auth
     if (!auth || running.current) return
     setBusy(true); setRequestError(null); setAction('demo'); running.current = 'demo'
-    try { const result = await auth.startDemo(); if (!result.success) setRequestError(result.error) }
+    try {
+      const result = await auth.startDemo(ticket)
+      if (!result.success) {
+        // 저장된 코드가 없거나 입력한 코드가 틀리면 입력칸을 보여 준다.
+        if (result.error.code === 'LOCAL_DEMO_TICKET_MISSING') setAskCode(true)
+        setRequestError(ticket && result.error.code === 'AUTH_RELOGIN_REQUIRED' ? { code: 'LOCAL_DEMO_TICKET_INVALID', retryable: true } : result.error)
+      }
+    }
     catch { setRequestError({ code: 'LOCAL_APP_ERROR', retryable: false }) }
     finally { setBusy(false); running.current = null }
   }
@@ -184,5 +199,5 @@ export default function Page() {
   if (intro === null || view === 'loading') return <main className="fo-loading" aria-busy="true" />
   if (view === 'onboarding' && snapshot?.user && !demoPending) return <OnboardingRedirect reconnect={snapshot.status === 'LINK_REQUIRED'} />
   if (view === 'home' && snapshot?.user && !demoPending) return <HomeDashboard name={snapshot.user.nickname || 'FocusOn 사용자'} onLogout={() => { void logout() }} busy={busy} message={message} />
-  return <LoginScreen onLogin={() => { void login() }} onRetry={() => { void retry() }} onDemo={demoPending ? () => { void startDemo() } : undefined} demoOnly={demoPending && snapshot?.status === 'SIGNED_IN'} busy={busy} authenticating={snapshot?.status === 'AUTHENTICATING'} message={message} action={action} available={available} offline={view === 'offline'} />
+  return <LoginScreen onLogin={() => { void login() }} onRetry={() => { void retry() }} onDemo={demoPending ? (ticket) => { void startDemo(ticket) } : undefined} askCode={askCode} demoOnly={demoPending && snapshot?.status === 'SIGNED_IN'} busy={busy} authenticating={snapshot?.status === 'AUTHENTICATING'} message={message} action={action} available={available} offline={view === 'offline'} />
 }

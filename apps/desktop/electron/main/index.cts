@@ -275,18 +275,19 @@ if (!hasSingleInstanceLock) {
     registerOnboardingIpc(() => mainWindow, rendererUrl, onboarding)
     const demoTicketVault = demoUserId && apiBaseUrl && authService
       ? new MacKeychainRefreshTokenVault(`${apiBaseUrl}#demo-ticket`) : null
-    registerAuthIpc(() => mainWindow, rendererUrl, authStore, oauthFlow, authService, async (): Promise<IpcResult<{ started: true }>> => {
+    registerAuthIpc(() => mainWindow, rendererUrl, authStore, oauthFlow, authService, async (inputTicket?: string): Promise<IpcResult<{ started: true }>> => {
       const notReady = { success: false, error: { code: 'LOCAL_DEMO_NOT_READY', retryable: true } } as const
       if (!authService || !settings || !onboarding || !demoUserId) return notReady
       const initial = authStore.getSnapshot()
       if (!initial.demoPending) return notReady
       if (initial.status === 'SIGNED_OUT') {
         const devTicket = app.isPackaged ? undefined : process.env.FOCUSON_DEMO_TICKET?.trim()
-        const ticket = devTicket || await demoTicketVault?.read()
+        // 부스 Mac을 미리 준비하지 못하면 도우미가 시연 코드를 직접 입력한다.
+        const ticket = devTicket || inputTicket || await demoTicketVault?.read()
         if (!ticket) return { success: false, error: { code: 'LOCAL_DEMO_TICKET_MISSING', retryable: false } }
         const signedIn = await authService.signInDemo(ticket, demoUserId)
         if (!signedIn.success) return signedIn
-        if (!devTicket) await demoTicketVault?.clear().catch(() => {
+        if (!devTicket && !inputTicket) await demoTicketVault?.clear().catch(() => {
           log('WARN', 'api.request.fail', { component: 'auth', code: 'LOCAL_KEYCHAIN_UNAVAILABLE' })
         })
       }

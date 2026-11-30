@@ -44,7 +44,7 @@ export type FocusOnApi = {
     getSession(): Promise<IpcResult<AuthSessionSnapshot>>
     retrySession(): Promise<IpcResult<AuthSessionSnapshot>>
     startGoogleLogin(): Promise<IpcResult<{ started: boolean }>>
-    startDemo(): Promise<IpcResult<{ started: true }>>
+    startDemo(ticket?: string): Promise<IpcResult<{ started: true }>>
     logout(): Promise<IpcResult<{ loggedOut: true }>>
     onSessionChanged(callback: (snapshot: AuthSessionSnapshot) => void): () => void
   }

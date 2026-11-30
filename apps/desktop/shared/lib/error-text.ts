@@ -3,7 +3,8 @@
 export function errorText(error: { code: string }): string {
   switch (error.code) {
     case 'LOCAL_DEMO_NOT_READY': return '시연에 사용할 Chrome 프로필의 FocusOn 확장과 사이트 접근 권한을 확인해 주세요.'
-    case 'LOCAL_DEMO_TICKET_MISSING': return '이 Mac의 시연 인증을 담당자에게 확인해 주세요.'
+    case 'LOCAL_DEMO_TICKET_MISSING': return '시연 코드를 입력해 주세요.'
+    case 'LOCAL_DEMO_TICKET_INVALID': return '시연 코드가 맞지 않거나 이미 사용한 코드예요.'
     case 'LOCAL_DEMO_SHORTCUT_UNAVAILABLE': return '다른 앱의 ⌘⇧D 단축키를 해제한 뒤 다시 시도해 주세요.'
     case 'LOCAL_NETWORK_UNAVAILABLE': return '인터넷 연결을 확인해 주세요.'
     // 서버가 답한 장애. 앱 안에서 난 실패는 LOCAL_APP_ERROR로 따로 온다.
