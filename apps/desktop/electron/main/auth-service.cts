@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { AuthSessionSnapshot, IpcResult } from '../shared/auth-contract.cjs'
-import type { AuthApiError, AuthApiClient, TokenPair, DesktopDevice, ApiResult } from './auth-api.cjs'
+import type { AuthApiError, AuthApiClient, TokenPair, DesktopDevice, ExchangeResult, ApiResult } from './auth-api.cjs'
 import type { RefreshTokenVault } from './auth-keychain.cjs'
 import type { GoogleOAuthOutcome } from './google-oauth.cjs'
 import { AuthSessionStore } from './auth-ipc.cjs'
@@ -299,18 +299,35 @@ export class AuthService {
       return
     }
 
+    await this.acceptExchange((device) => this.api.exchange(outcome.data, device), generation)
+  }
+
+  signInDemo(ticket: string, expectedUserId: string): Promise<IpcResult<{ signedIn: true }>> {
+    const generation = ++this.generation
+    return this.runAuthOperation(() => this.acceptExchange((device) => this.api.exchangeDemo(ticket, device), generation, expectedUserId))
+  }
+
+  private async acceptExchange(
+    exchange: (device: DesktopDevice) => Promise<ApiResult<ExchangeResult>>,
+    generation: number,
+    expectedUserId?: string,
+  ): Promise<IpcResult<{ signedIn: true }>> {
     try {
       const device = await this.getDevice()
-      if (generation !== this.generation) return
-      const result = await this.api.exchange(outcome.data, device)
+      if (!this.isCurrent(generation)) return this.staleRequest()
+      const result = await exchange(device)
       if (generation !== this.generation) {
         // [주의] 로그아웃 중 늦게 도착한 로그인 응답은 로컬에 저장하지 않고 서버 토큰도 폐기한다.
         if (result.success) await this.api.logout(result.data.accessToken)
-        return
+        return this.staleRequest()
       }
       if (!result.success) {
         this.publish(result.error.code === 'LOCAL_NETWORK_UNAVAILABLE' ? 'OFFLINE' : 'SIGNED_OUT', result.error)
-        return
+        return result
+      }
+      if (expectedUserId && result.data.user.userId !== expectedUserId) {
+        await this.api.logout(result.data.accessToken)
+        return { success: false, error: LOCAL_APP_ERROR }
       }
       try {
         await this.vault.write(result.data.refreshToken)
@@ -318,18 +335,20 @@ export class AuthService {
         // [주의] 안전한 저장에 실패하면 서버가 토큰을 줬어도 로그인 완료로 표시하지 않는다.
         await this.api.logout(result.data.accessToken)
         if (generation === this.generation) this.publish('SIGNED_OUT', KEYCHAIN_UNAVAILABLE)
-        return
+        return { success: false, error: KEYCHAIN_UNAVAILABLE }
       }
       if (generation !== this.generation) {
         await this.vault.clear()
         await this.api.logout(result.data.accessToken)
-        return
+        return this.staleRequest()
       }
       this.remember(result.data, generation)
       this.deviceId = result.data.device.deviceId
       this.publish('SIGNED_IN', null, result.data)
+      return { success: true, data: { signedIn: true } }
     } catch {
       if (generation === this.generation) this.publish('SIGNED_OUT', LOCAL_APP_ERROR)
+      return { success: false, error: LOCAL_APP_ERROR }
     }
   }
 

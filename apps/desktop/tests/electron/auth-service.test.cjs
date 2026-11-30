@@ -391,3 +391,50 @@ test('시계가 어긋난 refresh 뒤에도 새 refresh token을 저장하고 �
   assert.equal(ping.success, true)
   assert.equal(refreshCalls, 1)
 })
+
+test('행사 인증 교환은 Google 인증 정보 없이 행사 티켓과 Desktop 기기만 사용한다', async () => {
+  const device = { installationId: 'installation-1', deviceName: 'Mac', platform: 'MACOS' }
+  const api = new AuthApiClient('https://api.focuson.example', async (url, request) => {
+    assert.equal(url, 'https://api.focuson.example/api/v1/auth/demo/exchange')
+    assert.equal(request.method, 'POST')
+    assert.equal(request.redirect, 'manual')
+    assert.equal(request.headers.Authorization, undefined)
+    assert.deepEqual(JSON.parse(request.body), { ticket: 'one-time-ticket', device })
+    return new Response(JSON.stringify({ data: { ...tokens, ...identity } }), { status: 201 })
+  })
+  const result = await api.exchangeDemo('one-time-ticket', device)
+  assert.equal(result.success, true)
+  assert.equal(result.data.user.userId, identity.user.userId)
+  assert.equal(result.data.device.deviceId, identity.device.deviceId)
+})
+
+test('행사 계정 인증은 기존 키체인과 같은 토큰 저장 경로를 사용하고 화면에는 상태만 보낸다', async () => {
+  const store = new AuthSessionStore(() => {})
+  const vault = createVault()
+  const api = {
+    exchangeDemo: async (ticket) => {
+      assert.equal(ticket, 'event-ticket')
+      return { success: true, data: { ...tokens, ...identity } }
+    },
+  }
+  const service = new AuthService(store, api, vault, async () => ({ installationId: 'one', deviceName: 'Mac', platform: 'MACOS' }))
+  assert.deepEqual(await service.signInDemo('event-ticket', identity.user.userId), { success: true, data: { signedIn: true } })
+  assert.equal(vault.peek(), tokens.refreshToken)
+  assert.equal(store.getSnapshot().status, 'SIGNED_IN')
+  assert.equal(JSON.stringify(store.getSnapshot()).includes('secret'), false)
+})
+
+test('행사 티켓이 다른 계정에 발급된 경우 기존 키체인을 덮거나 로그인하지 않는다', async () => {
+  const store = new AuthSessionStore(() => {})
+  const vault = createVault()
+  let revoked
+  const api = {
+    exchangeDemo: async () => ({ success: true, data: { ...tokens, ...identity } }),
+    logout: async (token) => { revoked = token; return { success: true, data: { loggedOut: true } } },
+  }
+  const service = new AuthService(store, api, vault, async () => ({ installationId: 'one', deviceName: 'Mac', platform: 'MACOS' }))
+  assert.equal((await service.signInDemo('event-ticket', 'wrong-user')).success, false)
+  assert.equal(vault.peek(), null)
+  assert.equal(revoked, tokens.accessToken)
+  assert.equal(store.getSnapshot().status, 'SIGNED_OUT')
+})

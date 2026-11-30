@@ -32,6 +32,7 @@ const focusOnApi: FocusOnApi = {
     getSession: () => ipcRenderer.invoke(AUTH_CHANNELS.getSession),
     retrySession: () => ipcRenderer.invoke(AUTH_CHANNELS.retrySession),
     startGoogleLogin: () => ipcRenderer.invoke(AUTH_CHANNELS.startGoogleLogin),
+    startDemo: () => ipcRenderer.invoke(AUTH_CHANNELS.startDemo),
     logout: () => ipcRenderer.invoke(AUTH_CHANNELS.logout),
     onSessionChanged(callback: (snapshot: AuthSessionSnapshot) => void): () => void {
       const listener = (_event: Electron.IpcRendererEvent, payload: unknown): void => {
