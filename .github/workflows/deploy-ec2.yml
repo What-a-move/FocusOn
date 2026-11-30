@@ -32,34 +32,21 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
 
       - name: 배포 대상 결정
         id: targets
         env:
           EVENT: ${{ github.event_name }}
-          BEFORE: ${{ github.event.before }}
           IN_BACKEND: ${{ inputs.backend }}
           IN_AI: ${{ inputs.ai }}
         run: |
-          targets=""
+          # push는 auto: EC2가 영역별 마지막 배포 커밋과 비교해 바뀐 쪽을 고른다.
+          # 그래서 대기 중이던 실행이 새 실행으로 대체돼도 빠지는 영역이 없다.
+          targets="auto"
           if [ "$EVENT" = "workflow_dispatch" ]; then
+            targets=""
             [ "$IN_BACKEND" = "true" ] && targets="$targets backend"
             [ "$IN_AI" = "true" ] && targets="$targets ai"
-          else
-            if [ -z "$BEFORE" ] || [ "$BEFORE" = "0000000000000000000000000000000000000000" ] \
-              || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
-              changed="$(git ls-files)"
-            else
-              changed="$(git diff --name-only "$BEFORE" "$GITHUB_SHA")"
-            fi
-            if echo "$changed" | grep -qE '^(server/|\.github/workflows/deploy-ec2\.yml$)'; then
-              targets="$targets backend"
-            fi
-            if echo "$changed" | grep -qE '^(AI/|\.github/workflows/deploy-ec2\.yml$)'; then
-              targets="$targets ai"
-            fi
           fi
           echo "targets=$targets" >> "$GITHUB_OUTPUT"
           echo "배포 대상:${targets:- 없음}"
@@ -91,12 +78,13 @@ jobs:
             "bash -s -- $TARGETS" < server/scripts/deploy_ec2.sh
 
       - name: 외부 health 확인
-        if: contains(steps.targets.outputs.targets, 'backend')
+        if: steps.targets.outputs.targets != ''
+        # EC2_HOST는 인증서 도메인(52-78-101-202.sslip.io)이어야 한다. nginx가 443→127.0.0.1:8080을 프록시한다.
         env:
           EC2_HOST: ${{ secrets.EC2_HOST }}
         run: |
           for i in $(seq 1 12); do
-            if curl -fsS "http://$EC2_HOST/actuator/health"; then exit 0; fi
+            if curl -fsS "https://$EC2_HOST/actuator/health"; then exit 0; fi
             sleep 5
           done
           echo "::error::외부에서 /actuator/health 확인 실패"
