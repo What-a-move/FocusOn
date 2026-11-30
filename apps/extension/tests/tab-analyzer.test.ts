@@ -2,10 +2,11 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { MatchStatus } from '@focuson/shared-types'
 import { DWELL_MS, TabAnalyzer, type Deps, type RunBody, type Target, type Tracking } from '../extension/background/tab-analyzer.ts'
+import type { PageInspection } from '../extension/content/inspect-page.ts'
 
 const docs: Target = { tabId: 7, url: 'https://tanstack.com/query/latest?utm=1', title: 'Important Defaults - TanStack Query' }
 
-function setup(options: { relation?: string; relations?: string[]; matchStatus?: MatchStatus | null; page?: { sensitive: boolean; text: string } | null; excluded?: string[] | null; access?: boolean; session?: string | null; failures?: string[]; beforeGuard?: () => void; beforePost?: () => void } = {}) {
+function setup(options: { relation?: string; relations?: string[]; matchStatus?: MatchStatus | null; page?: PageInspection | null; excluded?: string[] | null; access?: boolean; session?: string | null; failures?: string[]; beforeGuard?: () => void; beforePost?: () => void } = {}) {
   let clock = 1_000_000
   let ids = 0
   let target: Target | null = docs
@@ -53,6 +54,22 @@ function setup(options: { relation?: string; relations?: string[]; matchStatus?:
     tracking: () => tracking,
   }
 }
+
+test('YouTube 영상 이동 후 DOM이 준비될 때까지 이전 제목으로 분석하지 않는다', async () => {
+  const options: { page: PageInspection; relation: string } = { page: { sensitive: false, text: '', pending: true }, relation: 'UNCERTAIN' }
+  const t = setup(options)
+  t.show({ tabId: 7, url: 'https://www.youtube.com/watch?v=next', title: '이전 탭 제목' })
+  await t.analyzer.onChange()
+  t.advance(DWELL_MS)
+  await t.fire()
+  assert.equal(t.sent.length, 0)
+  options.page = { sensitive: false, title: '새 영상', text: '새 영상 설명' }
+  t.advance(DWELL_MS)
+  await t.fire()
+  assert.deepEqual(t.sent.map((run) => [run.contentSource, run.guardStatus === null && run.metadata?.pageTitle]), [
+    ['TAB_META', '새 영상'], ['CHROME_DOM', '새 영상'],
+  ])
+})
 
 test('같은 탭을 15초 보면 탭 제목·도메인만 보내고, 할 일까지 매칭되면 본문을 읽지 않는다', async () => {
   const t = setup({ relation: 'RELATED' })

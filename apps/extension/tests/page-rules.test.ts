@@ -43,6 +43,38 @@ test('본문은 이메일·전화·주소·긴 토큰을 지우고 2,000자로 �
   assert.equal(text.length, 2000)
 })
 
+test('YouTube watch는 현재 영상의 공개 정보만 읽고 이동 중에는 기다린다', () => {
+  const node = (innerText: string, blocked = false, visible = true) => ({
+    innerText, closest: () => blocked, checkVisibility: () => visible,
+  })
+  const fields: Record<string, ReturnType<typeof node>[]> = {
+    h1: [node('이전 영상', true), node('OAuth 강의')],
+    'channel-name': [node('개발 채널')],
+    'ytd-expandable-video-description-body-renderer': [node('이전 설명', true), node('설명 #OAuth\n0:00 소개')],
+    'description-inline-expander': [node('접힌 설명')],
+    'super-title': [node('#OAuth'), node('#API')],
+    'macro-markers': [node('소개'), node('토큰'), node('토큰'), node('추천 영상', true), node('댓글 작성자', true), node('이전 챕터', false, false)],
+  }
+  const inspect = (v: string) => {
+    const href = `https://www.youtube.com/watch?v=${v}`
+    return runInNewContext(`(${inspectPage})(2000, ${JSON.stringify(href)})`, {
+      URL, location: { href },
+      document: {
+        title: '이전 탭 제목',
+        querySelector: () => null,
+        querySelectorAll: (selector: string) => {
+          assert.equal(selector, 'ytd-watch-flexy[video-id]', '전체 페이지 본문으로 대체하지 않는다')
+          return [{ checkVisibility: () => true, getAttribute: () => 'current', querySelectorAll: (field: string) =>
+            Object.entries(fields).find(([key]) => field.includes(key))?.[1] ?? [] }]
+        },
+      },
+    })
+  }
+  assert.equal(inspect('current').text, 'OAuth 강의\n개발 채널\n#API\n토큰\n설명 #OAuth\n0:00 소개')
+  assert.equal(inspect('next').pending, true)
+  assert.equal(inspect('next').text, '')
+})
+
 test('민감한 단어나 카드 번호가 보이면 본문을 보내지 않는다', () => {
   assert.deepEqual(cleanPageText('새 비밀번호를 입력하세요'), { text: '', sensitive: true })
   assert.deepEqual(cleanPageText('Enter the verification code'), { text: '', sensitive: true })
