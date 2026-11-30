@@ -84,6 +84,8 @@ function PatternHeatmap({ slots }: { slots: PatternReport['slots'] }) {
         <div><span>{label}</span><strong>{WEEKDAYS[item.weekday - 1]}요일 {SLOTS[item.slot][0]}</strong></div>
       </li>)}
     </ul>}
+    {/* 표본이 하나도 없으면 빈 칸 49개 대신 한 줄로 알린다. */}
+    {slots.length === 0 ? <p>요일·시간대마다 분석된 시간이 30분 넘게 쌓이면 보여 드릴게요.</p> : <>
     <div className="fo-pattern-heat-scroll" role="region" aria-labelledby="pattern-heat-heading" tabIndex={0}>
       <table className="fo-pattern-heat">
         <thead><tr><th scope="col">요일</th>{SLOTS.map(([name, time]) => <th key={name} scope="col">{name}<small>{time}</small></th>)}</tr></thead>
@@ -99,6 +101,7 @@ function PatternHeatmap({ slots }: { slots: PatternReport['slots'] }) {
       </table>
     </div>
     <p className="fo-pattern-caption">– 분석 30분 미만</p>
+    </>}
   </section>
 }
 

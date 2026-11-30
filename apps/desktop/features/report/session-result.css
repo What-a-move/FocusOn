@@ -158,3 +158,12 @@
   .result-window h1, .result-window .goal, .result-window .stamp, .result-window .stamp-face i, .result-window .stamp-face::after,
   .result-window section.block, .result-window .track { animation: none; }
 }
+
+/* 요약·자세히 탭 (FocusOn-design/session-report.html `.steps`) */
+.result-window .report-steps { display: flex; justify-content: center; gap: 28px; margin: 0 0 28px; }
+.result-window .report-steps button { position: relative; height: 36px; padding: 0 2px; border: 0; background: none; color: var(--muted); font: inherit; font-size: 16px; font-weight: 700; cursor: pointer; }
+.result-window .report-steps button[aria-selected="true"] { color: var(--ink); }
+.result-window .report-steps button[aria-selected="true"]::after { position: absolute; inset: auto 0 0; height: 3px; border-radius: 99px; background: var(--gold); content: ''; }
+.result-window .report-steps button:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: 6px; }
+.result-window .report-panel > .columns { border-top: 1px solid var(--line); }
+.result-window .footer-inner .spacer { flex: 1; }

@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import Link from 'next/link'
 import { firstOffTaskAt, pauseTimelinePositions, sessionResultApi, type LearningSummary, type OffTaskReport, type OffTaskShare, type SessionPause, type SessionSummary } from '../../shared/api/session-result-api'
 import { flowOf, projectTimeline } from '../../electron/shared/report-timeline'
@@ -42,6 +42,10 @@ type View =
   | { kind: 'ready'; summary: SessionSummary; learning: LearningSummary | null; retryLearning: boolean; noLearning: boolean }
 
 const minutes = (ms: number) => Math.round(ms / 60000)
+
+// 리포트는 요약·자세히 두 탭으로 나눈다(FocusOn-design/session-report.html `steps`).
+type Step = 'summary' | 'detail'
+const STEPS: Array<[Step, string]> = [['summary', '요약'], ['detail', '자세히']]
 const activeTimeLabel = (ms: number) => {
   const seconds = Math.floor(ms / 1000)
   return seconds < 60 ? `${seconds}초` : `${Math.floor(seconds / 60)}분${seconds % 60 ? ` ${seconds % 60}초` : ''}`
@@ -70,6 +74,9 @@ function useCountUp(target: number): number {
 export function SessionResult() {
   const [sessionId, setSessionId] = useState<string | null | undefined>(undefined)
   const [view, setView] = useState<View>({ kind: 'loading' })
+  const [step, setStep] = useState<Step>('summary')
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const go = (next: Step) => { setStep(next); scrollRef.current?.scrollTo({ top: 0 }) }
 
   const load = useCallback(async (id: string) => {
     const [summary, learning] = await Promise.all([sessionResultApi.getSummary(id), sessionResultApi.getLearningSummary(id)])
@@ -105,8 +112,18 @@ export function SessionResult() {
   const shownSeconds = useCountUp(seconds % 60)
 
   return <main className="app-window onboarding-window result-window">
-    <div className="scroll" aria-busy={view.kind === 'loading'}>
+    <div className="scroll" ref={scrollRef} aria-busy={view.kind === 'loading'}>
       {view.kind === 'loading' ? null : <div className={`report${view.kind !== 'ready' ? ' is-empty' : ''}`}>
+        {view.kind === 'ready' && <div className="report-steps" role="tablist" aria-label="리포트">
+          {STEPS.map(([key, label]) => <button key={key} id={`report-tab-${key}`} type="button" role="tab" aria-selected={step === key} aria-controls={`report-panel-${key}`}
+            tabIndex={step === key ? 0 : -1} onClick={() => go(key)}
+            onKeyDown={(event) => {
+              if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+              const next = key === 'summary' ? 'detail' : 'summary'
+              go(next)
+              document.getElementById(`report-tab-${next}`)?.focus()
+            }}>{label}</button>)}
+        </div>}
         {view.kind !== 'ready' ? (
           <header className="hero is-missing">
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -118,19 +135,26 @@ export function SessionResult() {
               <p className="hero-sub" role={view.kind === 'error' ? 'alert' : undefined}>{view.kind === 'error' ? errorText(view) : '홈에서 집중 기록을 다시 열어 주세요.'}</p>
             </div>
           </header>
-        ) : <ResultBody summary={view.summary} learning={view.learning} noLearning={view.noLearning} shownMinutes={shownMinutes} shownSeconds={shownSeconds} />}
+        ) : <ResultBody step={step} summary={view.summary} learning={view.learning} noLearning={view.noLearning} shownMinutes={shownMinutes} shownSeconds={shownSeconds} />}
       </div>}
     </div>
     <footer className="footer">
       <div className="footer-inner actions">
         {view.kind === 'error' && sessionId && <button className="btn btn-ghost" type="button" onClick={() => { setView({ kind: 'loading' }); void load(sessionId) }}>다시 시도</button>}
-        <Link className="btn btn-primary" href="/">홈으로 <span aria-hidden="true">→</span></Link>
+        {view.kind === 'ready' && step === 'summary' ? <>
+          <Link className="btn btn-ghost" href="/records/">집중 기록</Link>
+          <span className="spacer" />
+          <button className="btn btn-primary" type="button" onClick={() => go('detail')}>자세히 보기 <span aria-hidden="true">→</span></button>
+        </> : <>
+          {view.kind === 'ready' && <><button className="btn btn-ghost" type="button" onClick={() => go('summary')}>요약</button><span className="spacer" /></>}
+          <Link className="btn btn-primary" href="/">홈으로 <span aria-hidden="true">→</span></Link>
+        </>}
       </div>
     </footer>
   </main>
 }
 
-function ResultBody({ summary, learning, noLearning, shownMinutes, shownSeconds }: { summary: SessionSummary; learning: LearningSummary | null; noLearning: boolean; shownMinutes: number; shownSeconds: number }) {
+function ResultBody({ step, summary, learning, noLearning, shownMinutes, shownSeconds }: { step: Step; summary: SessionSummary; learning: LearningSummary | null; noLearning: boolean; shownMinutes: number; shownSeconds: number }) {
   const abandoned = summary.status === 'ABANDONED'
   const { pauses, retryPauses } = useReportPauses(summary.sessionId)
   const timeline = Array.isArray(pauses) ? projectTimeline(summary, pauses) : null
@@ -149,7 +173,9 @@ function ResultBody({ summary, learning, noLearning, shownMinutes, shownSeconds 
   ]
   if (!summary.interventionStats) meta.push(['이탈 알림', summary.interventionCount === null ? null : `${summary.interventionCount}회`])
 
+  // 두 탭을 모두 그려 두고 숨기기만 해서, 탭을 오가도 다시 조회하지 않는다.
   return <>
+    <div id="report-panel-summary" className="report-panel" role="tabpanel" aria-labelledby="report-tab-summary" hidden={step !== 'summary'}>
     <header className="hero">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img className="poki" src={abandoned ? '/design/poki-thinking.png' : '/design/poki-celebrate.png'} alt={abandoned ? '생각하는 포키' : '축하하는 포키'} />
@@ -167,8 +193,7 @@ function ResultBody({ summary, learning, noLearning, shownMinutes, shownSeconds 
       </div>
     </header>
 
-    <div className="columns">
-      <div className="col">
+    <LearningBlock sessionId={summary.sessionId} learning={learning} noLearning={noLearning} />
         <section className="block flow-block" aria-labelledby="flow-title">
           <div className="block-head"><h2 id="flow-title">이번 시간의 흐름</h2></div>
           {flow && flow.related + flow.unrelated + flow.uncertain > 0 ? <>
@@ -189,10 +214,13 @@ function ResultBody({ summary, learning, noLearning, shownMinutes, shownSeconds 
           </> : <p className="muted-note">아직 분석된 흐름이 없어요.</p>}
           <PauseTimeline summary={summary} pauses={pauses} retry={retryPauses} />
         </section>
+    </div>
 
-        <GoalFocusTimes summary={summary} />
+    <div id="report-panel-detail" className="report-panel" role="tabpanel" aria-labelledby="report-tab-detail" hidden={step !== 'detail'}>
+    <GoalFocusTimes summary={summary} />
+    <div className="columns">
+      <div className="col">
         <OffTaskBreakdown key={summary.sessionId} summary={summary} pauses={pauses} />
-        <LearningBlock sessionId={summary.sessionId} learning={learning} noLearning={noLearning} />
       </div>
       <div className="col">
         {summary.interventionStats && <InterventionSummary stats={summary.interventionStats} />}
@@ -203,6 +231,7 @@ function ResultBody({ summary, learning, noLearning, shownMinutes, shownSeconds 
           </dl>
         </section>
       </div>
+    </div>
     </div>
   </>
 }
