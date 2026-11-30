@@ -243,7 +243,7 @@ test('확정 흐름만 읽고, 순서가 다르거나 겹치면 기존 리포트
   ]
   assert.deepEqual(parseSessionSummary({ ...summary, activityTimeline }).activityTimeline, activityTimeline)
   for (const invalid of [[...activityTimeline].reverse(), [activityTimeline[0], activityTimeline[0]],
-    [{ ...activityTimeline[0], startedAt: '2026-11-29' }], [{ ...activityTimeline[0], relation: 'EXCLUDED' }]]) {
+    [{ ...activityTimeline[0], startedAt: '2026-11-29' }], [{ ...activityTimeline[0], relation: 'UNKNOWN' }]]) {
     const result = parseSessionSummary({ ...summary, activityTimeline: invalid })
     assert.equal(result.activityTimeline, undefined)
     assert.equal(result.relatedDurationMs, 360_000)
@@ -271,7 +271,7 @@ test('타임라인은 멈춤을 시간축에서 빼고 멈춤·미분석 구간�
     ['RELATED', 3], ['RELATED', 1], ['UNCERTAIN', 3], ['UNAVAILABLE', 1], ['UNRELATED', 2], ['RELATED', 1],
   ])
   assert.equal(result.longestMs, 3 * min)
-  assert.deepEqual(result.totals, { RELATED: 5 * min, UNRELATED: 2 * min, UNCERTAIN: 3 * min, UNAVAILABLE: min })
+  assert.deepEqual(result.totals, { RELATED: 5 * min, UNRELATED: 2 * min, UNCERTAIN: 3 * min, EXCLUDED: 0, UNAVAILABLE: min })
   assert.equal(projectTimeline({ ...summary, activityTimeline: [interval(3, 5, 'RELATED')] }, pauses), null)
   const clipped = projectTimeline({ ...summary, accumulatedActiveMs: 4 * min }, [])
   assert.equal(clipped.longestMs, 4 * min)
@@ -307,6 +307,33 @@ test('전송 확인 이력에서 알림 반응과 화면 복귀를 따로 집계
   const partial = parseSessionSummary({ ...summary, interventionHistory: [entry('x', 100, { returnedAt: time(120) })] }).interventionStats
   assert.equal(partial.promptlyReturnedCount, null)
   assert.equal(partial.averageReturnMs, 20_000)
+})
+
+test('제외 사이트 구간을 읽고 분석 안 됨에서 제외 시간을 뺀다. 구버전 서버는 기존 계산을 유지한다', () => {
+  const { parseSessionSummary } = require('../../dist-electron/shared/report-contract.cjs')
+  const { projectTimeline, flowOf } = require('../../dist-electron/shared/report-timeline.js')
+  const min = 60_000
+  const t = (m) => new Date(Date.UTC(2026, 10, 29, 1, m)).toISOString()
+  const base = { sessionId: '7', goalSnapshot: '목표', targetDurationMs: 10 * min, accumulatedActiveMs: 10 * min,
+    startedAt: t(0), endedAt: t(10), relatedDurationMs: 4 * min, unrelatedDurationMs: 2 * min, uncertainDurationMs: min }
+  const activityTimeline = [
+    { startedAt: t(0), endedAt: t(4), relation: 'RELATED' },
+    { startedAt: t(4), endedAt: t(6), relation: 'UNRELATED' },
+    { startedAt: t(6), endedAt: t(7), relation: 'UNCERTAIN' },
+    { startedAt: t(7), endedAt: t(9), relation: 'EXCLUDED' },
+  ]
+  const summary = parseSessionSummary({ ...base, excludedDurationMs: 2 * min, activityTimeline })
+  assert.deepEqual(summary.activityTimeline, activityTimeline)
+  const timeline = projectTimeline(summary, [])
+  assert.deepEqual(timeline.segments.map(({ relation, durationMs }) => [relation, durationMs / min]),
+    [['RELATED', 4], ['UNRELATED', 2], ['UNCERTAIN', 1], ['EXCLUDED', 2], ['UNAVAILABLE', 1]])
+  assert.deepEqual(flowOf(summary, timeline), { related: 4 * min, unrelated: 2 * min, uncertain: min, excluded: 2 * min, unavailable: min, rate: 67 })
+  // 타임라인 없이 요약 값만 있어도 같은 계산을 한다.
+  assert.equal(flowOf(parseSessionSummary({ ...base, excludedDurationMs: 2 * min })).unavailable, min)
+  // 구버전 서버: 필드가 없으면 제외를 따로 세지 않고 분석 안 됨에 포함한다.
+  const legacy = flowOf(parseSessionSummary(base))
+  assert.equal(legacy.excluded, null)
+  assert.equal(legacy.unavailable, 3 * min)
 })
 
 const comparisonInput = { sessionId: '9007199254740997', startedAt: '2026-11-29T01:00:00Z' }
