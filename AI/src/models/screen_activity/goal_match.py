@@ -258,17 +258,22 @@ def _goal_segments(goal) -> set[str]:
 
 
 def _body_identifier(body: str, goal) -> str | None:
-    """First code identifier in the body that shares a meaningful name part with the goal.
+    """First PascalCase type-like identifier (3+ words, no digits) matching the goal.
 
     Gives each screen its own concept (e.g. JwtAuthenticationFilter, SecurityFilterChain)
-    instead of repeating the goal title, so a session can reach two distinct concepts.
+    instead of repeating the goal title, while excluding secret variable names, random strings,
+    and 2-word names like KimSecurity or JavaScript.
     """
     wanted = _goal_segments(goal)
     if not wanted:
         return None
     for match in _CODE_IDENTIFIER.finditer(body):
         identifier = match.group(0)
-        if 4 <= len(identifier) <= 40 and _segments(identifier) & wanted:
+        if (4 <= len(identifier) <= 40
+                and identifier[0].isupper()
+                and not any(c.isdigit() for c in identifier)
+                and len(_CAMEL_SEGMENT.findall(identifier)) >= 3
+                and _segments(identifier) & wanted):
             return identifier
     return None
 

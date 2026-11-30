@@ -586,3 +586,19 @@ def test_review_concept_keeps_exact_profile_phrase_first():
 def test_broad_brand_word_or_lookalike_identifier_is_not_evidence(body):
     goal = _goal("g2", "React useState 사용법")
     assert _concept(ContentSource.CHROME_DOM, body, goal) is None
+
+
+@pytest.mark.parametrize("goal_title,profile,identifier", [
+    ("Spring Security JWT 필터 구현", SPRING_JWT_PROFILE, "jwtQx7Kd9PmZr2Lt"),
+    ("Spring Security JWT 필터 구현", SPRING_JWT_PROFILE, "jwtSecretKey"),
+    ("Spring Security JWT 필터 구현", SPRING_JWT_PROFILE, "KimSecurity"),
+    ("Spring Security JWT 필터 구현", SPRING_JWT_PROFILE, "iCloudSecurity"),
+    ("Java 컬렉션 공부", {}, "JavaScript"),
+])
+def test_body_identifier_rejects_lowercase_digits_and_short_two_word_names(goal_title, profile, identifier):
+    goal = _goal("g1", goal_title, **profile)
+    body = (
+        f"화면에서 {identifier} 항목이 보이지만 학습 개념 이름으로 저장하면 안 되는 예시 문장입니다. "
+        "세션 중 임의 변수명이나 사람 이름, 두 단어짜리 이름만으로는 근거를 만들지 않습니다."
+    )
+    assert _concept(ContentSource.CHROME_DOM, body, goal) is None
