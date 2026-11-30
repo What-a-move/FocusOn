@@ -77,6 +77,9 @@ class ScreenAnalysisRequest(InternalSchema):
     metadata: Metadata | None = Field(default=None, repr=False)
     content_payload: ContentPayload | None = Field(default=None, alias="contentPayload", repr=False)
     guard_status: Literal["EXCLUDED", "PRIVACY_BLOCKED"] | None = Field(alias="guardStatus")
+    # #497: page type sent instead of the URL path. A hint for goal matching only; it never
+    # makes a screen UNRELATED by itself.
+    screen_type: Literal["SHORT_VIDEO"] | None = Field(default=None, alias="screenType")
 
     @field_validator("observed_at")
     @classmethod

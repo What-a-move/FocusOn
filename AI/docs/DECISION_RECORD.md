@@ -1,5 +1,17 @@
 # AI 결정 기록
 
+## 2026-11-30 목표 근거 없는 공부 화면 판정 (#497)
+
+- **문제:** 활동 분류기는 목표와 상관없이 "공부처럼 보이는지"만 본다. 그래서 게임 공략 영상("둠피스트 강의")도 공부 0.98로 보고 `RELATED + NOT_ENOUGH`를 보냈고, 서버는 이를 관련 시간에 넣었다.
+- **결정:** 분석 응답의 `RELATED`는 할 일 근거가 있을 때만 보낸다.
+  - `MATCHED`: 할 일과 맞음 → `RELATED`
+  - `FAR`: 다른 공부 주제 → `RELATED` 유지(할 일 추가 안내 `GOAL_ADD_PROMPT`가 이 값을 쓴다)
+  - 공부 자료가 아니라는 근거 + 어떤 할 일과도 맞지 않음 → `UNRELATED / SEMANTIC_GOAL_MISMATCH`
+  - 그 밖(본문 부족, 제목만 있음, JEV 실패·꺼짐, 가까운 주제) → `UNCERTAIN`. JEV 실패만 `ANALYSIS_UNAVAILABLE`, 나머지는 `INSUFFICIENT_CONTEXT`
+- **"공부 자료가 아님" 근거:** 같은 JEV 호출에 `is_study_material` 질문 하나를 더한다. 화면 전송 범위는 그대로다(공부로 판정된 화면만). 실제 페이지 103개 실험에서 오락·게임 공략·스포츠·음악·쇼츠는 0.01~0.08, 공부 페이지는 0.36~1.0이었다. 기준은 0.20 이하이고 할 일 일치가 모두 0.35 미만이어야 한다. 제목만 있는 화면(`TAB_META`·`APP_META`)은 이 근거로 `UNRELATED`를 만들지 않는다.
+- **쇼츠:** 선택 입력 `screenType: SHORT_VIDEO`를 받는다. 쇼츠 본문은 제목 반복과 댓글 수뿐이라 짧은 본문도 할 일 비교에 쓰고, "공부 자료 아님" 기준을 0.50으로 넓힌다. 쇼츠라는 이유만으로 딴짓 처리하지 않는다. 관련 쇼츠 8개는 0.63~0.98이라 넓힌 기준에 걸리지 않았다.
+- **판정 로그:** `/internal/v1/analysis-runs`가 `ai.call.start`·`ai.call.ok`를 남긴다. `ai.call.ok`에 `traceId`, 입력 출처, 본문 유무·길이, 모델 1·2위와 점수 차(`modelTop*`, 사용자 신뢰도와 별개), 적용 규칙 `rule`, 최종 판정·사유, `matchStatus`, JEV 점수를 넣는다. 제목·URL·본문·목표 원문·개념 라벨은 넣지 않는다.
+
 ## 2026-11-26 목표 보조 지연·중복 500·질문 문구 개선
 
 - **목표 보조 2차 JEV 사후 검증 제거 (`CLEAR`·`NEEDS_SUGGESTION`·`NEEDS_SELECTION`):** 1차 JEV에서 명확성 판정을 마친 뒤 생성된 `GoalProfileDraft`·추천 후보·분할 후보를 2차 JEV(`preserves_user_intent`·`contains_one_goal`·`is_specific_enough`)로 재검수하면, 확장 항목·범위 축소(추천)·복수 분리(분할)가 *"지어낸 범위/원래 의도 미보존"* 으로 탈락해 `repair` → `generate_fallback_question`으로 Claude 3~6회 호출(6~9.8초) 및 `NEEDS_QUESTION` 오강등이 발생했다(Live 실측으로 확인). 1차 JEV 1회 + Claude 구조화 생성 1회 + 결정적 스키마/중복 검증(`_validate_candidates`)으로 단순화한다.
@@ -16,9 +28,9 @@
 ## 2026-11-30 할 일 매칭의 화면 텍스트 외부 전송 (#377)
 
 - 팀장이 E5와 TypeSafe JEV를 함께 쓰는 할 일 매칭(#377) 방향을 승인했다. 공부로 판정된 화면의 제목과 본문 최대 2,000자, 세션 할 일 정보를 민감정보 마스킹 후 JEV로 보낸다. 전송 범위와 고지 의무는 [데이터 처리 기준](../../docs/DATA_PRIVACY.md#외부-ai-제공자-전송)을 따른다.
-- 화면 전송은 `SCREEN_JEV_TRANSFER_ENABLED`로 목표 보조용 TypeSafe 키와 따로 제어한다. 마감 일정에 따라 팀 결정으로 기본 `true`로 둔다. `false`면 할 일 매칭은 `NOT_ENOUGH`만 반환하므로 `MATCHED`·`FAR`·`reviewEvidence`가 나오지 않는다. 보관·삭제 조건 확인과 사용자 고지는 마감 후 처리한다.
+- 화면 전송은 `SCREEN_JEV_TRANSFER_ENABLED`로 목표 보조용 TypeSafe 키와 따로 제어한다. 마감 일정에 따라 팀 결정으로 기본 `true`로 둔다. `false`면 할 일 매칭을 하지 않으므로 `MATCHED`·`FAR`·`reviewEvidence`가 나오지 않는다. #497부터 이때 공부 화면은 `UNCERTAIN`이다. 보관·삭제 조건 확인과 사용자 고지는 마감 후 처리한다.
 - 근거: 세트 07(화면×세션 135개)을 실제 JEV로 비교했다. 정답 할 일 연결은 외부 전송이 없는 dev 10/13, 제목+본문 13/14, 제목만 5/14, 화면 정보 없음 0/13이었다. 다른 기술 FAR은 각각 85/88, 86/88, 45/88, 0/88이었다. 본문을 빼면 JEV가 판단하지 못하므로 제목과 본문을 함께 보낸다.
-- JEV 호출은 1회 1.5초, 재시도 포함 3초 안에 끝내 Backend의 5초 제한을 지킨다. 세트 07을 3번 돌린 JEV 호출 514회에서 시간 초과는 0회였다(중앙값 0.17초, 최대 0.54초). JEV가 실패하면 `NOT_ENOUGH`로 두고 `traceId`와 오류 코드만 WARN으로 남긴다. 한 세트만 비교했으므로 세트 06 등 추가 화면으로 차이가 유지되는지 확인한다.
+- JEV 호출은 1회 1.5초, 재시도 포함 3초 안에 끝내 Backend의 5초 제한을 지킨다. 세트 07을 3번 돌린 JEV 호출 514회에서 시간 초과는 0회였다(중앙값 0.17초, 최대 0.54초). JEV가 실패하면 할 일을 붙이지 않고(#497부터 `UNCERTAIN / ANALYSIS_UNAVAILABLE`) `traceId`와 오류 코드만 WARN으로 남긴다. 한 세트만 비교했으므로 세트 06 등 추가 화면으로 차이가 유지되는지 확인한다.
 
 ## 2026-11-30 topic-bank 방식 제거 (#459)
 

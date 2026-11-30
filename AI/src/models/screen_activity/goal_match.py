@@ -41,6 +41,11 @@ class MatchConfig:
     combined_match_floor: float = 0.72
     jev_far_min: float = 0.65
     rival_margin: float = RIVAL_MARGIN
+    # #497: JEV "is study material" at or below this, with no goal above the veto, is the
+    # evidence that a screen is unrelated to the goal. Real entertainment pages scored
+    # 0.01-0.08 and real study pages 0.36-1.0; a short video only needs a weaker signal.
+    not_study_max: float = 0.20
+    short_video_not_study_max: float = 0.50
 
 
 DEFAULT_MATCH_CONFIG = MatchConfig()
@@ -283,7 +288,9 @@ class PreparedMatchInput:
     terms_by_goal: dict[str, tuple[str, ...]]
 
 
-def prepare_match_input(content, payload: dict[str, Any], goals: Sequence[Any]) -> PreparedMatchInput | None:
+def prepare_match_input(
+    content, payload: dict[str, Any], goals: Sequence[Any], *, min_body_chars: int = MIN_BODY_CHARS,
+) -> PreparedMatchInput | None:
     """Validate preconditions and normalize title/body before invoking E5 or JEV."""
     if content.content_source is ContentSource.APP_META:
         return None
@@ -297,7 +304,7 @@ def prepare_match_input(content, payload: dict[str, Any], goals: Sequence[Any]) 
     title, text = parts(payload)
     if not metadata_only:
         body = text.removeprefix(title).strip()
-        if len(body) < MIN_BODY_CHARS:
+        if len(body) < min_body_chars:
             return None
     if not text:
         return None
@@ -401,7 +408,48 @@ def decide_goal_match(
     return None, "NOT_ENOUGH"
 
 
-async def match_goal_async(
+JevState = Literal["OK", "FAILED", "NO_MATCHER", "INPUT_NOT_MATCHABLE"]
+
+
+@dataclass(frozen=True, slots=True)
+class GoalMatchOutcome:
+    """Goal attribution plus the numeric evidence behind it (no screen or goal text)."""
+
+    goal_id: str | None
+    status: MatchStatus
+    jev_state: JevState
+    metadata_only: bool = False
+    e5_max: float | None = None
+    jev_max: float | None = None
+    different_study: float | None = None
+    study_material: float | None = None
+    not_study: bool = False
+
+
+def _finite(value: float | None) -> float | None:
+    return value if value is not None and math.isfinite(value) else None
+
+
+def not_study_evidence(
+    jev_result: JevGoalMatchResult,
+    status: MatchStatus,
+    *,
+    metadata_only: bool,
+    short_video: bool = False,
+    config: MatchConfig = DEFAULT_MATCH_CONFIG,
+) -> bool:
+    """True only when JEV says the screen is not study material and matches no goal."""
+    study = jev_result.study_material
+    if metadata_only or status == "MATCHED" or not math.isfinite(study):
+        return False
+    scores = list(jev_result.goal_scores.values())
+    if not scores or any(not math.isfinite(score) for score in scores):
+        return False
+    limit = config.short_video_not_study_max if short_video else config.not_study_max
+    return max(scores) < config.jev_veto_threshold and study <= limit
+
+
+async def evaluate_goal_match_async(
     classifier,
     content,
     payload: dict[str, Any],
@@ -411,11 +459,15 @@ async def match_goal_async(
     activity_lock: asyncio.Lock | None = None,
     config: MatchConfig = DEFAULT_MATCH_CONFIG,
     trace_id: str | None = None,
-) -> tuple[str | None, MatchStatus]:
-    """Run local E5 scoring and external JEV judgment in parallel."""
-    prepared = prepare_match_input(content, payload, goals)
-    if prepared is None or jev_matcher is None:
-        return None, "NOT_ENOUGH"
+    short_video: bool = False,
+) -> GoalMatchOutcome:
+    """Run local E5 scoring and external JEV judgment in parallel, keeping the evidence."""
+    # A short video page is mostly its title, so its body may be shorter than a document's.
+    prepared = prepare_match_input(content, payload, goals, min_body_chars=1 if short_video else MIN_BODY_CHARS)
+    if prepared is None:
+        return GoalMatchOutcome(None, "NOT_ENOUGH", "INPUT_NOT_MATCHABLE")
+    if jev_matcher is None:
+        return GoalMatchOutcome(None, "NOT_ENOUGH", "NO_MATCHER", metadata_only=prepared.metadata_only)
 
     async def _run_e5() -> tuple[dict[str, float], bool]:
         if activity_lock is not None:
@@ -444,7 +496,7 @@ async def match_goal_async(
             return None
 
     (e5_scores, is_study), jev_result = await asyncio.gather(_run_e5(), _run_jev())
-    return decide_goal_match(
+    goal_id, status = decide_goal_match(
         e5_scores,
         jev_result,
         goals,
@@ -453,6 +505,42 @@ async def match_goal_async(
         is_study=is_study,
         config=config,
     )
+    e5_values = [value for value in e5_scores.values() if math.isfinite(value)]
+    if jev_result is None:
+        return GoalMatchOutcome(goal_id, status, "FAILED", metadata_only=prepared.metadata_only,
+                                e5_max=max(e5_values, default=None))
+    jev_values = [value for value in jev_result.goal_scores.values() if math.isfinite(value)]
+    return GoalMatchOutcome(
+        goal_id,
+        status,
+        "OK",
+        metadata_only=prepared.metadata_only,
+        e5_max=max(e5_values, default=None),
+        jev_max=max(jev_values, default=None),
+        different_study=_finite(jev_result.different_study_topic),
+        study_material=_finite(jev_result.study_material),
+        not_study=not_study_evidence(jev_result, status, metadata_only=prepared.metadata_only,
+                                     short_video=short_video, config=config),
+    )
+
+
+async def match_goal_async(
+    classifier,
+    content,
+    payload: dict[str, Any],
+    goals: Sequence[Any],
+    *,
+    jev_matcher: GoalMatchJudge | None = None,
+    activity_lock: asyncio.Lock | None = None,
+    config: MatchConfig = DEFAULT_MATCH_CONFIG,
+    trace_id: str | None = None,
+) -> tuple[str | None, MatchStatus]:
+    """Goal attribution only, for callers that do not need the evidence."""
+    outcome = await evaluate_goal_match_async(
+        classifier, content, payload, goals, jev_matcher=jev_matcher,
+        activity_lock=activity_lock, config=config, trace_id=trace_id,
+    )
+    return outcome.goal_id, outcome.status
 
 
 def match_goal(

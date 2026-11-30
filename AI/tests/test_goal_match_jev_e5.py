@@ -204,7 +204,7 @@ def test_typesafe_jev_matcher_retries_once_on_timeout_then_succeeds():
 
     state = build_goal_match_state(title="JWT", body=LONG_BODY, content_source="CHROME_DOM", goals=goals)
     questions = build_goal_match_questions(goals)
-    assert set(questions.keys()) == {"match_g1", "is_different_study_topic"}
+    assert set(questions.keys()) == {"match_g1", "is_different_study_topic", "is_study_material"}
     assert state["goals"][0]["goal_id"] == "g1"
 
 
