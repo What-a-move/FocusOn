@@ -404,7 +404,7 @@ class SessionApiTests {
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.code").value("SESSION_HEARTBEAT_INVALID"));
     boolean limited = false;
-    for (int i = 0; i < 60; i++) {
+    for (int i = 0; i < com.capstone.backend.auth.service.AuthRateLimiter.API_PER_MINUTE; i++) {
       var result = mvc.perform(post(path).header("Authorization", token)
               .header("X-Device-Id", device).contentType(MediaType.APPLICATION_JSON)
               .content(heartbeatBody(Instant.now(), 0)))
