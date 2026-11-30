@@ -374,12 +374,12 @@ def test_matching_failure_keeps_activity_decision(payload):
 
 
 @pytest.mark.parametrize(("source", "body", "jev_score", "concept"), [
-    ("DESKTOP_APP_OCR", "JwtAuthenticationFilter reads the bearer token from the request. "
+    ("DESKTOP_APP_OCR", "Filter chain configuration in Spring Security reads the bearer token from the request. "
      "The verified identity is attached to the security context before the chain continues.",
-     .95, "JwtAuthenticationFilter"),
+     .95, "필터 체인 설정"),
     ("CHROME_DOM", "NimbusJwtDecoder verifies the bearer token signature and expiry. "
      "The resource server turns valid claims into authenticated authorities before the handler.",
-     .87, "NimbusJwtDecoder"),
+     .87, "서명 검증"),
     ("CHROME_DOM", "NimbusJwtDecoder verifies the bearer token signature and expiry. "
      "The resource server turns valid claims into authenticated authorities before the handler.",
      .22, None),
