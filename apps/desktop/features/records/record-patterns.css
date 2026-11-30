@@ -30,6 +30,7 @@
 .fo-pattern-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 .fo-pattern-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(20px, 3vw, 38px); padding-top: 28px; border-top: 1px solid var(--fo-line); }
+.fo-pattern-columns-single { grid-template-columns: 1fr; }
 .fo-pattern-columns section + section { padding-inline-start: clamp(20px, 3vw, 38px); border-inline-start: 1px solid var(--fo-line); }
 .fo-pattern-goals { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; }
 .fo-pattern-goals li div { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; margin: 0 0 6px; }
