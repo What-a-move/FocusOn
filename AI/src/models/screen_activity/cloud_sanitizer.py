@@ -23,7 +23,7 @@ _API_KEY_RE = re.compile(
 )
 _ENV_SECRET_RE = re.compile(
     r"\b([A-Za-z0-9_]*(?:API_KEY|SECRET_KEY|CLIENT_SECRET|ACCESS_TOKEN|PRIVATE_KEY|"
-    r"PASSWORD|PASSWD|SECRET|TOKEN))\s*([:=])\s*(['\"]?)([^\s'\"`#,;]{6,})\3",
+    r"PASSWORD|PASSWD|SECRET|TOKEN))(['\"]?)\s*([:=])\s*(['\"]?)([^\s'\"`#,;]{6,})\4",
     re.IGNORECASE,
 )
 _RRN_RE = re.compile(r"(?<!\d)\d{6}-[1-4]\d{6}(?!\d)")
@@ -37,7 +37,10 @@ _IPV4_RE = re.compile(
     r"(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?!\d)"
 )
 
-_DUMMY_SECRET_MARKERS = ("your_", "example", "placeholder", "changeme", "dummy", "[secret]", "[api_key]")
+# Only whole placeholder values are kept. A substring test let real values such as
+# "G7exampleQ92V4" through unredacted.
+_DUMMY_SECRET_VALUES = frozenset({"example", "placeholder", "changeme", "dummy", "secret", "password"})
+_DUMMY_SECRET_PREFIXES = ("your_", "your-", "<")
 
 
 @dataclass(frozen=True, slots=True)
@@ -98,14 +101,20 @@ def sanitize_text_for_cloud(
 
     def _sub_env(match: re.Match[str]) -> str:
         nonlocal redacted_chars, redaction_count
-        secret_val = match.group(4)
+        secret_val = match.group(5)
         lowered = secret_val.casefold()
-        if any(marker in lowered for marker in _DUMMY_SECRET_MARKERS) or set(secret_val) <= {"*", "x", "X"}:
+        if (
+            lowered in _DUMMY_SECRET_VALUES
+            or lowered.startswith(_DUMMY_SECRET_PREFIXES)
+            or set(secret_val) <= {"*", "x", "X"}
+            # Already replaced by an earlier pass; do not count the tag as a second secret.
+            or (secret_val.startswith("[") and secret_val.endswith("]"))
+        ):
             return match.group(0)
         redacted_chars += len(secret_val)
         redaction_count += 1
-        quote = match.group(3)
-        return f"{match.group(1)}{match.group(2)}{quote}[SECRET]{quote}"
+        quote = match.group(4)
+        return f"{match.group(1)}{match.group(2)}{match.group(3)}{quote}[SECRET]{quote}"
 
     cleaned = _DB_URL_CREDS_RE.sub(_sub_db, text)
     cleaned = _BEARER_RE.sub(_sub_bearer, cleaned)

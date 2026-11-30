@@ -130,3 +130,31 @@ def test_match_goal_async_returns_not_enough_when_cloud_sanitizer_blocks():
 
     res = asyncio.run(match_goal_async(classifier, content, payload, [_goal("g1", "SSH 인증")], jev_matcher=matcher))
     assert res == (None, "NOT_ENOUGH")
+
+
+@pytest.mark.parametrize(
+    "text, secret",
+    [
+        ('설정 예시 {"CLIENT_SECRET": "q8Zr2LmV9xT4pW7nK3sD"} 를 환경 변수로 옮기세요.', "q8Zr2LmV9xT4pW7nK3sD"),
+        ("로컬 설정에서 DB_PASSWORD=G7exampleQ92V4 를 지정하고 서버를 재시작합니다.", "G7exampleQ92V4"),
+        ("'API_KEY': 'Zk29fLq7Vb3mN8xT' 값을 넣습니다.", "Zk29fLq7Vb3mN8xT"),
+    ],
+)
+def test_quoted_keys_and_values_containing_placeholder_words_are_redacted(text, secret):
+    res = sanitize_text_for_cloud(text, check_ratio=False)
+    assert secret not in res.text
+    assert "[SECRET]" in res.text
+
+
+@pytest.mark.parametrize("value", ["example", "your_api_key", "changeme", "xxxxxxxx"])
+def test_whole_placeholder_values_are_kept(value):
+    res = sanitize_text_for_cloud(f"API_KEY={value} 처럼 예시 값을 적습니다.", check_ratio=False)
+    assert value in res.text
+
+
+def test_generated_tags_are_not_counted_twice_toward_the_block_ratio():
+    text = "ACCESS_TOKEN=eyJ12345678.abcdefgh.ijklmnop 형태의 토큰을 헤더에 넣는 과정을 설명하는 문서입니다. " * 2
+    res = sanitize_text_for_cloud(text)
+    assert "eyJ12345678" not in res.text
+    assert not res.blocked
+
