@@ -1,6 +1,6 @@
 import type { SessionPause, SessionSummary } from './report-contract.cjs'
 
-export type TimelineRelation = 'RELATED' | 'UNRELATED' | 'UNCERTAIN'
+export type TimelineRelation = 'RELATED' | 'UNRELATED' | 'UNCERTAIN' | 'EXCLUDED'
 export type ActivityInterval = { startedAt: string; endedAt: string; relation: TimelineRelation }
 type Segment = { offsetMs: number; relation: TimelineRelation | 'UNAVAILABLE'; durationMs: number }
 const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/u
@@ -16,7 +16,7 @@ export function parseActivityTimeline(value: unknown): ActivityInterval[] | unde
     const start = Date.parse(startedAt)
     const end = Date.parse(endedAt)
     if (!Number.isFinite(start) || !Number.isFinite(end) || start < previousEnd || start >= end
-      || (relation !== 'RELATED' && relation !== 'UNRELATED' && relation !== 'UNCERTAIN')) return undefined
+      || (relation !== 'RELATED' && relation !== 'UNRELATED' && relation !== 'UNCERTAIN' && relation !== 'EXCLUDED')) return undefined
     intervals.push({ startedAt, endedAt, relation })
     previousEnd = end
   }
@@ -37,7 +37,7 @@ export function projectTimeline(
     start: Date.parse(interval.startedAt), end: Date.parse(interval.endedAt), relation: interval.relation,
   }))
   const segments: Segment[] = []
-  const totals = { RELATED: 0, UNRELATED: 0, UNCERTAIN: 0, UNAVAILABLE: 0 }
+  const totals = { RELATED: 0, UNRELATED: 0, UNCERTAIN: 0, EXCLUDED: 0, UNAVAILABLE: 0 }
   let elapsed = 0
   let intervalIndex = 0
   let longestMs = 0
@@ -79,7 +79,7 @@ export function projectTimeline(
   }
   addRunning(runningFrom, end)
 
-  if (totals.RELATED + totals.UNRELATED + totals.UNCERTAIN === 0) return null
+  if (totals.RELATED + totals.UNRELATED + totals.UNCERTAIN + totals.EXCLUDED === 0) return null
   const unplacedMs = accumulatedActiveMs - elapsed
   if (unplacedMs > 0) {
     segments.push({ offsetMs: elapsed, relation: 'UNAVAILABLE', durationMs: unplacedMs })
@@ -88,16 +88,18 @@ export function projectTimeline(
   return { segments, totals, longestMs }
 }
 
-/** 판단 보류와 분석 안 됨을 제외하고, 비교할 때도 화면에 표시되는 정수 비율을 쓴다. */
+/** 판단 보류·제외 사이트·분석 안 됨을 제외하고, 비교할 때도 화면에 표시되는 정수 비율을 쓴다.
+ * 제외 시간은 서버가 excludedDurationMs를 주는 버전부터 따로 센다. 없으면(구버전 서버) null로 두고 기존처럼 분석 안 됨에 포함한다. */
 export function flowOf(summary: SessionSummary, timeline: ReturnType<typeof projectTimeline> = null) {
   const related = timeline?.totals.RELATED ?? summary.relatedDurationMs
   const unrelated = timeline?.totals.UNRELATED ?? summary.unrelatedDurationMs
   const uncertain = timeline?.totals.UNCERTAIN ?? summary.uncertainDurationMs
   if (related === null || unrelated === null || uncertain === null) return null
+  const excluded = summary.excludedDurationMs === null ? null : (timeline?.totals.EXCLUDED ?? summary.excludedDurationMs)
   const judged = related + unrelated
-  const unavailable = Math.max(0, summary.accumulatedActiveMs - judged - uncertain)
+  const unavailable = Math.max(0, summary.accumulatedActiveMs - judged - uncertain - (excluded ?? 0))
   const rate = judged >= 60_000 ? Math.round((related / judged) * 100) : null
-  return { related, unrelated, uncertain, unavailable, rate }
+  return { related, unrelated, uncertain, excluded, unavailable, rate }
 }
 
 /**

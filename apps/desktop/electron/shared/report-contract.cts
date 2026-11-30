@@ -70,6 +70,8 @@ export type SessionSummary = {
   relatedDurationMs: number | null
   unrelatedDurationMs: number | null
   uncertainDurationMs: number | null
+  /** 제외 사이트에 머문 활성 시간. 구버전 서버는 주지 않아 null이다. */
+  excludedDurationMs: number | null
   extensionCount: number | null
   extendedDurationMs: number | null
   pauseCount: number | null
@@ -311,6 +313,7 @@ export function parseSessionSummary(value: unknown): SessionSummary | null {
     ...(goalFocusTimes === undefined ? {} : { goalFocusTimes }),
     unrelatedDurationMs: optionalCount(value.unrelatedDurationMs),
     uncertainDurationMs: optionalCount(value.uncertainDurationMs),
+    excludedDurationMs: optionalCount(value.excludedDurationMs),
     extensionCount: optionalCount(value.extensionCount),
     extendedDurationMs: optionalCount(value.extendedDurationMs),
     pauseCount: optionalCount(value.pauseCount),
