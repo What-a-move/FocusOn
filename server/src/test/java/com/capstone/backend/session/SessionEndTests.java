@@ -574,6 +574,53 @@ class SessionEndTests {
     assertSummary(other, "FAILED", 3);
   }
 
+  @Test
+  void targetWaitIsStoredOnExtendAndEndAndLeftOutOfActivity() throws Exception {
+    var fixture = started();
+    long id = Long.parseLong(fixture.id());
+    // 40분 전에 시작해 목표 30분에 닿은 뒤 10분을 기다린 세션이다.
+    var runningSince = java.time.Instant.now().minusSeconds(2400)
+        .truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+    jdbc.update("UPDATE learning_sessions SET status = 'AWAITING_END_CONFIRMATION', "
+        + "accumulated_active_ms = 1800000, last_resumed_at = ?, started_at = ? WHERE id = ?",
+        java.sql.Timestamp.from(runningSince), java.sql.Timestamp.from(runningSince), id);
+    mvc.perform(post("/api/v1/sessions/" + id + "/extend")
+            .header("Authorization", fixture.token())
+            .header("Idempotency-Key", UUID.randomUUID())
+            .header("If-Match-Version", fixture.version())
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"additionalDurationMs\":600000}"))
+        .andExpect(status().isOk());
+    var first = jdbc.queryForMap(
+        "SELECT started_at, ended_at FROM session_target_waits WHERE session_id = ?", id);
+    org.junit.jupiter.api.Assertions.assertEquals(runningSince.plusSeconds(1800),
+        ((java.time.OffsetDateTime) toOffset(first.get("started_at"))).toInstant());
+
+    // 연장 뒤 다시 목표에 닿아 기다리다가 끝낸다.
+    jdbc.update("UPDATE learning_sessions SET status = 'AWAITING_END_CONFIRMATION', "
+        + "accumulated_active_ms = 1800000 WHERE id = ?", id);
+    long version = sessions.findById(id).orElseThrow().getVersion();
+    mvc.perform(post("/api/v1/sessions/" + id + "/end")
+            .header("Authorization", fixture.token())
+            .header("Idempotency-Key", UUID.randomUUID())
+            .header("If-Match-Version", version).contentType(MediaType.APPLICATION_JSON)
+            .content("{\"accumulatedActiveMs\":1800000}"))
+        .andExpect(status().isOk());
+    mvc.perform(get("/api/v1/sessions/" + id + "/summary")
+            .header("Authorization", fixture.token())
+            .header("X-Device-Id", fixture.deviceId()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.waitingIntervals.length()").value(2));
+    // 일시정지 목록과 멈춤 횟수에는 넣지 않는다.
+    org.junit.jupiter.api.Assertions.assertEquals(0, jdbc.queryForObject(
+        "SELECT count(*) FROM session_pauses WHERE session_id = ?", Integer.class, id));
+  }
+
+  private static Object toOffset(Object value) {
+    return value instanceof java.sql.Timestamp stamp
+        ? stamp.toInstant().atOffset(java.time.ZoneOffset.UTC) : value;
+  }
+
   private Ended ended() throws Exception {
     var fixture = started();
     for (String type : java.util.List.of("TERMS_OF_SERVICE", "PRIVACY_POLICY", "SCREEN_ANALYSIS")) {

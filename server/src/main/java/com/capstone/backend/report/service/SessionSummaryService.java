@@ -14,6 +14,7 @@ import com.capstone.backend.report.dto.SessionSummaryResponse;
 import com.capstone.backend.report.dto.SessionSummaryResponse.ActivityInterval;
 import com.capstone.backend.report.dto.SessionSummaryResponse.GoalFocusTime;
 import com.capstone.backend.report.dto.SessionSummaryResponse.InterventionHistoryItem;
+import com.capstone.backend.report.dto.SessionSummaryResponse.WaitingInterval;
 import com.capstone.backend.report.service.InterventionReturnProjection.Alert;
 import com.capstone.backend.report.service.SessionActivityProjection.Pause;
 import com.capstone.backend.session.persistence.LearningSessionEntity;
@@ -68,12 +69,14 @@ public class SessionSummaryService {
     var timeline = activity == null ? List.<SessionActivityProjection.Interval>of()
         : activity.timeline();
     var history = history(session, timeline, stops);
+    var waiting = activityReader.waits(id).stream()
+        .map(item -> new WaitingInterval(item.from(), item.to())).toList();
     if (activity == null) {
       return new SessionSummaryResponse(session.getId().toString(),
           session.getGoalTextSnapshot(), session.getTargetDurationMs(),
           session.getAccumulatedActiveMs(), session.getStatus(), session.getStartedAt(),
           session.getEndedAt(), totals.getExtensionCount(), totals.getExtendedDurationMs(),
-          null, null, null, null, null, null, history);
+          null, null, null, null, null, null, history, waiting);
     }
     var intervals = timeline.stream()
         .map(item -> new ActivityInterval(item.startedAt(), item.endedAt(), item.relation()))
@@ -85,7 +88,8 @@ public class SessionSummaryService {
         activity.durations().get(Relation.UNRELATED),
         activity.durations().get(Relation.UNCERTAIN),
         activity.durations().get(Relation.EXCLUDED), intervals,
-        goalFocusTimes(session, principal.userId(), activity.matchedMsByGoal()), history);
+        goalFocusTimes(session, principal.userId(), activity.matchedMsByGoal()), history,
+        waiting);
   }
 
   /**

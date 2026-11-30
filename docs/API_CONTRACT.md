@@ -393,6 +393,7 @@ GET /api/v1/learning-summaries?cursor=&limit=
 
 `GET /api/v1/sessions/{sessionId}/summary` 응답 필드는 다음과 같다(2026-11-02 확정). 제목 필드만 `goalSnapshot`이다. 필수: `sessionId`, `goalSnapshot`, `targetDurationMs`, `accumulatedActiveMs`. 선택(없으면 화면에 `기록 없음`): `status`(`ENDED`·`ABANDONED`), `startedAt`, `endedAt`, `totalPausedMs`, `pauseCount`, `autoPauseCount`, `autoPauseReasons[]`, `relatedDurationMs`, `unrelatedDurationMs`, `uncertainDurationMs`, `excludedDurationMs`, `extensionCount`, `extendedDurationMs`, `interventionCount`.
 
+- #477 구현: `waitingIntervals: [{startedAt, endedAt}]`는 목표 시간에 닿은 뒤 연장하거나 종료하기까지 기다린 구간이다. 항상 배열이며 없으면 빈 배열이다. 이 구간은 활동 시간이 아니므로 판정별 시간·`activityTimeline`·할 일별 시간·누적 패턴에서 빠진다. 일시정지 목록(`/pauses`)과 멈춤 횟수에는 넣지 않는다. 시작은 해당 실행 구간의 확정 활동 시간이 끝난 시각이다. 이 기능 배포 전에 지나간 대기는 구간이 없고, 응답하지 않는 구버전 서버도 같다.
 - #417 구현: `relatedDurationMs`·`unrelatedDurationMs`·`uncertainDurationMs`와 선택 `activityTimeline: [{startedAt, endedAt, relation}]`, `goalFocusTimes: [{goalId, goalTextSnapshot, matchedActiveMs}]`를 돌려준다. 분석 기록이 없는 회차는 판정별 시간과 `activityTimeline`·`goalFocusTimes`를 생략한다.
   - 한 판정은 다음 관측·멈춤·종료까지 이어진다(클라이언트는 화면이 바뀔 때만 관측을 보낸다). 순서가 밀린 관측은 쓰지 않는다.
   - `excludedDurationMs`는 서버에 `EXCLUDED / SKIPPED`로 확정된 활성 시간이다. 분석 기록이 있고 제외 시간이 없으면 0이다. 해당 구간은 `activityTimeline`에서 `relation: EXCLUDED`로 반환한다.

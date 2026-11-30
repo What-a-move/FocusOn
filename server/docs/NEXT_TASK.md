@@ -1,5 +1,10 @@
 # Backend 다음 작업
 
+## Issue #477 목표 도달 뒤 대기 구간 (2026-11-30)
+
+- Desktop: `projectTimeline`에서 `waitingIntervals`를 일시정지처럼 제외한다. 배포 뒤 연장한 회차로 리포트 합계와 흐름 위치를 확인한다.
+- 다음 마이그레이션은 V42부터.
+
 ## Issue #437 연결 코드 남은 초 (2026-11-30)
 
 - Desktop: 요청 시작 시점의 단조 시계 + `expiresInSeconds`로 만료 표시(응답 지연만큼 보수적). 문서 오너: Notion 연결 코드 발급 응답에 필드 추가.
