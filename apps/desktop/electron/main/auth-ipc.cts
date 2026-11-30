@@ -23,6 +23,13 @@ export function isTrustedAuthSender(
   return isAllowedNavigation(event.senderFrame.url, rendererUrl)
 }
 
+const DEMO_TICKET = /^[A-Za-z0-9_-]{20,128}$/u
+
+/** 시연 시작은 인자가 없거나, 시연 코드(1회용 행사 티켓) 문자열 하나만 받는다. */
+export function isValidDemoArgs(args: unknown[]): boolean {
+  return args.length === 0 || (args.length === 1 && typeof args[0] === 'string' && DEMO_TICKET.test(args[0]))
+}
+
 export function isValidAuthRequest(
   event: Pick<IpcMainInvokeEvent, 'sender' | 'senderFrame'>,
   args: unknown[],
@@ -95,7 +102,7 @@ export function registerAuthIpc(
   store: AuthSessionStore,
   oauthFlow: Pick<GoogleOAuthFlow, 'start' | 'dispose'> | null = null,
   authService: AuthService | null = null,
-  startDemo?: () => Promise<IpcResult<{ started: true }>>,
+  startDemo?: (ticket?: string) => Promise<IpcResult<{ started: true }>>,
 ): void {
   function accepts(event: IpcMainInvokeEvent, args: unknown[]): boolean {
     return isValidAuthRequest(event, args, getMainWindow(), rendererUrl)
@@ -128,11 +135,13 @@ export function registerAuthIpc(
   })
 
   ipcMain.handle(AUTH_CHANNELS.startDemo, async (event, ...args: unknown[]) => {
-    if (!accepts(event, args) || !startDemo || demoStarting) return INVALID_REQUEST
+    // 시연 코드(1회용 행사 티켓)는 선택 인자 하나다. 형식이 다르면 서버로 보내지 않는다.
+    if (!isValidDemoArgs(args) || !accepts(event, []) || !startDemo || demoStarting) return INVALID_REQUEST
+    const ticket = args[0] as string | undefined
     demoStarting = true
     try {
       await authService?.ready()
-      return await startDemo()
+      return await startDemo(ticket)
     } catch {
       return { success: false, error: { code: 'LOCAL_APP_ERROR', retryable: true } }
     } finally {

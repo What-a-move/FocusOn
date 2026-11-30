@@ -116,6 +116,10 @@ a.fo-button { display: inline-flex; align-items: center; justify-content: center
 .fo-auth-sub { margin: 16px 0 0; color: var(--fo-muted); font-size: clamp(17px, 1.6vw, 20px); line-height: 1.6; }
 .fo-google-button { display: flex; align-items: center; justify-content: center; gap: 10px; width: min(100%, 420px); height: 62px; margin-top: 40px; border: 1.5px solid var(--fo-ghost-edge); border-radius: 16px; background: var(--fo-surface); color: var(--fo-ink); box-shadow: 0 4px 0 var(--fo-ghost-edge); font-size: 18px; font-weight: 700; cursor: pointer; transition: transform .12s, box-shadow .12s, background .2s; }
 .fo-auth-actions { display: flex; justify-content: center; gap: 12px; width: min(100%, 420px); }
+.fo-demo-code { display: flex; flex-direction: column; gap: 12px; width: min(100%, 420px); margin-top: 40px; }
+.fo-demo-code input { height: 56px; padding: 0 18px; border: 1.5px solid var(--fo-ghost-edge); border-radius: 14px; background: var(--fo-surface); color: var(--fo-ink); font-size: 16px; font-family: ui-monospace, SFMono-Regular, monospace; }
+.fo-demo-code input:focus { outline: none; border-color: var(--fo-ink); }
+.fo-demo-code .fo-google-button { margin-top: 0; }
 .fo-google-button:hover:not(:disabled) { background: var(--fo-field); }
 .fo-google-button:active:not(:disabled) { transform: translateY(4px); box-shadow: none; }
 .fo-google-button:disabled { cursor: not-allowed; opacity: .7; }
