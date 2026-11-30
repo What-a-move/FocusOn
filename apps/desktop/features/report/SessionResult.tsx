@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import Link from 'next/link'
 import { firstOffTaskAt, pauseTimelinePositions, sessionResultApi, type LearningSummary, type OffTaskReport, type OffTaskShare, type SessionPause, type SessionSummary } from '../../shared/api/session-result-api'
-import { flowOf, projectTimeline } from '../../electron/shared/report-timeline'
+import { flowOf, pauseRecord, projectTimeline } from '../../electron/shared/report-timeline'
 import { errorText } from '../../shared/lib/error-text'
 import '../../shared/styles/onboarding-window.css'
 import './session-result.css'
@@ -162,10 +162,16 @@ function ResultBody({ step, summary, learning, noLearning, shownMinutes, shownSe
   const started = summary.startedAt ? new Date(summary.startedAt) : null
   const today = started !== null && started.toDateString() === new Date().toDateString()
   const extended = summary.extensionCount && summary.extendedDurationMs ? ` · ${minutes(summary.extendedDurationMs)}분 연장` : ''
-  const autoPause = summary.autoPauseCount === null ? null
-    : summary.autoPauseCount === 0 ? '없음'
-      : `${summary.autoPauseCount}회${summary.autoPauseReasons.length ? ` · ${[...new Set(summary.autoPauseReasons.map((reason) => AUTO_PAUSE_LABEL[reason] ?? '시스템'))].join(', ')}` : ''}`
-  const pause = summary.pauseCount === null ? null : `${summary.pauseCount}회${summary.totalPausedMs !== null ? ` · ${minutes(summary.totalPausedMs)}분` : ''}`
+  // 서버 요약에 멈춤 값이 없으면 일시정지 목록으로 센다(목록을 못 받으면 '기록 없음').
+  const counted = Array.isArray(pauses) ? pauseRecord(pauses, summary.endedAt) : null
+  const autoPauseCount = summary.autoPauseCount ?? counted?.autoPauseCount ?? null
+  const autoPauseReasons = summary.autoPauseCount !== null ? summary.autoPauseReasons : counted?.autoReasons ?? []
+  const pauseCount = summary.pauseCount ?? counted?.pauseCount ?? null
+  const totalPausedMs = summary.pauseCount !== null ? summary.totalPausedMs : counted?.totalPausedMs ?? null
+  const autoPause = autoPauseCount === null ? null
+    : autoPauseCount === 0 ? '없음'
+      : `${autoPauseCount}회${autoPauseReasons.length ? ` · ${[...new Set(autoPauseReasons.map((reason) => AUTO_PAUSE_LABEL[reason] ?? '시스템'))].join(', ')}` : ''}`
+  const pause = pauseCount === null ? null : pauseCount === 0 ? '없음' : `${pauseCount}회${totalPausedMs !== null ? ` · ${minutes(totalPausedMs)}분` : ''}`
   const meta: Array<[string, string | null]> = [
     ['시간', summary.startedAt && summary.endedAt ? `${timeFormat.format(new Date(summary.startedAt))} – ${timeFormat.format(new Date(summary.endedAt))}` : null],
     ['멈춤', pause],

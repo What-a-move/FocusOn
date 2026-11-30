@@ -99,3 +99,21 @@ export function flowOf(summary: SessionSummary, timeline: ReturnType<typeof proj
   const rate = judged >= 60_000 ? Math.round((related / judged) * 100) : null
   return { related, unrelated, uncertain, unavailable, rate }
 }
+
+/**
+ * 회차 요약은 멈춤 횟수·시간을 주지 않으므로 일시정지 목록으로 센다. 직접 멈춘 것(USER)의 횟수·시간과 자동 멈춤 사유를 나누고,
+ * 재개 없이 끝난 멈춤은 종료 시각까지로 본다.
+ */
+export function pauseRecord(pauses: SessionPause[], endedAt: string | null) {
+  const end = endedAt ? Date.parse(endedAt) : NaN
+  let pauseCount = 0
+  let totalPausedMs = 0
+  const autoReasons: string[] = []
+  for (const { pausedAt, resumedAt, pauseReason } of pauses) {
+    if (pauseReason !== 'USER') { autoReasons.push(pauseReason); continue }
+    const to = resumedAt ? Date.parse(resumedAt) : end
+    pauseCount += 1
+    if (Number.isFinite(to)) totalPausedMs += Math.max(0, to - Date.parse(pausedAt))
+  }
+  return { pauseCount, totalPausedMs, autoPauseCount: autoReasons.length, autoReasons }
+}

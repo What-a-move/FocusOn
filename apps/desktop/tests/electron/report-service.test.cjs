@@ -364,3 +364,14 @@ test('여러 할 일의 개수는 선택 필드로 읽고 예전 노트 카드�
   assert.deepEqual(parsed.items.map((item) => item.goalCount), [undefined, 1, 3, undefined, undefined, undefined])
   assert(parsed.items.every((item) => item.goalText === note.goalSnapshot))
 })
+
+test('멈춤 기록은 일시정지 목록에서 직접 멈춤 횟수·시간과 자동 멈춤 사유를 센다', () => {
+  const { pauseRecord } = require('../../dist-electron/shared/report-timeline.js')
+  const pauses = [
+    { pausedAt: '2026-11-30T02:21:01Z', resumedAt: '2026-11-30T02:22:14Z', pauseReason: 'USER' },
+    { pausedAt: '2026-11-30T02:22:30Z', resumedAt: '2026-11-30T02:22:40Z', pauseReason: 'APP_RESTART' },
+    { pausedAt: '2026-11-30T02:23:00Z', resumedAt: null, pauseReason: 'USER' },
+  ]
+  assert.deepEqual(pauseRecord(pauses, '2026-11-30T02:23:30Z'), { pauseCount: 2, totalPausedMs: 103_000, autoPauseCount: 1, autoReasons: ['APP_RESTART'] })
+  assert.deepEqual(pauseRecord([], null), { pauseCount: 0, totalPausedMs: 0, autoPauseCount: 0, autoReasons: [] })
+})
