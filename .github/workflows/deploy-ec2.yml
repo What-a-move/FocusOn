@@ -1,9 +1,10 @@
 name: Deploy EC2
 
-# main에 머지되면 바뀐 영역(server/AI)만 EC2에 배포한다.
+# dev에 머지되면 바뀐 영역(server/AI)만 EC2에 배포한다.
+# 운영을 main으로 옮길 때는 branches와 DEPLOY_BRANCH를 main으로 바꾼다.
 on:
   push:
-    branches: [main]
+    branches: [dev]
     paths:
       - "server/**"
       - "AI/**"
@@ -25,6 +26,9 @@ concurrency:
 
 permissions:
   contents: read
+
+env:
+  DEPLOY_BRANCH: dev
 
 jobs:
   deploy:
@@ -75,7 +79,7 @@ jobs:
         run: |
           # 스크립트는 이 커밋의 것을 넘겨 실행한다. 대상 목록은 위 단계가 정한 고정 값이다.
           ssh -i ~/.ssh/ec2.pem -o ServerAliveInterval=30 "$EC2_USER@$EC2_HOST" \
-            "bash -s -- $TARGETS" < server/scripts/deploy_ec2.sh
+            "DEPLOY_BRANCH=$DEPLOY_BRANCH bash -s -- $TARGETS" < server/scripts/deploy_ec2.sh
 
       - name: 외부 health 확인
         if: steps.targets.outputs.targets != ''
