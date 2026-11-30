@@ -1,5 +1,11 @@
 # AI 작업 컨텍스트
 
+## 2026-11-30 topic-bank 방식 코드 정리 (#459)
+
+- #377 병합 뒤 서버와 CI에서 쓰지 않는 topic-bank 매칭 코드(`topic_bank.py`, `topic_family.py`, `task_evidence.py`, `model/topic-bank.json`, `manifest.json`의 `topicBankSHA256`)를 지웠다. 기존 방식 평가 스크립트(`evaluation/build_topic_bank.py`, `evaluation/tech_family/`)도 함께 지웠다. 공부/딴짓 판정에 쓰는 `evidence.py`, `discovery.py`는 유지한다.
+- 기존 방식 재현: #377 병합 직전 dev 커밋 `b6d9a2f`에서 실행한다 (`git checkout b6d9a2f -- AI`). [기존 평가 보고서](https://github.com/What-a-move/FocusOn/blob/b6d9a2f/AI/evaluation/tech_family/REPORT.md)
+- 테스트는 `AI/tests/conftest.py`가 화면 전송을 꺼서, `AI/.env`에 TypeSafe 키가 있어도 실제 TypeSafe를 부르지 않는다. AI 테스트 512개 통과.
+
 ## 2026-11-26 목표 보조 지연·중복·문구 개선
 
 - `CLEAR`·`NEEDS_SUGGESTION`·`NEEDS_SELECTION` 경로의 2차 JEV 사후 검증(`verify_generated`)과 후보별 `repair` 루프를 제거해, 1차 JEV 1회 + Claude 1회 생성으로 완료되도록 개선했다. 2차 JEV의 `preserves_user_intent`가 추천(좁히기)·분할(쪼개기)·프로필 확장과 충돌해 `NEEDS_QUESTION`으로 강등되던 문제와 6~9.8초 지연을 해소했다.
@@ -10,7 +16,8 @@
 
 ## #29 화면 분석 근거 응답
 
-- AI 내부 분석 응답에 `reviewEvidence`를 추가했다. 매칭된 할 일과 정제 본문에 모두 나타나는 고정 공부 주제 라벨을 최대 1개 제공한다. [내부 계약](api_spec.md)
+- AI 내부 분석 응답은 매칭된 할 일과 정제 본문에서 확인한 학습 개념을 최대 1개 제공한다. [내부 계약](api_spec.md)
+- #462에서는 영문 문서·코드에서 확인한 구체적인 기술 이름을 근거로 쓸 수 있게 했다. JEV는 구현에 필요한 정확한 API·구성 요소·동작을 설명하는 문서를 할 일 학습으로 평가한다. 실제 E5·JEV를 사용한 내부 분석 API에서 합성 JWT 메모와 문서가 각각 `JwtAuthenticationFilter`와 `JwtDecoder`를 반환했고 인접한 폼 로그인은 보류했다. AI 테스트 520개와 하위 테스트 27개, 기존 백엔드 근거 저장·종료 통합 테스트 3개를 통과했다.
 - AI 테스트 451개와 하위 테스트 27개가 통과했다. 실제 E5를 사용한 분석 API 검증에서 React DOM은 근거 1개를 반환했고 React 탭 제목과 SQL `FAR`는 빈 배열을 반환했다.
 
 ## 2026-11-26 encoder tokenizer 경고 (#361)
@@ -27,8 +34,8 @@
 
 ## 2026-11-25 기술 계열 오프라인 평가
 
-- 기존 할 일 매칭에 기술 계열 FAR만 보충했다. 기존 51/660에서 600/660으로 증가했고, 세부 할 일 정답은 두 경우 모두 116/159였다. 같은 기술의 잘못된 FAR 6건은 Express 화면 2개였다. [결과와 재현](../evaluation/tech_family/REPORT.md#세부-할-일-매칭과-기술-계열-far-결합)
-- 01~05에서 기준을 고정하고 06·07을 채점했다. 기존 → 실험 기준 다른 기술 FAR 51/660 → 636/660, 세부 할 일 정답 116/159 → 65/164였다. [결과 및 재현](../evaluation/tech_family/REPORT.md)
+- 기존 할 일 매칭에 기술 계열 FAR만 보충했다. 기존 51/660에서 600/660으로 증가했고, 세부 할 일 정답은 두 경우 모두 116/159였다. 같은 기술의 잘못된 FAR 6건은 Express 화면 2개였다. [결과와 재현](https://github.com/What-a-move/FocusOn/blob/b6d9a2f/AI/evaluation/tech_family/REPORT.md#세부-할-일-매칭과-기술-계열-far-결합)
+- 01~05에서 기준을 고정하고 06·07을 채점했다. 기존 → 실험 기준 다른 기술 FAR 51/660 → 636/660, 세부 할 일 정답 116/159 → 65/164였다. [결과 및 재현](https://github.com/What-a-move/FocusOn/blob/b6d9a2f/AI/evaluation/tech_family/REPORT.md)
 
 ## 2026-11-25 DR-031 할 일 매칭 주제 목록 대조
 

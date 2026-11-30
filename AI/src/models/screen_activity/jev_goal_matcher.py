@@ -115,16 +115,20 @@ def build_goal_match_questions(goals: Sequence[Any], *, metadata_only: bool = Fa
         else:
             instructions = (
                 f"Determine whether the screen content directly studies or practices the goal "
-                f"'{goal.text}' (goal_id={goal.goal_id})."
+                f"'{goal.text}' (goal_id={goal.goal_id}). For an implementation goal, assess "
+                "whether the screen explains how the specific behavior or component works, "
+                "even if it is reference documentation and does not show the user's own code."
             )
             criteria = {
                 "true": (
                     "The screen directly addresses the specific topic, concept, or operation "
-                    "of this goal."
+                    "of this goal. Reference documentation for the exact API, component, "
+                    "or execution flow needed to implement the goal is direct study."
                 ),
                 "false": (
                     "The screen is about a different subtopic, a neighbouring technology in the "
-                    "same broad domain, or lacks sufficient context."
+                    "same broad domain, or lacks sufficient context. A shared framework or "
+                    "a passing mention of the technology alone is insufficient."
                 ),
             }
         questions[f"match_{goal.goal_id}"] = Noul(instructions=instructions, criteria=criteria)

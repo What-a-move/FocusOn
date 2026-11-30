@@ -9,7 +9,6 @@ from fastapi.testclient import TestClient
 from AI.src.main import create_app
 from AI.src.models.screen_activity.activity import model_result
 from AI.src.models.screen_activity.jev_goal_matcher import JevGoalMatchResult
-from AI.src.models.screen_activity.topic_bank import TopicBank
 
 KEY = "local-test-key-only-0123456789abcdef"
 PATH = "/internal/v1/analysis-runs"
@@ -30,13 +29,12 @@ def other_topic(similarity):
 
 
 class FixedScores:
-    def __init__(self, scores=(.9, .05, .05), similarities=None, bank=((0., 0., 1.),), passage=None):
+    def __init__(self, scores=(.9, .05, .05), similarities=None, passage=None):
         self.scores = scores
         self.inputs = []
         self.encoder = self
         self.similarities = similarities or {}
         self.embeddings = []
-        self.topic_bank = TopicBank(bank, bank)
         self.passage = passage or (lambda text: np.array([1., 0., 0.]))
 
     def predict(self, payloads):
@@ -375,6 +373,41 @@ def test_matching_failure_keeps_activity_decision(payload):
         "RELATED", None, "NOT_ENOUGH")
 
 
+@pytest.mark.parametrize(("source", "body", "jev_score", "concept"), [
+    ("DESKTOP_APP_OCR", "JwtAuthenticationFilter reads the bearer token from the request. "
+     "The verified identity is attached to the security context before the chain continues.",
+     .95, "JwtAuthenticationFilter"),
+    ("CHROME_DOM", "JwtDecoder verifies the bearer token signature and expiry. "
+     "The resource server turns valid claims into authenticated authorities before the handler.",
+     .87, "JwtDecoder"),
+    ("CHROME_DOM", "JwtDecoder verifies the bearer token signature and expiry. "
+     "The resource server turns valid claims into authenticated authorities before the handler.",
+     .22, None),
+])
+def test_jwt_study_returns_distinct_evidence_only_after_confirmed_goal_match(
+    payload, source, body, jev_score, concept,
+):
+    goal = "Spring Security JWT 필터 구현"
+    payload["goal"].update(text=goal, goalProfile={
+        "mainTopic": "JWT 토큰 처리",
+        "purpose": "IMPLEMENTATION",
+        "coreTopics": ["필터 체인 설정", "서명 검증"],
+    })
+    payload["context"]["contentSource"] = source
+    payload["request"].update(contentSource=source, goalSnapshot=goal, contentPayload={"text": body})
+    payload["request"]["metadata"]["appName"] = "Preview" if source == "DESKTOP_APP_OCR" else "Google Chrome"
+    model = FixedScores(similarities={goal: .87})
+    jev = FixedJev({"goal-demo": jev_score})
+    with TestClient(create_app(api_key=KEY, classifier_factory=lambda: model,
+                               jev_goal_matcher_factory=lambda: jev)) as client:
+        response = client.post(PATH, json=payload, headers=HEADERS)
+    assert response.status_code == 200
+    result = response.json()
+    assert result["decision"] == "RELATED"
+    assert result["matchStatus"] == ("MATCHED" if concept else "NOT_ENOUGH")
+    assert result["reviewEvidence"] == ([{"conceptLabel": concept, "evidenceType": "CONCEPT"}] if concept else [])
+
+
 def test_versioned_goals_can_include_matching_legacy_snapshot(payload):
     request = payload["request"]
     request.update(goalVersion=1, goals=[
@@ -465,10 +498,11 @@ def test_family_name_only_cannot_confirm_specific_task_from_metadata(payload):
     request["metadata"]["pageTitle"] = "React 공식 문서"
     request.pop("contentPayload")
     model = FixedScores(similarities={"React Context로 전역 상태 공유하기": .94})
-    vectors = [task_vector(.95)] * 3
-    model.topic_bank = TopicBank(vectors, vectors, ["React"] * 3)
+    # A generic title: E5 is close, but JEV does not confirm the specific task.
+    jev = FixedJev({"goal-demo": 0.20})
 
-    with TestClient(create_app(api_key=KEY, classifier_factory=lambda: model)) as client:
+    with TestClient(create_app(api_key=KEY, classifier_factory=lambda: model,
+                               jev_goal_matcher_factory=lambda: jev)) as client:
         response = client.post(PATH, json=payload, headers=HEADERS)
 
     assert response.status_code == 200

@@ -1723,4 +1723,32 @@ class AnalysisApiTests {
 
   private record Fixture(LoginResponse login, FocusOnPrincipal principal, long sessionId,
       long goalId) {}
+
+  @Test
+  void summarySeparatesExcludedFromUnobservedAndPrivacyBlockedTime() throws Exception {
+    Instant start = Instant.now().minusSeconds(120).truncatedTo(ChronoUnit.MILLIS);
+    var f = fixture(start);
+    assertEquals(Relation.EXCLUDED, analyze(f,
+        ordered(ContentSource.CHROME_DOM, 1, 1L, start.plusSeconds(10), GuardStatus.EXCLUDED))
+        .relation());
+    assertEquals(Relation.PRIVACY_BLOCKED, analyze(f, ordered(ContentSource.CHROME_DOM, 2, 2L,
+        start.plusSeconds(40), GuardStatus.PRIVACY_BLOCKED)).relation());
+    Instant end = start.plusSeconds(60);
+    tx.executeWithoutResult(ignored -> sessions.findById(f.sessionId()).orElseThrow()
+        .end(end, 60_000));
+
+    mvc.perform(get("/api/v1/sessions/" + f.sessionId() + "/summary")
+            .header("Authorization", "Bearer " + f.login().accessToken()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.excludedDurationMs").value(30_000))
+        .andExpect(jsonPath("$.data.relatedDurationMs").value(0))
+        .andExpect(jsonPath("$.data.unrelatedDurationMs").value(0))
+        .andExpect(jsonPath("$.data.uncertainDurationMs").value(0))
+        .andExpect(jsonPath("$.data.activityTimeline.length()").value(1))
+        .andExpect(jsonPath("$.data.activityTimeline[0].relation").value("EXCLUDED"))
+        .andExpect(jsonPath("$.data.activityTimeline[0].startedAt")
+            .value(start.plusSeconds(10).toString()))
+        .andExpect(jsonPath("$.data.activityTimeline[0].endedAt")
+            .value(start.plusSeconds(40).toString()));
+  }
 }

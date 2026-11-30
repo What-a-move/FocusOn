@@ -5,6 +5,7 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { dashboardApi, dayKey, monthKey, type DailySession } from '../../shared/api/dashboard-api'
 import type { DailyFlow, DailyReport } from '../../electron/shared/report-contract.cjs'
+import { formatFlowDuration } from '../../electron/shared/report-timeline'
 import { LoadError, SettingsShell } from '../../shared/ui/SettingsShell'
 import type { PatternRange } from '../../electron/shared/report-patterns.cjs'
 import { RecordPatterns } from './RecordPatterns'
@@ -240,7 +241,7 @@ function DayFlow({ flow }: { flow: DailyFlow }) {
       flow[key] > 0 && <span key={key} data-part={key} style={{ flexGrow: flow[key] }} />,
     )}</div>
     <ul>{FLOW_PARTS.map(([key, label]) => <li key={key}>
-      <i data-part={key} aria-hidden="true" />{label} <b>{flow[key] > 0 && flow[key] < 60_000 ? '1분 미만' : minutesText(Math.floor(flow[key] / 60_000))}</b>
+      <i data-part={key} aria-hidden="true" />{label} <b>{formatFlowDuration(flow[key])}</b>
     </li>)}</ul>
   </section>
 }
