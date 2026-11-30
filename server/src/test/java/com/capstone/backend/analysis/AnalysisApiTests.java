@@ -711,6 +711,100 @@ class AnalysisApiTests {
     assertLateEvidenceFeedsSummary(f);
   }
 
+  @ParameterizedTest
+  @ValueSource(strings = {"SAME", "EXPIRED_LEASE", "EXTENSION", "DESKTOP", "NONE"})
+  void lateExtensionEvidenceUsesTheEndingForeground(String endingObserver) throws Exception {
+    var f = fixture();
+    var linked = pairing.claim(new ClaimRequest(pairing.issue(f.principal()).codeDisplay(),
+        "late-evidence-" + UUID.randomUUID()), "127.0.0.154");
+    String contextId = putLateEvidenceForeground(f, 1, "EXTENSION");
+    String body = """
+        {"clientRunId":"%s","contentSource":"CHROME_DOM","observedAt":"%s","sequence":1,
+         "observationSequence":1,"observationContextId":"%s",
+         "metadata":{"urlHost":"example.com"},"contentPayload":{"text":"synthetic body"}}
+        """.formatted(UUID.randomUUID(), Instant.now(), contextId);
+    try (var executor = Executors.newSingleThreadExecutor()) {
+      var arrived = new CountDownLatch(1);
+      var release = new CountDownLatch(1);
+      when(ai.analyze(any(), any(), anyLong())).thenAnswer(invocation -> {
+        arrived.countDown();
+        assertTrue(release.await(10, TimeUnit.SECONDS));
+        return withEvidence(f.goalId(), "late Spring concept");
+      });
+      var late = executor.submit(() -> mvc.perform(post(path(f.sessionId()))
+              .header("Authorization", "Bearer " + linked.accessToken())
+              .header("X-Device-Id", linked.device().deviceId())
+              .contentType(MediaType.APPLICATION_JSON).content(body))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.data.relation").value("UNCERTAIN"))
+          .andExpect(jsonPath("$.data.reviewEvidence").doesNotExist()));
+      try {
+        assertTrue(arrived.await(10, TimeUnit.SECONDS));
+        if ("EXPIRED_LEASE".equals(endingObserver)) {
+          assertEquals(1, jdbc.update(
+              "UPDATE session_observation_contexts SET valid_until = created_at WHERE id = ?",
+              Long.parseLong(contextId)));
+        } else if (!"SAME".equals(endingObserver)) {
+          putLateEvidenceForeground(f, 2, endingObserver);
+        }
+        endForLateEvidence(f, 0);
+      } finally {
+        release.countDown();
+      }
+      late.get(10, TimeUnit.SECONDS);
+    }
+    if ("SAME".equals(endingObserver) || "EXPIRED_LEASE".equals(endingObserver)) {
+      assertLateEvidenceFeedsSummary(f);
+    } else {
+      assertTrue(evidenceOf(f.sessionId()).isEmpty());
+    }
+  }
+
+  @Test
+  void lateEvidenceWithoutContextCannotBypassObservationStop() throws Exception {
+    var f = fixture();
+    var request = request(null);
+    var prepared = store.prepare(f.principal(), f.sessionId(), request);
+    putLateEvidenceForeground(f, 1, "NONE");
+    endForLateEvidence(f, 0);
+
+    var result = store.complete(f.principal(), prepared, request,
+        withEvidence(f.goalId(), "discarded legacy concept"));
+    assertEquals(Relation.UNCERTAIN, result.relation());
+    assertTrue(evidenceOf(f.sessionId()).isEmpty());
+  }
+
+  @Test
+  void lateLegacyEvidenceAfterResumeIgnoresThePreviousRunForeground() throws Exception {
+    var f = fixture();
+    putLateEvidenceForeground(f, 1, "NONE");
+    tx.executeWithoutResult(status -> sessions.findById(f.sessionId()).orElseThrow()
+        .pause(SessionStatus.PAUSED, "USER", 0));
+    tx.executeWithoutResult(status -> sessions.findById(f.sessionId()).orElseThrow()
+        .resume(Instant.now()));
+    var request = request(null);
+    var prepared = store.prepare(f.principal(), f.sessionId(), request);
+    endForLateEvidence(f, 0);
+
+    var result = store.complete(f.principal(), prepared, request,
+        withEvidence(f.goalId(), "late Spring concept"));
+    assertEquals(Relation.UNCERTAIN, result.relation());
+    assertLateEvidenceFeedsSummary(f);
+  }
+
+  private String putLateEvidenceForeground(Fixture f, long sequence, String observer)
+      throws Exception {
+    var response = mvc.perform(put("/api/v1/sessions/" + f.sessionId() + "/observation-context")
+            .header("Authorization", "Bearer " + f.login().accessToken())
+            .header("X-Device-Id", f.login().device().deviceId())
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("""
+                {"clientContextId":"%s","foregroundSequence":%s,"observer":"%s"}
+                """.formatted(UUID.randomUUID(), sequence, observer)))
+        .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+    return json.readTree(response).path("data").path("observationContextId").asString();
+  }
+
   @Test
   void endingAfterTargetReachedAcceptsEvidenceFromTheSameRun() throws Exception {
     var f = fixture();
