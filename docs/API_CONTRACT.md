@@ -113,7 +113,7 @@ DELETE /api/v1/extension-pairings/{extensionDeviceId}
 - `POST /auth/refresh`는 Bearer 없이 `{refreshToken}`으로 인증하고 `200 data.{accessToken,refreshToken,accessTokenExpiresAt}`을 반환한다.
 - 갱신 성공마다 기존 token은 즉시 ROTATED이고 새 token·family의 만료는 현재부터 30일로 연장한다. 앱을 계속 사용해 유효 갱신이 이어지면 유지되며, 30일간 갱신하지 않으면 재로그인이 필요하다.
 - 누락·빈 값·미확인·만료는 401 AUTH_RELOGIN_REQUIRED, ROTATED/REVOKED 재사용은 401 AUTH_TOKEN_REUSE_DETECTED와 해당 family 폐기다. 폐기는 오류 응답 전에 commit한다.
-- 공개 refresh IP 보호는 300회/10분, 유효 token의 userId+deviceId는 일반 인증 60회/분 한도를 공유한다. 공개/인증 한도 공간은 분리한다.
+- 공개 refresh IP 보호는 300회/10분, 유효 token의 userId+deviceId는 일반 인증 180회/분(#495) 한도를 공유한다. 공개/인증 한도 공간은 분리한다.
 - `POST /auth/logout`은 현재 활성 Desktop Bearer를 사용하고 204 빈 본문이다. 해당 Desktop과 연결 Extension을 폐기하며 다른 Desktop은 유지한다. Extension의 직접 logout은 허용하지 않고 unlink 계약을 사용한다.
 - 사용자→family 순서의 잠금으로 rotation·logout·재로그인을 직렬화한다. Client single-flight와 원 요청 1회 재시도를 유지하며 token 재전송 grace는 없다.
 - #59 구현·QA 기록은 `server/docs/features/auth-lifecycle-*`를 따른다. 30일 연장·한도 세부값은 사용자가 승인한 최신 결정이며 이번 작업에서 Notion 원문은 수정하지 않았다.
@@ -219,7 +219,7 @@ PUT /api/v1/users/me/analysis-excluded-domains
 
 Desktop은 읽은 `currentVersion`을 `PUT /api/v1/users/me/consents/{consentType}`의 `consentVersion`으로 그대로 보낸다. 이전 초안의 `type`, `agreed`, `version`, `agreedAt`은 사용하지 않는다. Frontend의 임시 fallback이 있어도 서버가 `currentVersion`을 생략해도 된다는 뜻은 아니다.
 
-Extension 연결 화면의 readiness 조회는 3초 간격, 연결 코드의 5분 수명 동안 최대 약 100회다. 기본 약 20회/분이므로 일반 인증 한도 60회/분 안에 들어간다. 다른 API와 재시도까지 같은 사용자·기기 한도를 공유하므로 중복 polling을 막고, 완료·만료·화면 이탈 시 중단하며 429에서는 `Retry-After`를 따른다.
+Extension 연결 화면의 readiness 조회는 3초 간격, 연결 코드의 5분 수명 동안 최대 약 100회다. 기본 약 20회/분이므로 일반 인증 한도 180회/분(#495) 안에 들어간다. 다른 API와 재시도까지 같은 사용자·기기 한도를 공유하므로 중복 polling을 막고, 완료·만료·화면 이탈 시 중단하며 429에서는 `Retry-After`를 따른다.
 
 ### 목표
 
@@ -519,11 +519,11 @@ GET /api/v1/learning-summaries?cursor=&limit=
 | 대상 | 기준 | 제한 |
 | --- | --- | --- |
 | Google 로그인 교환 | IP + installationId | 10분당 5회 |
-| Refresh Token 갱신 | IP 보호 + 유효 token의 userId/deviceId | IP 10분당 300회 + 일반 인증 분당 60회 공유 |
+| Refresh Token 갱신 | IP 보호 + 유효 token의 userId/deviceId | IP 10분당 300회 + 일반 인증 분당 180회 공유 |
 | 연결 코드 발급 | userId + Desktop deviceId | 10분당 3회 |
 | 연결 코드 입력 | IP + Extension installationId | 10분당 10회 |
-| 분석 요청 | sessionId + deviceId | 분당 8회 |
-| 일반 인증 API | userId + deviceId | 분당 60회 |
+| 분석 요청 | sessionId + deviceId | 분당 20회 |
+| 일반 인증 API | userId + deviceId | 분당 180회 |
 
 ## 공통 오류 코드
 

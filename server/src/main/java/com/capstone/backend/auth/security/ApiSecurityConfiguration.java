@@ -134,7 +134,7 @@ public class ApiSecurityConfiguration {
         DeviceHeaderValidator.require(request.getHeader("X-Device-Id"), principal);
       }
       limits.check("api:" + principal.userId() + ":" + principal.deviceId(),
-          60, Duration.ofMinutes(1));
+          AuthRateLimiter.API_PER_MINUTE, Duration.ofMinutes(1));
       var auth = new UsernamePasswordAuthenticationToken(principal, null, List.of());
       var context = SecurityContextHolder.createEmptyContext();
       context.setAuthentication(auth);

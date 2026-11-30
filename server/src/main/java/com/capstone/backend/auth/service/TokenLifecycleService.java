@@ -63,7 +63,7 @@ public class TokenLifecycleService {
     var context = tokens.findContextByHash(hash)
         .orElseThrow(() -> new ApiException(ApiErrorCode.AUTH_RELOGIN_REQUIRED));
     limits.check("api:" + context.getUserId() + ":" + context.getDeviceId(),
-        60, Duration.ofMinutes(1));
+        AuthRateLimiter.API_PER_MINUTE, Duration.ofMinutes(1));
     RefreshOutcome outcome = transaction.execute(status -> rotate(context, hash));
     if (outcome == null) {
       throw new ApiException(ApiErrorCode.SERVICE_UNAVAILABLE);

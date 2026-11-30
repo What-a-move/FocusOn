@@ -11,6 +11,10 @@ import org.springframework.stereotype.Component;
 /** 단일 서버용 유한 fixed-window 한도. 다중 인스턴스에서는 공유 저장소로 교체한다. */
 @Component
 public class AuthRateLimiter {
+  /** 인증 API의 사용자·기기당 분당 한도. 설정 연속 저장과 집중 중 polling이 60회를 넘었다(#495). */
+  public static final int API_PER_MINUTE = 180;
+  /** 분석 요청의 세션·기기당 분당 한도. 탭 머무름 2초 기준으로 올렸다(#495). */
+  public static final int ANALYSIS_PER_MINUTE = 20;
   private static final int MAX_KEYS = 10000;
   private static final int MAX_PAIRING_INSTALLATIONS_PER_IP = 32;
   private final Map<String, Bucket> loginBuckets = new HashMap<>();
