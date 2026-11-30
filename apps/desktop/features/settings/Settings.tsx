@@ -112,6 +112,8 @@ function FocusPanel({ showToast, targets = false }: { showToast: ShowToast; targ
   }, [targets])
   const [view, setView] = useState<Load<FocusSettings>>({ status: 'loading' })
   const [saving, setSaving] = useState(false)
+  // 목표 저장은 겹칠 수 있다(누른 뒤 0.6초 묶음). 늦게 온 이전 응답이 최신 값을 덮지 않게 마지막 저장만 반영한다.
+  const saveSeq = useRef(0)
 
   const load = useCallback(async () => {
     setView({ status: 'loading' })
@@ -128,12 +130,14 @@ function FocusPanel({ showToast, targets = false }: { showToast: ShowToast; targ
   async function save(next: FocusSettings) {
     setView({ status: 'ready', data: next })
     setSaving(true)
+    const seq = ++saveSeq.current
     const result = await settingsApi.saveFocusSettings({
       ...coreFocusSettings(next),
       ...(next.dailyTargetMs === settings.dailyTargetMs ? {} : { dailyTargetMs: next.dailyTargetMs }),
       ...(next.weeklyTargetMs === settings.weeklyTargetMs ? {} : { weeklyTargetMs: next.weeklyTargetMs }),
       ...(next.retrospectiveEnabled === settings.retrospectiveEnabled ? {} : { retrospectiveEnabled: next.retrospectiveEnabled }),
     })
+    if (seq !== saveSeq.current) return
     setSaving(false)
     if (result.success) {
       setView({ status: 'ready', data: result.data })

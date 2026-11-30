@@ -21,7 +21,7 @@ export function SettingsShell({ children, active = 'settings' }: { children: Rea
     if (!auth) return
     const apply = (status: string, nickname: string | null | undefined) => {
       // [주의] 오프라인·재연결 필요일 때는 설정을 계속 보여 준다. 로그아웃·만료일 때만 로그인 화면으로 보낸다.
-      if (status === 'SIGNED_OUT' || status === 'EXPIRED') router.replace('/')
+      if (status === 'SIGNED_OUT' || status === 'EXPIRED') { lastNickname = ''; router.replace('/') }
       else if (nickname) { lastNickname = nickname; setName(nickname) }
     }
     void auth.getSession().then((result) => { if (result.success) apply(result.data.status, result.data.user?.nickname) })
