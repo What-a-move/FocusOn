@@ -21,6 +21,8 @@ import com.capstone.backend.session.persistence.LearningSessionRepository;
 import com.capstone.backend.session.persistence.SessionExtensionEntity;
 import com.capstone.backend.session.persistence.SessionExtensionRepository;
 import com.capstone.backend.session.persistence.SessionStatus;
+import com.capstone.backend.session.persistence.SessionTargetWaitEntity;
+import com.capstone.backend.session.persistence.SessionTargetWaitRepository;
 import com.capstone.backend.user.service.OnboardingReadinessService;
 import java.time.Duration;
 import java.time.Instant;
@@ -49,6 +51,7 @@ public class SessionCommandService {
   private final IdempotencyRecordRepository records;
   private final SessionExtensionRepository extensions;
   private final SessionPauseRecorder pauses;
+  private final SessionTargetWaitRepository targetWaits;
   private final OnboardingReadinessService onboarding;
   private final ObjectMapper mapper;
   private final com.capstone.backend.report.service.LearningSummaryWorker learningSummaries;
@@ -99,6 +102,7 @@ public class SessionCommandService {
     } catch (ArithmeticException exception) {
       throw new ApiException(ApiErrorCode.VALIDATION_ERROR);
     }
+    closeTargetWait(session, now);
     session.extend(newTarget, now);
     sessions.flush();
     extensions.save(SessionExtensionEntity.create(session, additional, previousTarget, now));
@@ -200,7 +204,8 @@ public class SessionCommandService {
       // 멈춘 구간은 시간이 증가하지 않는다. 재시작 복구 등도 저장 확정값만 사용한다.
       throw new ApiException(ApiErrorCode.VALIDATION_ERROR);
     }
-    Instant runningSince = session.getLastResumedAt();
+    final Instant runningSince = session.getLastResumedAt();
+    closeTargetWait(session, now);
     session.end(now, finalActiveMs);
     sessions.flush();
     // 종료와 같은 transaction에서 정리 작업만 등록한다. 생성은 worker가 비동기로 한다.
@@ -210,6 +215,14 @@ public class SessionCommandService {
     records.save(IdempotencyRecordEntity.create(user, scope, idempotencyKey, hash,
         (short) 200, mapper.writeValueAsString(response), now, now.plus(IDEMPOTENCY_RETENTION)));
     return response;
+  }
+
+  /** 확인 대기를 벗어나는 명령에서 대기 구간을 남긴다. 세션 값을 바꾸기 전에 호출한다. */
+  private void closeTargetWait(LearningSessionEntity session, Instant now) {
+    if (session.getStatus() == SessionStatus.AWAITING_END_CONFIRMATION
+        && session.getLastResumedAt() != null) {
+      targetWaits.save(SessionTargetWaitEntity.close(session, now));
+    }
   }
 
   private long validatedPauseTime(LearningSessionEntity session, PauseRequest request,
