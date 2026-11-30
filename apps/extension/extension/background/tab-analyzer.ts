@@ -6,6 +6,7 @@ import { cleanPageText, hostOf, isExcludedHost, isPrivateHost, isWebPage, MAX_TE
 export const DWELL_MS = 15_000
 // ponytail: 서버 요청 제한이 분 단위라 429면 1분 쉰다.
 const RATE_LIMIT_PAUSE_MS = 60_000
+const RETRY_MS = 30_000
 
 export type Target = { tabId: number; url: string; title: string }
 export type Tracking = { key: string; navigationId: string; startedAt: number; done: boolean }
@@ -21,7 +22,8 @@ export type Deps = {
   /** 지금 Chrome 창이 맨 앞이고 시크릿이 아닐 때의 활성 탭. 아니면 null. */
   currentTarget(): Promise<Target | null>
   /** 서버 활성 세션. 확인할 수 없으면 null. */
-  activeSession(): Promise<{ sessionId: string; status: string } | null>
+  /** 진행 중인 세션이 없으면 null, 조회에 실패하면 undefined다. */
+  activeSession(): Promise<{ sessionId: string; status: string } | null | undefined>
   /** 서버 제외 도메인(캐시 포함). 한 번도 받지 못했으면 null. */
   excludedDomains(): Promise<string[] | null>
   hasSiteAccess(url: string): Promise<boolean>
@@ -44,6 +46,7 @@ const keyOf = (target: Target) => `${target.tabId}\n${target.url.split('#')[0]}`
  */
 export class TabAnalyzer {
   private pausedUntil = 0
+  private readonly checking = new Set<string>()
   private readonly deps: Deps
 
   // [주의] node --test의 TypeScript 실행은 생성자 매개변수 속성(private readonly deps)을 지원하지 않는다.
@@ -72,21 +75,38 @@ export class TabAnalyzer {
   }
 
   async check(navigationId: string): Promise<void> {
+    if (this.checking.has(navigationId)) return
+    this.checking.add(navigationId)
+    try {
+      await this.checkOnce(navigationId)
+    } finally {
+      this.checking.delete(navigationId)
+    }
+  }
+
+  private async checkOnce(navigationId: string): Promise<void> {
     const tracking = await this.deps.loadTracking()
     if (!tracking || tracking.done || tracking.navigationId !== navigationId) return
     if (this.deps.now() - tracking.startedAt < DWELL_MS) return
     const target = await this.deps.currentTarget()
     if (!target || keyOf(target) !== tracking.key) return
-    // [주의] 판정 중 다시 불려도 두 번 보내지 않게 먼저 끝냄으로 표시한다.
-    await this.deps.saveTracking({ ...tracking, done: true })
     const session = await this.deps.activeSession()
-    if (session?.status !== 'RUNNING' || this.deps.now() < this.pausedUntil) return
+    // 조회 실패·서버 한도로 쉬는 중이면 30초 뒤 다시 본다. 집중 중이 아니면 다시 보지 않는다(세션 조회가 계속 나가지 않게).
+    if (session === undefined || this.deps.now() < this.pausedUntil) { await this.retry(tracking); return }
+    if (session?.status !== 'RUNNING') { await this.finish(tracking); return }
 
     const guard = await this.guardOf(target)
-    if (guard) { await this.send(tracking, session.sessionId, 'TAB_META', guard); return }
+    if (guard) {
+      const result = await this.send(tracking, session.sessionId, 'TAB_META', guard)
+      if (result.ok) await this.finish(tracking)
+      else await this.retry(tracking)
+      return
+    }
     const metadata = { appName: 'Google Chrome' as const, pageTitle: target.title, urlHost: hostOf(target.url) ?? '' }
     const meta = await this.send(tracking, session.sessionId, 'TAB_META', { guardStatus: null, metadata })
-    if (!meta.ok || !['RELATED', 'UNRELATED', 'UNCERTAIN'].includes(meta.relation)) return
+    if (!meta.ok) { await this.retry(tracking); return }
+    await this.finish(tracking)
+    if (!['RELATED', 'UNRELATED', 'UNCERTAIN'].includes(meta.relation)) return
     if (meta.relation === 'RELATED' && meta.matchStatus === 'MATCHED') return
     if (!(await this.stillShowing(tracking))) return
     const page = await this.deps.inspect(target.tabId, MAX_TEXT_LENGTH, target.url)
@@ -94,6 +114,17 @@ export class TabAnalyzer {
     const cleaned = cleanPageText(page.text)
     if (page.sensitive || cleaned.sensitive) { await this.send(tracking, session.sessionId, 'CHROME_DOM', { guardStatus: 'PRIVACY_BLOCKED' }); return }
     if (cleaned.text) await this.send(tracking, session.sessionId, 'CHROME_DOM', { guardStatus: null, metadata, contentPayload: { text: cleaned.text } })
+  }
+
+  private async finish(tracking: Tracking): Promise<void> {
+    if (await this.stillShowing(tracking)) await this.deps.saveTracking({ ...tracking, done: true })
+  }
+
+  private async retry(tracking: Tracking): Promise<void> {
+    if (!(await this.stillShowing(tracking))) return
+    const delay = Math.max(RETRY_MS, this.pausedUntil - this.deps.now())
+    await this.deps.saveTracking({ ...tracking, startedAt: this.deps.now() + delay - DWELL_MS, done: false })
+    this.deps.schedule(delay, () => { void this.check(tracking.navigationId) })
   }
 
   /** 제외·민감 화면이면 보낼 상태. 내용 없이 상태만 보낸다. */

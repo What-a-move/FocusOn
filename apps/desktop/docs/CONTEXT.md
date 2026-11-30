@@ -1,5 +1,7 @@
 # Desktop 작업 컨텍스트
 
+- 재동의 후 제외 사이트·앱 단계는 기존 목록을 복원한다. 조회에 실패하면 빈 목록을 저장하지 않고 재시도한다.
+
 - Chrome 제외·민감 안내의 Desktop 소비 및 Extension 탭 전환 보호를 구현했다. BE #428 전경 상태를 소비한다. 등록한 사이트만 제외로 표시하고, 분석 제한 화면은 공통 보호로 안내한다. [#398](https://github.com/What-a-move/FocusOn/issues/398)
 
 > Frontend(`apps`) 담당자가 Desktop 작업을 시작할 때 읽는 플랫폼 전용 문서다.

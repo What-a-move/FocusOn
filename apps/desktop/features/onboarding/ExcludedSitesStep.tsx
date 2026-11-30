@@ -22,6 +22,8 @@ export function ExcludedSitesStep() {
   const [saving, setSaving] = useState(false)
   const [apps, setApps] = useState<ExcludedApp[]>([])
   const [appsLoaded, setAppsLoaded] = useState(false)
+  const [sitesLoaded, setSitesLoaded] = useState(false)
+  const [loadError, setLoadError] = useState(false)
   const [savedMessengers, setSavedMessengers] = useState<LearningMessenger[] | null>(null)
   const [messengers, setMessengers] = useState<LearningMessenger[]>([])
   const [installedMessengers, setInstalledMessengers] = useState<InstalledLearningMessenger[]>([])
@@ -37,13 +39,19 @@ export function ExcludedSitesStep() {
     setMessengers(selected)
   }
 
-  // 이전에 이 기기에서 고른 제외 앱을 보여 준다. 없거나 못 읽으면 빈 목록이다.
+  async function loadExclusions() {
+    setLoadError(false)
+    const [domains, savedApps] = await Promise.all([settingsApi.getExcludedDomains(), analysisApi.getExcludedApps()])
+    if (!domains.success || !savedApps.success) { setLoadError(true); return }
+    setSites(domains.data.domains)
+    setApps(savedApps.data)
+    setSitesLoaded(true)
+    setAppsLoaded(true)
+  }
+
   useEffect(() => {
     queueMicrotask(() => { void loadMessengers() })
-    void analysisApi.getExcludedApps().then((result) => {
-      if (result.success) setApps(result.data)
-      setAppsLoaded(true)
-    })
+    queueMicrotask(() => { void loadExclusions() })
   }, [])
 
   function add(event: FormEvent<HTMLFormElement>) {
@@ -63,7 +71,7 @@ export function ExcludedSitesStep() {
   // [주의] 저장하거나 '건너뛰기'를 눌렀을 때만 단계 완료로 기록한다. 방문만으로는 완료가 아니다.
   async function finish() {
     // [주의] 저장된 제외 앱을 읽기 전에 저장하면 빈 목록으로 덮어쓴다.
-    if (!appsLoaded || saving) return
+    if (!appsLoaded || !sitesLoaded || saving) return
     setSaving(true)
     setFeedback(null)
     try {
@@ -74,7 +82,8 @@ export function ExcludedSitesStep() {
           setFeedback(describeError(current.error, '학습용 메신저를 저장하지 못했어요.'))
           return
         }
-        const saved = await settingsApi.saveFocusSettings({ ...coreFocusSettings(current.data), learningMessengers: messengers })
+        const other = current.data.learningMessengers?.filter((id) => id === 'OTHER') ?? []
+        const saved = await settingsApi.saveFocusSettings({ ...coreFocusSettings(current.data), learningMessengers: [...messengers, ...other] })
         if (!saved.success) {
           setFeedback(describeError(saved.error, '학습용 메신저를 저장하지 못했어요.'))
           return
@@ -105,8 +114,13 @@ export function ExcludedSitesStep() {
       poki="/design/poki-floating-excluded-v2.png"
       backHref="/onboarding/permissions/"
       feedback={feedback}
-      next={{ label: sites.length || apps.length || installedMessengers.some(({ id }) => messengers.includes(id)) ? '다음' : '건너뛰기', blocked: false, busy: saving || !appsLoaded, onClick: () => { void finish() } }}
+      next={{ label: sites.length || apps.length || installedMessengers.some(({ id }) => messengers.includes(id)) ? '다음' : '건너뛰기', blocked: !sitesLoaded || !appsLoaded, busy: saving, onClick: () => { void finish() } }}
     >
+      {loadError && <div role="alert">
+        <p>저장된 제외 목록을 불러오지 못했어요. 다시 시도해 주세요.</p>
+        <button className="btn btn-ghost" type="button" onClick={() => { void loadExclusions() }}>다시 시도</button>
+      </div>}
+      {sitesLoaded && appsLoaded && <>
       <label className="field-label" htmlFor="site-input">분석 제외 사이트 <span className="tag">선택</span></label>
       <form className="name-row" onSubmit={add} noValidate>
         <div className="input-wrap">
@@ -133,6 +147,7 @@ export function ExcludedSitesStep() {
         ))}
       </ul>
       <ExcludedAppsField apps={apps} onChange={(next) => { setApps(next); setFeedback(null) }} />
+      </>}
       <fieldset className="messenger-field" disabled={saving}>
         <legend className="field-label">학습에 쓰는 메신저 <span className="tag">선택</span></legend>
         <p className="hint">{MESSENGER_SUPPORT_NOTE}</p>

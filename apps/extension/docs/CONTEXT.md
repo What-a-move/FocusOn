@@ -1,5 +1,7 @@
 # Extension 작업 컨텍스트
 
+- 활성 세션 조회나 첫 분석 요청이 실패하면 같은 탭을 다시 확인한다. 요청 제한은 1분 후 재시도한다.
+
 - Chrome 제외·민감 안내의 Desktop 소비 및 Extension 탭 전환 보호를 구현했다. BE #428 전경 상태를 소비한다. 등록한 사이트만 제외로 표시하고, 분석 제한 화면은 공통 보호로 안내한다. [#398](https://github.com/What-a-move/FocusOn/issues/398)
 - 지원 메신저 탭에서는 DOM·제목·호스트 전송 없이 `MESSENGER`와 고정 메신저 ID만 보낸다. 사용자 제외 도메인이 우선이다. [#391](https://github.com/What-a-move/FocusOn/issues/391)
 
