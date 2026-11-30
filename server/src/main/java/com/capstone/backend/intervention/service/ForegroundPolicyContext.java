@@ -60,6 +60,15 @@ public class ForegroundPolicyContext {
         && run.getObservationContextId().toString().equals(context)).isPresent();
   }
 
+  /** 종료 후 근거는 접수 구간에서 마지막으로 선택된 전경에만 속할 수 있다. */
+  public boolean matchesEndingForeground(long sessionId, Instant runningSince, Long contextId) {
+    return contexts.findFirstBySessionIdOrderByForegroundSequenceDesc(sessionId)
+        .filter(context -> Objects.equals(context.getRunningSince(), runningSince))
+        .map(context -> context.getObserver() != Observer.NONE
+            && context.getId().equals(contextId))
+        .orElse(contextId == null);
+  }
+
   /** 기존 context 없는 분석은 이력 호환만 유지한다. */
   public Long requireForRun(LearningSessionEntity session, long deviceId, String raw,
       Instant now) {
