@@ -1,0 +1,107 @@
+name: Deploy EC2
+
+# main에 머지되면 바뀐 영역(server/AI)만 EC2에 배포한다.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "server/**"
+      - "AI/**"
+      - ".github/workflows/deploy-ec2.yml"
+  workflow_dispatch:
+    inputs:
+      backend:
+        description: "Backend 배포"
+        type: boolean
+        default: true
+      ai:
+        description: "AI 배포"
+        type: boolean
+        default: true
+
+concurrency:
+  group: deploy-ec2
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 배포 대상 결정
+        id: targets
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          IN_BACKEND: ${{ inputs.backend }}
+          IN_AI: ${{ inputs.ai }}
+        run: |
+          targets=""
+          if [ "$EVENT" = "workflow_dispatch" ]; then
+            [ "$IN_BACKEND" = "true" ] && targets="$targets backend"
+            [ "$IN_AI" = "true" ] && targets="$targets ai"
+          else
+            if [ -z "$BEFORE" ] || [ "$BEFORE" = "0000000000000000000000000000000000000000" ] \
+              || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+              changed="$(git ls-files)"
+            else
+              changed="$(git diff --name-only "$BEFORE" "$GITHUB_SHA")"
+            fi
+            if echo "$changed" | grep -qE '^(server/|\.github/workflows/deploy-ec2\.yml$)'; then
+              targets="$targets backend"
+            fi
+            if echo "$changed" | grep -qE '^(AI/|\.github/workflows/deploy-ec2\.yml$)'; then
+              targets="$targets ai"
+            fi
+          fi
+          echo "targets=$targets" >> "$GITHUB_OUTPUT"
+          echo "배포 대상:${targets:- 없음}"
+
+      - name: SSH 준비
+        if: steps.targets.outputs.targets != ''
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+        run: |
+          if [ -z "$EC2_HOST" ] || [ -z "$EC2_SSH_KEY" ]; then
+            echo "::error::EC2_HOST, EC2_SSH_KEY Secrets가 필요합니다."
+            exit 1
+          fi
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$EC2_SSH_KEY" > ~/.ssh/ec2.pem
+          chmod 600 ~/.ssh/ec2.pem
+          ssh-keyscan -H "$EC2_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+
+      - name: EC2 배포
+        if: steps.targets.outputs.targets != ''
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_USER: ${{ secrets.EC2_USER || 'ec2-user' }}
+          TARGETS: ${{ steps.targets.outputs.targets }}
+        run: |
+          # 스크립트는 이 커밋의 것을 넘겨 실행한다. 대상 목록은 위 단계가 정한 고정 값이다.
+          ssh -i ~/.ssh/ec2.pem -o ServerAliveInterval=30 "$EC2_USER@$EC2_HOST" \
+            "bash -s -- $TARGETS" < server/scripts/deploy_ec2.sh
+
+      - name: 외부 health 확인
+        if: contains(steps.targets.outputs.targets, 'backend')
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+        run: |
+          for i in $(seq 1 12); do
+            if curl -fsS "http://$EC2_HOST/actuator/health"; then exit 0; fi
+            sleep 5
+          done
+          echo "::error::외부에서 /actuator/health 확인 실패"
+          exit 1
+
+      - name: SSH 키 정리
+        if: always()
+        run: rm -f ~/.ssh/ec2.pem
