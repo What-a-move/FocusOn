@@ -19,6 +19,7 @@
 - [#404](https://github.com/What-a-move/FocusOn/issues/404) 포키 반응과 복귀 시간은 모의 응답으로 확인했다. 서버 종료 이력 반영 뒤 실계정 QA를 한다. [결과](features/report-poki-REPORT.md)
 
 - [#402](https://github.com/What-a-move/FocusOn/issues/402) 집중 흐름 타임라인과 최장 집중은 모의 응답 검증을 마쳤다. 확정 구간이 제공되면 실기기에서 확인한다. [결과](features/report-timeline-REPORT.md)
+- [#460](https://github.com/What-a-move/FocusOn/issues/460) 실제로 멈췄다가 재개하고, 목표 도달 뒤 잠시 기다려 연장한 회차에서 리포트의 활동 시간을 서버 요약과 대조한다.
 
 - [#400](https://github.com/What-a-move/FocusOn/issues/400) 이탈 경로와 할 일별 시간 화면은 모의 응답으로 확인했다. 서버 필드 반영 후 실제 회차 QA를 한다. [결과](features/report-detail-REPORT.md)
 
