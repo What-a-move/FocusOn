@@ -116,7 +116,7 @@ _BILINGUAL_TERM_ALIASES: dict[str, re.Pattern[str]] = {
         ("메모리", r"\bmemory\b"),
         ("토큰", r"\btokens?\b"),
         ("서명", r"\b(?:sign(?:ature|ing)?)\b"),
-        ("검증", r"\b(?:verif(?:y|ied|ying|ication)|validat(?:e|ed|ing|ion))\b"),
+        ("검증", r"\b(?:verif(?:y|ies|ied|ying|ication)|validat(?:e|es|ed|ing|ion))\b"),
         ("선형", r"\blinear\b"),
         ("행렬", r"\bmatrix\b"),
         ("분해", r"\b(?:decomposition|factorization)\b"),
@@ -125,6 +125,15 @@ _BILINGUAL_TERM_ALIASES: dict[str, re.Pattern[str]] = {
         ("그래프", r"\bgraphs?\b"),
         ("스테이지", r"\bstages?\b"),
         ("필터", r"\bfilters?\b"),
+        ("체인", r"\bchains?\b"),
+        ("만료", r"\bexpir(?:y|e|ed|ing|ation)\b"),
+        ("설정", r"\b(?:config(?:ur(?:e|ed|ing|ation))?|settings?)\b"),
+        ("처리", r"\b(?:handl(?:e|ed|ing)|process(?:ing)?)\b"),
+        ("헤더", r"\bheaders?\b"),
+        ("요청", r"\brequests?\b"),
+        ("응답", r"\bresponses?\b"),
+        ("권한", r"\b(?:authorit(?:y|ies)|permissions?|roles?)\b"),
+        ("핸들러", r"\bhandlers?\b"),
         ("리액트", r"\breact\b"),
         ("파이썬", r"\bpython\b"),
         ("장고", r"\bdjango\b"),
@@ -256,10 +265,8 @@ def review_concept(classifier, content, payload, goal) -> str | None:
         if _matches_bilingual_concept(label, normalized_body):
             return label
 
-    # Profile phrases are often Korean descriptions ("JWT 토큰 처리") that never appear
-    # verbatim in an English page or code memo (#462). Fall back to technical names the goal
-    # already contains. Labels are never cut out of the body: it can hold secrets or names
-    # that look like study concepts, and the label is stored and sent to the summary model.
+    # Fall back only to specific technical names defined in the goal/profile itself,
+    # never extracting raw code identifiers from the screen body.
     for term in _goal_tech_terms(goal):
         if re.search(rf"(?<![A-Za-z0-9]){re.escape(term)}(?![A-Za-z0-9])", body, re.IGNORECASE):
             return term

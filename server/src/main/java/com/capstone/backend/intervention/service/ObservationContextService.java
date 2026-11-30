@@ -139,8 +139,8 @@ public class ObservationContextService {
 
   /**
    * 유효한 Extension 전경일 때만, 그 context에 묶인 Extension의 현재 관측(실시간 정책과 같은 순서)
-   * 으로 보호 상태를 정한다. 관측이 아직 없거나 lease가 끝났으면 null이다. Extension은 Chrome 내부
-   * 페이지·사이트 권한 없음도 EXCLUDED로 보내므로 지금은 EXCLUDED_SITE로 함께 보인다.
+   * 으로 보호 상태를 정한다. 관측이 아직 없거나 lease가 끝났으면 null이다. EXCLUDED는 사용자가 제외한
+   * 사이트이고, Chrome 내부 페이지·사이트 권한 없음은 Extension이 PRIVACY_BLOCKED로 보낸다(#470).
    */
   private ChromeGuard chromeGuard(ObservationContextEntity value, LearningSessionEntity session,
       long remaining) {

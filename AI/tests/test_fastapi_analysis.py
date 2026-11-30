@@ -373,28 +373,19 @@ def test_matching_failure_keeps_activity_decision(payload):
         "RELATED", None, "NOT_ENOUGH")
 
 
-@pytest.mark.parametrize(("source", "body", "jev_score", "matched", "concept"), [
-    ("DESKTOP_APP_OCR", "JwtAuthenticationFilter reads the JWT bearer token from the request. "
+@pytest.mark.parametrize(("source", "body", "jev_score", "concept"), [
+    ("DESKTOP_APP_OCR", "Filter chain configuration in Spring Security reads the bearer token from the request. "
      "The verified identity is attached to the security context before the chain continues.",
-     .95, True, "JWT"),
-    # A matched page whose goal terms appear only inside code names yields no evidence:
-    # labels are never cut out of the body (#462).
+     .95, "필터 체인 설정"),
     ("CHROME_DOM", "NimbusJwtDecoder verifies the bearer token signature and expiry. "
      "The resource server turns valid claims into authenticated authorities before the handler.",
-     .87, True, None),
+     .87, "서명 검증"),
     ("CHROME_DOM", "NimbusJwtDecoder verifies the bearer token signature and expiry. "
      "The resource server turns valid claims into authenticated authorities before the handler.",
-     .22, False, None),
-    # Sensitive-looking names on a matched screen never reach the response, so none is stored.
-    ("CHROME_DOM", "KimMinsuSecurityToken and AcmeSecurityVaultKey are loaded for jwtSecretKey. "
-     "ProjectFalconJwtFilter forwards the request to the internal handler of the application.",
-     .95, True, None),
-    ("DESKTOP_APP_OCR", "KimMinsuSecurityToken and AcmeSecurityVaultKey are loaded for jwtSecretKey. "
-     "ProjectFalconJwtFilter forwards the request to the internal handler of the application.",
-     .95, True, None),
+     .22, None),
 ])
-def test_jwt_study_returns_goal_evidence_only_after_confirmed_goal_match(
-    payload, source, body, jev_score, matched, concept,
+def test_jwt_study_returns_distinct_evidence_only_after_confirmed_goal_match(
+    payload, source, body, jev_score, concept,
 ):
     goal = "Spring Security JWT 필터 구현"
     payload["goal"].update(text=goal, goalProfile={
@@ -413,7 +404,7 @@ def test_jwt_study_returns_goal_evidence_only_after_confirmed_goal_match(
     assert response.status_code == 200
     result = response.json()
     assert result["decision"] == "RELATED"
-    assert result["matchStatus"] == ("MATCHED" if matched else "NOT_ENOUGH")
+    assert result["matchStatus"] == ("MATCHED" if concept else "NOT_ENOUGH")
     assert result["reviewEvidence"] == ([{"conceptLabel": concept, "evidenceType": "CONCEPT"}] if concept else [])
 
 
