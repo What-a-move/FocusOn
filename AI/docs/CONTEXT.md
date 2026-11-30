@@ -1,5 +1,11 @@
 # AI 작업 컨텍스트
 
+## 2026-12-01 학습 정리 2,400자 안전 선별 및 목표 보조 질문 즉시 Fallback (`fix/ai-summary-trim-and-question-fallback`)
+
+- **학습 정리 2,400자 예산 선별 (`AI/src/learning_summary_openai.py`)**: `eligible_evidence`(중복·민감정보 제거, 최대 20건) 직렬화 길이가 2,400자를 초과할 때 HTTP 422 `INVALID_INPUT`으로 영구 실패시키지 않고, `_fit_evidence_to_budget`으로 2,400자 안에 들어오는 최대 접두 근거 집합(최소 2건)을 선별해 모델 호출·인용 검증(`e1..eN`)·`acceptedCount`를 일치시켰다.
+- **목표 보조 FastAPI 즉시 Fallback (`AI/src/models/llm_client.py`, `AI/src/api/goal_routes.py`)**: `ClaudeGoalGenerationClient(..., wait_for_fallback_deadline: bool = True)` 옵션을 추가하고, 스트리밍 미리보기가 없는 FastAPI `POST /internal/v1/goals/clarify`(`get_goal_workflow`)에서는 `wait_for_fallback_deadline=False`를 사용해 Claude 병렬 2건이 모두 실패(429/5xx·스키마/말투 오류)하거나 중복 질문을 반환했을 때 10초 `asyncio.sleep` 없이 즉시 기본 질문(`_fallback_question`)을 반환하도록 개선했다. 기존 Streamlit 기본 동작(`wait_for_fallback_deadline=True`)과 `ModelConfigurationError` 즉시 전파는 유지한다.
+- 계획: [ai-summary-trim-and-question-fallback.md](plans/ai-summary-trim-and-question-fallback.md). 상세 결정: [DECISION_RECORD.md](DECISION_RECORD.md).
+
 ## 2026-11-30 화면 분석 5초 응답 예산·병목 개선 및 관측성 보강 (#505, `fix/ai-analysis-5s-budget`)
 
 - Backend `AnalysisAiClient`의 5초 타임아웃과 적극 모드 30초 포키 알림 기준 안에 `POST /internal/v1/analysis-runs`가 안정적으로 응답하도록 전체 내부 예산(`4.2초`, `AI_ANALYSIS_TOTAL_BUDGET_SECONDS`)과 단계별 조기 종료를 도입했다.

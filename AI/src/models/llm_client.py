@@ -99,9 +99,15 @@ SchemaT = TypeVar("SchemaT", bound=BaseModel)
 class ClaudeGoalGenerationClient:
     """Claude adapter restricted to schema-bound natural-language generation."""
 
-    def __init__(self, settings: Settings) -> None:
+    def __init__(
+        self,
+        settings: Settings,
+        *,
+        wait_for_fallback_deadline: bool = True,
+    ) -> None:
         self._question_parallelism = settings.claude_question_parallelism
         self._question_deadline_seconds = settings.claude_question_deadline_seconds
+        self._wait_for_fallback_deadline = wait_for_fallback_deadline
         self._model = settings.claude_model
         self._max_tokens = settings.claude_max_tokens
         api_key = settings.anthropic_api_key
@@ -335,8 +341,9 @@ class ClaudeGoalGenerationClient:
                         for error in errors
                     )
                 ):
-                    # Even failed model attempts must not show a rule-based question early.
-                    await asyncio.sleep(max(0.0, fallback_at - loop.time()))
+                    if getattr(self, "_wait_for_fallback_deadline", True):
+                        # Streamlit UI rule: failed model attempts must not show a rule-based question early.
+                        await asyncio.sleep(max(0.0, fallback_at - loop.time()))
                     return self._fallback_question(request, status)
                 assert errors
                 raise errors[0]

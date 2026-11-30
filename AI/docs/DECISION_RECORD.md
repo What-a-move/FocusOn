@@ -1,5 +1,10 @@
 # AI 결정 기록
 
+## 2026-12-01 학습 정리 2,400자 초과 안전 선별 및 목표 보조 FastAPI 즉시 Fallback
+
+- **학습 정리 입력 2,400자 안전 선별 (`_fit_evidence_to_budget`)**: Backend 현재 운영 입력(`concept` 40자 이하 × 최대 20건, `observation` 없음)은 2,400자 미만이지만, API 스키마상 허용되는 긴 `concept`(최대 120자) 또는 `observation`(최대 120자 × 14건 이상) 입력에서 422 `INVALID_INPUT` 영구 실패가 발생하는 불일치를 해소했다. 중복·민감정보 필터링 후 순서대로 2,400자 이하를 만족하는 최대 접두 근거 집합을 선별하며, 선별 결과가 2건 미만인 극단 입력에서만 `INVALID_INPUT`을 반환한다.
+- **목표 보조 FastAPI 경로 10초 강제 대기 제거**: 과거 Streamlit 스트리밍 UI용 규칙(10초 전 기본 질문 노출 금지)이 동기 FastAPI `POST /internal/v1/goals/clarify` 경로에도 그대로 남아 Claude 2건 실패/중복 시 8~10초 `asyncio.sleep` 지연을 유발했다. `ClaudeGoalGenerationClient(..., wait_for_fallback_deadline=False)`를 `get_goal_workflow()`에만 적용해 Backend·Frontend 계약과 기존 Streamlit 동작을 깨뜨리지 않고 즉시 fallback 질문을 반환한다.
+
 ## 2026-11-30 화면 분석 5초 응답 예산·E5 병목 최적화·관측성 보강 (#505, `fix/ai-analysis-5s-budget`)
 
 - **전체 내부 예산 `4.2초` (`AI_ANALYSIS_TOTAL_BUDGET_SECONDS`)**: Backend `AnalysisAiClient`의 5초 타임아웃과 적극 모드 30초 포키 알림 시간 안에 AI 응답이 안정적으로 도달하도록 0.8초 여유를 둔 기본 4.2초 예산을 적용한다.

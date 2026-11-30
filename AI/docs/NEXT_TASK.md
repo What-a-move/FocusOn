@@ -1,3 +1,7 @@
+## 2026-12-01 학습 정리 2,400자 선별·목표 보조 즉시 Fallback 배포 후속 (`fix/ai-summary-trim-and-question-fallback`)
+
+- 본 브랜치(`fix/ai-summary-trim-and-question-fallback`)를 `dev`에 병합해 EC2 AI 서비스에 반영한다. Backend·Frontend 계약 변경은 없다.
+
 ## 2026-11-30 화면 분석 5초 응답 예산 배포 및 실측 후속 (#505, `fix/ai-analysis-5s-budget`)
 
 - **EC2 최신 dev 병합 및 AI 재배포**: `#504`·`#505`가 모두 `dev`에 병합된 뒤 EC2에 AI 서비스를 재배포하고, `GET /health`의 `commitSha`와 Stage 2 타임아웃 시 `UNCERTAIN / ANALYSIS_UNAVAILABLE` 응답 및 `#504` 통일 로그(`stage1Ms`, `stage2Ms`, `timedOut` 포함)를 확인한다.
