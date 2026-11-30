@@ -44,6 +44,9 @@
 - 집중 리포트의 시간순 흐름과 최장 연속 집중은 서버 확정 구간을 기준으로 보여 준다. [#402](https://github.com/What-a-move/FocusOn/issues/402) · [결과](features/report-timeline-REPORT.md)
 
 - 집중 리포트의 할 일별 시간·이탈 경로를 구현했다. 서버에서 회차별 집계와 분석 출처를 공개하면 실계정에서 확인한다. [#400](https://github.com/What-a-move/FocusOn/issues/400) · [결과](features/report-detail-REPORT.md)
+- 목표·기록 설정의 미리 알림과 최근 첫 이탈 기록을 사용한 macOS 알림을 연결했다. [#395](https://github.com/What-a-move/FocusOn/issues/395) · [결과](features/pre-distraction-reminder-REPORT.md)
+
+- Desktop 할 일 교체, 목표 진행·하루 달성·연속 기록, 종료 회고, 설정·온보딩의 학습용 메신저 선택을 연결했다. 달성일 포키와 체크 배지의 표시 영역을 분리했다. [#391](https://github.com/What-a-move/FocusOn/issues/391) · [결과](features/desktop-session-redesign-REPORT.md)
 
 - 집중 리포트에 분류된 딴짓 기록 건수 비율과 첫 연속 이탈 시각을 표시하고 화면 분석 동의 상세에 저장 목적을 추가했다. [결과](features/report-off-task-category-REPORT.md)
 
@@ -81,6 +84,8 @@
 - `FocusOn-Design`의 로그인·온보딩·홈 HTML과 동일한 로고·포키·메뉴 에셋을 사용해 Renderer 시안을 맞췄다. 브라우저에서 세 화면을 원본 HTML과 대조하고 Production Electron `app://focuson/` 로그인 화면의 에셋 로딩도 확인했다. Figma `Desktop UI` 캔버스 구조·스크린샷은 확인했지만 세부 `get_design_context`는 Figma Starter 호출 한도에 막혀 HTML 시안을 세부 기준으로 삼았다.
 
 ### 진행 중인 작업
+
+- #508 부스용 시연 진입과 포키 로컬 트리거 구현, EC2 전용 계정·설치본 실기 리허설 대기. [기획](features/software-wave-demo-PLAN.md) · [결과](features/software-wave-demo-REPORT.md)
 
 - #391 QA 후속으로 분석 제외 사이트에 파비콘을 표시한다. Electron에서 YouTube·X·Netflix 및 로딩 실패 시 첫 글자 대체를 확인했다.
 

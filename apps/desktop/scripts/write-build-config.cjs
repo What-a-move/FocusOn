@@ -16,5 +16,5 @@ if (url.protocol !== 'https:' && !(loopback && url.protocol === 'http:')) {
   console.error(`서버 주소는 https여야 해요: ${apiBaseUrl}`)
   process.exit(1)
 }
-fs.writeFileSync(path.join(__dirname, '../dist-electron/build-config.json'), `${JSON.stringify({ apiBaseUrl, googleClientId })}\n`)
+fs.writeFileSync(path.join(__dirname, '../dist-electron/build-config.json'), `${JSON.stringify({ apiBaseUrl, googleClientId, demoUserId: process.env.FOCUSON_DEMO_USER_ID?.trim() || undefined })}\n`)
 console.log(`build-config: ${url.origin}${loopback ? ' (로컬 서버 — 이 Mac에서만 동작)' : ''}`)

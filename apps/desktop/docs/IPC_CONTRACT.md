@@ -109,6 +109,7 @@ type AuthSessionSnapshot = {
 | `auth:session:get` | Renderer → Main | `void` | `AuthSessionSnapshot` |
 | `auth:session:retry` | Renderer → Main | `void` | `AuthSessionSnapshot` |
 | `auth:google-login:start` | Renderer → Main | `void` | `{ started: boolean }` |
+| `auth:demo:start` | `void` | `{ started: true }` | 부스 전용 계정의 기존 세션·확장 연결·화면 기록 확인 |
 | `auth:logout` | Renderer → Main | `void` | `{ loggedOut: true }` |
 
 실제 Channel을 추가하면 입력·출력 Type을 `electron/shared/`에 정의하고 이 표를 갱신한다.
@@ -155,6 +156,7 @@ type AuthSessionChangedPayload = AuthSessionSnapshot
 | Channel | 입력 | 성공 data | Backend |
 | --- | --- | --- | --- |
 | `report:calendar:get` | `{ month: 'YYYY-MM' }` | `{ month, studyDayCount, days[{ date, totalActiveMs, sessionCount, hasStudyActivity, dailyTargetAchieved? }] }` | `GET /api/v1/reports/calendar` |
+| `report:reminder:estimate` | 없음 | `ReminderEstimate` | 최근 세션 목록·분석 기록·요약·일시정지 조회 |
 | `report:progress:get` | `{ date }` | `FocusProgress` | `GET /api/v1/reports/progress` |
 | `report:retrospective:save` | `{ sessionId, rating, reasonCodes?, note? }` | `{ saved: true }` | `PUT /api/v1/sessions/{id}/retrospective` |
 | `report:session-summary:get` | `{ sessionId }` | `SessionSummary` (결정 027, 없는 값은 null) | `GET /api/v1/sessions/{id}/summary` |

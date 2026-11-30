@@ -1,7 +1,8 @@
-import { readFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { app, BrowserWindow, ipcMain, Menu, nativeImage, nativeTheme, net, Notification, powerMonitor, protocol, screen, shell, Tray } from 'electron'
+import { app, BrowserWindow, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, net, Notification, powerMonitor, protocol, screen, shell, Tray } from 'electron'
 import {
   APP_HOST,
   DEV_RENDERER_URL,
@@ -10,7 +11,7 @@ import {
   resolveRendererFile,
 } from './renderer-path.cjs'
 import { AuthSessionStore, isTrustedAuthSender, registerAuthIpc } from './auth-ipc.cjs'
-import { AUTH_CHANNELS } from '../shared/auth-contract.cjs'
+import { AUTH_CHANNELS, type AuthSessionSnapshot, type IpcResult } from '../shared/auth-contract.cjs'
 import { GoogleOAuthFlow } from './google-oauth.cjs'
 import { AuthApiClient, resolveAuthApiBaseUrl } from './auth-api.cjs'
 import { createLogger, initLogger, log } from './logger.cjs'
@@ -25,7 +26,10 @@ import { ProgressSurfaces, progressMenuLines } from './progress-surfaces.cjs'
 import { createWidgetPublisher } from './widget-publisher.cjs'
 import { GoalService, registerGoalIpc } from './goal-ipc.cjs'
 import { SessionService, registerSessionIpc } from './session-ipc.cjs'
+import { PreDistractionReminder } from './pre-distraction-reminder.cjs'
 import { NotificationReadiness } from './notification-readiness.cjs'
+import { connectDemoChrome } from './demo-chrome.cjs'
+import { DemoPokiTimer } from './demo-poki-timer.cjs'
 import { SessionRuntime } from './session-runtime.cjs'
 import { notifySessionTarget } from './session-target-notification.cjs'
 import { SESSION_CHANNELS, type SessionSnapshot } from '../shared/session-contract.cjs'
@@ -40,12 +44,12 @@ import { SettingsService, ThemePreference, registerSettingsIpc } from './setting
 import { COPY, InterventionWatcher, nextOffTaskStage } from './intervention-watcher.cjs'
 import { createFloatingWindow, hasFloatingBackdrop, pinFloatingWindow } from './floating-window.cjs'
 import { CameraMonitor, parseCameraReply } from './camera-monitor.cjs'
-import { CAMERA_ID, DISCONNECTED_ID, INTERVENTION_CHANNELS, isActInput, type FloatingShow, type OffTaskPresentation } from '../shared/intervention-contract.cjs'
+import { CAMERA_ID, DEMO_POKI_ID, DISCONNECTED_ID, INTERVENTION_CHANNELS, isActInput, type FloatingShow, type OffTaskPresentation } from '../shared/intervention-contract.cjs'
 
 const useProductionRenderer = app.isPackaged || process.env.FOCUSON_RENDERER_MODE === 'production'
 const rendererUrl = useProductionRenderer ? PROD_RENDERER_URL : DEV_RENDERER_URL
 // 패키지 앱에는 .env가 없어 빌드할 때 넣은 값을 쓴다(scripts/write-build-config.cjs). 개발 실행은 환경 변수가 우선한다.
-const buildConfig: { apiBaseUrl?: string; googleClientId?: string } = (() => {
+const buildConfig: { apiBaseUrl?: string; googleClientId?: string; demoUserId?: string } = (() => {
   try { return JSON.parse(readFileSync(path.join(__dirname, '../build-config.json'), 'utf8')) } catch { return {} }
 })()
 
@@ -66,14 +70,25 @@ if (!hasSingleInstanceLock) {
   let sessionRuntime: SessionRuntime | null = null
   let isQuitting = false
   let progressSurfaces: ProgressSurfaces | null = null
+  const demoUserId = app.isPackaged ? buildConfig.demoUserId : process.env.FOCUSON_DEMO_USER_ID?.trim()
+  const demoShortcut = 'CommandOrControl+Shift+D'
+  let demoActive = false
+  let demoPoki: DemoPokiTimer | undefined
+  const isDemoAccount = (snapshot: AuthSessionSnapshot) => Boolean(demoUserId
+    && snapshot.status === 'SIGNED_IN' && snapshot.user?.userId === demoUserId)
   const authStore = new AuthSessionStore((snapshot) => {
+    if (demoActive && !isDemoAccount(snapshot)) {
+      demoActive = false
+      demoPoki?.cancel()
+      globalShortcut.unregister(demoShortcut)
+    }
     // 로그아웃하면 Main에 남은 세션 타이머를 비운다.
     if (snapshot.status === 'SIGNED_OUT') sessionRuntime?.reset()
     progressSurfaces?.setAuth(snapshot)
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send(AUTH_CHANNELS.sessionChanged, snapshot)
     }
-  })
+  }, (snapshot) => Boolean(demoUserId && (snapshot.status === 'SIGNED_OUT' || (isDemoAccount(snapshot) && !demoActive))))
   let authService: AuthService | null = null
   const googleClientId = process.env.FOCUSON_GOOGLE_CLIENT_ID?.trim() || buildConfig.googleClientId
   const oauthFlow = googleClientId ? new GoogleOAuthFlow({
@@ -248,15 +263,62 @@ if (!hasSingleInstanceLock) {
     // 화면 모드는 창을 만들기 전에 적용해야 첫 화면부터 맞는 색으로 그린다.
     const themePreference = new ThemePreference(path.join(app.getPath('userData'), 'preferences.json'))
     nativeTheme.themeSource = themePreference.read()
-    registerSettingsIpc(() => mainWindow, rendererUrl, authService ? new SettingsService(authService, () => { void progressSurfaces?.refresh(true) }) : null, {
+    const settings = authService ? new SettingsService(authService, () => { void progressSurfaces?.refresh(true) }) : null
+    registerSettingsIpc(() => mainWindow, rendererUrl, settings, {
       get: () => nativeTheme.themeSource,
       set: (theme) => { themePreference.write(theme); nativeTheme.themeSource = theme },
     })
-    registerAuthIpc(() => mainWindow, rendererUrl, authStore, oauthFlow, authService)
     const notificationReadiness = new NotificationReadiness(path.join(app.getPath('userData'), 'notification-readiness.json'))
     registerPermissionIpc(() => mainWindow, rendererUrl, notificationReadiness, { issue: () => cameraMonitor.issue(), clear: () => cameraMonitor.clearIssue() })
     // [주의] 화면 기록 준비 상태는 Renderer 주장이 아니라 Main이 macOS에서 직접 확인한 값으로 서버에 보낸다.
-    registerOnboardingIpc(() => mainWindow, rendererUrl, authService ? new OnboardingService(authService, () => mediaStatus('screen') === 'granted') : null)
+    const screenReady = () => mediaStatus('screen') === 'granted'
+    const onboarding = authService ? new OnboardingService(authService, screenReady) : null
+    registerOnboardingIpc(() => mainWindow, rendererUrl, onboarding)
+    const demoTicketVault = demoUserId && apiBaseUrl && authService
+      ? new MacKeychainRefreshTokenVault(`${apiBaseUrl}#demo-ticket`) : null
+    registerAuthIpc(() => mainWindow, rendererUrl, authStore, oauthFlow, authService, async (): Promise<IpcResult<{ started: true }>> => {
+      const notReady = { success: false, error: { code: 'LOCAL_DEMO_NOT_READY', retryable: true } } as const
+      if (!authService || !settings || !onboarding || !demoUserId) return notReady
+      const initial = authStore.getSnapshot()
+      if (!initial.demoPending) return notReady
+      if (initial.status === 'SIGNED_OUT') {
+        const devTicket = app.isPackaged ? undefined : process.env.FOCUSON_DEMO_TICKET?.trim()
+        const ticket = devTicket || await demoTicketVault?.read()
+        if (!ticket) return { success: false, error: { code: 'LOCAL_DEMO_TICKET_MISSING', retryable: false } }
+        const signedIn = await authService.signInDemo(ticket, demoUserId)
+        if (!signedIn.success) return signedIn
+        if (!devTicket) await demoTicketVault?.clear().catch(() => {
+          log('WARN', 'api.request.fail', { component: 'auth', code: 'LOCAL_KEYCHAIN_UNAVAILABLE' })
+        })
+      }
+      const devices = await settings.getDevices()
+      if (!devices.success) return devices
+      let connection: { code: string } | { deviceId: string }
+      if (devices.data.extension) {
+        connection = { deviceId: devices.data.extension.deviceId }
+      } else {
+        const issued = await onboarding.issuePairingCode()
+        if (!issued.success) return issued
+        connection = { code: issued.data.codeDisplay }
+      }
+      const extensionId = await connectDemoChrome(connection)
+      if (!extensionId || isQuitting || !isDemoAccount(authStore.getSnapshot())) return notReady
+      const linked = await settings.getDevices()
+      if (!linked.success) return linked
+      if (linked.data.extension?.deviceId !== extensionId) return notReady
+      const readiness = await onboarding.getReadiness()
+      if (!readiness.success) return readiness
+      const snapshot = authStore.getSnapshot()
+      if (!isDemoAccount(snapshot) || !readiness.data.steps.extensionLinked) return notReady
+      if (!globalShortcut.register(demoShortcut, () => showDemoPoki())) {
+        return { success: false, error: { code: 'LOCAL_DEMO_SHORTCUT_UNAVAILABLE', retryable: true } }
+      }
+      demoActive = true
+      authStore.publish(snapshot)
+      app.focus({ steal: true })
+      showMainWindow()
+      return { success: true, data: { started: true } }
+    })
     const reportService = authService ? new ReportService(authService) : null
     registerReportIpc(() => mainWindow, rendererUrl, reportService)
     if (process.platform === 'darwin' && reportService) {
@@ -280,9 +342,19 @@ if (!hasSingleInstanceLock) {
       app.once('will-quit', () => { clearInterval(poll); tray.destroy() })
     }
     registerGoalIpc(() => mainWindow, rendererUrl, authService ? new GoalService(authService) : null)
-    const sessionReady = { screen: () => mediaStatus('screen') === 'granted', notification: () => notificationReadiness.isConfirmed() }
+    const sessionReady = { screen: screenReady, notification: () => notificationReadiness.isConfirmed() }
     let lastSession: SessionSnapshot | null = null
-    sessionRuntime = authService ? new SessionRuntime(authService, (snapshot) => {
+    const demoTimer = new DemoPokiTimer(showDemoPoki)
+    demoPoki = demoTimer
+    powerMonitor.on('suspend', () => demoTimer.cancel())
+    app.once('will-quit', () => {
+      demoTimer.cancel()
+      if (demoActive) globalShortcut.unregister(demoShortcut)
+    })
+    sessionRuntime = authService ? new SessionRuntime(authService, (snapshot, trigger) => {
+      demoTimer.update(snapshot?.status === 'RUNNING' ? snapshot.sessionId : null,
+        demoActive && trigger === 'start' && snapshot?.sessionId !== lastSession?.sessionId
+          && sessionRuntime?.sessionOptions().interventionLevel === 'ACTIVE')
       if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(SESSION_CHANNELS.changed, snapshot)
       const disconnected = disconnectedNotice(lastSession, snapshot)
       if (disconnected) void showFloating(disconnected)
@@ -295,7 +367,39 @@ if (!hasSingleInstanceLock) {
       lastSession = snapshot
     }, sessionReady) : null
     const runtime = sessionRuntime
-    registerSessionIpc(() => mainWindow, rendererUrl, authService && runtime ? new SessionService(authService, sessionReady.screen, sessionReady.notification, runtime) : null, runtime)
+    const sessionService = authService && runtime ? new SessionService(authService, sessionReady.screen, sessionReady.notification, runtime) : null
+    registerSessionIpc(() => mainWindow, rendererUrl, sessionService, runtime)
+    const reminderReceipt = path.join(app.getPath('userData'), 'pre-distraction-reminder.txt')
+    const reminder = runtime && reportService && sessionService ? new PreDistractionReminder({
+      session: () => runtime.snapshot(),
+      account: () => authStore.getSnapshot().user?.userId ?? null,
+      estimate: () => reportService.getReminderEstimate(),
+      enabled: async () => {
+        if (!sessionReady.notification() || !Notification.isSupported()) return false
+        const settings = await sessionService.getFocusSettings()
+        return settings.success && (settings.data.preDistractionReminderEnabled ?? true) && sessionReady.notification()
+      },
+      deliver: (account, sessionId) => {
+        const key = createHash('sha256').update(JSON.stringify([apiBaseUrl, account, sessionId])).digest('hex')
+        // 가장 최근에 보낸 회차만 남겨 앱 재시작 후 같은 알림을 반복하지 않는다.
+        if (existsSync(reminderReceipt) && readFileSync(reminderReceipt, 'utf8') === key) return
+        writeFileSync(`${reminderReceipt}.tmp`, key, { mode: 0o600 })
+        renameSync(`${reminderReceipt}.tmp`, reminderReceipt)
+        const notification = new Notification({ title: 'FocusOn', body: '곧 평소에 흐트러지던 시간이야. 5분만 더 버텨 볼까?' })
+        notification.on('click', () => {
+          const current = runtime.snapshot()
+          if (current?.sessionId !== sessionId || !['RUNNING', 'PAUSED', 'AUTO_PAUSED', 'AWAITING_END_CONFIRMATION'].includes(current.status)
+            || authStore.getSnapshot().user?.userId !== account) return
+          app.focus({ steal: true })
+          showMainWindow()
+          void mainWindow?.loadURL(new URL('session/', rendererUrl).toString()).catch(() => {
+            log('WARN', 'api.request.fail', { component: 'reminder', path: '/session/', code: 'LOCAL_APP_ERROR' })
+          })
+        })
+        notification.show()
+      },
+      onError: () => log('WARN', 'api.request.fail', { component: 'reminder', code: 'LOCAL_APP_ERROR' }),
+    }) : null
     const excludedApps = new ExcludedApps(path.join(app.getPath('userData'), 'excluded-apps.json'))
     const helper = process.platform === 'darwin'
       ? new ObserverHelper(app.isPackaged ? path.join(process.resourcesPath, 'focuson-observer') : path.join(app.getAppPath(), 'build/native/focuson-observer'))
@@ -328,6 +432,24 @@ if (!hasSingleInstanceLock) {
     let pendingShow: FloatingShow | null = null
     let offTaskResponded = false
     let lastActiveArt: 1 | 2 | 3 | null = null
+
+    function showDemoPoki(expectedSessionId?: string): void {
+      const session = runtime?.snapshot()
+      if (!runtime || !session || pendingShow || !demoActive || session.status !== 'RUNNING'
+        || (expectedSessionId && session.sessionId !== expectedSessionId)) return
+      const canShow = () => {
+        const current = runtime.snapshot()
+        return demoActive && !isQuitting && screenReady() && current?.sessionId === session.sessionId
+          && current.status === 'RUNNING' && !current.busy
+      }
+      const { interventionLevel: level } = runtime.sessionOptions()
+      void showFloating({
+        interventionId: DEMO_POKI_ID, kind: 'OFF_TASK', sessionId: session.sessionId,
+        level, goalText: session.goalText, ...COPY[level],
+      }, undefined, canShow).catch(() => {
+        log('WARN', 'api.request.fail', { component: 'intervention', code: 'LOCAL_APP_ERROR' })
+      })
+    }
 
     async function showFloating(raw: FloatingShow, selectStage = (): OffTaskPresentation['stage'] | undefined => undefined, canShow = () => true): Promise<boolean> {
       if (!canShow()) return false
@@ -498,12 +620,12 @@ if (!hasSingleInstanceLock) {
       if (shown.kind === 'OFF_TASK') {
         if (action === 'ACK' && offTaskResponded) {
           hideFloating()
-        } else if (!offTaskResponded && (action === 'RECENTER' || action === 'CLOSE' || (action === 'NOT_OFF_TASK' && interventionId !== CAMERA_ID))) {
+        } else if (!offTaskResponded && (action === 'RECENTER' || action === 'CLOSE' || (action === 'NOT_OFF_TASK' && interventionId !== CAMERA_ID && interventionId !== DEMO_POKI_ID))) {
           offTaskResponded = true
           floatingWindow.setIgnoreMouseEvents(true, { forward: true })
           if (floatingBackdrop) floatingWindow.setVibrancy(null, { animationDuration: 1000 })
           void helper?.request('cursor', { kind: 'arrow', timeoutMs: 300 })
-          if (interventionId !== CAMERA_ID) await watcher?.act(interventionId, action).catch(() => {})
+          if (interventionId !== CAMERA_ID && interventionId !== DEMO_POKI_ID) await watcher?.act(interventionId, action).catch(() => {})
         } else {
           return { success: false, error: { code: 'VALIDATION_ERROR', retryable: false } }
         }
@@ -545,6 +667,7 @@ if (!hasSingleInstanceLock) {
         }
         // 세션이 RUNNING일 때만 맨 앞 앱을 본다(결정 024). 멈추면 15초 계산을 처음부터 다시 한다.
         const session = runtime.snapshot()
+        void reminder?.tick()
         if (session?.status !== 'RUNNING') {
           observer.reset(); context?.reset(); frontChrome = false; runtime.setScreenNotice(null); return
         }

@@ -32,6 +32,7 @@ const focusOnApi: FocusOnApi = {
     getSession: () => ipcRenderer.invoke(AUTH_CHANNELS.getSession),
     retrySession: () => ipcRenderer.invoke(AUTH_CHANNELS.retrySession),
     startGoogleLogin: () => ipcRenderer.invoke(AUTH_CHANNELS.startGoogleLogin),
+    startDemo: () => ipcRenderer.invoke(AUTH_CHANNELS.startDemo),
     logout: () => ipcRenderer.invoke(AUTH_CHANNELS.logout),
     onSessionChanged(callback: (snapshot: AuthSessionSnapshot) => void): () => void {
       const listener = (_event: Electron.IpcRendererEvent, payload: unknown): void => {
@@ -68,6 +69,7 @@ const focusOnApi: FocusOnApi = {
     getSummary: () => ipcRenderer.invoke(ONBOARDING_CHANNELS.summary),
   },
   reports: {
+    getReminderEstimate: () => ipcRenderer.invoke(REPORT_CHANNELS.reminderEstimate),
     getProgress: (input) => ipcRenderer.invoke(REPORT_CHANNELS.progress, { date: input.date }),
     getCalendar: (input) => ipcRenderer.invoke(REPORT_CHANNELS.calendar, { month: input.month }),
     getPatterns: (input) => ipcRenderer.invoke(REPORT_CHANNELS.patterns, { days: input.days }),
