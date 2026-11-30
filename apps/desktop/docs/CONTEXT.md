@@ -21,6 +21,7 @@
 
 ### 완료된 작업
 
+- Desktop 할 일 교체, 목표 진행·하루 달성·연속 기록, 종료 회고, 설정·온보딩에서 설치된 학습용 메신저 선택을 저장한다. 메신저별 분석 보호 연동은 대기 중이다. 달성일 포키와 체크 배지의 표시 영역을 분리했다. [#391](https://github.com/What-a-move/FocusOn/issues/391) · [결과](features/desktop-session-redesign-REPORT.md)
 - macOS 메뉴바와 WidgetKit 소형·중형 목표 진행률을 서버 진행 요약에 연결했다. [#412](https://github.com/What-a-move/FocusOn/issues/412) · [결과](features/progress-surfaces-REPORT.md)
 
 - 날짜별 집중 기록에 선택 일간 흐름을 표시하고 학습 노트의 돌아가기·복사 안내를 개선했다. [#410](https://github.com/What-a-move/FocusOn/issues/410) · [결과](features/daily-flow-note-REPORT.md)
@@ -68,6 +69,8 @@
 - `FocusOn-Design`의 로그인·온보딩·홈 HTML과 동일한 로고·포키·메뉴 에셋을 사용해 Renderer 시안을 맞췄다. 브라우저에서 세 화면을 원본 HTML과 대조하고 Production Electron `app://focuson/` 로그인 화면의 에셋 로딩도 확인했다. Figma `Desktop UI` 캔버스 구조·스크린샷은 확인했지만 세부 `get_design_context`는 Figma Starter 호출 한도에 막혀 HTML 시안을 세부 기준으로 삼았다.
 
 ### 진행 중인 작업
+
+- #391 QA 후속으로 분석 제외 사이트에 파비콘을 표시한다. Electron에서 YouTube·X·Netflix 및 로딩 실패 시 첫 글자 대체를 확인했다.
 
 - Issue #29(2026-11-26): Desktop에서 모의 응답으로 학습 정리 상태와 노트 열기·복사를 확인했다. #129 디자인 검토용으로 대기·생성·근거 부족·완료·실패 화면을 캡처했다. 신규 사용자용 화면 분석 동의에 복습 노트 생성 목적과 저장 범위·보관 기간을 반영했다. 현재 사용자가 없어 기존 사용자 이관은 생략한다. 실제 동의·근거 저장과 30초 경계 QA는 [다음 작업](NEXT_TASK.md#issue-29-학습-정리-동의와-실제-연동-qa)에 정리했다.
 

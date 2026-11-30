@@ -1,4 +1,4 @@
-import type { CalendarMonth, DailyReport, DailySession } from '../../electron/shared/report-contract.cjs'
+import type { CalendarMonth, FocusProgress, DailyReport, DailySession } from '../../electron/shared/report-contract.cjs'
 
 import type { PatternRange, PatternReport } from '../../electron/shared/report-patterns.cjs'
 
@@ -20,6 +20,7 @@ async function viaReports<T>(call: (api: NonNullable<Window['focusOn']>['reports
 }
 
 export const dashboardApi = {
+  getProgress: (date: string) => viaReports<FocusProgress>((api) => api.getProgress({ date })),
   getCalendar: (month: string) => viaReports<CalendarMonth>((api) => api.getCalendar({ month })),
   getPatterns: (days: PatternRange) => viaReports<PatternReport>((api) => api.getPatterns({ days })),
   getDaily: (date: string) => viaReports<DailyReport>((api) => api.getDaily({ date })),

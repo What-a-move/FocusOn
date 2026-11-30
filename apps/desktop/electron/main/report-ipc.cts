@@ -1,8 +1,8 @@
 import type { BrowserWindow, IpcMainInvokeEvent } from 'electron'
 import { ipcMain } from 'electron'
 import type { IpcResult } from '../shared/auth-contract.cjs'
-import { REPORT_CHANNELS, isFocusComparisonInput, isNoteCursor, isValidDate, isValidMonth, isValidSessionId, parseCalendar, parseDaily, parseEarlierEndedSessions, parseFocusProgress, parseLearningNoteList, parseLearningSummary, parseOffTaskBreakdown, parseSessionPauses, parseSessionSummary } from '../shared/report-contract.cjs'
-import type { CalendarMonth, DailyReport, FocusComparisonInput, FocusProgress, LearningNoteList, LearningSummary, OffTaskReport, SessionPause, SessionSummary } from '../shared/report-contract.cjs'
+import { REPORT_CHANNELS, isFocusComparisonInput, isNoteCursor, isRetrospectiveInput, isValidDate, isValidMonth, isValidSessionId, parseCalendar, parseDaily, parseEarlierEndedSessions, parseFocusProgress, parseLearningNoteList, parseLearningSummary, parseOffTaskBreakdown, parseSessionPauses, parseSessionSummary } from '../shared/report-contract.cjs'
+import type { CalendarMonth, DailyReport, FocusComparisonInput, FocusProgress, LearningNoteList, LearningSummary, OffTaskReport, RetrospectiveInput, SessionPause, SessionSummary } from '../shared/report-contract.cjs'
 import { flowOf, projectTimeline } from '../shared/report-timeline.js'
 import { isPatternRange, parsePatternReport, type PatternRange, type PatternReport } from '../shared/report-patterns.cjs'
 import type { ApiResult } from './auth-api.cjs'
@@ -22,6 +22,14 @@ export class ReportService {
 
   getDaily(date: string): Promise<ApiResult<DailyReport>> {
     return this.auth.authorizedRequest({ path: `/api/v1/reports/daily?date=${date}`, method: 'GET', expectedStatus: 200, parse: parseDaily, withDeviceId: true })
+  }
+
+  saveRetrospective({ sessionId, rating, reasonCodes, note }: RetrospectiveInput): Promise<ApiResult<{ saved: true }>> {
+    const body = { rating, ...(reasonCodes === undefined ? {} : { reasonCodes }), ...(note === undefined ? {} : { note: note.trim() }) }
+    return this.auth.authorizedRequest({
+      path: `/api/v1/sessions/${encodeURIComponent(sessionId)}/retrospective`, method: 'PUT', expectedStatus: 200,
+      withDeviceId: true, body, parse: (value) => value && typeof value === 'object' && 'sessionId' in value && value.sessionId === sessionId ? { saved: true } : null,
+    })
   }
 
   getPatterns(days: PatternRange): Promise<ApiResult<PatternReport>> {
@@ -114,7 +122,9 @@ export function registerReportIpc(getMainWindow: () => BrowserWindow | null, ren
   }
 
   handle(REPORT_CHANNELS.calendar, (args) => onlyKey(args, 'month', isValidMonth), (s, args) => s.getCalendar((args[0] as { month: string }).month))
+  handle(REPORT_CHANNELS.progress, (args) => onlyKey(args, 'date', isValidDate), (s, args) => s.getProgress((args[0] as { date: string }).date))
   handle(REPORT_CHANNELS.daily, (args) => onlyKey(args, 'date', isValidDate), (s, args) => s.getDaily((args[0] as { date: string }).date))
+  handle(REPORT_CHANNELS.retrospective, (args) => args.length === 1 && isRetrospectiveInput(args[0]), (s, args) => s.saveRetrospective(args[0] as RetrospectiveInput))
   handle(REPORT_CHANNELS.patterns, (args) => onlyKey(args, 'days', isPatternRange), (s, args) => s.getPatterns((args[0] as { days: PatternRange }).days))
   handle(REPORT_CHANNELS.sessionSummary, (args) => onlyKey(args, 'sessionId', isValidSessionId), (s, args) => s.getSessionSummary((args[0] as { sessionId: string }).sessionId))
   handle(REPORT_CHANNELS.previousFocusRate, (args) => args.length === 1 && isFocusComparisonInput(args[0]), (s, args) => s.getPreviousFocusRate(args[0] as FocusComparisonInput))

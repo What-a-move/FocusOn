@@ -18,6 +18,10 @@ async function viaSettings<T>(call: (api: SettingsApi) => Promise<ApiResult<T>>)
   }
 }
 
+export function coreFocusSettings({ interventionLevel, notificationChannels, cameraAnalysisEnabled, breakSuggestionEnabled }: FocusSettings) {
+  return { interventionLevel, notificationChannels, cameraAnalysisEnabled, breakSuggestionEnabled }
+}
+
 export const settingsApi = {
   saveFocusSettings: (input: FocusSettings) => viaSettings((api) => api.saveFocusSettings(input)),
   getExcludedDomains: () => viaSettings((api) => api.getExcludedDomains()),

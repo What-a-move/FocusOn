@@ -13,6 +13,7 @@ import './goal.css'
 import './todo-pick.css'
 
 const UNDO_MS = 5000
+type ScopeNotice = { title: string; body: string }
 
 /** 할 일 고르기 → 목표 확인 (FocusOn-design/todo-goals.html?view=pick·review). 최대 3개를 골라 범위를 확인한 뒤 집중 준비로 넘긴다. */
 export function TodoPick() {
@@ -28,7 +29,7 @@ export function TodoPick() {
   // 목표 확인에서 고친 범위(서버가 돌려준 값). 목록을 다시 받기 전까지 이 값을 보여 준다.
   const [edits, setEdits] = useState<Record<string, GoalProfile>>({})
   const [editing, setEditing] = useState<string | null>(null)
-  const [reviewNote, setReviewNote] = useState<{ title: string; body: string } | null>(null)
+  const [reviewNote, setReviewNote] = useState<(ScopeNotice & { goalId: string }) | null>(null)
   const pending = useRef<{ goal: SessionGoal; order: number; timer: ReturnType<typeof setTimeout> } | null>(null)
 
   useEffect(() => {
@@ -113,13 +114,15 @@ export function TodoPick() {
     if (result.success) {
       const next = result.data.goalProfile
       if (next) setEdits((current) => ({ ...current, [goalId]: next }))
-      else if (regenerate) setReviewNote({ title: '범위를 다시 만들지 못했어요.', body: '잠시 후 다시 시도해 주세요.' })
+      else if (regenerate) setReviewNote({ goalId, title: '범위를 다시 만들지 못했어요.', body: '잠시 후 다시 시도해 주세요.' })
       return true
     }
     const code = result.error.code
-    setReviewNote(code === 'GOAL_UPDATE_BLOCKED' ? { title: '이 할 일은 지금 고칠 수 없어요.', body: '다른 기기에서 이 할 일로 집중하고 있어요.' }
-      : regenerate ? { title: '범위를 다시 만들지 못했어요.', body: code === 'GOAL_ANALYSIS_UNAVAILABLE' || code === 'GOAL_ANALYSIS_TIMEOUT' ? '잠시 후 다시 시도해 주세요.' : errorText(result.error) }
-        : { title: '바꾼 범위를 저장하지 못했어요.', body: errorText(result.error) })
+    const note = code === 'GOAL_UPDATE_BLOCKED' ? { title: '이 할 일은 지금 고칠 수 없어요.', body: '다른 기기에서 이 할 일로 집중하고 있어요.' }
+      : regenerate ? { title: '범위를 다시 만들지 못했어요.', body: code === 'GOAL_ANALYSIS_TIMEOUT' ? '범위 생성 시간이 초과됐어요. 잠시 후 다시 시도해 주세요.'
+        : code === 'GOAL_ANALYSIS_UNAVAILABLE' ? '지금은 범위 생성 기능을 사용할 수 없어요. 할 일 이름으로 집중을 시작할 수 있어요.' : errorText(result.error) }
+        : { title: '바꾼 범위를 저장하지 못했어요.', body: errorText(result.error) }
+    setReviewNote({ goalId, ...note })
     return false
   }
   const last = visible.length - 1
@@ -163,15 +166,12 @@ export function TodoPick() {
               </button>)}
             </div>
           </div>
-          {reviewNote && <div className="todo-note is-error review-note" role="alert">
-            <div><strong>{reviewNote.title}</strong><span>{reviewNote.body}</span></div>
-            <button className="btn btn-ghost" type="button" onClick={() => setReviewNote(null)}>닫기</button>
-          </div>}
           <div className="center-zone"><div className="stage">
             <button className="arrow-btn" type="button" aria-label="이전 할 일" disabled={slide === 0} onClick={() => move(slide - 1)}>‹</button>
             <div className="viewport"><div className="track" style={{ transform: `translateX(-${slide * 100}%)` }}>
               {visible.map((goal, index) => <ReviewSlide key={goal.goalId} goal={goal} order={index + 1} total={visible.length} profile={profileOf(goal.goalId)} current={index === slide}
                 busy={editing === goal.goalId} locked={editing !== null}
+                notice={reviewNote?.goalId === goal.goalId ? reviewNote : null}
                 onChange={(next) => saveProfile(goal.goalId, () => goalApi.updateProfile(goal.goalId, next), false)}
                 onRegenerate={() => { void saveProfile(goal.goalId, () => goalApi.regenerateProfile(goal.goalId), true) }} />)}
             </div></div>
@@ -257,8 +257,8 @@ type ListKey = 'coreTopics' | 'supportingTopics' | 'expectedActivities'
 const same = (a: string, b: string) => a.trim().replace(/\s+/g, ' ').toLowerCase() === b.trim().replace(/\s+/g, ' ').toLowerCase()
 
 /** 할 일 하나의 범위. 위계: 할 일 이름 > 핵심 주제 > 함께 보는 주제·하게 될 활동. 항목은 ✕로 빼고 + 추가로 적으면 바로 저장한다. */
-function ReviewSlide({ goal, order, total, profile, current, busy, locked, onChange, onRegenerate }: {
-  goal: SessionGoal; order: number; total: number; profile?: GoalProfile; current: boolean; busy: boolean; locked: boolean
+function ReviewSlide({ goal, order, total, profile, current, busy, locked, notice, onChange, onRegenerate }: {
+  goal: SessionGoal; order: number; total: number; profile?: GoalProfile; current: boolean; busy: boolean; locked: boolean; notice: ScopeNotice | null
   onChange: (next: GoalProfile) => Promise<boolean>; onRegenerate: () => void
 }) {
   const [adding, setAdding] = useState<ListKey | null>(null)
@@ -274,10 +274,13 @@ function ReviewSlide({ goal, order, total, profile, current, busy, locked, onCha
     : list(key).length >= 5 ? <p className="add-note">5개까지 넣을 수 있어요.</p>
       : <button className="add-inline" type="button" disabled={locked} onClick={() => setAdding(key)}>+ 추가</button>
   const x = (key: ListKey, index: number, text: string) => <button className="x" type="button" disabled={locked} aria-label={`${text} 빼기`} onClick={() => remove(key, index)}>✕</button>
+  const error = notice && <div className="scope-error" role={current ? 'alert' : undefined}>
+    <strong>{notice.title}</strong><span>{notice.body}</span>
+  </div>
   return <section className="slide" data-c={order} aria-hidden={!current} inert={!current} aria-label={`${order}번 할 일`} aria-busy={busy}>
     <div className="slide-head"><span className="badge" aria-hidden="true">{order}</span><h2>{goal.goalText}</h2><span className="count">{order} / {total}</span></div>
-    {!hasScope && <div className="missing">
-      <div><strong>{profile ? '등록된 범위가 없어요.' : '범위를 만들지 못했어요.'}</strong><span>할 일 이름만 보고 판단할게요.</span></div>
+    {hasScope ? error && <div className="scope-notice">{error}</div> : <div className="missing">
+      {error || <div><strong>공부 범위가 아직 없어요.</strong><span>할 일 이름만 보고 판단할게요.</span></div>}
       <button className="btn btn-ghost" type="button" disabled={locked} onClick={onRegenerate}>{busy ? '만드는 중…' : '다시 만들기'}</button>
     </div>}
     {profile && <>

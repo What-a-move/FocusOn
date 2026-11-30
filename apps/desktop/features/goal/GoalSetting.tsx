@@ -332,47 +332,49 @@ export function GoalSetting() {
             </p>
           </div>
 
-          {view === 'entry' && <div className="panel">
-            <div className="input-wrap">
-              <input className={`goal-input${hint.error ? ' is-error' : ''}`} id="goal-input" ref={inputRef} type="text" maxLength={40} autoComplete="off"
-                placeholder="예: 로그인 API 오류 고치기" aria-label="할 일" aria-describedby="goal-hint" aria-invalid={hint.error} value={draft} disabled={busy}
-                onChange={(event) => onDraft(event.target.value)} onKeyDown={onEnter} autoFocus />
-              <span className={`counter${goalLength(draft) >= 40 ? ' is-full' : ''}`} aria-hidden="true">{goalLength(draft)}/40</span>
+          <div className="goal-fields">
+            {view === 'entry' && <div className="panel">
+              <div className="input-wrap">
+                <input className={`goal-input${hint.error ? ' is-error' : ''}`} id="goal-input" ref={inputRef} type="text" maxLength={40} autoComplete="off"
+                  placeholder="예: 로그인 API 오류 고치기" aria-label="할 일" aria-describedby="goal-hint" aria-invalid={hint.error} value={draft} disabled={busy}
+                  onChange={(event) => onDraft(event.target.value)} onKeyDown={onEnter} autoFocus />
+                <span className={`counter${goalLength(draft) >= 40 ? ' is-full' : ''}`} aria-hidden="true">{goalLength(draft)}/40</span>
+              </div>
+              <p className={`hint${hint.error ? ' is-error' : ''}`} id="goal-hint" aria-live="polite">{hint.text}</p>
+            </div>}
+
+            {view === 'questions' && question && <div className="panel">
+              <span className="question-count">{question.mode === 'term' ? '확인 질문' : '질문'} {asked} / {MAX_QUESTIONS}</span>
+              {question.mode === 'scope'
+                ? <div className="input-wrap"><input className="goal-input" type="text" maxLength={30} autoComplete="off" aria-label="질문에 대한 답"
+                    value={scopeAnswer} disabled={busy} onChange={(event) => { setScopeAnswer(event.target.value); setFeedback(null) }} onKeyDown={onEnter} autoFocus /></div>
+                : <Options labels={question.options} selected={selected} onChoose={(index) => { setSelected(index); setFeedback(null) }} onSubmit={primary} label={question.text} />}
+            </div>}
+
+            {view === 'candidates' && <div className="panel">
+              <Options labels={candidates.options} selected={selected} onChoose={(index) => { setSelected(index); setFeedback(null) }} onSubmit={primary} label="할 일 후보" />
+              <p className="options-help">{candidates.help}</p>
+            </div>}
+
+            {view === 'review' && review?.candidates && <div className="panel">
+              <div className="goal-card"><small>{review.caption}</small>
+                <ul className="review-goals">{review.candidates.map((goal) => <li key={goal}>{goal}</li>)}</ul>
+              </div>
+            </div>}
+            {/* [접근성] 안내용 status 영역은 처음부터 붙여 둬야 내용이 바뀔 때 읽힌다. */}
+            <div className="feedback-slot" role="status">
+              {feedback?.info && <div className="feedback is-info"><div><strong>{feedback.title}</strong><span>{feedback.body}</span></div></div>}
             </div>
-            <p className={`hint${hint.error ? ' is-error' : ''}`} id="goal-hint" aria-live="polite">{hint.text}</p>
-          </div>}
-
-          {view === 'questions' && question && <div className="panel">
-            <span className="question-count">{question.mode === 'term' ? '확인 질문' : '질문'} {asked} / {MAX_QUESTIONS}</span>
-            {question.mode === 'scope'
-              ? <div className="input-wrap"><input className="goal-input" type="text" maxLength={30} autoComplete="off" aria-label="질문에 대한 답"
-                  value={scopeAnswer} disabled={busy} onChange={(event) => { setScopeAnswer(event.target.value); setFeedback(null) }} onKeyDown={onEnter} autoFocus /></div>
-              : <Options labels={question.options} selected={selected} onChoose={(index) => { setSelected(index); setFeedback(null) }} onSubmit={primary} label={question.text} />}
-          </div>}
-
-          {view === 'candidates' && <div className="panel">
-            <Options labels={candidates.options} selected={selected} onChoose={(index) => { setSelected(index); setFeedback(null) }} onSubmit={primary} label="할 일 후보" />
-            <p className="options-help">{candidates.help}</p>
-          </div>}
-
-          {view === 'review' && review?.candidates && <div className="panel">
-            <div className="goal-card"><small>{review.caption}</small>
-              <ul className="review-goals">{review.candidates.map((goal) => <li key={goal}>{goal}</li>)}</ul>
-            </div>
-          </div>}
+            {feedback && !feedback.info && <div className="feedback" role="alert">
+              <span className="feedback-icon" aria-hidden="true">!</span>
+              <div><strong>{feedback.title}</strong><span>{feedback.body}</span></div>
+            </div>}
+          </div>
         </section>
       </div>
 
       <footer className="footer">
         <div className="footer-inner">
-          {/* [접근성] 안내용 status 영역은 처음부터 붙여 둬야 내용이 바뀔 때 읽힌다. */}
-          <div className="feedback-slot" role="status">
-            {feedback?.info && <div className="feedback is-info"><div><strong>{feedback.title}</strong><span>{feedback.body}</span></div></div>}
-          </div>
-          {feedback && !feedback.info && <div className="feedback" role="alert">
-            <span className="feedback-icon" aria-hidden="true">!</span>
-            <div><strong>{feedback.title}</strong><span>{feedback.body}</span></div>
-          </div>}
           <span className="spacer" />
           {showSecondary && <button className="btn btn-ghost" type="button" onClick={secondary} disabled={busy}>{secondaryLabel}</button>}
           <button className={`btn btn-primary primary${ready ? '' : ' is-blocked'}`} type="button" onClick={primary} disabled={busy}>

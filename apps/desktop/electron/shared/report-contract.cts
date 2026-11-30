@@ -5,9 +5,11 @@ import type { IpcResult } from './auth-contract.cjs'
 // IPC_CONTRACT.md 리포트 Channel. 홈 대시보드(집중 달력·지난 목표)가 쓴다.
 export const REPORT_CHANNELS = {
   calendar: 'report:calendar:get',
+  progress: 'report:progress:get',
   daily: 'report:daily:get',
   patterns: 'report:patterns:get',
   sessionSummary: 'report:session-summary:get',
+  retrospective: 'report:retrospective:save',
   previousFocusRate: 'report:previous-focus-rate:get',
   sessionPauses: 'report:session-pauses:get',
   offTaskBreakdown: 'report:off-task-breakdown:get',
@@ -16,7 +18,7 @@ export const REPORT_CHANNELS = {
 } as const
 
 /** GET /api/v1/reports/calendar 의 날짜 하나. hasStudyActivity는 서버가 totalActiveMs >= 60000으로 계산한다. */
-export type CalendarDay = { date: string; totalActiveMs: number; sessionCount: number; hasStudyActivity: boolean }
+export type CalendarDay = { date: string; totalActiveMs: number; sessionCount: number; hasStudyActivity: boolean; dailyTargetAchieved?: boolean }
 export type CalendarMonth = { month: string; studyDayCount: number; days: CalendarDay[] }
 
 /** GET /api/v1/reports/daily 의 세션 카드. 항목 형식은 2026-10-24 확정(결정 020). */
@@ -87,6 +89,15 @@ export type LearningNoteList = { items: LearningNote[]; nextCursor: string | nul
 
 export type SessionPause = { pausedAt: string; resumedAt: string | null; pauseReason: string }
 
+export const RETROSPECTIVE_RATINGS = ['GOOD', 'OKAY', 'BAD'] as const
+export const RETROSPECTIVE_REASONS = ['SELF_TIRED', 'SELF_NOISE', 'SELF_TOO_MANY_GOALS', 'APP_FALSE_ALERT', 'APP_TOO_FREQUENT', 'APP_LATE_ALERT', 'APP_BLUR_ANNOYING'] as const
+export type RetrospectiveInput = {
+  sessionId: string
+  rating: typeof RETROSPECTIVE_RATINGS[number]
+  reasonCodes?: Array<typeof RETROSPECTIVE_REASONS[number]>
+  note?: string
+}
+
 const OFF_TASK_CATEGORIES = ['VIDEO', 'SNS', 'COMMUNITY', 'SHOPPING', 'GAME', 'MESSENGER', 'NEWS', 'OTHER'] as const
 type OffTaskCategory = typeof OFF_TASK_CATEGORIES[number]
 export type OffTaskShare = { category: OffTaskCategory; share: number }
@@ -99,6 +110,8 @@ export type OffTaskReport = {
 export type FocusComparisonInput = { sessionId: string; startedAt: string }
 
 export type ReportsApi = {
+  saveRetrospective(input: RetrospectiveInput): Promise<IpcResult<{ saved: true }>>
+  getProgress(input: { date: string }): Promise<IpcResult<FocusProgress>>
   getCalendar(input: { month: string }): Promise<IpcResult<CalendarMonth>>
   getPatterns(input: { days: PatternRange }): Promise<IpcResult<PatternReport>>
   getDaily(input: { date: string }): Promise<IpcResult<DailyReport>>
@@ -146,7 +159,7 @@ export function parseCalendar(value: unknown): CalendarMonth | null {
   for (const item of value.days) {
     if (!isRecord(item) || !isValidDate(item.date) || !item.date.startsWith(value.month)) return null
     if (!isCount(item.totalActiveMs) || !isCount(item.sessionCount) || typeof item.hasStudyActivity !== 'boolean') return null
-    days.push({ date: item.date, totalActiveMs: item.totalActiveMs, sessionCount: item.sessionCount, hasStudyActivity: item.hasStudyActivity })
+    days.push({ date: item.date, totalActiveMs: item.totalActiveMs, sessionCount: item.sessionCount, hasStudyActivity: item.hasStudyActivity, ...(typeof item.dailyTargetAchieved === 'boolean' ? { dailyTargetAchieved: item.dailyTargetAchieved } : {}) })
   }
   return { month: value.month, studyDayCount: value.studyDayCount, days }
 }
@@ -197,6 +210,17 @@ export function parseEarlierEndedSessions(value: unknown, cursor: string): strin
 
 const optionalCount = (value: unknown): number | null => isCount(value) ? value : null
 const LEARNING_STATUSES: readonly LearningSummaryStatus[] = ['QUEUED', 'GENERATING', 'READY', 'INSUFFICIENT_DATA', 'FAILED']
+
+export function isRetrospectiveInput(value: unknown): value is RetrospectiveInput {
+  if (!isRecord(value) || !isValidSessionId(value.sessionId)
+    || !RETROSPECTIVE_RATINGS.includes(value.rating as RetrospectiveInput['rating'])
+    || !Object.keys(value).every((key) => ['sessionId', 'rating', 'reasonCodes', 'note'].includes(key))) return false
+  const { rating, reasonCodes, note } = value
+  if (rating !== 'BAD') return reasonCodes === undefined && note === undefined
+  return (reasonCodes === undefined || (Array.isArray(reasonCodes) && reasonCodes.length <= RETROSPECTIVE_REASONS.length
+    && new Set(reasonCodes).size === reasonCodes.length && reasonCodes.every((reason) => RETROSPECTIVE_REASONS.includes(reason))))
+    && (note === undefined || (typeof note === 'string' && note.trim().length <= 100))
+}
 
 /** 제안 응답의 집계가 맞을 때만 할 일 통계를 추가한다. 기존 리포트는 계속 읽을 수 있다. */
 function parseGoalFocusTimes(value: unknown, relatedMs: number | null): GoalFocusTime[] | undefined {
