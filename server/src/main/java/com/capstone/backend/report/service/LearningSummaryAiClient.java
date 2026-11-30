@@ -1,6 +1,7 @@
 package com.capstone.backend.report.service;
 
 import com.capstone.backend.report.dto.LearningSummaryResponse.KeyConcept;
+import java.io.InputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -14,6 +15,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.Supplier;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -81,13 +83,25 @@ public class LearningSummaryAiClient {
     }
   }
 
-  /** 20초 안에 한 번만 호출한다. 재시도는 worker가 1분·5분 간격으로 담당한다. */
-  public Draft generate(String requestId, long sessionId, String goalSnapshot,
+  /** HTTP 요청의 응답 대기와 중단을 분리한다. */
+  public record PendingDraft(Supplier<Draft> reader, Runnable cancellation) {
+    /** HTTP 응답을 원래 요청의 마감까지 기다린다. */
+    public Draft await() {
+      return reader.get();
+    }
+
+    void cancel() {
+      cancellation.run();
+    }
+  }
+
+  /** HTTP 요청을 제출하고, 잠금 해제 뒤 기다릴 응답을 반환한다. */
+  public PendingDraft submit(long sessionId, String goalSnapshot,
       List<Evidence> evidences, String traceId) {
     if (endpoint == null || key.isBlank()) {
       throw new AiFailure("AI_NOT_CONFIGURED");
     }
-    // 호출 전 서버가 동의를 다시 확인했으므로 recordConsent는 항상 true다(#384).
+    // Worker가 사용자 잠금 아래 필수 동의를 확인한 뒤 요청을 제출한다.
     var body = Map.of("sessionId", Long.toString(sessionId), "goalSnapshot", goalSnapshot,
         "recordConsent", true, "reviewEvidence", evidences);
     // 마감은 헤더뿐 아니라 본문을 다 읽을 때까지 적용한다. HttpRequest.timeout은 헤더를 받으면
@@ -101,7 +115,15 @@ public class LearningSummaryAiClient {
       builder.header("X-Trace-Id", traceId);
     }
     var exchange = http.sendAsync(builder.build(), HttpResponse.BodyHandlers.ofInputStream());
-    HttpResponse<java.io.InputStream> response;
+    return new PendingDraft(() -> awaitResponse(exchange, deadline), () -> {
+      exchange.thenAcceptAsync(response -> closeQuietly(response.body()));
+      exchange.cancel(true);
+    });
+  }
+
+  private Draft awaitResponse(CompletableFuture<HttpResponse<InputStream>> exchange,
+      long deadline) {
+    HttpResponse<InputStream> response;
     try {
       response = exchange.get(remaining(deadline), TimeUnit.NANOSECONDS);
     } catch (TimeoutException exception) {
@@ -146,7 +168,7 @@ public class LearningSummaryAiClient {
    * 본문을 최대 크기+1바이트까지 마감 안에 읽는다. 마감을 넘기면 읽는 스레드를 깨우고 스트림을
    * 닫아 연결을 버린다. 크기 제한은 그대로 유지한다.
    */
-  private static byte[] readWithin(java.io.InputStream stream, long deadline) {
+  private static byte[] readWithin(InputStream stream, long deadline) {
     var result = new CompletableFuture<byte[]>();
     Thread reader = Thread.ofVirtual().name("learning-summary-ai-body").start(() -> {
       try {
@@ -175,7 +197,7 @@ public class LearningSummaryAiClient {
     return Math.max(0, deadline - System.nanoTime());
   }
 
-  private static void closeQuietly(java.io.InputStream stream) {
+  private static void closeQuietly(InputStream stream) {
     try {
       stream.close();
     } catch (java.io.IOException | RuntimeException ignored) {

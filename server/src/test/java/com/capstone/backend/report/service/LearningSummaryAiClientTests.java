@@ -129,8 +129,8 @@ class LearningSummaryAiClientTests {
   }
 
   private LearningSummaryAiClient.Draft generate() {
-    return client.generate("1-1", 1L, "목표",
-        List.of(new LearningSummaryAiClient.Evidence("개념")), null);
+    return client.submit(1L, "목표",
+        List.of(new LearningSummaryAiClient.Evidence("개념")), null).await();
   }
 
   private final java.util.concurrent.atomic.AtomicReference<String> lastBody =

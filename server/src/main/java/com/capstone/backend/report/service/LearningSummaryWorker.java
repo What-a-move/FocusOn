@@ -1,5 +1,6 @@
 package com.capstone.backend.report.service;
 
+import com.capstone.backend.auth.persistence.UserRepository;
 import com.capstone.backend.common.api.SafeApiLog;
 import com.capstone.backend.common.api.SafeApiLog.AnalysisEvent;
 import com.capstone.backend.report.dto.LearningSummaryResponse.Status;
@@ -7,10 +8,15 @@ import com.capstone.backend.report.persistence.LearningReviewEvidenceEntity;
 import com.capstone.backend.report.persistence.LearningReviewEvidenceRepository;
 import com.capstone.backend.report.persistence.LearningSummaryEntity;
 import com.capstone.backend.report.persistence.LearningSummaryRepository;
+import com.capstone.backend.report.service.LearningSummaryAiClient.Draft;
+import com.capstone.backend.report.service.LearningSummaryAiClient.PendingDraft;
 import com.capstone.backend.session.persistence.LearningSessionRepository;
+import com.capstone.backend.user.persistence.UserConsentEntity.ConsentType;
+import com.capstone.backend.user.persistence.UserConsentRepository;
 import jakarta.annotation.PreDestroy;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.LongSupplier;
@@ -21,6 +27,8 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -41,6 +49,8 @@ public class LearningSummaryWorker {
   private final LearningReviewEvidenceRepository evidences;
   private final LearningSessionRepository sessions;
   private final LearningSummaryAiClient ai;
+  private final UserRepository users;
+  private final UserConsentRepository consents;
   private final TransactionTemplate transactions;
   private final SingleFlightRunner runner = new SingleFlightRunner("learning-summary-worker");
   /** 한 번 훑는 동안 흐른 시간을 재는 단조 시계다. 테스트는 멈추거나 직접 움직인다. */
@@ -49,11 +59,14 @@ public class LearningSummaryWorker {
   /** 저장소와 AI 내부 호출, 짧은 transaction을 연결한다. */
   public LearningSummaryWorker(LearningSummaryRepository summaries,
       LearningReviewEvidenceRepository evidences, LearningSessionRepository sessions,
-      LearningSummaryAiClient ai, PlatformTransactionManager transactionManager) {
+      LearningSummaryAiClient ai, UserRepository users, UserConsentRepository consents,
+      PlatformTransactionManager transactionManager) {
     this.summaries = summaries;
     this.evidences = evidences;
     this.sessions = sessions;
     this.ai = ai;
+    this.users = users;
+    this.consents = consents;
     this.transactions = new TransactionTemplate(transactionManager);
   }
 
@@ -96,12 +109,12 @@ public class LearningSummaryWorker {
    * 작업 선택은 now로 하고, 점유 lease·재시도 시각은 앞선 AI 호출만큼 흐른 실제 시각으로 정한다.
    */
   public void processDue(Instant now) {
+    long base = ticker.getAsLong();
+    Supplier<Instant> clock = () -> now.plusNanos(Math.max(0, ticker.getAsLong() - base));
     transactions.executeWithoutResult(status ->
         summaries.failExhausted(Status.GENERATING, Status.FAILED, now));
     var due = summaries.findDue(Status.QUEUED, Status.GENERATING, now,
         PageRequest.of(0, BATCH_SIZE));
-    long base = ticker.getAsLong();
-    Supplier<Instant> clock = () -> now.plusNanos(Math.max(0, ticker.getAsLong() - base));
     for (Long id : due) {
       try {
         process(id, clock);
@@ -127,7 +140,8 @@ public class LearningSummaryWorker {
           : summary.getInputCutoffAt();
       List<LearningReviewEvidenceEntity> input = evidences.findInput(id, cutoff,
           PageRequest.of(0, MAX_EVIDENCE));
-      return new Job(summary.getAttemptCount(), session.getGoalTextSnapshot(), input);
+      return new Job(summary.getAttemptCount(), session.getUser().getId(),
+          session.getGoalTextSnapshot(), input);
     });
     if (job == null) {
       return;
@@ -144,13 +158,17 @@ public class LearningSummaryWorker {
     long started = System.nanoTime();
     MDC.put("traceId", traceId);
     try {
-      SafeApiLog.learningSummaryEvent(AnalysisEvent.AI_START, started, null);
       var request = job.evidences().stream()
           .map(evidence -> new LearningSummaryAiClient.Evidence(evidence.getConceptLabel()))
           .toList();
-      LearningSummaryAiClient.Draft draft;
+      Draft draft;
       try {
-        draft = ai.generate(id + "-" + job.attempt(), id, job.goalSnapshot(), request, traceId);
+        PendingDraft response = submitIfConsented(id, job, request, traceId, (int) distinct,
+            started, clock);
+        if (response == null) {
+          return;
+        }
+        draft = response.await();
       } catch (LearningSummaryAiClient.AiFailure failure) {
         SafeApiLog.learningSummaryEvent(AnalysisEvent.AI_FAIL, started, failure.code());
         if (LearningSummaryAiClient.INSUFFICIENT_DATA.equals(failure.code())) {
@@ -189,6 +207,47 @@ public class LearningSummaryWorker {
     }
   }
 
+  private PendingDraft submitIfConsented(long id, Job job,
+      List<LearningSummaryAiClient.Evidence> request, String traceId, int evidenceCount,
+      long started, Supplier<Instant> clock) {
+    return transactions.execute(status -> {
+      // 철회·계정 삭제와 같은 사용자 잠금에서 HTTP 요청을 제출한다. 응답 대기는 잠금 밖이다.
+      var user = users.findByIdForUpdate(job.userId()).orElse(null);
+      var summary = summaries.findForUpdate(id).orElse(null);
+      if (summary == null || summary.getStatus() != Status.GENERATING
+          || summary.getAttemptCount() != job.attempt()) {
+        return null;
+      }
+      var required = EnumSet.of(ConsentType.TERMS_OF_SERVICE, ConsentType.PRIVACY_POLICY,
+          ConsentType.SCREEN_ANALYSIS);
+      if (user != null && user.getDeletedAt() == null) {
+        consents.findAllByUserIdOrderByConsentType(user.getId()).stream()
+            .filter(consent -> consent.isGranted())
+            .forEach(consent -> required.remove(consent.getConsentType()));
+      }
+      Instant now = clock.get();
+      if (!summary.renewDispatchLease(now, now.plus(LEASE))) {
+        return null;
+      }
+      if (!required.isEmpty()) {
+        summaries.completeWithoutContent(id, job.attempt(), Status.GENERATING,
+            Status.INSUFFICIENT_DATA, null, "CONSENT_WITHDRAWN", evidenceCount, now);
+        return null;
+      }
+      SafeApiLog.learningSummaryEvent(AnalysisEvent.AI_START, started, null);
+      var response = ai.submit(id, job.goalSnapshot(), request, traceId);
+      TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+        @Override
+        public void afterCompletion(int completion) {
+          if (completion != STATUS_COMMITTED) {
+            response.cancel();
+          }
+        }
+      });
+      return response;
+    });
+  }
+
   /** 재시도 간격은 실패한 시각부터 센다. */
   private void retryOrFail(long id, short attempt, String code, int evidenceCount,
       Instant failedAt) {
@@ -199,6 +258,6 @@ public class LearningSummaryWorker {
         failedAt));
   }
 
-  private record Job(short attempt, String goalSnapshot,
+  private record Job(short attempt, long userId, String goalSnapshot,
       List<LearningReviewEvidenceEntity> evidences) {}
 }
