@@ -320,7 +320,9 @@ function LearningMessengerSettings({ showToast }: { showToast: ShowToast }) {
       const latest = await sessionApi.getFocusSettings()
       if (!latest.success) { showToast({ text: failText(latest.error.code) }); return }
       const selected = supportedLearningMessengers(latest.data.learningMessengers)
-      const learningMessengers = selected.includes(messenger) ? selected.filter((item) => item !== messenger) : [...selected, messenger]
+      const changed = selected.includes(messenger) ? selected.filter((item) => item !== messenger) : [...selected, messenger]
+      const other = latest.data.learningMessengers?.filter((id) => id === 'OTHER') ?? []
+      const learningMessengers = [...changed, ...other]
       const result = await settingsApi.saveFocusSettings({ ...coreFocusSettings(latest.data), learningMessengers })
       if (!result.success) { showToast({ text: failText(result.error.code) }); return }
       setView((current) => current.status === 'ready'
