@@ -3,7 +3,8 @@
 # 사용: bash deploy_ec2.sh auto | [backend] [ai]
 #   auto   : 영역별로 마지막 배포 커밋 이후 바뀐 쪽만 배포한다.
 #            (대기 중이던 실행이 새 실행으로 대체돼도 빠지는 영역이 없다)
-#   backend: server/docker-compose.yml의 backend를 다시 빌드해 올린다.
+#   backend: DB를 백업해 복원되는지 확인한 뒤, server/docker-compose.yml의 backend를 다시 빌드해 올린다.
+#            백업이나 복원 확인이 실패하면 배포하지 않는다.
 #   ai     : systemd 서비스(focuson-ai)의 venv 의존성을 맞추고 재시작한다.
 set -euo pipefail
 
@@ -14,6 +15,9 @@ AI_SERVICE="${AI_SERVICE:-focuson-ai}"
 AI_VENV="${AI_VENV:-$HOME/ai-venv}"
 AI_HEALTH_URL="${AI_HEALTH_URL:-http://172.17.0.1:8001/health}"
 DOCKER="${DOCKER:-sudo docker}"
+BACKUP_DIR="${BACKUP_DIR:-$HOME/backups}"
+BACKUP_KEEP="${BACKUP_KEEP:-5}"
+RESTORE_CHECK_NAME="${RESTORE_CHECK_NAME:-focuson-restore-check}"
 
 deploy_backend=false
 deploy_ai=false
@@ -57,7 +61,74 @@ if $auto; then
 fi
 echo "배포 대상: backend=$deploy_backend ai=$deploy_ai"
 
+# 운영 DB를 덤프하고 네트워크를 끊은 임시 컨테이너에 복원해 본다. 운영 DB는 읽기만 한다.
+# 이 스크립트는 표준 입력(bash -s)으로 실행되므로 docker 명령에는 항상 입력을 따로 준다.
+# 복구가 필요할 때(운영 DB를 덮어쓰므로 backend를 멈추고 사람이 실행한다):
+#   cd server && sudo docker compose stop backend
+#   sudo docker compose exec -T postgres sh -c \
+#     'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists --exit-on-error' < 백업파일
+backup_and_verify_db() {
+  local file image query live restored
+  (
+    umask 077
+    mkdir -p "$BACKUP_DIR"
+  )
+  chmod 700 "$BACKUP_DIR"
+  file="$BACKUP_DIR/focuson-$(date -u +%Y%m%dT%H%M%SZ)-${head_sha:0:8}.dump"
+  if ! (umask 077; cd server && $DOCKER compose exec -T postgres \
+      sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' < /dev/null > "$file"); then
+    rm -f "$file"
+    echo "DB 백업 실패. 배포를 멈춥니다." >&2
+    return 1
+  fi
+  [ -s "$file" ] || { rm -f "$file"; echo "DB 백업 파일이 비었습니다." >&2; return 1; }
+  echo "DB 백업: $file ($(wc -c < "$file") bytes)"
+
+  query="select (select count(*) from information_schema.tables where table_schema='public'),
+    (select max(version::int) from flyway_schema_history where success)"
+  live="$(cd server && $DOCKER compose exec -T postgres \
+    sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAc "$1"' sh "$query" < /dev/null)"
+  image="$(cd server && $DOCKER compose images -q postgres < /dev/null | head -n 1)"
+  [ -n "$image" ] || { echo "postgres 이미지를 찾지 못했습니다." >&2; return 1; }
+
+  $DOCKER rm -f "$RESTORE_CHECK_NAME" < /dev/null >/dev/null 2>&1 || true
+  $DOCKER run -d --rm --name "$RESTORE_CHECK_NAME" --network none \
+    -e POSTGRES_HOST_AUTH_METHOD=trust --tmpfs /var/lib/postgresql/data "$image" < /dev/null >/dev/null
+  restored=""
+  if restore_into_check "$file"; then
+    restored="$($DOCKER exec "$RESTORE_CHECK_NAME" \
+      psql -h 127.0.0.1 -U postgres -d restore_check -tAc "$query" < /dev/null)" || restored=""
+  fi
+  $DOCKER stop "$RESTORE_CHECK_NAME" < /dev/null >/dev/null 2>&1 || true
+  if [ -z "$restored" ] || [ "$restored" != "$live" ]; then
+    echo "DB 복원 확인 실패(운영 '$live', 복원 '$restored'). 배포를 멈춥니다." >&2
+    return 1
+  fi
+  echo "DB 복원 확인 OK (테이블 수|Flyway 버전: $restored)"
+
+  # 오래된 백업은 지우고 최근 것만 남긴다.
+  ls -1t "$BACKUP_DIR"/focuson-*.dump | tail -n "+$((BACKUP_KEEP + 1))" | xargs -r rm -f --
+}
+
+restore_into_check() {
+  local i
+  for i in $(seq 1 60); do
+    # 초기화용 임시 서버는 TCP를 열지 않으므로, TCP 접속이 되면 준비가 끝난 것이다.
+    if $DOCKER exec "$RESTORE_CHECK_NAME" psql -h 127.0.0.1 -U postgres -tAc 'select 1' \
+        < /dev/null >/dev/null 2>&1; then
+      break
+    fi
+    [ "$i" -eq 60 ] && return 1
+    sleep 2
+  done
+  $DOCKER exec "$RESTORE_CHECK_NAME" createdb -h 127.0.0.1 -U postgres restore_check < /dev/null &&
+    $DOCKER exec -i "$RESTORE_CHECK_NAME" pg_restore -h 127.0.0.1 -U postgres -d restore_check \
+      --no-owner --no-privileges --exit-on-error < "$1"
+}
+
 if $deploy_backend; then
+  echo "== DB 백업·복원 확인"
+  backup_and_verify_db
   echo "== Backend 재배포"
   backend_port="$(grep -E '^BACKEND_HOST_PORT=' server/.env 2>/dev/null | tail -n 1 | cut -d= -f2- | tr -d '"'"'"' ' || true)"
   backend_port="${backend_port:-8080}"
