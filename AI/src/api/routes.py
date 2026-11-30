@@ -1,9 +1,10 @@
 """Analyze verified Backend input without storing or logging content text."""
+import asyncio
 import json
 import logging
 import re
 import secrets
-from time import perf_counter
+from time import monotonic, perf_counter
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -26,13 +27,21 @@ from ..preprocessing.adapter import observation_is_current
 from ..preprocessing.models import ContentSource, ExtractionStatus
 from ..preprocessing.validator import contains_sensitive_data
 from ..models.screen_activity.beta_decision import beta_decision
-from ..models.screen_activity.goal_match import GoalMatchOutcome, evaluate_goal_match_async, goal_terms, review_concept
+from ..models.screen_activity.goal_match import (
+    GoalMatchOutcome,
+    MIN_STAGE_BUDGET_SECONDS,
+    _run_locked_budgeted,
+    evaluate_goal_match_async,
+    goal_terms,
+    review_concept,
+)
 from ..utils.logger import log_event
 
 logger = logging.getLogger(__name__)
 MODEL_VERSION = "e5-activity-10168"
 DECISION_VERSION = "e5-activity-v1-uncalibrated"
 MAX_REQUEST_BYTES = 65_536
+DEFAULT_ANALYSIS_TOTAL_BUDGET_SECONDS = 4.2
 bearer = HTTPBearer(auto_error=False, scheme_name="BackendServiceKey")
 router = APIRouter()
 
@@ -122,6 +131,11 @@ async def analyze_relevance(
         activity_lock=request.app.state.activity_lock,
         trace_id=trace_id,
         screen_type=screen_type,
+        budget_seconds=getattr(
+            request.app.state,
+            "analysis_total_budget_seconds",
+            DEFAULT_ANALYSIS_TOTAL_BUDGET_SECONDS,
+        ),
     )
 
 
@@ -157,13 +171,6 @@ def _extract_review_evidence(classifier, content, payload: dict, goals, goal_id:
             and not re.search(r"(?i)://|www\.", concept) and not contains_sensitive_data(concept)):
         return [ReviewEvidence(conceptLabel=concept, evidenceType="CONCEPT")]
     return []
-
-
-async def _run_locked(activity_lock, function, *args):
-    if activity_lock is None:
-        return await run_in_threadpool(function, *args)
-    async with activity_lock:
-        return await run_in_threadpool(function, *args)
 
 
 def goal_decision(outcome: GoalMatchOutcome) -> tuple[str, str, str]:
@@ -228,8 +235,14 @@ async def run_analysis_async(
     activity_lock=None,
     trace_id: str | None = None,
     screen_type: str | None = None,
+    budget_seconds: float | None = None,
 ) -> AnalysisDecisionResponse:
+    budget = DEFAULT_ANALYSIS_TOTAL_BUDGET_SECONDS if budget_seconds is None else max(0.0, budget_seconds)
     started = perf_counter()
+    deadline = monotonic() + budget
+    stage1_ms = 0.0
+    stage2_ms = 0.0
+    timed_out = False
     log_base = {"module": "ai", "component": "screen-analysis", "traceId": trace_id,
                 "path": "/internal/v1/analysis-runs"}
     log_event(logger, "ai.call.start", durMs=0, **log_base)
@@ -243,48 +256,120 @@ async def run_analysis_async(
         rule = "extraction_status"
     else:
         payload = _build_payload(content)
+        stage1_started = perf_counter()
         try:
-            activity = await _run_locked(activity_lock, _predict_activity, classifier, payload,
-                                         content.extraction_status)
+            activity = await _run_locked_budgeted(
+                activity_lock,
+                deadline,
+                _predict_activity,
+                classifier,
+                payload,
+                content.extraction_status,
+            )
+        except (TimeoutError, asyncio.TimeoutError):
+            timed_out = True
+            rule = "stage1_timeout"
+            log_event(logger, "request.fail", level=logging.WARNING, error_code="ANALYSIS_TIMEOUT", traceId=trace_id)
         except Exception:
             # Inference errors may contain input text or local runtime details.
             log_event(logger, "request.fail", level=logging.WARNING, error_code="ANALYSIS_UNAVAILABLE",
                       traceId=trace_id)
+        stage1_ms = round((perf_counter() - stage1_started) * 1000, 1)
+
         if activity is not None:
             label = {"STUDY": "RELATED", "OFF_TASK": "UNRELATED", "UNCERTAIN": "UNCERTAIN"}[activity["label"]]
             reason, rule = activity["reasonCode"], "classifier_" + activity["rule"]
             # Only study screens go to goal matching (the external transfer scope in DATA_PRIVACY.md).
             if activity["label"] == "STUDY":
-                try:
-                    outcome = await evaluate_goal_match_async(
-                        classifier, content, payload, goals, jev_matcher=jev_matcher,
-                        activity_lock=activity_lock, trace_id=trace_id,
-                        short_video=screen_type == "SHORT_VIDEO",
-                    )
-                except Exception:
-                    log_event(logger, "request.fail", level=logging.WARNING, error_code="ANALYSIS_UNAVAILABLE",
+                stage2_started = perf_counter()
+                remaining = deadline - monotonic()
+                if remaining <= 0.1:
+                    timed_out = True
+                    log_event(logger, "request.fail", level=logging.WARNING, error_code="ANALYSIS_TIMEOUT",
                               traceId=trace_id)
                     outcome = GoalMatchOutcome(None, "NOT_ENOUGH", "FAILED")
+                else:
+                    stage2_meta: dict[str, bool] = {}
+                    try:
+                        outcome = await asyncio.wait_for(
+                            evaluate_goal_match_async(
+                                classifier,
+                                content,
+                                payload,
+                                goals,
+                                jev_matcher=jev_matcher,
+                                activity_lock=activity_lock,
+                                trace_id=trace_id,
+                                short_video=screen_type == "SHORT_VIDEO",
+                                budget_seconds=remaining,
+                                timings=stage2_meta,
+                            ),
+                            timeout=remaining,
+                        )
+                        if stage2_meta.get("timedOut"):
+                            timed_out = True
+                    except (TimeoutError, asyncio.TimeoutError):
+                        timed_out = True
+                        log_event(logger, "request.fail", level=logging.WARNING, error_code="ANALYSIS_TIMEOUT",
+                                  traceId=trace_id)
+                        outcome = GoalMatchOutcome(None, "NOT_ENOUGH", "FAILED")
+                    except Exception:
+                        log_event(logger, "request.fail", level=logging.WARNING, error_code="ANALYSIS_UNAVAILABLE",
+                                  traceId=trace_id)
+                        outcome = GoalMatchOutcome(None, "NOT_ENOUGH", "FAILED")
+                stage2_ms = round((perf_counter() - stage2_started) * 1000, 1)
+                # Stage 2 timeout without MATCHED/FAR evidence maps to UNCERTAIN / ANALYSIS_UNAVAILABLE (#497).
                 label, reason, rule = goal_decision(outcome)
                 if label == "RELATED":
                     goal_id, match_status = outcome.goal_id, outcome.status
 
         if match_status == "MATCHED":
-            try:
-                review_evidence = await _run_locked(activity_lock, _extract_review_evidence,
-                                                    classifier, content, payload, goals, goal_id)
-            except Exception:
-                log_event(logger, "request.fail", level=logging.WARNING, error_code="ANALYSIS_UNAVAILABLE",
-                          traceId=trace_id)
+            remaining = deadline - monotonic()
+            if remaining > MIN_STAGE_BUDGET_SECONDS:
+                try:
+                    # review_concept only performs regex/text matching and does not use E5 or activity_lock.
+                    review_evidence = await asyncio.wait_for(
+                        run_in_threadpool(_extract_review_evidence, classifier, content, payload, goals, goal_id),
+                        timeout=remaining,
+                    )
+                except (TimeoutError, asyncio.TimeoutError):
+                    timed_out = True
+                    log_event(logger, "request.fail", level=logging.WARNING, error_code="ANALYSIS_TIMEOUT",
+                              traceId=trace_id)
+                except Exception:
+                    log_event(logger, "request.fail", level=logging.WARNING, error_code="ANALYSIS_UNAVAILABLE",
+                              traceId=trace_id)
+            else:
+                timed_out = True
 
     response = AnalysisDecisionResponse(decision=label, confidence=None, reasonCode=reason,
                                         modelVersion=MODEL_VERSION, promptVersion=DECISION_VERSION,
                                         matchedGoalId=goal_id, matchStatus=match_status,
                                         reviewEvidence=review_evidence)
-    log_event(logger, "ai.call.ok", durMs=round((perf_counter() - started) * 1000, 1), **log_base,
-              **_decision_log_fields(content, activity, outcome, screen_type),
-              rule=rule, decision=label, reasonCode=reason, matchStatus=match_status,
-              matchedGoalId=goal_id, modelVersion=MODEL_VERSION)
+    final_fields = {
+        **log_base,
+        "durMs": round((perf_counter() - started) * 1000, 1),
+        "stage1Ms": stage1_ms,
+        "stage2Ms": stage2_ms,
+        "timedOut": timed_out,
+        **_decision_log_fields(content, activity, outcome, screen_type),
+        "rule": rule,
+        "decision": label,
+        "reasonCode": reason,
+        "matchStatus": match_status,
+        "matchedGoalId": goal_id,
+        "modelVersion": MODEL_VERSION,
+    }
+    if reason == "ANALYSIS_UNAVAILABLE" or timed_out:
+        log_event(
+            logger,
+            "ai.call.fail",
+            level=logging.WARNING,
+            error_code="ANALYSIS_TIMEOUT" if timed_out else "ANALYSIS_UNAVAILABLE",
+            **final_fields,
+        )
+    else:
+        log_event(logger, "ai.call.ok", **final_fields)
     return response
 
 

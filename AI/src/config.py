@@ -32,6 +32,15 @@ class Settings(BaseSettings):
     # from the goal-assistance key. On by team decision (2026-11-30); set false to keep screen
     # text on the server (DATA_PRIVACY.md).
     screen_jev_transfer_enabled: bool = True
+    analysis_total_budget_seconds: float = Field(
+        default=4.2,
+        gt=0,
+        le=30.0,
+        validation_alias=AliasChoices(
+            "AI_ANALYSIS_TOTAL_BUDGET_SECONDS",
+            "ANALYSIS_TOTAL_BUDGET_SECONDS",
+        ),
+    )
     anthropic_api_key: SecretStr | None = Field(
         default=None,
         validation_alias=AliasChoices("ANTHROPIC_API_KEY", "CLAUDE_API_KEY", "anthropic_api_key"),
