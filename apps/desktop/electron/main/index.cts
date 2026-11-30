@@ -27,6 +27,7 @@ import { GoalService, registerGoalIpc } from './goal-ipc.cjs'
 import { SessionService, registerSessionIpc } from './session-ipc.cjs'
 import { NotificationReadiness } from './notification-readiness.cjs'
 import { SessionRuntime } from './session-runtime.cjs'
+import { notifySessionTarget } from './session-target-notification.cjs'
 import { SESSION_CHANNELS, type SessionSnapshot } from '../shared/session-contract.cjs'
 import { ExcludedApps } from './excluded-apps.cjs'
 import { ObserverHelper } from './observer-helper.cjs'
@@ -531,7 +532,17 @@ if (!hasSingleInstanceLock) {
     // [유지보수] 창을 숨겨도 Main에서 목표 시간 도달(1초)과 서버 생존 신호(10초, 학습 세션 설계서·세션 상태 전이 정책)를 계속 처리한다.
     if (runtime) {
       setInterval(() => {
-        runtime.tick()
+        if (runtime.tick()) {
+          const sessionId = runtime.snapshot()?.sessionId
+          notifySessionTarget(() => {
+            if (!sessionId || runtime.snapshot()?.sessionId !== sessionId) return
+            app.focus({ steal: true })
+            showMainWindow()
+            void mainWindow?.loadURL(new URL('session/', rendererUrl).toString()).catch(() => {
+              log('WARN', 'api.request.fail', { component: 'session', path: '/session/', code: 'LOCAL_APP_ERROR' })
+            })
+          })
+        }
         // 세션이 RUNNING일 때만 맨 앞 앱을 본다(결정 024). 멈추면 15초 계산을 처음부터 다시 한다.
         const session = runtime.snapshot()
         if (session?.status !== 'RUNNING') {

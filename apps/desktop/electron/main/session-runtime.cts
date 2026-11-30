@@ -174,13 +174,14 @@ export class SessionRuntime {
   }
 
   /** 1초마다 불린다. 목표 시간에 닿으면 누적을 멈추고 확인을 기다린다. */
-  tick(): void {
+  tick(): boolean {
     const s = this.state
-    if (!s || s.status !== 'RUNNING' || this.activeMs() < s.targetDurationMs) return
+    if (!s || s.status !== 'RUNNING' || this.activeMs() < s.targetDurationMs) return false
     s.baseActiveMs = s.targetDurationMs
     s.resumedAt = null
     s.status = 'AWAITING_END_CONFIRMATION'
     this.publish('target-reached')
+    return true
   }
 
   /** 10초마다 불린다. 서버가 세션을 살아 있다고 보도록 Desktop이 확정한 누적 시간을 보낸다. */
