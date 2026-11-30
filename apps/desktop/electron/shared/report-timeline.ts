@@ -31,10 +31,29 @@ export function parseActivityTimeline(value: unknown): ActivityInterval[] | unde
   return intervals
 }
 
-/** Confirmed server intervals on the active-time axis. Pauses break continuity even when their width is removed. */
+export type WaitingInterval = { startedAt: string; endedAt: string }
+
+/** 목표 도달 뒤 대기 구간이다. 형식이 다르면 구간이 없는 것처럼 두고, 흐름은 서버 합계로 보여 준다. */
+export function parseWaitingIntervals(value: unknown): WaitingInterval[] | undefined {
+  if (!Array.isArray(value) || value.length > 100) return undefined
+  const intervals: WaitingInterval[] = []
+  for (const item of value) {
+    if (!item || typeof item !== 'object') return undefined
+    const { startedAt, endedAt } = item as Record<string, unknown>
+    if (typeof startedAt !== 'string' || typeof endedAt !== 'string'
+      || !ISO_INSTANT.test(startedAt) || !ISO_INSTANT.test(endedAt)) return undefined
+    const start = Date.parse(startedAt)
+    const end = Date.parse(endedAt)
+    if (!Number.isFinite(start) || !Number.isFinite(end) || start > end) return undefined
+    intervals.push({ startedAt, endedAt })
+  }
+  return intervals
+}
+
+/** Confirmed server intervals on the active-time axis. Pauses and target waits break continuity even when their width is removed. */
 export function projectTimeline(
   summary: Pick<SessionSummary, 'activityTimeline' | 'startedAt' | 'endedAt' | 'accumulatedActiveMs'>
-    & Partial<FlowTotals & Pick<SessionSummary, 'extensionCount'>>,
+    & Partial<FlowTotals & Pick<SessionSummary, 'extensionCount' | 'waitingIntervals'>>,
   pauses: SessionPause[],
 ) {
   const { activityTimeline, startedAt, endedAt, accumulatedActiveMs, extensionCount } = summary
@@ -82,17 +101,20 @@ export function projectTimeline(
     add(activeEnd, 'UNAVAILABLE')
   }
 
+  // 일시정지와 목표 도달 뒤 대기는 모두 활동 시간이 아니다. 시작 순서로 함께 뺀다.
+  const gaps = [
+    ...pauses.map((pause) => ({ from: Date.parse(pause.pausedAt), to: pause.resumedAt ? Date.parse(pause.resumedAt) : end })),
+    ...(summary.waitingIntervals ?? []).map((wait) => ({ from: Date.parse(wait.startedAt), to: Date.parse(wait.endedAt) })),
+  ].sort((a, b) => a.from - b.from)
   let runningFrom = start
-  for (const pause of pauses) {
-    const pausedAt = Math.min(end, Date.parse(pause.pausedAt))
-    const resumedAt = pause.resumedAt ? Math.min(end, Date.parse(pause.resumedAt)) : end
-    addRunning(runningFrom, pausedAt)
-    runningFrom = Math.max(runningFrom, resumedAt)
+  for (const gap of gaps) {
+    addRunning(runningFrom, Math.min(end, gap.from))
+    runningFrom = Math.max(runningFrom, Math.min(end, gap.to))
   }
   addRunning(runningFrom, end)
 
-  // shortcut: 연장 대기 위치가 응답에 없으면 확정 합계 막대를 쓴다. 서버가 실행 구간을 제공하면 시간순으로 그린다.
-  const roundingToleranceMs = intervals.length + pauses.length + 1
+  // 연장 대기 구간이 응답에 없는 회차(구버전 서버·이전 기록)는 위치를 알 수 없어 확정 합계 막대를 쓴다.
+  const roundingToleranceMs = intervals.length + gaps.length + 1
   if (extensionCount && runningMs - accumulatedActiveMs > roundingToleranceMs) return null
   const confirmed = {
     RELATED: summary.relatedDurationMs,
