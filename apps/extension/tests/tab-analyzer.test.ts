@@ -20,7 +20,7 @@ function setup(options: { relation?: string; relations?: string[]; matchStatus?:
     now: () => clock,
     uuid: () => `id-${++ids}`,
     currentTarget: async () => target,
-    activeSession: async () => session === null ? null : { sessionId: '901', status: session },
+    activeSession: async () => session === 'FAILED' ? undefined : session === null ? null : { sessionId: '901', status: session },
     excludedDomains: async () => {
       options.beforeGuard?.()
       return options.excluded === undefined ? [] : options.excluded
@@ -66,7 +66,7 @@ test('같은 탭을 15초 보면 탭 제목·도메인만 보내고, 할 일까�
 })
 
 test('세션 조회 실패 후 같은 탭에서 재시도하고 진행 중이면 관측한다', async () => {
-  const t = setup({ session: null })
+  const t = setup({ session: 'FAILED' })
   await t.analyzer.onChange()
   t.advance(DWELL_MS)
   await t.fire()
@@ -75,6 +75,20 @@ test('세션 조회 실패 후 같은 탭에서 재시도하고 진행 중이면
   t.advance(30_000)
   await t.fire()
   assert.equal(t.sent.length, 1)
+})
+
+test('집중 중이 아니면 같은 탭을 다시 확인하지 않는다', async () => {
+  for (const session of [null, 'PAUSED']) {
+    const t = setup({ session })
+    await t.analyzer.onChange()
+    t.advance(DWELL_MS)
+    await t.fire()
+    assert.equal(t.tracking()?.done, true, `${session}: 끝냄으로 표시`)
+    t.setSession('RUNNING')
+    t.advance(30_000)
+    await t.fire()
+    assert.equal(t.sent.length, 0, `${session}: 30초 재시도 없음`)
+  }
 })
 
 test('요청 제한 후 1분이 지나면 같은 탭을 다시 관측한다', async () => {

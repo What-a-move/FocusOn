@@ -45,7 +45,7 @@ const analyzer = new TabAnalyzer({
   },
   async activeSession() {
     const result = await getActiveSession()
-    return result.success ? result.data : null
+    return result.success ? result.data : undefined
   },
   excludedDomains,
   async hasSiteAccess(url) {

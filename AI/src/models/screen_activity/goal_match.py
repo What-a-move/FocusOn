@@ -116,7 +116,7 @@ _BILINGUAL_TERM_ALIASES: dict[str, re.Pattern[str]] = {
         ("메모리", r"\bmemory\b"),
         ("토큰", r"\btokens?\b"),
         ("서명", r"\b(?:sign(?:ature|ing)?)\b"),
-        ("검증", r"\b(?:verif(?:y|ied|ying|ication)|validat(?:e|ed|ing|ion))\b"),
+        ("검증", r"\b(?:verif(?:y|ies|ied|ying|ication)|validat(?:e|es|ed|ing|ion))\b"),
         ("선형", r"\blinear\b"),
         ("행렬", r"\bmatrix\b"),
         ("분해", r"\b(?:decomposition|factorization)\b"),
@@ -125,6 +125,15 @@ _BILINGUAL_TERM_ALIASES: dict[str, re.Pattern[str]] = {
         ("그래프", r"\bgraphs?\b"),
         ("스테이지", r"\bstages?\b"),
         ("필터", r"\bfilters?\b"),
+        ("체인", r"\bchains?\b"),
+        ("만료", r"\bexpir(?:y|e|ed|ing|ation)\b"),
+        ("설정", r"\b(?:config(?:ur(?:e|ed|ing|ation))?|settings?)\b"),
+        ("처리", r"\b(?:handl(?:e|ed|ing)|process(?:ing)?)\b"),
+        ("헤더", r"\bheaders?\b"),
+        ("요청", r"\brequests?\b"),
+        ("응답", r"\bresponses?\b"),
+        ("권한", r"\b(?:authorit(?:y|ies)|permissions?|roles?)\b"),
+        ("핸들러", r"\bhandlers?\b"),
         ("리액트", r"\breact\b"),
         ("파이썬", r"\bpython\b"),
         ("장고", r"\bdjango\b"),
@@ -210,11 +219,6 @@ def _concept_candidates(goal) -> tuple[str, ...]:
 _ASCII_PHRASE = re.compile(r"[A-Za-z][A-Za-z0-9.+#-]*(?:\s+[A-Za-z][A-Za-z0-9.+#-]*)*")
 _ACRONYM = re.compile(r"^[A-Z][A-Z0-9]{1,9}$")
 _CODE_IDENTIFIER = re.compile(r"(?<![A-Za-z0-9_$])(?:[a-z]+(?:[A-Z][a-z0-9]+)+|[A-Z][a-z0-9]+(?:[A-Z][a-z0-9]+)+)(?![A-Za-z0-9_])")
-_CAMEL_SEGMENT = re.compile(r"[A-Z]?[a-z0-9]+|[A-Z]+(?![a-z])")
-_GENERIC_SEGMENTS = frozenset({
-    "use", "get", "set", "is", "to", "of", "on", "for", "and", "with", "the", "new", "my", "app",
-    "main", "test", "util", "utils", "data", "item", "value", "type", "info",
-})
 
 
 def _is_specific_term(term: str) -> bool:
@@ -239,45 +243,6 @@ def _goal_tech_terms(goal) -> tuple[str, ...]:
     return tuple(sorted(dict.fromkeys(terms), key=lambda term: (-len(term), term)))
 
 
-def _segments(identifier: str) -> set[str]:
-    return {
-        segment.casefold() for segment in _CAMEL_SEGMENT.findall(identifier)
-        if len(segment) >= 3 and segment.casefold() not in _GENERIC_SEGMENTS
-    }
-
-
-def _goal_segments(goal) -> set[str]:
-    segments: set[str] = set()
-    for item in _match_terms(goal):
-        for word in re.findall(r"[A-Za-z][A-Za-z0-9]*", item):
-            if word.casefold() in _CONCEPT_STOPWORDS:
-                continue
-            segments |= _segments(word) if _CODE_IDENTIFIER.fullmatch(word) else (
-                {word.casefold()} if len(word) >= 3 and word.casefold() not in _GENERIC_SEGMENTS else set())
-    return segments
-
-
-def _body_identifier(body: str, goal) -> str | None:
-    """First PascalCase type-like identifier (3+ words, no digits) matching the goal.
-
-    Gives each screen its own concept (e.g. JwtAuthenticationFilter, SecurityFilterChain)
-    instead of repeating the goal title, while excluding secret variable names, random strings,
-    and 2-word names like KimSecurity or JavaScript.
-    """
-    wanted = _goal_segments(goal)
-    if not wanted:
-        return None
-    for match in _CODE_IDENTIFIER.finditer(body):
-        identifier = match.group(0)
-        if (4 <= len(identifier) <= 40
-                and identifier[0].isupper()
-                and not any(c.isdigit() for c in identifier)
-                and len(_CAMEL_SEGMENT.findall(identifier)) >= 3
-                and _segments(identifier) & wanted):
-            return identifier
-    return None
-
-
 def review_concept(classifier, content, payload, goal) -> str | None:
     """Return a goal/profile concept observed in a complete DOM or OCR body."""
     if (content.content_source not in {ContentSource.CHROME_DOM, ContentSource.DESKTOP_APP_OCR}
@@ -300,11 +265,8 @@ def review_concept(classifier, content, payload, goal) -> str | None:
         if _matches_bilingual_concept(label, normalized_body):
             return label
 
-    # Profile phrases are often Korean descriptions ("JWT 토큰 처리") that never appear
-    # verbatim in an English page or code memo (#462). Fall back to names the body shows.
-    identifier = _body_identifier(unicodedata.normalize("NFC", body), goal)
-    if identifier:
-        return identifier
+    # Fall back only to specific technical names defined in the goal/profile itself,
+    # never extracting raw code identifiers from the screen body.
     for term in _goal_tech_terms(goal):
         if re.search(rf"(?<![A-Za-z0-9]){re.escape(term)}(?![A-Za-z0-9])", body, re.IGNORECASE):
             return term
