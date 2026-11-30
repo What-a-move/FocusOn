@@ -264,9 +264,9 @@ async def create_learning_summary(
     """Generate a grounded session learning summary from validated reviewEvidence."""
     from ..learning_summary_demo import DemoEvidence
     from ..learning_summary_openai import (
-        DEFAULT_MODEL,
         PROMPT_VERSION,
         generate_synthetic_evidence_summary,
+        resolve_summary_model,
     )
 
     try:
@@ -296,6 +296,7 @@ async def create_learning_summary(
         evidences,
         record_consent=body.record_consent,
         client=client,
+        trace_id=trace_id,
     )
     dur_ms = round((perf_counter() - started) * 1000, 1)
 
@@ -316,6 +317,6 @@ async def create_learning_summary(
         summary=summary_payload,
         acceptedCount=outcome.accepted_count,
         failureCodes=list(outcome.failure_codes),
-        modelVersion=DEFAULT_MODEL,
+        modelVersion=resolve_summary_model(),
         promptVersion=PROMPT_VERSION,
     )

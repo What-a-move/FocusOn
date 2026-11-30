@@ -43,7 +43,11 @@ SYNTHETIC_DOM_PAGES = [
 ]
 DEFAULT_MODEL = "claude-sonnet-4-6"
 PROMPT_VERSION = "learning-summary-mvp-v5"
-GENERATION_BUDGET_SECONDS = 20.0
+# Backend LearningSummaryAiClient waits 20 seconds for the whole HTTP exchange.
+# Keep every model call, including the optional repair, inside that window.
+GENERATION_BUDGET_SECONDS = 16.0
+# A repair needs roughly one more full model call; do not start one that cannot finish.
+MIN_REPAIR_SECONDS = 7.0
 MIN_EVIDENCE_QUOTE_CHARS = 12
 MAX_REPAIR_DRAFT_CHARS = 4800
 MAX_PROVIDER_RESPONSE_CHARS = 16_000
@@ -96,6 +100,7 @@ _ISSUE_GUIDANCE = {
     "UNSUPPORTED_ACHIEVEMENT": "Describe only the material encountered, without claims of learning or completing it.",
     "FORBIDDEN_CONTENT": "Remove questions and code snippets.",
     "TOO_LONG": "Shorten the note to at most 1,200 rendered characters.",
+    "UNGROUNDED_NAME": "Name each concept with a term that appears in its cited evidence.",
 }
 FAILURE_MESSAGES = {
     "INVALID_INPUT": "목표나 근거 입력을 확인해 주세요.",
@@ -114,6 +119,7 @@ FAILURE_MESSAGES = {
     "SENSITIVE_OUTPUT": "민감한 정보가 감지되었습니다.",
     "TOO_LONG": "노트가 1,200자를 초과했습니다.",
     "REPEATED_DRAFT": "수정 요청 뒤에도 같은 내용이 반환되었습니다.",
+    "UNGROUNDED_NAME": "개념 이름이 인용한 근거에 없습니다.",
 }
 
 
@@ -243,6 +249,12 @@ def _check_concept(
     ):
         return "QUOTE_NOT_FOUND"
     cited = " ".join(allowed[ref] for ref in refs).casefold()
+    # Evidence is often only a concept label, so prose cannot be checked word by word.
+    # The concept name must still come from the cited evidence; otherwise any valid
+    # quote could carry an unrelated topic into the note.
+    name_terms = [term for term in re.findall(r"[0-9a-z]+|[가-힣]+", item.name.casefold()) if len(term) >= 2]
+    if name_terms and not any(term in _compact(cited) for term in name_terms):
+        return "UNGROUNDED_NAME"
     cited_numbers = set(_NUMBER.findall(cited))
     cited_words = set(re.findall(r"[a-z0-9_]+", cited))
     for field in fields:
@@ -326,6 +338,10 @@ def _validated_summary(output: Any, evidence: list[DemoEvidence]) -> dict[str, o
     return None if check.issues else _build_summary(check.concepts, len(evidence))
 
 
+def resolve_summary_model(model: str | None = None) -> str:
+    return model or os.environ.get("FOCUSON_SUMMARY_MODEL") or DEFAULT_MODEL
+
+
 def generate_synthetic_dom_summary(
     goal: str,
     pages: list[SyntheticDOMPage],
@@ -333,6 +349,7 @@ def generate_synthetic_dom_summary(
     client: Any = None,
     model: str | None = None,
     record_consent: bool = True,
+    trace_id: str | None = None,
 ) -> DemoOutcome:
     """Generate from fake DOM pages after local RELATED/paragraph filtering."""
     if not 2 <= len(goal.strip()) <= 40 or _has_sensitive_value(goal):
@@ -340,7 +357,7 @@ def generate_synthetic_dom_summary(
     evidence = evidence_from_dom_pages(pages, record_consent=record_consent)
     if len(evidence) < 2:
         return DemoOutcome("INSUFFICIENT_DATA", accepted_count=len(evidence))
-    return _generate_synthetic_evidence_summary(goal, evidence, client=client, model=model)
+    return _generate_synthetic_evidence_summary(goal, evidence, client=client, model=model, trace_id=trace_id)
 
 
 def generate_synthetic_evidence_summary(
@@ -350,6 +367,7 @@ def generate_synthetic_evidence_summary(
     client: Any = None,
     model: str | None = None,
     record_consent: bool = True,
+    trace_id: str | None = None,
 ) -> DemoOutcome:
     """Exercise the future evidence contract using synthetic observations only."""
     if not 2 <= len(goal.strip()) <= 40 or _has_sensitive_value(goal):
@@ -365,11 +383,11 @@ def generate_synthetic_evidence_summary(
     evidence = eligible_evidence(normalized, record_consent=record_consent)
     if len(evidence) < 2:
         return DemoOutcome("INSUFFICIENT_DATA", accepted_count=len(evidence))
-    return _generate_synthetic_evidence_summary(goal, evidence, client=client, model=model)
+    return _generate_synthetic_evidence_summary(goal, evidence, client=client, model=model, trace_id=trace_id)
 
 
 def _generate_synthetic_evidence_summary(
-    goal: str, evidence: list[DemoEvidence], *, client: Any, model: str | None
+    goal: str, evidence: list[DemoEvidence], *, client: Any, model: str | None, trace_id: str | None = None
 ) -> DemoOutcome:
     payload = {
         "goalSnapshot": goal.strip(),
@@ -377,7 +395,8 @@ def _generate_synthetic_evidence_summary(
             {
                 "id": f"e{index}",
                 "pageType": item.page_type,
-                "concept": item.concept,
+                # Send the label only when it is the evidence itself. In the DOM demo the
+                # label is a page title, which the provider does not need.
                 "text": item.observation if item.observation else item.concept,
             }
             for index, item in enumerate(evidence, 1)
@@ -386,14 +405,14 @@ def _generate_synthetic_evidence_summary(
     }
     if len(_serialize(payload)) > 2400:
         return DemoOutcome("FAILED", accepted_count=len(evidence), failure_codes=("INVALID_INPUT",))
-    selected_model = model or os.environ.get("FOCUSON_SUMMARY_MODEL") or DEFAULT_MODEL
+    selected_model = resolve_summary_model(model)
     if client is not None:
-        return _generate_with_repair(payload, evidence, client, selected_model)
+        return _generate_with_repair(payload, evidence, client, selected_model, trace_id)
     key = configured_summary_api_key()
     if not key:
         return DemoOutcome("FAILED", accepted_count=len(evidence), failure_codes=("KEY_MISSING",))
     with Anthropic(api_key=key, max_retries=0, timeout=GENERATION_BUDGET_SECONDS) as owned_client:
-        return _generate_with_repair(payload, evidence, owned_client, selected_model)
+        return _generate_with_repair(payload, evidence, owned_client, selected_model, trace_id)
 
 
 def configured_summary_api_key() -> str:
@@ -463,11 +482,13 @@ def _repair_payload(payload: dict[str, Any], check: DraftCheck) -> dict[str, Any
 
 
 def _generate_with_repair(
-    payload: dict[str, Any], evidence: list[DemoEvidence], client: Any, model: str
+    payload: dict[str, Any], evidence: list[DemoEvidence], client: Any, model: str,
+    trace_id: str | None = None,
 ) -> DemoOutcome:
     count = len(evidence)
     deadline = time.monotonic() + GENERATION_BUDGET_SECONDS
-    trace_id = str(uuid4())
+    # Keep the Backend worker's trace so model-call logs can be found from the same request.
+    trace_id = trace_id or str(uuid4())
     output, error = _request_draft(client, model, _serialize(payload), deadline,
                                    timeout=GENERATION_BUDGET_SECONDS, trace_id=trace_id)
     if error:
@@ -478,10 +499,16 @@ def _generate_with_repair(
     initial_codes = tuple(dict.fromkeys(issue.code for issue in initial.issues))
     if "SENSITIVE_OUTPUT" in initial_codes:
         return DemoOutcome("FAILED", accepted_count=count, failure_codes=initial_codes)
+    # A second model call roughly doubles latency and pushed 5+ evidence sessions past the
+    # Backend's 20-second wait. When some concepts already passed every check, return
+    # those and drop the rejected ones instead of repairing.
+    partial = _build_summary(initial.concepts, count)
+    if partial is not None:
+        return DemoOutcome("READY", partial, count, initial_codes)
 
     revision_input = _serialize(_repair_payload(payload, initial))
     remaining = deadline - time.monotonic()
-    if remaining <= 0:
+    if remaining < MIN_REPAIR_SECONDS:
         return DemoOutcome("FAILED", accepted_count=count, failure_codes=(*initial_codes, "BUDGET_EXHAUSTED"))
     output, error = _request_draft(client, model, revision_input, deadline, timeout=remaining,
                                    trace_id=trace_id, repair=True)
