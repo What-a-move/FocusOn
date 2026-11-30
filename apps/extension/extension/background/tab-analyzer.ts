@@ -96,9 +96,8 @@ export class TabAnalyzer {
     const target = await this.deps.currentTarget()
     if (!target || keyOf(target) !== tracking.key) return
     const session = await this.deps.activeSession()
-    // 조회 실패·서버 한도로 쉬는 중이면 30초 뒤 다시 본다. 집중 중이 아니면 다시 보지 않는다(세션 조회가 계속 나가지 않게).
-    if (session === undefined || this.deps.now() < this.pausedUntil) { await this.retry(tracking); return }
-    if (session?.status !== 'RUNNING') { await this.finish(tracking); return }
+    // 조회 실패·한도로 쉬는 중이거나 집중 중이 아니면 30초 뒤 다시 본다. 열어 둔 탭에서 집중을 시작해도 이 탭을 분석하게 한다.
+    if (session === undefined || this.deps.now() < this.pausedUntil || session?.status !== 'RUNNING') { await this.retry(tracking); return }
 
     const { guard, title, pending } = await this.pageState(target)
     if (pending) { await this.retryPendingPage(tracking); return }
