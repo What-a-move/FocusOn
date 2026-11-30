@@ -210,11 +210,6 @@ def _concept_candidates(goal) -> tuple[str, ...]:
 _ASCII_PHRASE = re.compile(r"[A-Za-z][A-Za-z0-9.+#-]*(?:\s+[A-Za-z][A-Za-z0-9.+#-]*)*")
 _ACRONYM = re.compile(r"^[A-Z][A-Z0-9]{1,9}$")
 _CODE_IDENTIFIER = re.compile(r"(?<![A-Za-z0-9_$])(?:[a-z]+(?:[A-Z][a-z0-9]+)+|[A-Z][a-z0-9]+(?:[A-Z][a-z0-9]+)+)(?![A-Za-z0-9_])")
-_CAMEL_SEGMENT = re.compile(r"[A-Z]?[a-z0-9]+|[A-Z]+(?![a-z])")
-_GENERIC_SEGMENTS = frozenset({
-    "use", "get", "set", "is", "to", "of", "on", "for", "and", "with", "the", "new", "my", "app",
-    "main", "test", "util", "utils", "data", "item", "value", "type", "info",
-})
 
 
 def _is_specific_term(term: str) -> bool:
@@ -237,45 +232,6 @@ def _goal_tech_terms(goal) -> tuple[str, ...]:
                 if 2 <= len(term) <= 40 and _is_specific_term(term):
                     terms.append(term)
     return tuple(sorted(dict.fromkeys(terms), key=lambda term: (-len(term), term)))
-
-
-def _segments(identifier: str) -> set[str]:
-    return {
-        segment.casefold() for segment in _CAMEL_SEGMENT.findall(identifier)
-        if len(segment) >= 3 and segment.casefold() not in _GENERIC_SEGMENTS
-    }
-
-
-def _goal_segments(goal) -> set[str]:
-    segments: set[str] = set()
-    for item in _match_terms(goal):
-        for word in re.findall(r"[A-Za-z][A-Za-z0-9]*", item):
-            if word.casefold() in _CONCEPT_STOPWORDS:
-                continue
-            segments |= _segments(word) if _CODE_IDENTIFIER.fullmatch(word) else (
-                {word.casefold()} if len(word) >= 3 and word.casefold() not in _GENERIC_SEGMENTS else set())
-    return segments
-
-
-def _body_identifier(body: str, goal) -> str | None:
-    """First PascalCase type-like identifier (3+ words, no digits) matching the goal.
-
-    Gives each screen its own concept (e.g. JwtAuthenticationFilter, SecurityFilterChain)
-    instead of repeating the goal title, while excluding secret variable names, random strings,
-    and 2-word names like KimSecurity or JavaScript.
-    """
-    wanted = _goal_segments(goal)
-    if not wanted:
-        return None
-    for match in _CODE_IDENTIFIER.finditer(body):
-        identifier = match.group(0)
-        if (4 <= len(identifier) <= 40
-                and identifier[0].isupper()
-                and not any(c.isdigit() for c in identifier)
-                and len(_CAMEL_SEGMENT.findall(identifier)) >= 3
-                and _segments(identifier) & wanted):
-            return identifier
-    return None
 
 
 def review_concept(classifier, content, payload, goal) -> str | None:
@@ -301,10 +257,9 @@ def review_concept(classifier, content, payload, goal) -> str | None:
             return label
 
     # Profile phrases are often Korean descriptions ("JWT 토큰 처리") that never appear
-    # verbatim in an English page or code memo (#462). Fall back to names the body shows.
-    identifier = _body_identifier(unicodedata.normalize("NFC", body), goal)
-    if identifier:
-        return identifier
+    # verbatim in an English page or code memo (#462). Fall back to technical names the goal
+    # already contains. Labels are never cut out of the body: it can hold secrets or names
+    # that look like study concepts, and the label is stored and sent to the summary model.
     for term in _goal_tech_terms(goal):
         if re.search(rf"(?<![A-Za-z0-9]){re.escape(term)}(?![A-Za-z0-9])", body, re.IGNORECASE):
             return term
