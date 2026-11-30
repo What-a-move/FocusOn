@@ -26,13 +26,12 @@ from ..preprocessing.adapter import observation_is_current
 from ..preprocessing.models import ContentSource, ExtractionStatus
 from ..preprocessing.validator import contains_sensitive_data
 from ..models.screen_activity.beta_decision import beta_decision
-from ..models.screen_activity.goal_match import goal_terms, match_goal, match_goal_async, review_concept
+from ..models.screen_activity.goal_match import GoalMatchOutcome, evaluate_goal_match_async, goal_terms, review_concept
 from ..utils.logger import log_event
 
 logger = logging.getLogger(__name__)
 MODEL_VERSION = "e5-activity-10168"
 DECISION_VERSION = "e5-activity-v1-uncalibrated"
-ACTIVITY_TO_DECISION = {"STUDY": "RELATED", "OFF_TASK": "UNRELATED", "UNCERTAIN": "UNCERTAIN"}
 MAX_REQUEST_BYTES = 65_536
 bearer = HTTPBearer(auto_error=False, scheme_name="BackendServiceKey")
 router = APIRouter()
@@ -100,7 +99,7 @@ async def validated_input(request: Request):
             content.text, content.page_title, content.window_title, content.app_name,
             content.url_host, *(term for goal in goals for term in goal_terms(goal)))):
         raise HTTPException(422, "CONTENT_BLOCKED")
-    return content, goals
+    return content, goals, envelope.request.screen_type
 
 
 @router.post("/internal/v1/analysis-runs", response_model=AnalysisDecisionResponse,
@@ -112,7 +111,7 @@ async def analyze_relevance(
     trace_header: Annotated[str | None, Header(alias="X-Trace-Id")] = None,
 ) -> AnalysisDecisionResponse:
     """Validate the trusted envelope and classify the active screen locally."""
-    content, goals = await validated_input(request)
+    content, goals, screen_type = await validated_input(request)
     # Backend sends [A-Za-z0-9-]{8,64}; anything else is dropped rather than logged.
     trace_id = trace_header if trace_header and re.fullmatch(r"[A-Za-z0-9-]{8,64}", trace_header) else None
     return await run_analysis_async(
@@ -122,6 +121,7 @@ async def analyze_relevance(
         jev_matcher=getattr(request.app.state, "jev_goal_matcher", None),
         activity_lock=request.app.state.activity_lock,
         trace_id=trace_id,
+        screen_type=screen_type,
     )
 
 
@@ -136,10 +136,18 @@ def _build_payload(content) -> dict:
     }
 
 
-def _predict_activity(classifier, payload: dict, extraction_status: ExtractionStatus) -> tuple[str, str]:
+def _predict_activity(classifier, payload: dict, extraction_status: ExtractionStatus) -> dict:
+    """Classifier output plus the gate that decided it (scores stay internal, never confidence)."""
     prediction = classifier.predict([payload])[0]
     result = beta_decision(payload, prediction, extraction_status.value)
-    return ACTIVITY_TO_DECISION[result["label"]], result["reasonCode"]
+    ranked = sorted((prediction.get("scores") or {}).items(), key=lambda item: item[1], reverse=True)
+    return {
+        "label": result["label"],
+        "reasonCode": result["reasonCode"],
+        "rule": result["decisionSource"],
+        "ranked": ranked[:2],
+        "marginPp": prediction.get("marginPp"),
+    }
 
 
 def _extract_review_evidence(classifier, content, payload: dict, goals, goal_id: str | None) -> list[ReviewEvidence]:
@@ -151,6 +159,66 @@ def _extract_review_evidence(classifier, content, payload: dict, goals, goal_id:
     return []
 
 
+async def _run_locked(activity_lock, function, *args):
+    if activity_lock is None:
+        return await run_in_threadpool(function, *args)
+    async with activity_lock:
+        return await run_in_threadpool(function, *args)
+
+
+def goal_decision(outcome: GoalMatchOutcome) -> tuple[str, str, str]:
+    """#497: RELATED only with goal evidence; UNRELATED only with evidence it is not study at all."""
+    if outcome.status == "MATCHED":
+        return "RELATED", "SEMANTIC_GOAL_MATCH", "goal_matched"
+    if outcome.status == "FAR":
+        # Study of a clearly different subject: kept RELATED/FAR for GOAL_ADD_PROMPT (DR-030).
+        return "RELATED", "SEMANTIC_GOAL_MATCH", "goal_far"
+    if outcome.not_study:
+        return "UNRELATED", "SEMANTIC_GOAL_MISMATCH", "goal_not_study_material"
+    if outcome.jev_state == "FAILED":
+        return "UNCERTAIN", "ANALYSIS_UNAVAILABLE", "goal_match_failed"
+    return "UNCERTAIN", "INSUFFICIENT_CONTEXT", {
+        "OK": "goal_evidence_weak",
+        "NO_MATCHER": "goal_matcher_off",
+        "INPUT_NOT_MATCHABLE": "goal_input_not_matchable",
+    }[outcome.jev_state]
+
+
+def _decision_log_fields(content, activity: dict | None, outcome: GoalMatchOutcome | None,
+                         screen_type: str | None) -> dict:
+    """Numbers and codes only: no title, URL, body, goal text or concept label."""
+    title = content.page_title or content.window_title or ""
+    fields = {
+        "contentSource": content.content_source.value,
+        "extractionStatus": content.extraction_status.value,
+        "hasBody": bool(content.text.strip()),
+        "titleLen": len(title),
+        "textLen": len(content.text),
+        "screenType": screen_type,
+    }
+    if activity is not None:
+        ranked = activity["ranked"]
+        fields.update(
+            modelLabel=activity["label"],
+            modelTop1=ranked[0][0] if ranked else None,
+            modelTop1Score=round(ranked[0][1], 4) if ranked else None,
+            modelTop2=ranked[1][0] if len(ranked) > 1 else None,
+            modelTop2Score=round(ranked[1][1], 4) if len(ranked) > 1 else None,
+            modelMarginPp=round(activity["marginPp"], 2) if activity["marginPp"] is not None else None,
+        )
+    if outcome is not None:
+        def rounded(value):
+            return round(value, 4) if value is not None else None
+        fields.update(
+            jevState=outcome.jev_state,
+            goalE5Max=rounded(outcome.e5_max),
+            goalJevMax=rounded(outcome.jev_max),
+            jevDifferentStudy=rounded(outcome.different_study),
+            jevStudyMaterial=rounded(outcome.study_material),
+        )
+    return fields
+
+
 async def run_analysis_async(
     content,
     classifier,
@@ -159,89 +227,72 @@ async def run_analysis_async(
     jev_matcher=None,
     activity_lock=None,
     trace_id: str | None = None,
+    screen_type: str | None = None,
 ) -> AnalysisDecisionResponse:
-    label, reason = "UNCERTAIN", "ANALYSIS_UNAVAILABLE"
+    started = perf_counter()
+    log_base = {"module": "ai", "component": "screen-analysis", "traceId": trace_id,
+                "path": "/internal/v1/analysis-runs"}
+    log_event(logger, "ai.call.start", durMs=0, **log_base)
+    label, reason, rule = "UNCERTAIN", "ANALYSIS_UNAVAILABLE", "classifier_unavailable"
     goal_id = match_status = None
+    activity = outcome = None
     review_evidence: list[ReviewEvidence] = []
-    if classifier is not None and content.extraction_status in {ExtractionStatus.SUCCESS, ExtractionStatus.PARTIAL}:
+    if classifier is None:
+        rule = "classifier_not_loaded"
+    elif content.extraction_status not in {ExtractionStatus.SUCCESS, ExtractionStatus.PARTIAL}:
+        rule = "extraction_status"
+    else:
         payload = _build_payload(content)
         try:
-            if activity_lock is not None:
-                async with activity_lock:
-                    label, reason = await run_in_threadpool(
-                        _predict_activity, classifier, payload, content.extraction_status
-                    )
-            else:
-                label, reason = await run_in_threadpool(
-                    _predict_activity, classifier, payload, content.extraction_status
-                )
+            activity = await _run_locked(activity_lock, _predict_activity, classifier, payload,
+                                         content.extraction_status)
         except Exception:
             # Inference errors may contain input text or local runtime details.
-            log_event(logger, "request.fail", level=logging.WARNING, error_code="ANALYSIS_UNAVAILABLE")
-
-        if label == "RELATED":
-            try:
-                goal_id, match_status = await match_goal_async(
-                    classifier,
-                    content,
-                    payload,
-                    goals,
-                    jev_matcher=jev_matcher,
-                    activity_lock=activity_lock,
-                    trace_id=trace_id,
-                )
-            except Exception:
-                log_event(logger, "request.fail", level=logging.WARNING, error_code="ANALYSIS_UNAVAILABLE")
-                match_status = "NOT_ENOUGH"
-
-        if label == "RELATED" and match_status == "MATCHED":
-            try:
-                if activity_lock is not None:
-                    async with activity_lock:
-                        review_evidence = await run_in_threadpool(
-                            _extract_review_evidence, classifier, content, payload, goals, goal_id
-                        )
-                else:
-                    review_evidence = await run_in_threadpool(
-                        _extract_review_evidence, classifier, content, payload, goals, goal_id
+            log_event(logger, "request.fail", level=logging.WARNING, error_code="ANALYSIS_UNAVAILABLE",
+                      traceId=trace_id)
+        if activity is not None:
+            label = {"STUDY": "RELATED", "OFF_TASK": "UNRELATED", "UNCERTAIN": "UNCERTAIN"}[activity["label"]]
+            reason, rule = activity["reasonCode"], "classifier_" + activity["rule"]
+            # Only study screens go to goal matching (the external transfer scope in DATA_PRIVACY.md).
+            if activity["label"] == "STUDY":
+                try:
+                    outcome = await evaluate_goal_match_async(
+                        classifier, content, payload, goals, jev_matcher=jev_matcher,
+                        activity_lock=activity_lock, trace_id=trace_id,
+                        short_video=screen_type == "SHORT_VIDEO",
                     )
-            except Exception:
-                log_event(logger, "request.fail", level=logging.WARNING, error_code="ANALYSIS_UNAVAILABLE")
+                except Exception:
+                    log_event(logger, "request.fail", level=logging.WARNING, error_code="ANALYSIS_UNAVAILABLE",
+                              traceId=trace_id)
+                    outcome = GoalMatchOutcome(None, "NOT_ENOUGH", "FAILED")
+                label, reason, rule = goal_decision(outcome)
+                if label == "RELATED":
+                    goal_id, match_status = outcome.goal_id, outcome.status
 
-    return AnalysisDecisionResponse(decision=label, confidence=None, reasonCode=reason,
-                                    modelVersion=MODEL_VERSION, promptVersion=DECISION_VERSION,
-                                    matchedGoalId=goal_id, matchStatus=match_status,
-                                    reviewEvidence=review_evidence)
-
-
-def run_analysis(content, classifier, goals, *, jev_matcher=None) -> AnalysisDecisionResponse:
-    label, reason = "UNCERTAIN", "ANALYSIS_UNAVAILABLE"
-    goal_id = match_status = None
-    review_evidence: list[ReviewEvidence] = []
-    if classifier is not None and content.extraction_status in {ExtractionStatus.SUCCESS, ExtractionStatus.PARTIAL}:
-        payload = _build_payload(content)
-        try:
-            label, reason = _predict_activity(classifier, payload, content.extraction_status)
-        except Exception:
-            log_event(logger, "request.fail", level=logging.WARNING, error_code="ANALYSIS_UNAVAILABLE")
-
-        if label == "RELATED":
+        if match_status == "MATCHED":
             try:
-                goal_id, match_status = match_goal(classifier, content, payload, goals, jev_matcher=jev_matcher)
+                review_evidence = await _run_locked(activity_lock, _extract_review_evidence,
+                                                    classifier, content, payload, goals, goal_id)
             except Exception:
-                log_event(logger, "request.fail", level=logging.WARNING, error_code="ANALYSIS_UNAVAILABLE")
-                match_status = "NOT_ENOUGH"
+                log_event(logger, "request.fail", level=logging.WARNING, error_code="ANALYSIS_UNAVAILABLE",
+                          traceId=trace_id)
 
-        if label == "RELATED" and match_status == "MATCHED":
-            try:
-                review_evidence = _extract_review_evidence(classifier, content, payload, goals, goal_id)
-            except Exception:
-                log_event(logger, "request.fail", level=logging.WARNING, error_code="ANALYSIS_UNAVAILABLE")
+    response = AnalysisDecisionResponse(decision=label, confidence=None, reasonCode=reason,
+                                        modelVersion=MODEL_VERSION, promptVersion=DECISION_VERSION,
+                                        matchedGoalId=goal_id, matchStatus=match_status,
+                                        reviewEvidence=review_evidence)
+    log_event(logger, "ai.call.ok", durMs=round((perf_counter() - started) * 1000, 1), **log_base,
+              **_decision_log_fields(content, activity, outcome, screen_type),
+              rule=rule, decision=label, reasonCode=reason, matchStatus=match_status,
+              matchedGoalId=goal_id, modelVersion=MODEL_VERSION)
+    return response
 
-    return AnalysisDecisionResponse(decision=label, confidence=None, reasonCode=reason,
-                                    modelVersion=MODEL_VERSION, promptVersion=DECISION_VERSION,
-                                    matchedGoalId=goal_id, matchStatus=match_status,
-                                    reviewEvidence=review_evidence)
+
+def run_analysis(content, classifier, goals, *, jev_matcher=None, screen_type=None) -> AnalysisDecisionResponse:
+    """Synchronous wrapper for evaluation scripts outside an event loop."""
+    import asyncio
+    return asyncio.run(run_analysis_async(content, classifier, goals, jev_matcher=jev_matcher,
+                                          screen_type=screen_type))
 
 
 from src.api.goal_routes import get_goal_workflow
