@@ -26,7 +26,7 @@
 
 ## Issue #417 회차 요약 판정별 시간·흐름 (2026-11-29)
 
-- 종료 요약에 판정별 시간 3종, `activityTimeline`, `goalFocusTimes`를 붙였다. 저장된 분석 기록을 순수 계산(`SessionActivityProjection`)으로 펼친다. DB 변경 없음.
+- 종료 요약에 관련·무관·판단 보류·제외 시간, `activityTimeline`, `goalFocusTimes`를 붙였다. 저장된 분석 기록을 순수 계산(`SessionActivityProjection`)으로 펼친다. DB 변경 없음.
 
 ## Issue #416 학습 정리 AI 계약 맞춤 (2026-11-29)
 

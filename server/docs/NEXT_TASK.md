@@ -28,6 +28,7 @@
 
 - Desktop #401·#403·#407: 실제 회차로 판정별 시간 합과 흐름 구간을 확인한다.
 - 문서 오너: Notion 세션 요약 명세에 `activityTimeline`·`goalFocusTimes` 추가.
+- Desktop은 `EXCLUDED`를 타임라인 파서와 범례에 추가하고 분석 안 됨의 잔여 시간에서 `excludedDurationMs`를 뺀다. 배포 전에 기존 타임라인과 새 값의 호환을 확인한다.
 
 ## Issue #416 학습 정리 AI 계약 맞춤 (2026-11-29)
 

@@ -73,7 +73,7 @@ public class SessionSummaryService {
           session.getGoalTextSnapshot(), session.getTargetDurationMs(),
           session.getAccumulatedActiveMs(), session.getStatus(), session.getStartedAt(),
           session.getEndedAt(), totals.getExtensionCount(), totals.getExtendedDurationMs(),
-          null, null, null, null, null, history);
+          null, null, null, null, null, null, history);
     }
     var intervals = timeline.stream()
         .map(item -> new ActivityInterval(item.startedAt(), item.endedAt(), item.relation()))
@@ -83,7 +83,8 @@ public class SessionSummaryService {
         session.getStartedAt(), session.getEndedAt(), totals.getExtensionCount(),
         totals.getExtendedDurationMs(), activity.durations().get(Relation.RELATED),
         activity.durations().get(Relation.UNRELATED),
-        activity.durations().get(Relation.UNCERTAIN), intervals,
+        activity.durations().get(Relation.UNCERTAIN),
+        activity.durations().get(Relation.EXCLUDED), intervals,
         goalFocusTimes(session, principal.userId(), activity.matchedMsByGoal()), history);
   }
 
