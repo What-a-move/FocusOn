@@ -8,7 +8,7 @@
 set -euo pipefail
 
 APP_DIR="${APP_DIR:-$HOME/FocusOn}"
-DEPLOY_BRANCH="${DEPLOY_BRANCH:-dev}"
+DEPLOY_BRANCH="${DEPLOY_BRANCH:-main}"
 STATE_DIR="${STATE_DIR:-$HOME/.focuson-deploy}"
 AI_SERVICE="${AI_SERVICE:-focuson-ai}"
 AI_VENV="${AI_VENV:-$HOME/ai-venv}"

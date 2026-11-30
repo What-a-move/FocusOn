@@ -1,10 +1,9 @@
 name: Deploy EC2
 
-# dev에 머지되면 바뀐 영역(server/AI)만 EC2에 배포한다.
-# 운영을 main으로 옮길 때는 branches와 DEPLOY_BRANCH를 main으로 바꾼다.
+# main에 머지되면 바뀐 영역(server/AI)만 EC2에 배포한다.
 on:
   push:
-    branches: [dev]
+    branches: [main]
     paths:
       - "server/**"
       - "AI/**"
@@ -28,7 +27,7 @@ permissions:
   contents: read
 
 env:
-  DEPLOY_BRANCH: dev
+  DEPLOY_BRANCH: main
 
 jobs:
   deploy:
