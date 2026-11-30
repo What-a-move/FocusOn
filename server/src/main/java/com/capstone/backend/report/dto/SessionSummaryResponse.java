@@ -24,7 +24,8 @@ public record SessionSummaryResponse(String sessionId, String goalSnapshot,
 
   /**
    * 실제 전송이 확인된 포키 알림이다. returnedAt은 같은 실행 구간에서 서버가 확인한 첫 관련 화면
-   * 시각이며 없으면 null이다. returnedPromptly는 팀 기준이 정해질 때까지 null이다.
+   * 시각이며 없으면 null이다. returnedPromptly는 전송 확인부터 30초 이내 복귀 여부이며,
+   * 복귀 미확인 시 null이다.
    */
   @JsonInclude(JsonInclude.Include.ALWAYS)
   public record InterventionHistoryItem(String interventionId, InterventionDtos.Type type,

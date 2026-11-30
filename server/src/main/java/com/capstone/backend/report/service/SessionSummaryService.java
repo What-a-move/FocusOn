@@ -108,8 +108,11 @@ public class SessionSummaryService {
     List<InterventionHistoryItem> items = new ArrayList<>();
     for (int index = 0; index < sent.size(); index++) {
       var event = sent.get(index);
+      var deliveredAt = event.getDeliveryConfirmedAt();
+      var returnedAt = returns.get(index);
       items.add(new InterventionHistoryItem(event.getId().toString(), event.getType(),
-          event.getStatus(), event.getDeliveryConfirmedAt(), returns.get(index), null));
+          event.getStatus(), deliveredAt, returnedAt,
+          InterventionReturnProjection.returnedPromptly(deliveredAt, returnedAt)));
     }
     return items;
   }
