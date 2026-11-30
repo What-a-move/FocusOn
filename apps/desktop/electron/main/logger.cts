@@ -14,7 +14,7 @@ export type ErrorClass = 'timeout' | 'network' | 'auth' | 'rate_limit' | 'bad_re
 const ALLOWED = new Set([
   'traceId', 'sessionId', 'method', 'path', 'status', 'code', 'errorClass', 'durMs',
   'contentSource', 'guardStatus', 'relation', 'from', 'to', 'trigger', 'heldMono', 'heldWall', 'sleepSuspected',
-  'interventionType', 'channels', 'domain', 'titleLen', 'textLen', 'retry',
+  'interventionType', 'channels', 'domain', 'titleLen', 'textLen', 'retry', 'shape',
 ])
 // 원문이 될 수 있는 필드는 값 대신 글자 수만 남긴다.
 const LENGTH_ONLY: Record<string, string> = { title: 'titleLen', windowTitle: 'titleLen', pageTitle: 'titleLen', text: 'textLen' }
