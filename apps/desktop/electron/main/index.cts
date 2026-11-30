@@ -26,6 +26,7 @@ import { createWidgetPublisher } from './widget-publisher.cjs'
 import { GoalService, registerGoalIpc } from './goal-ipc.cjs'
 import { SessionService, registerSessionIpc } from './session-ipc.cjs'
 import { NotificationReadiness } from './notification-readiness.cjs'
+import { connectDemoChrome } from './demo-chrome.cjs'
 import { DemoPokiTimer } from './demo-poki-timer.cjs'
 import { SessionRuntime } from './session-runtime.cjs'
 import { SESSION_CHANNELS, type SessionSnapshot } from '../shared/session-contract.cjs'
@@ -71,8 +72,7 @@ if (!hasSingleInstanceLock) {
   let demoActive = false
   let demoPoki: DemoPokiTimer | undefined
   const isDemoAccount = (snapshot: AuthSessionSnapshot) => Boolean(demoUserId
-    && snapshot.status === 'SIGNED_IN' && snapshot.user?.userId === demoUserId
-    && snapshot.onboardingStatus === 'COMPLETED')
+    && snapshot.status === 'SIGNED_IN' && snapshot.user?.userId === demoUserId)
   const authStore = new AuthSessionStore((snapshot) => {
     if (demoActive && !isDemoAccount(snapshot)) {
       demoActive = false
@@ -85,7 +85,7 @@ if (!hasSingleInstanceLock) {
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send(AUTH_CHANNELS.sessionChanged, snapshot)
     }
-  }, (snapshot) => isDemoAccount(snapshot) && !demoActive)
+  }, (snapshot) => Boolean(demoUserId && (snapshot.status === 'SIGNED_OUT' || (isDemoAccount(snapshot) && !demoActive))))
   let authService: AuthService | null = null
   const googleClientId = process.env.FOCUSON_GOOGLE_CLIENT_ID?.trim() || buildConfig.googleClientId
   const oauthFlow = googleClientId ? new GoogleOAuthFlow({
@@ -260,7 +260,8 @@ if (!hasSingleInstanceLock) {
     // 화면 모드는 창을 만들기 전에 적용해야 첫 화면부터 맞는 색으로 그린다.
     const themePreference = new ThemePreference(path.join(app.getPath('userData'), 'preferences.json'))
     nativeTheme.themeSource = themePreference.read()
-    registerSettingsIpc(() => mainWindow, rendererUrl, authService ? new SettingsService(authService, () => { void progressSurfaces?.refresh(true) }) : null, {
+    const settings = authService ? new SettingsService(authService, () => { void progressSurfaces?.refresh(true) }) : null
+    registerSettingsIpc(() => mainWindow, rendererUrl, settings, {
       get: () => nativeTheme.themeSource,
       set: (theme) => { themePreference.write(theme); nativeTheme.themeSource = theme },
     })
@@ -270,18 +271,49 @@ if (!hasSingleInstanceLock) {
     const screenReady = () => mediaStatus('screen') === 'granted'
     const onboarding = authService ? new OnboardingService(authService, screenReady) : null
     registerOnboardingIpc(() => mainWindow, rendererUrl, onboarding)
+    const demoTicketVault = demoUserId && apiBaseUrl && authService
+      ? new MacKeychainRefreshTokenVault(`${apiBaseUrl}#demo-ticket`) : null
     registerAuthIpc(() => mainWindow, rendererUrl, authStore, oauthFlow, authService, async (): Promise<IpcResult<{ started: true }>> => {
       const notReady = { success: false, error: { code: 'LOCAL_DEMO_NOT_READY', retryable: true } } as const
-      if (!onboarding || !authStore.getSnapshot().demoPending) return notReady
+      if (!authService || !settings || !onboarding || !demoUserId) return notReady
+      const initial = authStore.getSnapshot()
+      if (!initial.demoPending) return notReady
+      if (initial.status === 'SIGNED_OUT') {
+        const devTicket = app.isPackaged ? undefined : process.env.FOCUSON_DEMO_TICKET?.trim()
+        const ticket = devTicket || await demoTicketVault?.read()
+        if (!ticket) return { success: false, error: { code: 'LOCAL_DEMO_TICKET_MISSING', retryable: false } }
+        const signedIn = await authService.signInDemo(ticket, demoUserId)
+        if (!signedIn.success) return signedIn
+        if (!devTicket) await demoTicketVault?.clear().catch(() => {
+          log('WARN', 'api.request.fail', { component: 'auth', code: 'LOCAL_KEYCHAIN_UNAVAILABLE' })
+        })
+      }
+      const devices = await settings.getDevices()
+      if (!devices.success) return devices
+      let connection: { code: string } | { deviceId: string }
+      if (devices.data.extension) {
+        connection = { deviceId: devices.data.extension.deviceId }
+      } else {
+        const issued = await onboarding.issuePairingCode()
+        if (!issued.success) return issued
+        connection = { code: issued.data.codeDisplay }
+      }
+      const extensionId = await connectDemoChrome(connection)
+      if (!extensionId || isQuitting || !isDemoAccount(authStore.getSnapshot())) return notReady
+      const linked = await settings.getDevices()
+      if (!linked.success) return linked
+      if (linked.data.extension?.deviceId !== extensionId) return notReady
       const readiness = await onboarding.getReadiness()
       if (!readiness.success) return readiness
       const snapshot = authStore.getSnapshot()
-      if (!snapshot.demoPending || !readiness.data.steps.extensionLinked || !screenReady()) return notReady
+      if (!isDemoAccount(snapshot) || !readiness.data.steps.extensionLinked) return notReady
       if (!globalShortcut.register(demoShortcut, () => showDemoPoki())) {
         return { success: false, error: { code: 'LOCAL_DEMO_SHORTCUT_UNAVAILABLE', retryable: true } }
       }
       demoActive = true
       authStore.publish(snapshot)
+      app.focus({ steal: true })
+      showMainWindow()
       return { success: true, data: { started: true } }
     })
     const reportService = authService ? new ReportService(authService) : null

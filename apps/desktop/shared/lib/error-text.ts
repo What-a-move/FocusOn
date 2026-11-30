@@ -2,7 +2,8 @@
 // 무엇을 못 했는지(제목)는 각 화면이 정한다. 기다려도 풀리지 않는 오류에는 "잠시 후 다시"를 쓰지 않는다.
 export function errorText(error: { code: string }): string {
   switch (error.code) {
-    case 'LOCAL_DEMO_NOT_READY': return '화면 기록 권한과 Chrome 확장 연결을 확인해 주세요.'
+    case 'LOCAL_DEMO_NOT_READY': return '시연에 사용할 Chrome 프로필의 FocusOn 확장과 사이트 접근 권한을 확인해 주세요.'
+    case 'LOCAL_DEMO_TICKET_MISSING': return '이 Mac의 시연 인증을 담당자에게 확인해 주세요.'
     case 'LOCAL_DEMO_SHORTCUT_UNAVAILABLE': return '다른 앱의 ⌘⇧D 단축키를 해제한 뒤 다시 시도해 주세요.'
     case 'LOCAL_NETWORK_UNAVAILABLE': return '인터넷 연결을 확인해 주세요.'
     // 서버가 답한 장애. 앱 안에서 난 실패는 LOCAL_APP_ERROR로 따로 온다.

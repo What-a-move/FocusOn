@@ -115,6 +115,7 @@ a.fo-button { display: inline-flex; align-items: center; justify-content: center
 .fo-auth-copy h1 { margin: 0; font-size: clamp(40px, 4.2vw, 52px); font-weight: 700; line-height: 1.3; letter-spacing: -.03em; }
 .fo-auth-sub { margin: 16px 0 0; color: var(--fo-muted); font-size: clamp(17px, 1.6vw, 20px); line-height: 1.6; }
 .fo-google-button { display: flex; align-items: center; justify-content: center; gap: 10px; width: min(100%, 420px); height: 62px; margin-top: 40px; border: 1.5px solid var(--fo-ghost-edge); border-radius: 16px; background: var(--fo-surface); color: var(--fo-ink); box-shadow: 0 4px 0 var(--fo-ghost-edge); font-size: 18px; font-weight: 700; cursor: pointer; transition: transform .12s, box-shadow .12s, background .2s; }
+.fo-auth-actions { display: flex; justify-content: center; gap: 12px; width: min(100%, 420px); }
 .fo-google-button:hover:not(:disabled) { background: var(--fo-field); }
 .fo-google-button:active:not(:disabled) { transform: translateY(4px); box-shadow: none; }
 .fo-google-button:disabled { cursor: not-allowed; opacity: .7; }

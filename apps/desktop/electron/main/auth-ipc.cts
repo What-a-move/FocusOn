@@ -101,6 +101,8 @@ export function registerAuthIpc(
     return isValidAuthRequest(event, args, getMainWindow(), rendererUrl)
   }
 
+  let demoStarting = false
+
   ipcMain.handle(AUTH_CHANNELS.getSession, async (event, ...args: unknown[]): Promise<IpcResult<AuthSessionSnapshot>> => {
     if (!accepts(event, args)) return INVALID_REQUEST
     // [유지보수] 앱 시작 직후 Keychain 복구가 끝난 상태를 첫 Snapshot으로 보낸다.
@@ -109,28 +111,37 @@ export function registerAuthIpc(
   })
 
   ipcMain.handle(AUTH_CHANNELS.retrySession, async (event, ...args: unknown[]): Promise<IpcResult<AuthSessionSnapshot>> => {
-    if (!accepts(event, args)) return INVALID_REQUEST
+    if (!accepts(event, args) || demoStarting) return INVALID_REQUEST
     if (!authService) return APP_CONFIG_MISSING
     await authService.restore()
     return { success: true, data: store.getSnapshot() }
   })
 
   ipcMain.handle(AUTH_CHANNELS.startGoogleLogin, async (event, ...args: unknown[]): Promise<IpcResult<{ started: boolean }>> => {
-    if (!accepts(event, args)) return INVALID_REQUEST
+    if (!accepts(event, args) || demoStarting) return INVALID_REQUEST
     if (!authService) return APP_CONFIG_MISSING
     await authService.ready()
+    if (demoStarting) return INVALID_REQUEST
     // [주의] 이미 진행 중인 code 교환이 늦게 끝나도 새 시도를 덮어쓰지 않도록 이전 시도를 무효화한다.
     authService.invalidatePendingLogin()
     return beginGoogleLogin(store, oauthFlow)
   })
 
   ipcMain.handle(AUTH_CHANNELS.startDemo, async (event, ...args: unknown[]) => {
-    if (!accepts(event, args) || !startDemo) return INVALID_REQUEST
-    return startDemo()
+    if (!accepts(event, args) || !startDemo || demoStarting) return INVALID_REQUEST
+    demoStarting = true
+    try {
+      await authService?.ready()
+      return await startDemo()
+    } catch {
+      return { success: false, error: { code: 'LOCAL_APP_ERROR', retryable: true } }
+    } finally {
+      demoStarting = false
+    }
   })
 
   ipcMain.handle(AUTH_CHANNELS.logout, async (event, ...args: unknown[]): Promise<IpcResult<{ loggedOut: true }>> => {
-    if (!accepts(event, args)) return INVALID_REQUEST
+    if (!accepts(event, args) || demoStarting) return INVALID_REQUEST
     if (!authService) return APP_CONFIG_MISSING
     oauthFlow?.dispose()
     return authService.logout()
