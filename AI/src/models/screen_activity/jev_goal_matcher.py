@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import dataclass
+import logging
+import time
 from typing import Any, Protocol, Sequence
 
 from typesafe_sdk import (
@@ -25,7 +27,10 @@ from ..errors import (
     ModelUnavailableError,
 )
 
-DEFAULT_JEV_MATCH_TIMEOUT_SECONDS = 3.0
+# Backend AnalysisAiClient waits 5 seconds for the whole analysis request, so one JEV
+# attempt plus its retry must finish well inside that (observed JEV latency ~0.2s).
+DEFAULT_JEV_MATCH_TIMEOUT_SECONDS = 1.5
+DEFAULT_JEV_TOTAL_BUDGET_SECONDS = 3.0
 DEFAULT_JEV_MAX_BODY_CHARS = 2_000
 
 
@@ -157,6 +162,12 @@ class TypeSafeJevGoalMatcher:
     ) -> None:
         self._timeout_seconds = timeout_seconds
         self._max_retries = max_retries
+        self._total_budget_seconds = max(timeout_seconds, DEFAULT_JEV_TOTAL_BUDGET_SECONDS)
+        # TYPESAFE_LOG_LEVEL=debug makes the SDK log full request bodies (screen text and
+        # goals). Never allow that level for this client.
+        sdk_logger = logging.getLogger("typesafe_sdk")
+        if sdk_logger.getEffectiveLevel() < logging.INFO:
+            sdk_logger.setLevel(logging.INFO)
         api_key = settings.typesafe_api_key
         if api_key is None:
             self._client = None
@@ -200,11 +211,15 @@ class TypeSafeJevGoalMatcher:
         questions = build_goal_match_questions(sanitized.goals, metadata_only=(content_source == "TAB_META"))
 
         last_exc: Exception | None = None
+        deadline = time.monotonic() + self._total_budget_seconds
         for attempt in range(self._max_retries + 1):
+            remaining = deadline - time.monotonic()
+            if remaining <= 0.1:
+                raise last_exc or ModelUnavailableError("JEV 호출 시간 예산을 초과했습니다.")
             try:
                 response = await asyncio.wait_for(
                     self._client.system_one(state=state, questions=questions),
-                    timeout=self._timeout_seconds,
+                    timeout=min(self._timeout_seconds, remaining),
                 )
                 answers = response.answers
                 goal_scores = {

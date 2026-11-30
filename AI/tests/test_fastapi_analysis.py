@@ -239,7 +239,10 @@ def test_analysis_accepts_saved_profiles_with_unicode_whitespace_or_duplicates(p
     ])
     payload["request"]["contentPayload"]["text"] = LONG_BODY
     model = FixedScores(similarities={"인증 구현": .9})
-    with TestClient(create_app(api_key=KEY, classifier_factory=lambda: model)) as client:
+    # A fake JEV keeps this test offline instead of reaching TypeSafe through AI/.env.
+    jev = FixedJev({"goal-demo": 0.9})
+    with TestClient(create_app(api_key=KEY, classifier_factory=lambda: model,
+                               jev_goal_matcher_factory=lambda: jev)) as client:
         response = client.post(PATH, json=payload, headers=HEADERS)
     assert response.status_code == 200
     assert response.json()["decision"] == "RELATED"

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import dataclass
+import logging
 import math
 import re
 from typing import Any, Literal, Sequence
@@ -13,6 +14,10 @@ from starlette.concurrency import run_in_threadpool
 from .activity import parts
 from .beta_decision import beta_decision
 from .jev_goal_matcher import GoalMatchJudge, JevGoalMatchResult
+from ..errors import InvalidModelResponseError, ModelConfigurationError
+from ...utils.logger import log_event
+
+logger = logging.getLogger(__name__)
 from ...analysis.acquisition_policy import METADATA_SOURCES
 from ...preprocessing.models import ContentSource, ExtractionStatus, PassageKind, PreprocessingConfig
 from ...preprocessing.text_cleaner import clean_text, split_text
@@ -268,6 +273,7 @@ async def match_goal_async(
     jev_matcher: GoalMatchJudge | None = None,
     activity_lock: asyncio.Lock | None = None,
     config: MatchConfig = DEFAULT_MATCH_CONFIG,
+    trace_id: str | None = None,
 ) -> tuple[str | None, MatchStatus]:
     """Run local E5 scoring and external JEV judgment in parallel."""
     prepared = prepare_match_input(content, payload, goals)
@@ -288,7 +294,16 @@ async def match_goal_async(
                 content_source=content.content_source.value,
                 goals=goals,
             )
-        except Exception:
+        except Exception as exc:
+            # The fallback is a normal NOT_ENOUGH response, so log here or a broken JEV
+            # integration looks identical to insufficient screen evidence.
+            code = (
+                "INVALID_MODEL_RESPONSE" if isinstance(exc, InvalidModelResponseError)
+                else "AI_UNAVAILABLE" if isinstance(exc, ModelConfigurationError)
+                else "ANALYSIS_UNAVAILABLE"
+            )
+            # Only the trace and a fixed code: no screen text, goals or exception message.
+            log_event(logger, "request.fail", level=logging.WARNING, error_code=code, traceId=trace_id)
             return None
 
     (e5_scores, is_study), jev_result = await asyncio.gather(_run_e5(), _run_jev())

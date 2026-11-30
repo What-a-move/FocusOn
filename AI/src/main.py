@@ -31,7 +31,11 @@ def load_activity_classifier():
 def load_jev_goal_matcher():
     from .config import get_settings
 
-    return TypeSafeJevGoalMatcher(get_settings())
+    settings = get_settings()
+    if not settings.screen_jev_transfer_enabled:
+        # Screen text never leaves the server; matching answers NOT_ENOUGH.
+        return None
+    return TypeSafeJevGoalMatcher(settings)
 
 
 def create_app(

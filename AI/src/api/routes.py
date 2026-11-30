@@ -107,15 +107,21 @@ async def validated_input(request: Request):
              dependencies=[Security(require_backend)],
              openapi_extra={"requestBody": {"required": True, "content": {
                  "application/json": {"schema": {"$ref": "#/components/schemas/AnalysisReception"}}}}})
-async def analyze_relevance(request: Request) -> AnalysisDecisionResponse:
+async def analyze_relevance(
+    request: Request,
+    trace_header: Annotated[str | None, Header(alias="X-Trace-Id")] = None,
+) -> AnalysisDecisionResponse:
     """Validate the trusted envelope and classify the active screen locally."""
     content, goals = await validated_input(request)
+    # Backend sends [A-Za-z0-9-]{8,64}; anything else is dropped rather than logged.
+    trace_id = trace_header if trace_header and re.fullmatch(r"[A-Za-z0-9-]{8,64}", trace_header) else None
     return await run_analysis_async(
         content,
         request.app.state.activity_classifier,
         goals,
         jev_matcher=getattr(request.app.state, "jev_goal_matcher", None),
         activity_lock=request.app.state.activity_lock,
+        trace_id=trace_id,
     )
 
 
@@ -152,6 +158,7 @@ async def run_analysis_async(
     *,
     jev_matcher=None,
     activity_lock=None,
+    trace_id: str | None = None,
 ) -> AnalysisDecisionResponse:
     label, reason = "UNCERTAIN", "ANALYSIS_UNAVAILABLE"
     goal_id = match_status = None
@@ -181,6 +188,7 @@ async def run_analysis_async(
                     goals,
                     jev_matcher=jev_matcher,
                     activity_lock=activity_lock,
+                    trace_id=trace_id,
                 )
             except Exception:
                 log_event(logger, "request.fail", level=logging.WARNING, error_code="ANALYSIS_UNAVAILABLE")

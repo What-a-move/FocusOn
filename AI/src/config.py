@@ -28,6 +28,10 @@ class Settings(BaseSettings):
         validation_alias=AliasChoices("TYPESAFE_MODEL", "TYPESAFE_DEFAULT_MODEL"),
     )
     typesafe_log_level: str = "warning"
+    # Sending screen titles/body text to TypeSafe for task matching is a separate decision
+    # from the goal-assistance key. Keep it off until transfer items, region, retention and
+    # user notice are confirmed (DATA_PRIVACY.md).
+    screen_jev_transfer_enabled: bool = False
     anthropic_api_key: SecretStr | None = Field(
         default=None,
         validation_alias=AliasChoices("ANTHROPIC_API_KEY", "CLAUDE_API_KEY", "anthropic_api_key"),

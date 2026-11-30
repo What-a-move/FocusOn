@@ -378,3 +378,90 @@ def test_tab_meta_matched_returns_empty_evidence_then_dom_supplement_extracts_co
     )
     assert (dom_res["decision"], dom_res["matchStatus"]) == ("RELATED", "MATCHED")
     assert dom_res["reviewEvidence"] == [{"conceptLabel": "JWT 인증", "evidenceType": "CONCEPT"}]
+
+
+def test_jev_attempts_and_retry_stay_inside_backend_five_second_wait():
+    import time
+
+    class HangingClient:
+        def __init__(self):
+            self.attempts = 0
+
+        async def system_one(self, *, state, questions):
+            self.attempts += 1
+            await asyncio.sleep(10)
+
+        async def aclose(self):
+            return None
+
+    from AI.src.config import Settings
+    from AI.src.models.errors import ModelUnavailableError
+
+    matcher = TypeSafeJevGoalMatcher(Settings())
+    matcher._client = HangingClient()
+    started = time.monotonic()
+    with pytest.raises(ModelUnavailableError):
+        asyncio.run(matcher.judge(title="JWT", body=LONG_BODY, content_source="CHROME_DOM",
+                                  goals=[_goal("g1", "JWT 인증 구현")]))
+    assert time.monotonic() - started < 3.5
+    assert matcher._client.attempts == 2
+
+
+def test_sdk_debug_logging_is_raised_to_info():
+    import logging
+
+    from AI.src.config import Settings
+
+    sdk = logging.getLogger("typesafe_sdk")
+    previous = sdk.level
+    try:
+        sdk.setLevel(logging.DEBUG)
+        TypeSafeJevGoalMatcher(Settings())
+        assert not sdk.isEnabledFor(logging.DEBUG)
+    finally:
+        sdk.setLevel(previous)
+
+
+def test_jev_failure_is_logged_before_not_enough_fallback(caplog):
+    import logging
+
+    from AI.src.models.errors import ModelConfigurationError
+
+    class BrokenJudge:
+        async def judge(self, **kwargs):
+            raise ModelConfigurationError("bad key value")
+
+    goals = [_goal("g1", "JWT 인증 구현")]
+    classifier = FakeClassifier({"JWT 인증 구현": 0.90})
+    payload = {"contentSource": "CHROME_DOM", "metadata": {"pageTitle": "JWT 인증"}, "contentPayload": {"text": LONG_BODY}}
+    with caplog.at_level(logging.WARNING):
+        res = asyncio.run(match_goal_async(classifier, _content(), payload, goals, jev_matcher=BrokenJudge(),
+                                           trace_id="trace-1234-abcd"))
+
+    assert res == (None, "NOT_ENOUGH")
+    import json as _json
+    events = [_json.loads(record.getMessage()) for record in caplog.records if record.getMessage().startswith("{")]
+    failure = next(event for event in events if event.get("event") == "request.fail")
+    # Only the trace and a fixed error code are logged.
+    assert failure == {"event": "request.fail", "error_code": "AI_UNAVAILABLE", "traceId": "trace-1234-abcd"}
+    assert not any("bad key value" in record.getMessage() or "JWT" in record.getMessage() for record in caplog.records)
+
+
+@pytest.mark.parametrize("enabled", [False, True])
+def test_screen_transfer_switch_is_independent_of_the_typesafe_key(monkeypatch, enabled):
+    from AI.src import config as config_module
+    from AI.src.main import load_jev_goal_matcher
+
+    settings = config_module.Settings(_env_file=None, typesafe_api_key="test-key",
+                                      screen_jev_transfer_enabled=enabled)
+    monkeypatch.setattr(config_module, "get_settings", lambda: settings)
+    matcher = load_jev_goal_matcher()
+    assert (matcher is not None) is enabled
+    if matcher is not None:
+        asyncio.run(matcher.aclose())
+
+
+def test_screen_transfer_is_off_by_default():
+    from AI.src.config import Settings
+
+    assert Settings(_env_file=None).screen_jev_transfer_enabled is False
