@@ -190,7 +190,9 @@ public class AnalysisRunStore {
     }
     var evidence = eligibleDecision(prepared, run, session, decision).reviewEvidence();
     if (evidence == null || runs.findCurrent(session.getId(), run.getDevice().getId())
-        .filter(current -> current.getId().equals(run.getId())).isEmpty()) {
+        .filter(current -> current.getId().equals(run.getId())).isEmpty()
+        || !foreground.matchesEndingForeground(session.getId(), prepared.runningSince(),
+            run.getObservationContextId())) {
       return;
     }
     learningEvidence.recordLate(session.getId(), evidence.conceptLabel(),

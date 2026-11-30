@@ -20,6 +20,10 @@
 
 .fo-settings-panel { padding-top: clamp(16px, 5.5vh, 56px); }
 .fo-settings-panel > * + * { margin-top: clamp(14px, 6.5vh, 72px); }
+#analysis.fo-settings-panel { padding-top: clamp(16px, 3vh, 24px); }
+#analysis.fo-settings-panel > * + * { margin-top: 16px; }
+#analysis .fo-row { min-height: 48px; }
+#analysis .fo-field .fo-chips { margin-top: 10px; }
 /* 탭을 바꾸면 줄들이 차례로 올라온다 */
 .fo-settings-panel > * { animation: fo-settings-rise .55s var(--fo-pop) both; animation-delay: calc(var(--n, 0) * 50ms); }
 .fo-settings-status { margin: 0; color: var(--fo-muted); font-size: 15px; }
@@ -47,7 +51,7 @@
 .fo-segmented button { height: 46px; padding: 0 14px; border: 0; border-radius: 12px; background: transparent; color: var(--fo-muted); font-size: 15px; font-weight: 600; white-space: nowrap; cursor: pointer; transition: background .15s ease, color .15s ease, transform .25s var(--fo-pop), box-shadow .2s ease; }
 .fo-segmented button:hover { color: var(--fo-ink); }
 .fo-segmented button:not(:disabled):active { transform: translateY(2px); }
-.fo-segmented button[aria-checked="true"] { background: var(--fo-surface); color: var(--fo-brand); font-weight: 700; box-shadow: 0 1px 3px rgba(0, 0, 0, .08), 0 0 0 1px rgba(0, 0, 0, .04); }
+.fo-segmented button[aria-checked="true"], .fo-segmented button[aria-pressed="true"] { background: var(--fo-surface); color: var(--fo-brand); font-weight: 700; box-shadow: 0 1px 3px rgba(0, 0, 0, .08), 0 0 0 1px rgba(0, 0, 0, .04); }
 .fo-switch { position: relative; flex: 0 0 54px; width: 54px; height: 32px; border: 0; border-radius: 99px; background: var(--fo-dim); box-shadow: inset 0 2px 4px rgba(0, 0, 0, .12); cursor: pointer; transition: background .2s ease; }
 .fo-switch::after { position: absolute; top: 3px; left: 3px; width: 26px; height: 26px; border-radius: 50%; background: #fff; box-shadow: 0 2px 4px rgba(0, 0, 0, .2), inset 0 -2px 0 rgba(0, 0, 0, .06); content: ""; transition: transform .3s var(--fo-pop), width .15s ease; }
 .fo-switch:not(:disabled):active::after { width: 32px; }
@@ -138,6 +142,7 @@
 .fo-ex-item.is-new { animation: fo-settings-rise .55s var(--fo-pop) both, fo-ex-added 1.4s ease; }
 @keyframes fo-ex-added { 0%, 40% { background: var(--fo-gold-soft); } 100% { background: transparent; } }
 .fo-item-icon { display: grid; place-items: center; flex: 0 0 40px; width: 40px; height: 40px; border-radius: 12px; background: var(--fo-field); font-size: 16px; font-weight: 700; text-transform: uppercase; }
+.fo-item-icon img { width: 80%; height: 80%; object-fit: contain; }
 .fo-ex-item:hover .fo-item-icon { background: var(--fo-surface); }
 .fo-item-copy { flex: 1; min-width: 0; }
 .fo-item-copy strong { display: block; overflow: hidden; font-size: 16px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
@@ -189,8 +194,9 @@
 .fo-account-hero { display: flex; align-items: center; gap: 16px; }
 .fo-account-avatar { flex: 0 0 56px; width: 56px; height: 56px; border: 1.5px solid var(--fo-line); border-radius: 50%; background: var(--fo-gold-soft) url('/design/poki-floating-logo-base-v1.png') 50% 62% / 165% no-repeat; }
 .fo-account-name { font-size: 20px; }
-.fo-account-hero .fo-text-input { max-width: 320px; height: 44px; }
-.fo-account-hero small.fo-hint { display: flex; gap: 6px; align-items: center; margin-top: 6px; }
+.fo-account-hero .fo-text-input { display: block; max-width: 320px; height: 44px; padding-inline: 14px; }
+.fo-account-hero #name-hint { margin-block-start: 10px; }
+.fo-account-hero #name-hint.is-error { display: flex; align-items: center; }
 .fo-account-actions { display: flex; gap: 8px; }
 .fo-danger-zone { padding-top: 8px; border-top: 1px solid var(--fo-line); }
 .fo-danger-label { margin: 12px 0 0; color: var(--fo-muted); font-size: 13px; font-weight: 600; }
@@ -208,3 +214,10 @@
 /* 좁은 창에서는 안내를 코드 아래 한 줄로 내려 어색한 줄바꿈을 막는다(#257). */
 @media (max-width: 1100px) { .fo-link-code { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: 'tiles actions' 'copy copy'; } }
 .fo-link-code small + small { margin-top: 2px; font-variant-numeric: tabular-nums; }
+
+.fo-target-stepper { margin: 0; padding: 0; border: 0; }
+.fo-target-stepper legend { margin-bottom: 10px; }
+.fo-field > .fo-target-stepper { margin-top: 16px; }
+.fo-target-stepper > div { display: flex; align-items: center; gap: 12px; }
+.fo-target-note { margin: 8px 0 0; color: var(--fo-muted); font-size: 13px; line-height: 1.5; }
+.fo-target-stepper output { min-width: 64px; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; }

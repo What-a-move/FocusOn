@@ -163,5 +163,8 @@
 .todo-window .add-note { margin: 6px 0 0; color: var(--muted); font-size: 13px; }
 .todo-window .missing { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .todo-window .missing > div { display: grid; gap: 4px; }
-.todo-window .review-note { margin-top: 12px; }
+.todo-window .scope-notice { margin: 16px 0 0 44px; }
+.todo-window .scope-error { display: grid; gap: 4px; font-size: 15px; line-height: 1.5; }
+.todo-window .scope-error strong { color: var(--danger); }
+.todo-window .missing .btn { flex-shrink: 0; }
 .todo-window .slide[aria-busy="true"] { opacity: .7; transition: opacity .2s ease; }

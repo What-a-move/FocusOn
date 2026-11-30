@@ -21,7 +21,19 @@
 
 ### 완료된 작업
 
+- Desktop 할 일 교체, 목표 진행·하루 달성·연속 기록, 종료 회고, 설정·온보딩에서 설치된 학습용 메신저 선택을 저장한다. 메신저별 분석 보호 연동은 대기 중이다. 달성일 포키와 체크 배지의 표시 영역을 분리했다. [#391](https://github.com/What-a-move/FocusOn/issues/391) · [결과](features/desktop-session-redesign-REPORT.md)
 - macOS 메뉴바와 WidgetKit 소형·중형 목표 진행률을 서버 진행 요약에 연결했다. [#412](https://github.com/What-a-move/FocusOn/issues/412) · [결과](features/progress-surfaces-REPORT.md)
+
+- 날짜별 집중 기록에 선택 일간 흐름을 표시하고 학습 노트의 돌아가기·복사 안내를 개선했다. [#410](https://github.com/What-a-move/FocusOn/issues/410) · [결과](features/daily-flow-note-REPORT.md)
+- 집중 기록 패턴 탭에서 기간별 요일·시간대/할 일 종류 집중률과 첫 이탈 변화를 표시한다. 서버 집계는 제안 단계다. [#408](https://github.com/What-a-move/FocusOn/issues/408) · [결과](features/record-patterns-REPORT.md)
+- 종료 리포트에 직전 비교 가능 회차 대비 목표 활동 비율 차이를 표시한다. [#406](https://github.com/What-a-move/FocusOn/issues/406) · [결과](features/report-comparison-REPORT.md)
+- 종료 리포트의 포키 반응·복귀 시간은 전송과 복귀가 확인된 종료 이력으로 표시한다. [#404](https://github.com/What-a-move/FocusOn/issues/404) · [결과](features/report-poki-REPORT.md)
+
+- 집중 리포트의 시간순 흐름과 최장 연속 집중은 서버 확정 구간을 기준으로 보여 준다. [#402](https://github.com/What-a-move/FocusOn/issues/402) · [결과](features/report-timeline-REPORT.md)
+
+- 집중 리포트의 할 일별 시간·이탈 경로를 구현했다. 서버에서 회차별 집계와 분석 출처를 공개하면 실계정에서 확인한다. [#400](https://github.com/What-a-move/FocusOn/issues/400) · [결과](features/report-detail-REPORT.md)
+
+- 집중 리포트에 분류된 딴짓 기록 건수 비율과 첫 연속 이탈 시각을 표시하고 화면 분석 동의 상세에 저장 목적을 추가했다. [결과](features/report-off-task-category-REPORT.md)
 
 - 집중 중 오프라인·제외 앱·민감 화면·카메라 사용 불가 안내를 연결했다. macOS 앱 기동과 브라우저에서 안내 4종 및 해제를 확인했다. 실제 계정으로 집중을 시작한 뒤 기기 상태를 바꾸는 검증은 남아 있다. [결과](features/session-notices-REPORT.md)
 
@@ -57,6 +69,8 @@
 - `FocusOn-Design`의 로그인·온보딩·홈 HTML과 동일한 로고·포키·메뉴 에셋을 사용해 Renderer 시안을 맞췄다. 브라우저에서 세 화면을 원본 HTML과 대조하고 Production Electron `app://focuson/` 로그인 화면의 에셋 로딩도 확인했다. Figma `Desktop UI` 캔버스 구조·스크린샷은 확인했지만 세부 `get_design_context`는 Figma Starter 호출 한도에 막혀 HTML 시안을 세부 기준으로 삼았다.
 
 ### 진행 중인 작업
+
+- #391 QA 후속으로 분석 제외 사이트에 파비콘을 표시한다. Electron에서 YouTube·X·Netflix 및 로딩 실패 시 첫 글자 대체를 확인했다.
 
 - Issue #29(2026-11-26): Desktop에서 모의 응답으로 학습 정리 상태와 노트 열기·복사를 확인했다. #129 디자인 검토용으로 대기·생성·근거 부족·완료·실패 화면을 캡처했다. 신규 사용자용 화면 분석 동의에 복습 노트 생성 목적과 저장 범위·보관 기간을 반영했다. 현재 사용자가 없어 기존 사용자 이관은 생략한다. 실제 동의·근거 저장과 30초 경계 QA는 [다음 작업](NEXT_TASK.md#issue-29-학습-정리-동의와-실제-연동-qa)에 정리했다.
 
