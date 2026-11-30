@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { OnboardingShell } from './OnboardingShell'
 import { describeError, onboardingApi, type Notice } from '../../shared/api/onboarding-api'
+import { settingsApi } from '../../shared/api/settings-api'
 
 const CODE_TTL_MS = 5 * 60 * 1000
 const defaultHint = '5분 동안 유효 · 3번까지 입력할 수 있어요'
@@ -57,13 +58,13 @@ export function ExtensionStep() {
     return () => clearInterval(timer)
   }, [status, deadline])
 
-  // [유지보수] Extension이 코드를 입력해 연결되면 서버 준비 상태의 extensionLinked가 true가 된다. 대기 중 3초마다 확인한다.
-  // ponytail: 실시간 알림 채널이 생기면 polling 대신 구독으로 바꾼다.
+  // [유지보수] 대기 중 3초마다 연결된 기기를 GET 한 번으로 확인한다. getReadiness는 PUT+GET이라 1분에 40번이 돼 서버 한도(60회/분)를 거의 다 쓴다.
+  // shortcut: 실시간 알림 채널이 생기면 polling 대신 구독으로 바꾼다.
   useEffect(() => {
     if (status !== 'waiting') return
     const timer = setInterval(() => {
-      void onboardingApi.getReadiness().then((result) => {
-        if (result.success && result.data.steps.extensionLinked) {
+      void settingsApi.getDevices().then((result) => {
+        if (result.success && result.data.extension) {
           setStatus('connected')
           setHint({ kind: 'success', text: 'Chrome 확장 프로그램이 연결됐어요.' })
           setFeedback(null)

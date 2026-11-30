@@ -6,10 +6,14 @@ import { AppSidebar, type SidebarPage } from './AppSidebar'
 import { errorText } from '../lib/error-text'
 import '../styles/settings-shell.css'
 
+// 화면을 옮길 때마다 틀이 새로 만들어진다. 마지막으로 받은 닉네임으로 시작해야 임시 이름이 깜빡이지 않는다.
+let lastNickname = ''
+export const knownNickname = () => lastNickname
+
 /** 사이드바가 있는 하위 화면(설정·집중 기록)의 틀. 로그인이 풀리면 첫 화면(로그인)으로 돌려보낸다. */
 export function SettingsShell({ children, active = 'settings' }: { children: ReactNode; active?: SidebarPage }) {
   const router = useRouter()
-  const [name, setName] = useState('FocusOn 사용자')
+  const [name, setName] = useState(knownNickname)
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
@@ -18,7 +22,7 @@ export function SettingsShell({ children, active = 'settings' }: { children: Rea
     const apply = (status: string, nickname: string | null | undefined) => {
       // [주의] 오프라인·재연결 필요일 때는 설정을 계속 보여 준다. 로그아웃·만료일 때만 로그인 화면으로 보낸다.
       if (status === 'SIGNED_OUT' || status === 'EXPIRED') router.replace('/')
-      else if (nickname) setName(nickname)
+      else if (nickname) { lastNickname = nickname; setName(nickname) }
     }
     void auth.getSession().then((result) => { if (result.success) apply(result.data.status, result.data.user?.nickname) })
     return auth.onSessionChanged((snapshot) => apply(snapshot.status, snapshot.user?.nickname))

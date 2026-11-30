@@ -100,3 +100,5 @@
 }
 
 .goal-window .review-goals { margin: 8px 0 0; padding-left: 22px; list-style: disc; }
+/* 오류·안내는 카드 없이 글자로만 둔다. 배경을 빼고 입력칸 테두리 선에 맞춘다. */
+.goal-window .feedback { padding: 0 2px; border: 0; background: none; }

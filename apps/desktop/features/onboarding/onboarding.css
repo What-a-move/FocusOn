@@ -118,3 +118,10 @@
 .onboarding-window .messenger-chips label:has(:checked) { border-color: var(--gold); background: var(--gold-tint); }
 .onboarding-window .messenger-chips input { margin: 0; accent-color: var(--brand); }
 .onboarding-window .messenger-load-failed { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
+/* 메신저: 제목·안내·선택지 사이를 다른 항목처럼 넉넉하게 띄운다. 불러오는 중·실패 문구는 안내와 같은 크기로 둔다. */
+.onboarding-window .messenger-field { margin-top: 36px; }
+.onboarding-window .messenger-field > .hint { margin: 4px 0 16px; }
+.onboarding-window .messenger-field > p:not(.hint), .onboarding-window .messenger-load-failed p { margin: 0; color: var(--muted); font-size: 15px; }
+/* 4/4는 메신저 불러오기·사이트 추가로 내용 높이가 자주 바뀐다. 가운데 정렬이면 내용 전체가 위아래로 움직여서 위쪽 기준으로 고정한다. */
+.onboarding-window .step:has(.messenger-field) { align-items: start; padding-top: max(32px, 10vh); }
+.onboarding-window .step:has(.messenger-field) > .speaker { align-self: center; }

@@ -118,7 +118,7 @@ export function ExcludedSitesStep() {
     >
       {loadError && <div role="alert">
         <p>저장된 제외 목록을 불러오지 못했어요. 다시 시도해 주세요.</p>
-        <button className="btn btn-ghost" type="button" onClick={() => { void loadExclusions() }}>다시 시도</button>
+        <button className="link-button" type="button" onClick={() => { void loadExclusions() }}>다시 시도</button>
       </div>}
       {sitesLoaded && appsLoaded && <>
       <label className="field-label" htmlFor="site-input">분석 제외 사이트 <span className="tag">선택</span></label>
@@ -153,7 +153,7 @@ export function ExcludedSitesStep() {
         <p className="hint">{MESSENGER_SUPPORT_NOTE}</p>
         {savedMessengers === null ? messengerLoadFailed
           ? <div className="messenger-load-failed"><p role="status">학습용 메신저를 불러오지 못했어요.</p>
-            <button className="btn btn-ghost" type="button" onClick={() => { void loadMessengers() }}>다시 시도</button></div>
+            <button className="link-button" type="button" onClick={() => { void loadMessengers() }}>다시 시도</button></div>
           : <p role="status">학습용 메신저를 불러오고 있어요.</p>
           : installedMessengers.length === 0 ? <p>이 Mac에서 지원하는 메신저 앱을 찾지 못했어요.</p>
           : <div className="messenger-chips">

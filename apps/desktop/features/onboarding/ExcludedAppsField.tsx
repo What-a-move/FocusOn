@@ -55,7 +55,7 @@ export function ExcludedAppsField({ apps, onChange }: { apps: ExcludedApp[]; onC
       {installed === 'loading' && <p role="status">설치된 앱을 확인하고 있어요.</p>}
       {installed === 'error' && <div className="app-error" role="alert">
         <p>설치된 앱을 불러오지 못했어요. 다시 시도해 주세요.</p>
-        <button className="btn btn-ghost" type="button" onClick={() => { void load() }}>다시 시도</button>
+        <button className="link-button" type="button" onClick={() => { void load() }}>다시 시도</button>
       </div>}
       {Array.isArray(installed) && <div className="app-list">
         {installed.map((app) => {

@@ -1,12 +1,13 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import Image from 'next/image'
 import { useRouter } from 'next/navigation'
 import { errorText } from '../../shared/lib/error-text'
 import { requiredConsents, screenAnalysisSummary } from '../../shared/lib/consent-docs'
 import { ConsentDocument } from '../../shared/ui/ConsentDocument'
 import { onboardingApi } from '../../shared/api/onboarding-api'
-import { LoadError, failText } from '../../shared/ui/SettingsShell'
+import { LoadError, failText, knownNickname } from '../../shared/ui/SettingsShell'
 import { settingsApi, type ConsentList, type DeviceStatus } from '../../shared/api/settings-api'
 
 // 디자인 원본: FocusOn-design/settings.html 계정(D25)·기기 연결(D24) 패널. 철회·해제·삭제는 오류가 아니므로 빨간색을 쓰지 않는다(결정 031).
@@ -36,7 +37,7 @@ function useConfirm(): [(confirm: Confirm) => void, ReactNode] {
 /** 계정: 닉네임 · 동의 내역 · 화면 분석 동의 · 로그아웃 · 계정 삭제. */
 export function AccountPanel({ showToast }: { showToast: ShowToast }) {
   const router = useRouter()
-  const [nickname, setNickname] = useState('FocusOn 사용자')
+  const [nickname, setNickname] = useState(knownNickname)
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState('')
   const [nameError, setNameError] = useState('')
@@ -223,7 +224,7 @@ export function DevicesPanel({ showToast }: { showToast: ShowToast }) {
   return <>
     <div>
       <div className="fo-device">
-        <span className="fo-device-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round"><path d="M10 4.5a2 2 0 0 1 4 0V6h3.5a1 1 0 0 1 1 1v3.5H17a2 2 0 0 0 0 4h1.5V18a1 1 0 0 1-1 1h-3.5v-1.5a2 2 0 0 0-4 0V19H6.5a1 1 0 0 1-1-1v-3.5H7a2 2 0 0 0 0-4H5.5V7a1 1 0 0 1 1-1H10z" /></svg></span>
+        <Image className="fo-device-icon is-app" src="/design/focuson-app-icon.png" alt="" width={44} height={44} />
         <div className="fo-row-copy">
           <strong>Chrome 확장 프로그램</strong>
           <small>{view.status === 'loading' ? '확인하고 있어요' : extension ? (extension.lastUsedAt ? `마지막 확인 ${timeText(extension.lastUsedAt)}` : '이 Mac과 연결돼 있어요') : '연결된 확장이 없어요'}</small>
