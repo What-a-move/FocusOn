@@ -16,6 +16,8 @@ export type Observation =
   | { observedAt: string; guardStatus: null; contentSource: 'DESKTOP_APP_OCR'; metadata: Metadata; text: string }
 
 export const DWELL_MS = 15_000
+// 같은 창에서 제목이 바뀌었을 때 다시 관측하는 간격. 관측 1회가 요청 최대 2개라 분석 한도(분당 8회) 안에 든다.
+export const REOBSERVE_MS = 30_000
 
 /** 도우미 `frontmost` 응답을 확인한다. 형식이 다르거나 맨 앞 앱이 없으면 null(확인 불가)이다. */
 export function parseFrontmost(reply: Record<string, unknown> | null): Frontmost | null {
@@ -53,28 +55,36 @@ const SENSITIVE_TITLE = /비밀번호|password|passcode|\botp\b|인증\s?번호|
 type Deps = { selfPid: number; isExcluded: (bundleId: string) => boolean; now: () => number; wallClock: () => Date }
 
 export class ScreenObserver {
-  private current: { key: string; since: number; done: boolean } | null = null
+  // window: 앱 + 창 번호. since: 창에 들어온 시각 또는 마지막 관측 시각. observedTitle: 이 창에서 마지막으로 관측한 제목.
+  private current: { window: string; title: string; since: number; skip: boolean; observedTitle: string | null } | null = null
 
   constructor(private readonly deps: Deps) {}
 
-  /** 맨 앞 앱을 넣는다. 같은 화면이 15초 유지된 순간에만 관측을 돌려주고, 그 화면에서는 다시 만들지 않는다. */
+  /**
+   * 맨 앞 앱을 넣는다. 같은 창이 15초 유지된 순간 관측을 돌려준다(#434).
+   * 같은 창에서 제목만 바뀌면 15초를 이어서 세고, 바뀐 제목은 마지막 관측 30초 뒤 한 번 더 관측한다.
+   */
   observe(front: Frontmost | null): Observation | null {
     // [주의] 대상 앱을 확인할 수 없으면 이탈로 추정하지 않는다. 진행 중인 15초 계산도 바꾸지 않는다.
     if (!front) return null
-    const key = `${front.bundleId ?? ''}\n${front.windowTitle ?? ''}`
+    const title = front.windowTitle ?? ''
+    const window = `${front.bundleId ?? ''}\n${front.windowId ?? title}`
     const now = this.deps.now()
-    if (this.current?.key !== key) {
-      this.current = { key, since: now, done: this.skipped(front) }
+    const c = this.current
+    if (c?.window !== window) {
+      this.current = { window, title, since: now, skip: this.skipped(front), observedTitle: null }
       return null
     }
-    if (this.current.done || now - this.current.since < DWELL_MS) return null
-    this.current.done = true
+    c.title = title
+    if (c.skip || title === c.observedTitle || now - c.since < (c.observedTitle === null ? DWELL_MS : REOBSERVE_MS)) return null
+    c.observedTitle = title
+    c.since = now
     return this.classify(front)
   }
 
-  /** 지금 보고 있는 화면의 key. 관측을 보낸 뒤에도 같은 화면인지 확인할 때 쓴다. */
+  /** 지금 보고 있는 화면의 key(앱 + 창 + 제목). OCR 직전에는 제목까지 같은지 확인한다. */
   currentKey(): string | null {
-    return this.current?.key ?? null
+    return this.current ? `${this.current.window}\n${this.current.title}` : null
   }
 
   /** 세션이 RUNNING이 아니면 비운다. 다시 시작하면 처음부터 15초를 센다. */
@@ -104,6 +114,6 @@ export class ScreenObserver {
     // FocusOn 자기 창은 관련·무관 어느 쪽 근거도 아니다(Notion 화면 분석 3.1). 지원하지 않는 브라우저와 함께 분석 제외로만 알린다.
     if (front.pid === this.deps.selfPid || UNSUPPORTED_BROWSERS.has(bundleId) || this.deps.isExcluded(bundleId)) return { observedAt, guardStatus: 'EXCLUDED' }
     if (this.isSensitive(front)) return { observedAt, guardStatus: 'PRIVACY_BLOCKED' }
-    return { observedAt, guardStatus: null, contentSource: 'APP_META', metadata: { appName: front.appName ?? bundleId, windowTitle: front.windowTitle }, key: this.current?.key ?? '', windowId: front.windowId ?? null }
+    return { observedAt, guardStatus: null, contentSource: 'APP_META', metadata: { appName: front.appName ?? bundleId, windowTitle: front.windowTitle }, key: this.currentKey() ?? '', windowId: front.windowId ?? null }
   }
 }

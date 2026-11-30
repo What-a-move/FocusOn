@@ -29,4 +29,10 @@ public interface LearningReviewEvidenceRepository
       + "and s.endedAt is not null and s.endedAt <= :cutoff)")
   int deleteExpired(@Param("terminal") Collection<SessionStatus> terminal,
       @Param("cutoff") Instant cutoff);
+
+  /** 필수 동의를 철회한 사용자의 모든 세션 근거를 지운다. */
+  @Modifying
+  @Query("delete from LearningReviewEvidenceEntity e where e.sessionId in ("
+      + "select s.id from LearningSessionEntity s where s.user.id = :userId)")
+  int deleteByUserId(@Param("userId") long userId);
 }

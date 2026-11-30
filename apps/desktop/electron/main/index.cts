@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { app, BrowserWindow, ipcMain, Menu, nativeTheme, net, Notification, powerMonitor, protocol, screen, shell } from 'electron'
+import { app, BrowserWindow, ipcMain, Menu, nativeImage, nativeTheme, net, Notification, powerMonitor, protocol, screen, shell, Tray } from 'electron'
 import {
   APP_HOST,
   DEV_RENDERER_URL,
@@ -21,6 +21,8 @@ import { mediaStatus, registerPermissionIpc } from './permission-ipc.cjs'
 import { OnboardingService } from './onboarding-service.cjs'
 import { registerOnboardingIpc } from './onboarding-ipc.cjs'
 import { ReportService, registerReportIpc } from './report-ipc.cjs'
+import { ProgressSurfaces, progressMenuLines } from './progress-surfaces.cjs'
+import { createWidgetPublisher } from './widget-publisher.cjs'
 import { GoalService, registerGoalIpc } from './goal-ipc.cjs'
 import { SessionService, registerSessionIpc } from './session-ipc.cjs'
 import { NotificationReadiness } from './notification-readiness.cjs'
@@ -62,9 +64,11 @@ if (!hasSingleInstanceLock) {
   let mainWindow: BrowserWindow | null = null
   let sessionRuntime: SessionRuntime | null = null
   let isQuitting = false
+  let progressSurfaces: ProgressSurfaces | null = null
   const authStore = new AuthSessionStore((snapshot) => {
     // 로그아웃하면 Main에 남은 세션 타이머를 비운다.
     if (snapshot.status === 'SIGNED_OUT') sessionRuntime?.reset()
+    progressSurfaces?.setAuth(snapshot)
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send(AUTH_CHANNELS.sessionChanged, snapshot)
     }
@@ -185,6 +189,11 @@ if (!hasSingleInstanceLock) {
   })
   app.on('second-instance', () => showMainWindow())
   app.on('activate', () => showMainWindow())
+  app.on('open-url', (event, url) => {
+    if (url !== 'focuson://progress') return
+    event.preventDefault()
+    void app.whenReady().then(showMainWindow)
+  })
 
   void app.whenReady().then(() => {
     // 모듈 연동 로그 (Notion 모듈 연동 로깅 규칙). 개발 중에는 터미널에도 찍는다.
@@ -238,7 +247,7 @@ if (!hasSingleInstanceLock) {
     // 화면 모드는 창을 만들기 전에 적용해야 첫 화면부터 맞는 색으로 그린다.
     const themePreference = new ThemePreference(path.join(app.getPath('userData'), 'preferences.json'))
     nativeTheme.themeSource = themePreference.read()
-    registerSettingsIpc(() => mainWindow, rendererUrl, authService ? new SettingsService(authService) : null, {
+    registerSettingsIpc(() => mainWindow, rendererUrl, authService ? new SettingsService(authService, () => { void progressSurfaces?.refresh(true) }) : null, {
       get: () => nativeTheme.themeSource,
       set: (theme) => { themePreference.write(theme); nativeTheme.themeSource = theme },
     })
@@ -247,7 +256,28 @@ if (!hasSingleInstanceLock) {
     registerPermissionIpc(() => mainWindow, rendererUrl, notificationReadiness, { issue: () => cameraMonitor.issue(), clear: () => cameraMonitor.clearIssue() })
     // [주의] 화면 기록 준비 상태는 Renderer 주장이 아니라 Main이 macOS에서 직접 확인한 값으로 서버에 보낸다.
     registerOnboardingIpc(() => mainWindow, rendererUrl, authService ? new OnboardingService(authService, () => mediaStatus('screen') === 'granted') : null)
-    registerReportIpc(() => mainWindow, rendererUrl, authService ? new ReportService(authService) : null)
+    const reportService = authService ? new ReportService(authService) : null
+    registerReportIpc(() => mainWindow, rendererUrl, reportService)
+    if (process.platform === 'darwin' && reportService) {
+      const icon = nativeImage.createFromPath(path.join(app.isPackaged ? process.resourcesPath : path.join(app.getAppPath(), 'resources'), 'focuson-statusTemplate.png'))
+      icon.setTemplateImage(true)
+      const tray = new Tray(icon)
+      tray.setToolTip('FocusOn')
+      progressSurfaces = new ProgressSurfaces(reportService, (view) => {
+        tray.setContextMenu(Menu.buildFromTemplate([
+          ...progressMenuLines(view).map((label) => ({ label, enabled: false })),
+          { type: 'separator' },
+          { label: 'FocusOn 열기', click: showMainWindow },
+          { label: 'FocusOn 종료', role: 'quit' },
+        ]))
+      }, app.isPackaged ? createWidgetPublisher(process.resourcesPath) : () => {})
+      progressSurfaces.setAuth(authStore.getSnapshot())
+      const refresh = () => { void progressSurfaces?.refresh() }
+      app.on('browser-window-focus', refresh)
+      powerMonitor.on('resume', refresh)
+      const poll = setInterval(refresh, 60_000)
+      app.once('will-quit', () => { clearInterval(poll); tray.destroy() })
+    }
     registerGoalIpc(() => mainWindow, rendererUrl, authService ? new GoalService(authService) : null)
     const sessionReady = { screen: () => mediaStatus('screen') === 'granted', notification: () => notificationReadiness.isConfirmed() }
     let lastSession: SessionSnapshot | null = null
@@ -257,6 +287,10 @@ if (!hasSingleInstanceLock) {
       if (disconnected) void showFloating(disconnected)
       else if (pendingShow && (snapshot?.status !== 'RUNNING' || snapshot.sessionId !== lastSession?.sessionId || pendingShow.interventionId === DISCONNECTED_ID)) hideFloating()
       if (!snapshot || snapshot.status === 'ENDED' || snapshot.status === 'ABANDONED' || snapshot.sessionId !== lastSession?.sessionId) watcher?.reset()
+      if ((snapshot?.status === 'ENDED' || snapshot?.status === 'ABANDONED')
+        && (lastSession?.sessionId !== snapshot.sessionId || lastSession.status !== snapshot.status)) {
+        void progressSurfaces?.refresh(true)
+      }
       lastSession = snapshot
     }, sessionReady) : null
     const runtime = sessionRuntime
@@ -273,6 +307,12 @@ if (!hasSingleInstanceLock) {
     // 지금 앞에 떠 있는 화면(전경 context)을 서버에 알린다(#182). 알림은 이 context 기준으로만 만들어지고 표시된다.
     const context = authService ? new ObservationContext(authService, path.join(app.getPath('userData'), 'observation-context.json')) : null
     let observing = false
+    let frontChrome = false
+    const chromeCameraReady = () => {
+      const guard = context?.currentChromeGuard()
+      // 확장 판정 전(null)에도 켠다. 끄면 탭을 바꿀 때마다 휴대폰 이탈 누적이 지워진다(#435).
+      return !frontChrome || guard !== 'PRIVACY_BLOCKED'
+    }
     // 맨 앞 창이 전체 화면인지. 바뀌면 떠 있는 포키도 바닥 위치를 다시 맞춘다(#225).
     let frontFullScreen = false
     // 카메라 분석(#222). 화면 판정은 같은 화면(key)일 때만 최신으로 본다. 화면이 바뀌면 이전 판정은 쓰지 않는다.
@@ -494,7 +534,9 @@ if (!hasSingleInstanceLock) {
         runtime.tick()
         // 세션이 RUNNING일 때만 맨 앞 앱을 본다(결정 024). 멈추면 15초 계산을 처음부터 다시 한다.
         const session = runtime.snapshot()
-        if (session?.status !== 'RUNNING') { observer.reset(); context?.reset(); return }
+        if (session?.status !== 'RUNNING') {
+          observer.reset(); context?.reset(); frontChrome = false; runtime.setScreenNotice(null); return
+        }
         if (!helper || observing) return
         observing = true
         void helper.request('frontmost')
@@ -509,16 +551,26 @@ if (!hasSingleInstanceLock) {
               if (pendingShow && floatingWindow && !floatingWindow.isDestroyed()) sendLift(floatingWindow)
             }
             // 맨 앞 앱이 바뀌면 15초를 기다리지 않고 바로 전경 context를 바꾼다. Chrome은 Extension이 관측을 맡는다.
-            const foreground = front?.bundleId ? `${front.bundleId}\n${front.windowTitle ?? ''}` : null
-            void context?.update(session.sessionId, foreground, !foreground ? 'NONE' : CHROME.has(front?.bundleId ?? '') ? 'EXTENSION' : 'DESKTOP')
+            // Chrome은 탭마다 보호 상태를 따로 받아야 해서 제목까지 본다. 다른 앱은 제목만 바뀌어도 같은 창이다(#434).
+            const foreground = front?.bundleId ? `${front.bundleId}\n${CHROME.has(front.bundleId) ? front.windowTitle ?? '' : front.windowId ?? front.windowTitle ?? ''}` : null
+            const wasChrome = frontChrome
+            if (front?.bundleId) frontChrome = CHROME.has(front.bundleId)
+            void context?.update(session.sessionId, foreground, !foreground ? 'NONE' : frontChrome ? 'EXTENSION' : 'DESKTOP')
+            if (frontChrome) {
+              const guard = context?.currentChromeGuard()
+              runtime.setScreenNotice(guard === 'EXCLUDED_SITE' ? 'EXCLUDED_SITE' : guard === 'PRIVACY_BLOCKED' ? 'CHROME_PROTECTED' : null)
+              void context?.refreshChromeGuard().catch(() => {
+                log('WARN', 'api.request.fail', { component: 'observation-context', code: 'LOCAL_APP_ERROR' })
+              })
+            }
             const previousKey = observer.currentKey()
             const observation = observer.observe(front)
             const key = observer.currentKey()
-            if (front && key && key !== previousKey) {
+            if (!frontChrome && front && key && key !== previousKey) {
               const notice = observer.screenNotice(front)
               runtime.setScreenNotice(notice)
               latestScreen = notice === 'PRIVACY' ? { key, relation: 'PRIVACY_BLOCKED' } : null
-            }
+            } else if (!frontChrome && wasChrome) runtime.setScreenNotice(null)
             if (!observation || !sender) return
             // 관측한 시점의 context를 분석 요청에 붙인다. 화면이 바뀌는 중이면 붙이지 않는다(서버가 정책에 쓰지 않음).
             const observedContext = context?.currentId() ?? null
@@ -554,8 +606,9 @@ if (!hasSingleInstanceLock) {
       // 카메라는 2초마다 한 번 본다(설계서 7.3 샘플링). RUNNING·카메라 켬·권한 허용·보호 화면 아님일 때만 켜고, 아니면 바로 해제한다.
       setInterval(() => {
         const session = runtime.snapshot()
-        const screenNow = latestScreen && latestScreen.key === observer.currentKey() ? latestScreen.relation : null
-        const enabled = session?.status === 'RUNNING' && runtime.sessionOptions().cameraAnalysisEnabled && screenNow !== 'PRIVACY_BLOCKED'
+        const cameraScreenKey = observer.currentKey()
+        const screenNow = latestScreen && latestScreen.key === cameraScreenKey ? latestScreen.relation : null
+        const enabled = session?.status === 'RUNNING' && cameraScreenKey !== null && runtime.sessionOptions().cameraAnalysisEnabled && screenNow !== 'PRIVACY_BLOCKED' && chromeCameraReady()
         const wanted = enabled && !!helper && mediaStatus('camera') === 'granted'
         if (!wanted) {
           runtime.setCameraOff(enabled)
@@ -572,7 +625,8 @@ if (!hasSingleInstanceLock) {
         cameraOn = true
         void helper.request('camera', { timeoutMs: 1500 }).then((reply) => {
           const current = runtime.snapshot()
-          if (current?.status !== 'RUNNING' || current.sessionId !== session?.sessionId || !cameraOn) return
+          if (current?.status !== 'RUNNING' || current.sessionId !== session?.sessionId || !cameraOn || !chromeCameraReady()
+            || observer.currentKey() !== cameraScreenKey) return
           const before = cameraMonitor.current()
           const { state, alert } = cameraMonitor.update(parseCameraReply(reply), { screenRelated: screenNow === 'RELATED', canShow: pendingShow === null })
           // 상태가 바뀔 때만 남긴다. 얼굴·시선 값은 남기지 않는다.

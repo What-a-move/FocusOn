@@ -50,7 +50,9 @@
 ### 관측 상태 기계 (`electron/main/screen-observer.cts`, 순수 로직)
 
 - 입력: 1초마다의 맨 앞 앱 `{ bundleId, appName, pid, windowTitle }` 또는 확인 불가.
-- 화면 key = `bundleId + windowTitle`. key가 바뀌면 그 시각부터 다시 센다. 15초 그대로면 그 화면의 관측을 한 번만 만든다.
+- 15초는 창(`bundleId + windowId`, 창 번호가 없으면 제목)이 바뀌면 그 시각부터 다시 센다. 같은 창에서 제목만 바뀌면 이어서 센다(#434).
+- 15초가 되면 그때 제목으로 관측 1건. 같은 창에서 제목이 바뀌면 마지막 관측 30초 뒤 한 번 더 만든다. 제목이 그대로면 다시 만들지 않는다.
+- OCR 직전 같은 화면 확인은 `bundleId + 창 + 제목`으로 해, 제목이 바뀌면(민감 제목 포함) OCR을 하지 않는다.
 - 판정 순서(관측 전 Privacy Guard):
   1. Chrome 계열(`com.google.Chrome`, `.beta`, `.dev`, `.canary`) → 관측하지 않음(Extension 담당)
   2. FocusOn 자신(pid가 Main과 같음)·지원하지 않는 브라우저(Safari·Arc·Edge·Firefox·Whale·Brave·Opera·Vivaldi·Chromium·DuckDuckGo) → `guardStatus: EXCLUDED` (MVP는 macOS + Chrome만 지원, 직전 판정을 끊기 위해 보냄)

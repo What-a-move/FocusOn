@@ -12,6 +12,8 @@ export const CANDIDATE_MS = 60_000
 export const CONFIRM_MS = 90_000
 // 카메라 알림끼리의 간격. 서버 알림 cooldown(첫 SENT부터 5분)과 같게 둔다.
 export const CAMERA_COOLDOWN_MS = 5 * 60_000
+// 고개를 숙여 휴대폰을 볼 때 2초 판정이 잠깐 SCREEN·LOW로 흔들려도 이탈을 이어서 센다(#432).
+export const AWAY_GRACE_MS = 6_000
 
 const GAZES = ['SCREEN', 'AWAY', 'UNKNOWN'] as const
 const QUALITIES = ['GOOD', 'LOW', 'UNUSABLE'] as const
@@ -29,12 +31,14 @@ export function parseCameraReply(reply: Record<string, unknown> | null): CameraR
 
 /**
  * 유효한 AWAY가 끊기지 않고 60초면 후보, 90초면 확정이다.
- * - SCREEN 복귀, 신호 불량(LOW·UNUSABLE·UNKNOWN), 켜는 중, 카메라 실패는 누적을 지운다. 불확실한 신호를 AWAY로 바꾸지 않는다(설계서 4.3).
+ * - SCREEN 복귀, 신호 불량(LOW·UNUSABLE·UNKNOWN)은 마지막 AWAY 뒤 6초가 지나도 이어질 때 누적을 지운다. 그 사이에는 누적만 두고 AWAY로 세지 않는다(설계서 4.3, #432).
+ * - 켜는 중, 카메라 실패는 바로 누적을 지운다.
  * - 최신 화면 판정이 RELATED이면(screenRelated) 누적을 지우고 알리지 않는다(설계서 5.3).
  * - 한 번 이탈한 동안 알림은 한 번이고, 카메라 알림 사이는 5분을 둔다.
  */
 export class CameraMonitor {
   private awaySince: number | null = null
+  private lastAwayAt: number | null = null
   private alerted = false
   private lastAlertAt: number | null = null
   private state: CameraState = 'CAMERA_STARTING'
@@ -47,8 +51,13 @@ export class CameraMonitor {
     const t = this.now()
     this.trackIssue(reading)
     const away = reading.kind === 'SAMPLE' && reading.sample.quality === 'GOOD' && reading.sample.gaze === 'AWAY'
+    // 짧은 흔들림은 상태·누적을 그대로 둔다. 이 판정으로는 알리지 않는다.
+    if (!away && !screenRelated && reading.kind === 'SAMPLE' && this.lastAwayAt !== null && t - this.lastAwayAt <= AWAY_GRACE_MS) {
+      return { state: this.state, alert: false }
+    }
     if (!away || screenRelated) {
       this.awaySince = null
+      this.lastAwayAt = null
       this.alerted = false
       this.state = reading.kind === 'STARTING' ? 'CAMERA_STARTING'
         : reading.kind === 'UNAVAILABLE' ? 'LOCAL_CAMERA_UNAVAILABLE'
@@ -58,6 +67,7 @@ export class CameraMonitor {
       return { state: this.state, alert: false }
     }
     this.awaySince ??= t
+    this.lastAwayAt = t
     const elapsed = t - this.awaySince
     this.state = elapsed >= CONFIRM_MS ? 'CAMERA_AWAY_CONFIRMED' : elapsed >= CANDIDATE_MS ? 'CAMERA_ALERT_CANDIDATE' : 'CAMERA_AWAY_CANDIDATE'
     const cooled = this.lastAlertAt === null || t - this.lastAlertAt >= CAMERA_COOLDOWN_MS
@@ -89,6 +99,7 @@ export class CameraMonitor {
   /** 세션이 멈추거나 끝나거나 카메라를 끄면 처음부터 센다. cooldown은 앱이 켜져 있는 동안 유지한다. */
   reset(): void {
     this.awaySince = null
+    this.lastAwayAt = null
     this.alerted = false
     this.state = 'CAMERA_STARTING'
   }

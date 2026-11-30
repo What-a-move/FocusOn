@@ -24,5 +24,15 @@ public final class ObservationContextDtos {
 
   /** 남은 시간은 서버 계산이며 기기 시계와 expiresAt을 비교하지 않는다. */
   public record Item(String observationContextId, Observer observer, String observerDeviceId,
-      long foregroundSequence, Instant createdAt, long leaseRemainingMs) {}
+      long foregroundSequence, Instant createdAt, long leaseRemainingMs,
+      ChromeGuard chromeGuard) {}
+
+  /** Chrome 전경의 보호 상태다(#421). 도메인·제목·본문은 담지 않는다. */
+  public enum ChromeGuardStatus { CLEAR, EXCLUDED_SITE, PRIVACY_BLOCKED }
+
+  /**
+   * 현재 Extension 전경 context에서 서버가 확인한 마지막 관측의 보호 상태다. remainingMs는 그
+   * context의 lease 남은 시간이며 전경·탭이 바뀌면 새 관측이나 새 context가 대신한다.
+   */
+  public record ChromeGuard(ChromeGuardStatus status, long remainingMs) {}
 }

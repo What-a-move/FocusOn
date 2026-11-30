@@ -14,7 +14,10 @@ function parseNickname(value: unknown): { nickname: string } | null {
 function parsePairingCode(value: unknown): { codeDisplay: string; expiresAt: string } | null {
   if (!isRecord(value) || typeof value.codeDisplay !== 'string' || typeof value.expiresAt !== 'string') return null
   if (!/^[A-Z0-9]{3}-[A-Z0-9]{3}$/u.test(value.codeDisplay) || !Number.isFinite(Date.parse(value.expiresAt))) return null
-  return { codeDisplay: value.codeDisplay, expiresAt: value.expiresAt }
+  // 화면은 내 맥 시계로 남은 시간을 세므로, 서버 기준 남은 초를 받은 순간의 내 시각에 더해 시계 어긋남을 없앤다(#442).
+  const seconds = value.expiresInSeconds
+  const expiresAt = typeof seconds === 'number' && Number.isFinite(seconds) && seconds >= 0 ? new Date(Date.now() + seconds * 1000).toISOString() : value.expiresAt
+  return { codeDisplay: value.codeDisplay, expiresAt }
 }
 
 function parseDomains(value: unknown): { domains: string[] } | null {

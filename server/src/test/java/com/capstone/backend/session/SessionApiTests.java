@@ -1355,6 +1355,7 @@ class SessionApiTests {
     String all = mvc.perform(get("/api/v1/learning-summaries").header("Authorization", token))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data.items.length()").value(3))
+        .andExpect(jsonPath("$.data.items[0].goalCount").value(1))
         .andExpect(jsonPath("$.data.nextCursor").isEmpty())
         .andReturn().getResponse().getContentAsString();
     var items = json.readTree(all).path("data").path("items");

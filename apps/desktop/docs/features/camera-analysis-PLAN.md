@@ -25,10 +25,11 @@
   - 판정: 밝기 평균 40 미만 → UNUSABLE / 얼굴 없음(밝음) → AWAY / 얼굴 2개 이상 → UNUSABLE / 얼굴이 작거나 신뢰도 낮음 → LOW / 머리 yaw·pitch 0.44rad(약 25도) 초과 → AWAY / 정면인데 눈이 안 보임 → UNKNOWN / 그 밖 → SCREEN.
 - Main `CameraMonitor` (`camera-monitor.cts`), 2초마다 1회
   - 유효한(GOOD) AWAY가 끊기지 않고 60초 → `CAMERA_ALERT_CANDIDATE`, 90초 → `CAMERA_AWAY_CONFIRMED`.
-  - SCREEN 복귀·LOW·UNUSABLE·UNKNOWN·켜는 중·도우미 실패는 누적을 지운다(불확실한 신호를 AWAY로 바꾸지 않음).
+  - SCREEN 복귀·LOW·UNUSABLE·UNKNOWN은 마지막 AWAY 뒤 6초를 넘게 이어지면 누적을 지운다. 6초 안의 흔들림은 누적만 두고 AWAY로 세지 않는다(#432).
+  - 켜는 중·도우미 실패는 바로 누적을 지운다(불확실한 신호를 AWAY로 바꾸지 않음).
   - 같은 화면(key)의 최신 화면 판정이 RELATED이면 누적을 지우고 알리지 않는다. PRIVACY_BLOCKED이면 카메라를 끈다.
   - 한 이탈 동안 알림 1회, 카메라 알림 사이 5분.
-- 켜는 조건: 세션 RUNNING + 세션 옵션 `cameraAnalysisEnabled` + macOS 카메라 권한 허용 + 지금 화면이 PRIVACY_BLOCKED 아님. 하나라도 아니면 바로 `cameraStop`.
+- 켜는 조건: 세션 RUNNING + 세션 옵션 `cameraAnalysisEnabled` + macOS 카메라 권한 허용 + 지금 화면이 PRIVACY_BLOCKED 아님. Chrome이 맨 앞이면 확장 보호 상태가 `PRIVACY_BLOCKED`로 확정됐을 때만 끄고, 판정 전(null)에는 켠다(#435). 하나라도 아니면 바로 `cameraStop`.
 - 알림: 확정되면 화면 위 포키를 `interventionId: local-camera`, 강도별 이탈 문구로 띄운다. 이미 포키가 떠 있으면 미룬다.
   - 서버 알림이 아니라 확인했어·닫기는 기록하지 않는다. 잠시 쉬기는 세션을 멈춘다.
 - 로그: 상태가 바뀔 때만 `state.transition`(component `camera`), 알림은 `notify.fire`(`CAMERA_AWAY`). 얼굴·시선 값은 남기지 않는다.

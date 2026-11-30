@@ -1,5 +1,7 @@
 # Desktop 작업 컨텍스트
 
+- Chrome 제외·민감 안내의 Desktop 소비 및 Extension 탭 전환 보호를 구현했다. BE #428 전경 상태를 소비한다. 등록한 사이트만 제외로 표시하고, 분석 제한 화면은 공통 보호로 안내한다. [#398](https://github.com/What-a-move/FocusOn/issues/398)
+
 > Frontend(`apps`) 담당자가 Desktop 작업을 시작할 때 읽는 플랫폼 전용 문서다.
 > 작업이 끝나면 현재 상태와 다음 담당자가 알아야 할 내용을 갱신한다.
 
@@ -20,6 +22,18 @@
 ### 완료된 작업
 
 - Desktop 할 일 교체, 목표 진행·하루 달성·연속 기록, 종료 회고, 설정·온보딩에서 설치된 학습용 메신저 선택을 저장한다. 메신저별 분석 보호 연동은 대기 중이다. 달성일 포키와 체크 배지의 표시 영역을 분리했다. [#391](https://github.com/What-a-move/FocusOn/issues/391) · [결과](features/desktop-session-redesign-REPORT.md)
+- macOS 메뉴바와 WidgetKit 소형·중형 목표 진행률을 서버 진행 요약에 연결했다. [#412](https://github.com/What-a-move/FocusOn/issues/412) · [결과](features/progress-surfaces-REPORT.md)
+
+- 날짜별 집중 기록에 선택 일간 흐름을 표시하고 학습 노트의 돌아가기·복사 안내를 개선했다. [#410](https://github.com/What-a-move/FocusOn/issues/410) · [결과](features/daily-flow-note-REPORT.md)
+- 집중 기록 패턴 탭에서 기간별 요일·시간대/할 일 종류 집중률과 첫 이탈 변화를 표시한다. 서버 집계는 제안 단계다. [#408](https://github.com/What-a-move/FocusOn/issues/408) · [결과](features/record-patterns-REPORT.md)
+- 종료 리포트에 직전 비교 가능 회차 대비 목표 활동 비율 차이를 표시한다. [#406](https://github.com/What-a-move/FocusOn/issues/406) · [결과](features/report-comparison-REPORT.md)
+- 종료 리포트의 포키 반응·복귀 시간은 전송과 복귀가 확인된 종료 이력으로 표시한다. [#404](https://github.com/What-a-move/FocusOn/issues/404) · [결과](features/report-poki-REPORT.md)
+
+- 집중 리포트의 시간순 흐름과 최장 연속 집중은 서버 확정 구간을 기준으로 보여 준다. [#402](https://github.com/What-a-move/FocusOn/issues/402) · [결과](features/report-timeline-REPORT.md)
+
+- 집중 리포트의 할 일별 시간·이탈 경로를 구현했다. 서버에서 회차별 집계와 분석 출처를 공개하면 실계정에서 확인한다. [#400](https://github.com/What-a-move/FocusOn/issues/400) · [결과](features/report-detail-REPORT.md)
+
+- 집중 리포트에 분류된 딴짓 기록 건수 비율과 첫 연속 이탈 시각을 표시하고 화면 분석 동의 상세에 저장 목적을 추가했다. [결과](features/report-off-task-category-REPORT.md)
 
 - 집중 중 오프라인·제외 앱·민감 화면·카메라 사용 불가 안내를 연결했다. macOS 앱 기동과 브라우저에서 안내 4종 및 해제를 확인했다. 실제 계정으로 집중을 시작한 뒤 기기 상태를 바꾸는 검증은 남아 있다. [결과](features/session-notices-REPORT.md)
 

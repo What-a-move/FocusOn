@@ -29,6 +29,7 @@ public class LearningSummaryService {
   private static final Instant MAX_INSTANT = Instant.parse("9999-12-31T00:00:00Z");
   private final LearningSessionRepository sessions;
   private final LearningSummaryRepository summaries;
+  private final com.capstone.backend.session.persistence.SessionGoalRepository sessionGoals;
 
   /** 없는 정리는 상태를 추측하지 않고404로 구분한다. */
   @Transactional(readOnly = true)
@@ -113,6 +114,6 @@ public class LearningSummaryService {
     return new LearningSummaryListResponse.Item(session.getId().toString(),
         session.getGoalTextSnapshot(), session.getStudyDate(), session.getStartedAt(),
         session.getEndedAt(), session.getAccumulatedActiveMs(), ready.overview(),
-        ready.keyConcepts());
+        ready.keyConcepts(), (int) Math.max(1, sessionGoals.countByIdSessionId(session.getId())));
   }
 }

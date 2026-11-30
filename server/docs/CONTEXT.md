@@ -1,5 +1,46 @@
 # Backend 작업 컨텍스트
 
+## Issue #437 연결 코드 남은 초 (2026-11-30)
+
+- `POST /pairing-codes` 응답에 `expiresInSeconds`를 더했다. 서버·Mac 시계 차이로 코드가 바로 사라지던 문제를 Desktop이 받은 시각 기준으로 계산해 피한다. DB 변경 없음.
+
+## Issue #430 TokenLifecycleApiTests PostgreSQL 실패 (2026-11-29)
+
+- 테스트가 사용자당 활성 Extension 하나(V11) 제약을 어겨서 PostgreSQL에서만 실패했다. 현재 기기 Extension 폐기와 다른 기기 Extension 유지를 별도 테스트로 나누고, CI PostgreSQL 작업이 이 클래스 전체를 돌게 했다. 운영 코드 변경 없음.
+
+## Issue #420 누적 패턴 API (2026-11-29)
+
+- `GET /api/v1/reports/patterns?days=7|30&timeZone=…`를 추가했다. 회차 요약과 같은 판정 투영으로 요일·시간대 관련/판정 시간과 첫 이탈 표본을 집계한다. 할 일 종류(`goalTypes`)는 분류가 없어 빈 배열이다. DB 변경 없음.
+
+## Issue #421 관측 맥락 Chrome 보호 상태 (2026-11-29)
+
+- `GET .../observation-context`에 `chromeGuard`를 붙였다. 유효한 Extension 전경의 현재 관측으로 CLEAR·EXCLUDED_SITE·PRIVACY_BLOCKED를 정하고 lease 남은 시간을 준다. DB 변경 없음.
+
+## Issue #419 리포트 보조 필드 (2026-11-29)
+
+- 분석 이력에 `contentSource`, 일간 리포트에 판정별 시간 3종, 학습 노트 목록에 `goalCount`를 추가했다. 회차 요약과 일간은 `SessionActivityReader`로 같은 기준을 쓰고, 미등록 메신저 보호 시간을 이탈로 센다.
+
+## Issue #418 회차 요약 포키 반응 이력 (2026-11-29)
+
+- 종료 요약에 `interventionHistory`를 붙였다. 첫 SENT 확인 알림만, 복귀는 같은 실행 구간의 첫 RELATED 시각으로 연결한다. `returnedPromptly`는 기준 결정 전이라 null.
+
+## Issue #417 회차 요약 판정별 시간·흐름 (2026-11-29)
+
+- 종료 요약에 판정별 시간 3종, `activityTimeline`, `goalFocusTimes`를 붙였다. 저장된 분석 기록을 순수 계산(`SessionActivityProjection`)으로 펼친다. DB 변경 없음.
+
+## Issue #416 학습 정리 AI 계약 맞춤 (2026-11-29)
+
+- AI PR #414 형식으로 요청 `{sessionId, goalSnapshot, recordConsent, reviewEvidence[{concept, observation}]}`, 응답 `{status, summary{...}}`을 맞췄다. AI `INSUFFICIENT_DATA`는 같은 상태로, 422는 재시도 없이 FAILED로 끝낸다.
+- `observation`은 화면 본문이 없어 개념 이름으로 만든 고정 문장을 보낸다(임시, 팀 결정 대기).
+
+## Issue #415 동의 철회 시 학습 근거 즉시 삭제 (2026-11-29)
+
+- 필수 동의(약관·개인정보·화면 분석) 철회와 같은 transaction에서 그 사용자의 학습 정리 근거를 모두 지운다. 이미 만든 학습 정리는 세션 보관 기준을 따른다.
+
+## Issue #389 세션 데이터 1년 보관 정리 (2026-11-28)
+
+- 종료 후 1년이 지난 세션과 하위 기록(개입·분석·학습 정리·회고·일시정지 등)을 1시간마다 지운다. 목표·동의·설정은 남긴다(V39 Index). 계획: `features/session-retention-PLAN.md`.
+
 ## Issue #383 학습 메신저 보호와 이탈 집계 (2026-11-28)
 
 - `MESSENGER` 보호 입력을 받아 AI 호출 없이 공개 `PRIVACY_BLOCKED / SKIPPED`를 유지한다. 분석 행의 `messenger_scope`에는 선택 여부만 남긴다(V38).
@@ -49,6 +90,7 @@
 ## #342 v2 이탈 비율 알림
 
 - 최근 10분 이탈 비율을 기존 `OFF_TASK` 생성 경로에 연결했다. 운영 수치가 확정되기 전에는 기본 비활성이다.
+- Docker Compose에서 두 비율 설정을 Backend 컨테이너 환경으로 전달한다.
 - 정책과 서버 설정은 [기획서](features/off-task-ratio-PLAN.md)의 범위를 따른다. [GitHub 이슈 #342](https://github.com/What-a-move/FocusOn/issues/342).
 
 ## #347 할 일 변경 후 개입 근거 검증
