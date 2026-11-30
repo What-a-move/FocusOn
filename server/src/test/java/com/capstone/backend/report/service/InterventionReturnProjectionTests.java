@@ -1,6 +1,7 @@
 package com.capstone.backend.report.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 import com.capstone.backend.analysis.dto.AnalysisDtos.Relation;
 import com.capstone.backend.report.service.InterventionReturnProjection.Alert;
@@ -10,6 +11,8 @@ import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 class InterventionReturnProjectionTests {
   private static final Instant T0 = Instant.parse("2026-11-29T00:00:00Z");
@@ -50,5 +53,17 @@ class InterventionReturnProjectionTests {
     var result = InterventionReturnProjection.returns(List.of(new Alert(at(150), true)),
         TIMELINE, List.of(), at(600));
     assertEquals(List.of(at(150)), result);
+  }
+
+  @ParameterizedTest
+  @CsvSource({"0,true", "29999,true", "30000,true", "30001,false"})
+  void promptReturnIncludesExactlyThirtySeconds(long elapsedMs, boolean expected) {
+    assertEquals(expected,
+        InterventionReturnProjection.returnedPromptly(T0, T0.plusMillis(elapsedMs)));
+  }
+
+  @Test
+  void unverifiedReturnKeepsThePromptResultNull() {
+    assertNull(InterventionReturnProjection.returnedPromptly(T0, null));
   }
 }

@@ -22,7 +22,7 @@
 
 ## Issue #418 회차 요약 포키 반응 이력 (2026-11-29)
 
-- 종료 요약에 `interventionHistory`를 붙였다. 첫 SENT 확인 알림만, 복귀는 같은 실행 구간의 첫 RELATED 시각으로 연결한다. `returnedPromptly`는 기준 결정 전이라 null.
+- 종료 요약에 `interventionHistory`를 붙였다. 첫 SENT 확인 알림만, 복귀는 같은 실행 구간의 첫 RELATED 시각으로 연결한다. `returnedPromptly`는 #450에서 첫 SENT 확인부터 복귀까지 30초 이하이면 true, 초과이면 false다. 복귀 미확인은 null이다.
 
 ## Issue #417 회차 요약 판정별 시간·흐름 (2026-11-29)
 
