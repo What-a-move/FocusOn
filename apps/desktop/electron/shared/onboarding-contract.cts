@@ -76,3 +76,5 @@ export function isValidConsentList(value: unknown): value is RequiredConsent[] {
   return Array.isArray(value) && value.every((item) => REQUIRED_CONSENTS.includes(item as RequiredConsent))
     && new Set(value).size === value.length
 }
+
+export { grantedConsents } from './consent-prefill.js'

@@ -7,6 +7,8 @@ import { describeError, onboardingApi, type Notice } from '../../shared/api/onbo
 import { cameraDetail, requiredConsents, type Detail } from '../../shared/lib/consent-docs'
 import consentDocument from '../../electron/shared/consent-document.json'
 import { ConsentDocument } from '../../shared/ui/ConsentDocument'
+import { settingsApi } from '../../shared/api/settings-api'
+import { grantedConsents } from '../../electron/shared/consent-prefill'
 
 type PermName = 'screen' | 'camera' | 'notify'
 type PermState = { state: 'idle' | 'opened' | 'granted' | 'denied' | 'requested'; error: string | null }
@@ -72,6 +74,26 @@ export function PermissionsStep() {
   const [feedback, setFeedback] = useState<Notice | null>(null)
   const [saving, setSaving] = useState(false)
   const dialogRef = useRef<HTMLDialogElement>(null)
+  // 서버 동의를 읽기 전에 사용자가 직접 바꾼 값은 덮어쓰지 않는다.
+  const touched = useRef({ required: false, camera: false })
+
+  // [유지보수] 일부 동의만 철회하고 돌아오면 남아 있는 동의는 체크해 둔다.
+  // 특히 선택 동의를 체크하지 않은 채 저장하면 이미 한 카메라 동의가 철회된다.
+  useEffect(() => {
+    if (readDraft()) return
+    let active = true
+    void settingsApi.getConsents().then((result) => {
+      if (!active || !result.success) return
+      const granted = grantedConsents(result.data.items, consentDocument.version)
+      const ids = onboardingApi.consentScreenIds(granted.required)
+      if (!touched.current.required && ids.length) {
+        setAccepted(new Set(ids))
+        if (requiredConsents.every(({ id }) => ids.includes(id))) setPrompt({ text: '좋아, 다 됐어!', error: false })
+      }
+      if (!touched.current.camera && granted.camera) setCameraConsent(true)
+    })
+    return () => { active = false }
+  }, [])
 
   useEffect(() => {
     const draft = readDraft()
@@ -90,6 +112,7 @@ export function PermissionsStep() {
   const setPerm = (name: PermName, next: PermState) => setPerms((current) => ({ ...current, [name]: next }))
 
   function updateConsents(next: Set<string>) {
+    touched.current.required = true
     setAccepted(next)
     setFeedback(null)
     const ready = requiredConsents.every(({ id }) => next.has(id))
@@ -292,6 +315,7 @@ export function PermissionsStep() {
                 aria-checked={cameraConsent}
                 onClick={() => {
                   const on = !cameraConsent
+                  touched.current.camera = true
                   setCameraConsent(on)
                   if (!on) setPerm('camera', idle)
                   setPrompt({ text: on ? '카메라도 같이 볼게!' : '카메라는 안 켜도 괜찮아!', error: false })

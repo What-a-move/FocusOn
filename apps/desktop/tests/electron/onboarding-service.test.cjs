@@ -213,3 +213,14 @@ test('연결 코드 만료 시각은 서버 남은 초(expiresInSeconds)를 내 
   reply = { codeDisplay: 'ABC-123', expiresAt: skewed }
   assert.equal((await service.issuePairingCode()).data.expiresAt, skewed)
 })
+
+test('다시 동의할 때는 현재 문서 버전으로 동의한 항목만 미리 체크한다', () => {
+  const { grantedConsents } = require('../../dist-electron/shared/consent-prefill.js')
+  const item = (type, granted, version = '2026-09-17') => ({ type, granted, version })
+  assert.deepEqual(grantedConsents([
+    item('TERMS_OF_SERVICE', true), item('PRIVACY_POLICY', true, '2026-01-01'),
+    item('SCREEN_ANALYSIS', false), item('CAMERA_ANALYSIS', true),
+  ], '2026-09-17'), { required: ['TERMS_OF_SERVICE'], camera: true })
+  assert.deepEqual(grantedConsents([], '2026-09-17'), { required: [], camera: false })
+})
+

@@ -1,5 +1,6 @@
 # Desktop 작업 컨텍스트
 
+- 일부 동의를 철회하고 다시 동의할 때, 남아 있는 동의(현재 문서 버전)와 카메라 동의를 체크한 상태로 보여 준다. 빌드한 화면에 가짜 Main 연결을 넣어 확인했고 실계정 확인은 남아 있다. [#461](https://github.com/What-a-move/FocusOn/issues/461)
 - Chrome 제외·민감 안내의 Desktop 소비 및 Extension 탭 전환 보호를 구현했다. BE #428 전경 상태를 소비한다. 등록한 사이트만 제외로 표시하고, 분석 제한 화면은 공통 보호로 안내한다. [#398](https://github.com/What-a-move/FocusOn/issues/398)
 
 > Frontend(`apps`) 담당자가 Desktop 작업을 시작할 때 읽는 플랫폼 전용 문서다.

@@ -73,6 +73,8 @@ export const onboardingApi = {
     (api) => api.savePermissionsStep({ consents: input.consents.map((id) => CONSENT_TYPES[id]).filter(Boolean), cameraConsent: input.cameraConsent }),
     same,
   ),
+  /** 이미 동의한 항목의 화면 ID다. 서버 동의 유형(예: SCREEN_ANALYSIS)을 화면 항목 ID로 바꾼다. */
+  consentScreenIds: (types: string[]) => Object.keys(CONSENT_TYPES).filter((id) => types.includes(CONSENT_TYPES[id])),
   saveExcludedSites: (domains: string[]) => viaOnboarding((api) => api.saveExcludedDomains({ domains }), same),
   getSummary: () => viaOnboarding((api) => api.getSummary(), same),
 }
