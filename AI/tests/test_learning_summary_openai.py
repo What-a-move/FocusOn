@@ -1,9 +1,11 @@
+import json
 import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from src.learning_summary_demo import DemoEvidence
 from src.learning_summary_openai import (
+    GENERATION_BUDGET_SECONDS,
     SYNTHETIC_DOM_PAGES,
     SYNTHETIC_GOAL,
     _validated_summary,
@@ -17,6 +19,12 @@ from src.learning_summary_demo import SyntheticDOMPage, evidence_from_dom_pages
 FIXTURE_EVIDENCE = evidence_from_dom_pages(SYNTHETIC_DOM_PAGES)
 
 
+def claude_response(output, stop_reason="end_turn"):
+    """Shape of an Anthropic messages.create response with JSON structured output."""
+    text = "" if output is None else json.dumps(output, ensure_ascii=False)
+    return SimpleNamespace(stop_reason=stop_reason, content=[SimpleNamespace(type="text", text=text)])
+
+
 def valid_output():
     return {
         "keyConcepts": [
@@ -25,12 +33,14 @@ def valid_output():
                 "briefExplanation": "같은 queryKey와 기존 캐시 재사용",
                 "sessionEvidence": "queryKey와 캐시 재사용 내용 확인",
                 "evidenceIds": ["e1"],
+                "evidenceQuotes": ["같은 queryKey는 기존 캐시를 재사용합니다"],
             },
             {
                 "name": "staleTime",
                 "briefExplanation": "staleTime과 신선한 데이터로 취급",
                 "sessionEvidence": "staleTime 동안 신선한 데이터 확인",
                 "evidenceIds": ["e2"],
+                "evidenceQuotes": ["staleTime 동안 데이터는 신선한 것으로 취급됩니다"],
             },
         ],
     }
@@ -39,15 +49,16 @@ def valid_output():
 class LearningSummaryOpenAITests(unittest.TestCase):
     def test_fixed_fixture_only_and_provider_contract(self):
         client = Mock()
-        client.responses.parse.return_value = SimpleNamespace(output_parsed=valid_output())
+        client.messages.create.return_value = claude_response(valid_output())
         result = generate_fixed_synthetic_summary(client=client, model="test-model")
         self.assertEqual(result.status, "READY")
-        kwargs = client.responses.parse.call_args.kwargs
+        kwargs = client.messages.create.call_args.kwargs
+        self.assertEqual(client.messages.create.call_count, 1)
         self.assertEqual(kwargs["model"], "test-model")
-        self.assertIs(kwargs["store"], False)
-        self.assertEqual(kwargs["timeout"], 20.0)
-        self.assertEqual(kwargs["text_format"].__name__, "SummaryDraft")
-        sent = kwargs["input"][0]["content"]
+        self.assertEqual(kwargs["timeout"], GENERATION_BUDGET_SECONDS)
+        self.assertEqual(kwargs["output_config"]["format"]["type"], "json_schema")
+        self.assertIs(kwargs["output_config"]["format"]["schema"]["additionalProperties"], False)
+        sent = kwargs["messages"][0]["content"]
         self.assertIn(SYNTHETIC_GOAL, sent)
         self.assertNotIn(SYNTHETIC_DOM_PAGES[0].title, sent)
         self.assertIn("queryKey", sent)
@@ -78,7 +89,7 @@ class LearningSummaryOpenAITests(unittest.TestCase):
         achievement["keyConcepts"][0]["briefExplanation"] = "queryKey를 완벽히 이해했습니다."
         cases.append(achievement)
         unsupported = valid_output()
-        unsupported["keyConcepts"][0]["briefExplanation"] = "queryKey가 메모리 사용량을 줄입니다."
+        unsupported["keyConcepts"][0]["briefExplanation"] = "queryKey가 메모리 사용량을 30% 줄입니다."
         cases.append(unsupported)
         extra_field = valid_output()
         extra_field["url"] = "hidden"
@@ -89,16 +100,25 @@ class LearningSummaryOpenAITests(unittest.TestCase):
         for output in cases:
             with self.subTest(output=output):
                 client = Mock()
-                client.responses.parse.return_value = SimpleNamespace(output_parsed=output)
-                self.assertEqual(generate_fixed_synthetic_summary(client=client).status, "FAILED")
+                client.messages.create.return_value = claude_response(output)
+                result = generate_fixed_synthetic_summary(client=client)
+                # Rejected concepts are dropped; other concepts that passed may still be shown.
+                if result.status == "READY":
+                    bad = output["keyConcepts"][0]
+                    shown = result.summary["keyConcepts"]
+                    self.assertNotIn(
+                        {key: bad[key] for key in ("name", "briefExplanation", "sessionEvidence")}, shown)
+                    self.assertEqual(len(shown), 1)
+                else:
+                    self.assertEqual(result.status, "FAILED")
 
     def test_refusal_timeout_and_provider_failure_are_failed(self):
-        for response in (SimpleNamespace(output_parsed=None), TimeoutError(), RuntimeError("secret")):
+        for response in (claude_response(None, "refusal"), TimeoutError(), RuntimeError("secret")):
             client = Mock()
             if isinstance(response, Exception):
-                client.responses.parse.side_effect = response
+                client.messages.create.side_effect = response
             else:
-                client.responses.parse.return_value = response
+                client.messages.create.return_value = response
             self.assertEqual(generate_fixed_synthetic_summary(client=client).status, "FAILED")
 
     def test_quiz_and_recommendation_fields_are_rejected_at_both_boundaries(self):
@@ -135,7 +155,7 @@ class LearningSummaryOpenAITests(unittest.TestCase):
         client = Mock()
         result = generate_synthetic_dom_summary(SYNTHETIC_GOAL, SYNTHETIC_DOM_PAGES, client=client, record_consent=False)
         self.assertEqual(result.status, "INSUFFICIENT_DATA")
-        client.responses.parse.assert_not_called()
+        client.messages.create.assert_not_called()
 
     def test_more_than_five_concepts_and_oversized_output_are_rejected(self):
         too_many = valid_output()
@@ -175,7 +195,7 @@ class LearningSummaryOpenAITests(unittest.TestCase):
         page = SyntheticDOMPage("DOCUMENTATION", "가이드", "캐시 설명 한 문단입니다.")
         result = generate_synthetic_dom_summary("캐시 사용법을 공부한다", [page], client=client)
         self.assertEqual(result.status, "INSUFFICIENT_DATA")
-        client.responses.parse.assert_not_called()
+        client.messages.create.assert_not_called()
 
     def test_otp_in_goal_or_page_never_reaches_provider(self):
         client = Mock()
@@ -185,11 +205,11 @@ class LearningSummaryOpenAITests(unittest.TestCase):
         )]
         result = generate_synthetic_dom_summary("React Query 공부", pages, client=client)
         self.assertEqual(result.status, "INSUFFICIENT_DATA")
-        client.responses.parse.assert_not_called()
+        client.messages.create.assert_not_called()
 
         result = generate_synthetic_dom_summary("OTP: 123456 인증을 공부한다", SYNTHETIC_DOM_PAGES, client=client)
         self.assertEqual(result.status, "FAILED")
-        client.responses.parse.assert_not_called()
+        client.messages.create.assert_not_called()
 
 
 if __name__ == "__main__":
@@ -201,7 +221,7 @@ class SyntheticEvidenceContractTests(unittest.TestCase):
         from src.learning_summary_openai import generate_synthetic_evidence_summary
 
         client = Mock()
-        client.responses.parse.return_value = SimpleNamespace(output_parsed=valid_output())
+        client.messages.create.return_value = claude_response(valid_output())
         evidence = list(FIXTURE_EVIDENCE) + [
             FIXTURE_EVIDENCE[0],
             DemoEvidence("secret", "contact person@example.com"),
@@ -211,7 +231,7 @@ class SyntheticEvidenceContractTests(unittest.TestCase):
         self.assertEqual(result.status, "READY")
         self.assertEqual(result.accepted_count, 2)
         self.assertEqual(set(result.summary), {"overview", "keyConcepts", "nextStartPrompt"})
-        sent = client.responses.parse.call_args.kwargs["input"][0]["content"]
+        sent = client.messages.create.call_args.kwargs["messages"][0]["content"]
         self.assertNotIn("person@example.com", sent)
         self.assertNotIn("unrelated observation", sent)
 
@@ -225,18 +245,18 @@ class SyntheticEvidenceContractTests(unittest.TestCase):
         self.assertEqual(generate_synthetic_evidence_summary(
             SYNTHETIC_GOAL, FIXTURE_EVIDENCE, client=client, record_consent=False
         ).status, "INSUFFICIENT_DATA")
-        client.responses.parse.assert_not_called()
+        client.messages.create.assert_not_called()
 
     def test_provider_failure_and_invalid_output_fail_closed(self):
         from src.learning_summary_openai import generate_synthetic_evidence_summary
 
         client = Mock()
-        client.responses.parse.side_effect = TimeoutError()
+        client.messages.create.side_effect = TimeoutError()
         self.assertEqual(generate_synthetic_evidence_summary(
             SYNTHETIC_GOAL, FIXTURE_EVIDENCE, client=client
         ).status, "FAILED")
-        client.responses.parse.side_effect = None
-        client.responses.parse.return_value = SimpleNamespace(output_parsed={"keyConcepts": []})
+        client.messages.create.side_effect = None
+        client.messages.create.return_value = claude_response({"keyConcepts": []})
         self.assertEqual(generate_synthetic_evidence_summary(
             SYNTHETIC_GOAL, FIXTURE_EVIDENCE, client=client
         ).status, "FAILED")
@@ -246,7 +266,7 @@ class SyntheticEvidenceContractTests(unittest.TestCase):
         from src.learning_summary_openai import generate_synthetic_evidence_summary
 
         client = Mock()
-        client.responses.parse.return_value = SimpleNamespace(output_parsed=valid_output())
+        client.messages.create.return_value = claude_response(valid_output())
         padded = DemoEvidence(FIXTURE_EVIDENCE[0].concept,
                               " " * 130 + FIXTURE_EVIDENCE[0].observation + " ")
         sensitive_page = DemoEvidence("safe", "a safe observation", page_type="person@example.com")
@@ -254,6 +274,83 @@ class SyntheticEvidenceContractTests(unittest.TestCase):
             SYNTHETIC_GOAL, [padded, FIXTURE_EVIDENCE[1], sensitive_page], client=client)
         self.assertEqual(result.status, "READY")
         self.assertEqual(result.accepted_count, 2)
-        sent = client.responses.parse.call_args.kwargs["input"][0]["content"]
+        sent = client.messages.create.call_args.kwargs["messages"][0]["content"]
         self.assertNotIn("person@example.com", sent)
         self.assertNotIn(" " * 130, sent)
+
+
+class ConceptOnlyEvidenceTests(unittest.TestCase):
+    """Backend sends concept labels (#416, #439), so names must come from those labels."""
+
+    EVIDENCE = [DemoEvidence("React useEffect"), DemoEvidence("React useState")]
+
+    def _concept(self, name, ref="e1", quote="React useEffect"):
+        return {"name": name, "briefExplanation": "렌더링 뒤에 실행할 작업을 정하는 방식",
+                "sessionEvidence": "세션에서 다룬 개념", "evidenceIds": [ref], "evidenceQuotes": [quote]}
+
+    def test_unrelated_concept_name_is_not_accepted_with_a_valid_quote(self):
+        from src.learning_summary_openai import generate_synthetic_evidence_summary
+
+        client = Mock()
+        client.messages.create.return_value = claude_response({"keyConcepts": [self._concept("트랜잭션")]})
+        result = generate_synthetic_evidence_summary("React 훅 공부하기", self.EVIDENCE, client=client)
+        self.assertEqual(result.status, "FAILED")
+        self.assertIn("UNGROUNDED_NAME", result.failure_codes)
+
+    def test_valid_concepts_return_without_a_second_model_call(self):
+        from src.learning_summary_openai import generate_synthetic_evidence_summary
+
+        client = Mock()
+        client.messages.create.return_value = claude_response({"keyConcepts": [
+            self._concept("useEffect 훅"), self._concept("트랜잭션", "e2", "React useState")]})
+        result = generate_synthetic_evidence_summary("React 훅 공부하기", self.EVIDENCE, client=client)
+        self.assertEqual(result.status, "READY")
+        self.assertEqual([item["name"] for item in result.summary["keyConcepts"]], ["useEffect 훅"])
+        self.assertEqual(client.messages.create.call_count, 1)
+
+    def test_trace_id_from_caller_is_used_for_provider_logs(self):
+        from src.learning_summary_openai import generate_synthetic_evidence_summary
+
+        client = Mock()
+        client.messages.create.return_value = claude_response({"keyConcepts": [self._concept("useEffect 훅")]})
+        trace = "11111111-2222-4333-8444-555555555555"
+        with self.assertLogs("src.learning_summary_openai", level="INFO") as logs:
+            generate_synthetic_evidence_summary("React 훅 공부하기", self.EVIDENCE, client=client, trace_id=trace)
+        self.assertTrue(any(trace in line for line in logs.output))
+
+
+class IdentifierConceptTests(unittest.TestCase):
+    """#462: identifier labels such as JwtDecoder are explained with common acronyms."""
+
+    EVIDENCE = [DemoEvidence("JwtDecoder"), DemoEvidence("SecurityFilterChain")]
+
+    def _concept(self, name, explanation, ref):
+        return {"name": name, "briefExplanation": explanation, "sessionEvidence": "세션에서 다룬 개념",
+                "evidenceIds": [ref], "evidenceQuotes": [name]}
+
+    def test_common_acronyms_do_not_reject_the_explanation(self):
+        from src.learning_summary_openai import generate_synthetic_evidence_summary
+
+        client = Mock()
+        client.messages.create.return_value = claude_response({"keyConcepts": [
+            self._concept("JwtDecoder", "JWT 토큰을 파싱하고 서명을 검증하는 구성 요소", "e1"),
+            self._concept("SecurityFilterChain", "HTTP 요청에 적용할 보안 필터의 순서를 정하는 설정", "e2"),
+        ]})
+        result = generate_synthetic_evidence_summary("Spring Security JWT 필터 구현", self.EVIDENCE, client=client)
+        self.assertEqual(result.status, "READY")
+        self.assertEqual(len(result.summary["keyConcepts"]), 2)
+
+    def test_invented_code_identifier_is_still_rejected(self):
+        from src.learning_summary_openai import generate_synthetic_evidence_summary
+
+        for identifier in ("SecurityContextHolder", "JWT123"):
+            with self.subTest(identifier=identifier):
+                client = Mock()
+                client.messages.create.return_value = claude_response({"keyConcepts": [
+                    self._concept("JwtDecoder", f"검증 뒤 결과를 {identifier}에 넣는 구성 요소", "e1"),
+                ]})
+                result = generate_synthetic_evidence_summary(
+                    "Spring Security JWT 필터 구현", self.EVIDENCE, client=client
+                )
+                self.assertEqual(result.status, "FAILED")
+                self.assertIn("UNSUPPORTED_DETAIL", result.failure_codes)

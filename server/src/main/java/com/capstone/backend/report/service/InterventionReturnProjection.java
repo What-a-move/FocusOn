@@ -3,6 +3,7 @@ package com.capstone.backend.report.service;
 import com.capstone.backend.analysis.dto.AnalysisDtos.Relation;
 import com.capstone.backend.report.service.SessionActivityProjection.Interval;
 import com.capstone.backend.report.service.SessionActivityProjection.Pause;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -13,6 +14,8 @@ import java.util.List;
  * 않는다. 멈춤을 넘으면 같은 실행 구간이 아니므로 연결하지 않는다.
  */
 public final class InterventionReturnProjection {
+  private static final Duration PROMPT_RETURN_LIMIT = Duration.ofSeconds(30);
+
   private InterventionReturnProjection() {}
 
   /** 복귀를 찾을 이탈 알림이다. eligible=false면 복귀를 찾지 않는다(오판 신고 등). */
@@ -40,6 +43,14 @@ public final class InterventionReturnProjection {
           ? returned : null);
     }
     return result;
+  }
+
+  /** 복귀를 확인했을 때만 판단한다. 정확히 30초인 복귀도 포함한다. */
+  static Boolean returnedPromptly(Instant deliveredAt, Instant returnedAt) {
+    if (returnedAt == null) {
+      return null;
+    }
+    return Duration.between(deliveredAt, returnedAt).compareTo(PROMPT_RETURN_LIMIT) <= 0;
   }
 
   private static Instant firstRelated(Instant from, Instant limit, List<Interval> timeline) {

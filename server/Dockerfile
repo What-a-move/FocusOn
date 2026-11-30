@@ -20,10 +20,8 @@ RUN --mount=type=cache,target=/root/.gradle \
 
 FROM eclipse-temurin:25.0.4_7-jre-noble AS runtime
 
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends curl \
-    && rm -rf /var/lib/apt/lists/* \
-    && groupadd --gid 10001 focuson \
+# 패키지 저장소 장애에도 배포되도록 apt를 쓰지 않는다. 상태 확인은 bash의 /dev/tcp로 한다.
+RUN groupadd --gid 10001 focuson \
     && useradd --uid 10001 --gid 10001 --no-create-home \
         --home-dir /application --shell /usr/sbin/nologin focuson
 
@@ -39,7 +37,6 @@ USER 10001:10001
 EXPOSE 8080
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=40s --retries=3 \
-    CMD curl --fail --silent --show-error \
-        http://127.0.0.1:8080/actuator/health/readiness || exit 1
+    CMD ["bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /actuator/health/readiness HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3 && head -n 1 <&3 | grep -q ' 200'"]
 
 ENTRYPOINT ["java", "-jar", "application.jar"]

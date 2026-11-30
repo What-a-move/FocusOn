@@ -2,6 +2,7 @@ import type { ApiResult } from './auth-api.cjs'
 import type { AuthService } from './auth-service.cjs'
 import { parseReadiness } from '../shared/onboarding-contract.cjs'
 import { version as displayedConsentVersion } from '../shared/consent-document.json'
+import { parseConsentList, type ConsentType } from '../shared/settings-contract.cjs'
 import type { OnboardingReadiness, OnboardingSummary, RequiredConsent } from '../shared/onboarding-contract.cjs'
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -24,15 +25,6 @@ function parseDomains(value: unknown): { domains: string[] } | null {
   return isRecord(value) && Array.isArray(value.domains) && value.domains.every((item) => typeof item === 'string')
     ? { domains: value.domains as string[] }
     : null
-}
-
-// GET /users/me/consents 합의 형식(2026-10-22): data = { currentVersion, consents: [{ consentType, isGranted, consentVersion, grantedAt, withdrawnAt }] }
-function parseConsents(value: unknown): { cameraGranted: boolean; currentVersion: string | null } | null {
-  if (!isRecord(value) || !Array.isArray(value.consents)) return null
-  return {
-    cameraGranted: value.consents.some((item) => isRecord(item) && item.consentType === 'CAMERA_ANALYSIS' && item.isGranted === true),
-    currentVersion: typeof value.currentVersion === 'string' && value.currentVersion ? value.currentVersion : null,
-  }
 }
 
 /** 온보딩 Backend 계약 (Notion FocusOn API 명세서). 모든 요청은 AuthService의 토큰 갱신·재시도 규칙을 거친다. */
@@ -65,16 +57,19 @@ export class OnboardingService {
     return this.auth.authorizedRequest({ path: '/api/v1/pairing-codes', method: 'POST', expectedStatus: 201, parse: parsePairingCode })
   }
 
-  /** 필수 동의 3개 + 선택 카메라 동의를 항목별로 저장하고, Main이 확인한 화면 기록 상태를 준비 상태에 기록한다. */
-  async savePermissionsStep(consents: RequiredConsent[], cameraConsent: boolean): Promise<ApiResult<{ saved: true }>> {
+  /** 변경된 동의와 Main이 확인한 화면 기록 상태를 저장한다. */
+  async savePermissionsStep(consents: RequiredConsent[], cameraConsent: boolean | null): Promise<ApiResult<{ saved: true }>> {
     // 서버 버전이 앞서도 앱에서 보여 준 문구를 새 동의로 기록할 수 없다.
-    const current = await this.auth.authorizedRequest({ path: '/api/v1/users/me/consents', method: 'GET', expectedStatus: 200, parse: parseConsents })
+    const current = await this.auth.authorizedRequest({ path: '/api/v1/users/me/consents', method: 'GET', expectedStatus: 200, parse: parseConsentList })
     if (!current.success) return current
     if (current.data.currentVersion !== displayedConsentVersion) {
       return { success: false, error: { code: 'LOCAL_CONSENT_VERSION_MISMATCH', retryable: false } }
     }
-    const items: [string, boolean][] = [...consents.map((type): [string, boolean] => [type, true]), ['CAMERA_ANALYSIS', cameraConsent]]
+    const items: [ConsentType, boolean][] = consents.map((type) => [type, true])
+    if (cameraConsent !== null) items.push(['CAMERA_ANALYSIS', cameraConsent])
     for (const [type, isGranted] of items) {
+      const saved = current.data.items.find((item) => item.type === type)
+      if (saved?.granted === isGranted && saved.version === displayedConsentVersion) continue
       const result = await this.auth.authorizedRequest({
         path: `/api/v1/users/me/consents/${type}`, method: 'PUT', expectedStatus: 200, parse: anything,
         body: { isGranted, consentVersion: displayedConsentVersion, consentSource: 'ONBOARDING' },
@@ -104,7 +99,7 @@ export class OnboardingService {
   async getSummary(): Promise<ApiResult<OnboardingSummary>> {
     const readiness = await this.auth.authorizedRequest({ path: '/api/v1/users/me/onboarding-readiness', method: 'GET', expectedStatus: 200, parse: parseReadiness })
     if (!readiness.success) return readiness
-    const consents = await this.auth.authorizedRequest({ path: '/api/v1/users/me/consents', method: 'GET', expectedStatus: 200, parse: parseConsents })
+    const consents = await this.auth.authorizedRequest({ path: '/api/v1/users/me/consents', method: 'GET', expectedStatus: 200, parse: parseConsentList })
     if (!consents.success) return consents
     const domains = await this.auth.authorizedRequest({ path: '/api/v1/users/me/analysis-excluded-domains', method: 'GET', expectedStatus: 200, parse: parseDomains, withDeviceId: true })
     if (!domains.success) return domains
@@ -113,7 +108,7 @@ export class OnboardingService {
       data: {
         nickname: this.auth.currentNickname(),
         screenAnalysisReady: readiness.data.steps.screenAnalysisReady,
-        cameraConsent: consents.data.cameraGranted,
+        cameraConsent: consents.data.items.some((item) => item.type === 'CAMERA_ANALYSIS' && item.granted),
         excludedDomainCount: domains.data.domains.length,
       },
     }

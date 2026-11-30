@@ -29,6 +29,7 @@ import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -39,6 +40,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.context.WebApplicationContext;
 import tools.jackson.databind.ObjectMapper;
 
@@ -57,6 +59,7 @@ class SessionEndTests {
   @MockitoBean private LearningSummaryAiClient ai;
   @Autowired private LearningSummaryWorker worker;
   @Autowired private LearningReviewEvidenceRepository evidences;
+  @Autowired private org.springframework.transaction.PlatformTransactionManager transactions;
   private MockMvc mvc;
   /** worker가 재는 경과 시간이다. 기본은 멈춰 있어 processDue에 넘긴 시각이 그대로 쓰인다. */
   private final java.util.concurrent.atomic.AtomicLong ticks =
@@ -363,7 +366,7 @@ class SessionEndTests {
     insertEvidence(ended, "트랜잭션 격리 수준", "a");
     worker.processDue(ended.endedAt().plusSeconds(31));
     assertSummary(ended, "INSUFFICIENT_DATA", 1);
-    org.mockito.Mockito.verify(ai, org.mockito.Mockito.never()).generate(any(),
+    org.mockito.Mockito.verify(ai, org.mockito.Mockito.never()).submit(
         org.mockito.ArgumentMatchers.eq(Long.parseLong(ended.fixture().id())), any(), any(), any());
     mvc.perform(get(path).header("Authorization", ended.fixture().token()))
         .andExpect(jsonPath("$.data.learningSummaryStatus").value("INSUFFICIENT_DATA"))
@@ -376,20 +379,16 @@ class SessionEndTests {
     var ended = ended();
     insertEvidence(ended, "트랜잭션 격리 수준", "a");
     insertEvidence(ended, "MVCC 스냅샷", "b");
-    when(ai.generate(any(), org.mockito.ArgumentMatchers.anyLong(), any(), any(), any()))
-        .thenAnswer(call -> {
-          mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
-                  .put("/api/v1/users/me/consents/SCREEN_ANALYSIS")
-                  .header("Authorization", ended.fixture().token())
-                  .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
-                  .content("{\"isGranted\":false,\"consentVersion\":\"2026-09-17\","
-                      + "\"consentSource\":\"DESKTOP_SETTINGS\"}"))
-              .andExpect(status().isOk());
+    when(ai.submit(org.mockito.ArgumentMatchers.anyLong(), any(), any(), any()))
+        .thenReturn(pending(() -> {
+          org.junit.jupiter.api.Assertions.assertFalse(
+              TransactionSynchronizationManager.isActualTransactionActive());
+          updateConsent(ended.fixture(), "SCREEN_ANALYSIS", false);
           return new LearningSummaryAiClient.Draft("격리 수준을 살펴봤어요.",
               java.util.List.of(new LearningSummaryResponse.KeyConcept("MVCC",
                   "버전으로 동시 읽기를 처리합니다.", "스냅샷 동작을 확인")),
               "다시 살펴보세요.", "summary-v1");
-        });
+        }));
     worker.processDue(ended.endedAt().plusSeconds(31));
     assertSummary(ended, "INSUFFICIENT_DATA", 1);
     org.junit.jupiter.api.Assertions.assertEquals(0, jdbc.queryForObject(
@@ -402,15 +401,15 @@ class SessionEndTests {
     var ended = ended();
     insertEvidence(ended, "트랜잭션 격리 수준", "a");
     insertEvidence(ended, "MVCC 스냅샷", "b");
-    when(ai.generate(any(), org.mockito.ArgumentMatchers.anyLong(), any(), any(), any()))
-        .thenReturn(new LearningSummaryAiClient.Draft("격리 수준과 스냅샷을 살펴봤어요.",
+    when(ai.submit(org.mockito.ArgumentMatchers.anyLong(), any(), any(), any()))
+        .thenReturn(pending(() -> new LearningSummaryAiClient.Draft("격리 수준과 스냅샷을 살펴봤어요.",
             java.util.List.of(new LearningSummaryResponse.KeyConcept("MVCC",
                 "버전으로 동시 읽기를 처리합니다.", "스냅샷 동작을 확인")),
-            "MVCC 스냅샷부터 다시 살펴보세요.", "summary-v1"));
+            "MVCC 스냅샷부터 다시 살펴보세요.", "summary-v1")));
     worker.processDue(ended.endedAt().plusSeconds(31));
     assertSummary(ended, "READY", 1);
     var input = org.mockito.ArgumentCaptor.forClass(java.util.List.class);
-    org.mockito.Mockito.verify(ai).generate(any(),
+    org.mockito.Mockito.verify(ai).submit(
         org.mockito.ArgumentMatchers.eq(Long.parseLong(ended.fixture().id())),
         org.mockito.ArgumentMatchers.eq("종료 검증"), input.capture(), any());
     org.junit.jupiter.api.Assertions.assertEquals(2, input.getValue().size());
@@ -421,7 +420,7 @@ class SessionEndTests {
         .andExpect(jsonPath("$.data.keyConcepts[0].name").value("MVCC"));
     // 끝난 작업은 다시 점유하지 않는다.
     worker.processDue(ended.endedAt().plusSeconds(600));
-    org.mockito.Mockito.verify(ai, org.mockito.Mockito.times(1)).generate(any(),
+    org.mockito.Mockito.verify(ai, org.mockito.Mockito.times(1)).submit(
         org.mockito.ArgumentMatchers.eq(Long.parseLong(ended.fixture().id())), any(), any(), any());
   }
 
@@ -430,8 +429,10 @@ class SessionEndTests {
     var ended = ended();
     insertEvidence(ended, "인덱스 범위 스캔", "a");
     insertEvidence(ended, "커버링 인덱스", "b");
-    when(ai.generate(any(), org.mockito.ArgumentMatchers.anyLong(), any(), any(), any()))
-        .thenThrow(new LearningSummaryAiClient.AiFailure("AI_TIMEOUT"));
+    when(ai.submit(org.mockito.ArgumentMatchers.anyLong(), any(), any(), any()))
+        .thenReturn(pending(() -> {
+          throw new LearningSummaryAiClient.AiFailure("AI_TIMEOUT");
+        }));
     java.time.Instant first = ended.endedAt().plusSeconds(31);
     worker.processDue(first);
     assertSummary(ended, "QUEUED", 1);
@@ -448,7 +449,7 @@ class SessionEndTests {
         "SELECT error_code FROM learning_summaries WHERE session_id = ?", String.class,
         Long.valueOf(ended.fixture().id())));
     worker.processDue(first.plusSeconds(3600));
-    org.mockito.Mockito.verify(ai, org.mockito.Mockito.times(3)).generate(any(),
+    org.mockito.Mockito.verify(ai, org.mockito.Mockito.times(3)).submit(
         org.mockito.ArgumentMatchers.eq(Long.parseLong(ended.fixture().id())), any(), any(), any());
   }
 
@@ -460,13 +461,15 @@ class SessionEndTests {
     var ended = ended();
     insertEvidence(ended, "인덱스 범위 스캔", "a");
     insertEvidence(ended, "커버링 인덱스", "b");
-    when(ai.generate(any(), org.mockito.ArgumentMatchers.anyLong(), any(), any(), any()))
-        .thenThrow(new LearningSummaryAiClient.AiFailure(code));
+    when(ai.submit(org.mockito.ArgumentMatchers.anyLong(), any(), any(), any()))
+        .thenReturn(pending(() -> {
+          throw new LearningSummaryAiClient.AiFailure(code);
+        }));
     java.time.Instant first = ended.endedAt().plusSeconds(31);
     worker.processDue(first);
     assertSummary(ended, expected, 1);
     worker.processDue(first.plusSeconds(3600));
-    org.mockito.Mockito.verify(ai, org.mockito.Mockito.times(1)).generate(any(),
+    org.mockito.Mockito.verify(ai, org.mockito.Mockito.times(1)).submit(
         org.mockito.ArgumentMatchers.eq(Long.parseLong(ended.fixture().id())), any(), any(), any());
   }
 
@@ -477,13 +480,13 @@ class SessionEndTests {
     long id = Long.parseLong(ended.fixture().id());
     insertEvidence(ended, "인덱스 범위 스캔", "a");
     insertEvidence(ended, "커버링 인덱스", "b");
-    when(ai.generate(any(), org.mockito.ArgumentMatchers.anyLong(), any(), any(), any()))
-        .thenAnswer(invocation -> {
-          if (invocation.<Long>getArgument(1) == id) {
+    when(ai.submit(org.mockito.ArgumentMatchers.anyLong(), any(), any(), any()))
+        .thenAnswer(invocation -> pending(() -> {
+          if (invocation.<Long>getArgument(0) == id) {
             ticks.addAndGet(TimeUnit.SECONDS.toNanos(21));
           }
           throw new LearningSummaryAiClient.AiFailure("AI_TIMEOUT");
-        });
+        }));
     java.time.Instant first = ended.endedAt().plusSeconds(31);
     worker.processDue(first);
     assertSummary(ended, "QUEUED", 1);
@@ -509,9 +512,9 @@ class SessionEndTests {
     }
     var leases = new java.util.concurrent.ConcurrentHashMap<Long, java.time.Instant>();
     var offsets = new java.util.concurrent.ConcurrentHashMap<Long, Long>();
-    when(ai.generate(any(), org.mockito.ArgumentMatchers.anyLong(), any(), any(), any()))
-        .thenAnswer(invocation -> {
-          long session = invocation.getArgument(1);
+    when(ai.submit(org.mockito.ArgumentMatchers.anyLong(), any(), any(), any()))
+        .thenAnswer(invocation -> pending(() -> {
+          long session = invocation.getArgument(0);
           if (session == slowId || session == laterId) {
             leases.put(session, jdbc.queryForObject(
                 "SELECT lease_until FROM learning_summaries WHERE session_id = ?",
@@ -522,7 +525,7 @@ class SessionEndTests {
             ticks.addAndGet(TimeUnit.SECONDS.toNanos(63));
           }
           throw new LearningSummaryAiClient.AiFailure("AI_TIMEOUT");
-        });
+        }));
     java.time.Instant now = later.endedAt().plusSeconds(31);
     worker.processDue(now);
     org.junit.jupiter.api.Assertions.assertEquals(2, leases.size());
@@ -540,9 +543,9 @@ class SessionEndTests {
     var ended = ended();
     insertEvidence(ended, "OAuth 인가 코드 흐름", "a");
     insertEvidence(ended, "PKCE 검증", "b");
-    when(ai.generate(any(), org.mockito.ArgumentMatchers.anyLong(), any(), any(), any()))
-        .thenReturn(new LearningSummaryAiClient.Draft("자세한 내용은 https://example.com 참고",
-            java.util.List.of(), "다시 보기", "summary-v1"));
+    when(ai.submit(org.mockito.ArgumentMatchers.anyLong(), any(), any(), any()))
+        .thenReturn(pending(() -> new LearningSummaryAiClient.Draft("자세한 내용은 https://example.com 참고",
+            java.util.List.of(), "다시 보기", "summary-v1")));
     worker.processDue(ended.endedAt().plusSeconds(31));
     assertSummary(ended, "QUEUED", 1);
     org.junit.jupiter.api.Assertions.assertEquals("OUTPUT_SENSITIVE", jdbc.queryForObject(
@@ -571,8 +574,66 @@ class SessionEndTests {
     assertSummary(other, "FAILED", 3);
   }
 
+  @Test
+  void targetWaitIsStoredOnExtendAndEndAndLeftOutOfActivity() throws Exception {
+    var fixture = started();
+    long id = Long.parseLong(fixture.id());
+    // 40분 전에 시작해 목표 30분에 닿은 뒤 10분을 기다린 세션이다.
+    var runningSince = java.time.Instant.now().minusSeconds(2400)
+        .truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+    jdbc.update("UPDATE learning_sessions SET status = 'AWAITING_END_CONFIRMATION', "
+        + "accumulated_active_ms = 1800000, last_resumed_at = ?, started_at = ? WHERE id = ?",
+        java.sql.Timestamp.from(runningSince), java.sql.Timestamp.from(runningSince), id);
+    mvc.perform(post("/api/v1/sessions/" + id + "/extend")
+            .header("Authorization", fixture.token())
+            .header("Idempotency-Key", UUID.randomUUID())
+            .header("If-Match-Version", fixture.version())
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"additionalDurationMs\":600000}"))
+        .andExpect(status().isOk());
+    var first = jdbc.queryForMap(
+        "SELECT started_at, ended_at FROM session_target_waits WHERE session_id = ?", id);
+    org.junit.jupiter.api.Assertions.assertEquals(runningSince.plusSeconds(1800),
+        ((java.time.OffsetDateTime) toOffset(first.get("started_at"))).toInstant());
+
+    // 연장 뒤 10분을 더 진행해 새 목표 40분에 닿고, 기다리다가 끝낸다.
+    var secondRunning = java.time.Instant.now().minusSeconds(900)
+        .truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+    jdbc.update("UPDATE learning_sessions SET status = 'AWAITING_END_CONFIRMATION', "
+        + "accumulated_active_ms = 2400000, last_resumed_at = ? WHERE id = ?",
+        java.sql.Timestamp.from(secondRunning), id);
+    long version = sessions.findById(id).orElseThrow().getVersion();
+    mvc.perform(post("/api/v1/sessions/" + id + "/end")
+            .header("Authorization", fixture.token())
+            .header("Idempotency-Key", UUID.randomUUID())
+            .header("If-Match-Version", version).contentType(MediaType.APPLICATION_JSON)
+            .content("{\"accumulatedActiveMs\":2400000}"))
+        .andExpect(status().isOk());
+    // 두 번째 대기는 이번 실행 구간에서 늘어난 10분이 끝난 시각에 시작한다.
+    var second = jdbc.queryForMap("SELECT started_at FROM session_target_waits "
+        + "WHERE session_id = ? ORDER BY id DESC LIMIT 1", id);
+    org.junit.jupiter.api.Assertions.assertEquals(secondRunning.plusSeconds(600),
+        ((java.time.OffsetDateTime) toOffset(second.get("started_at"))).toInstant());
+    mvc.perform(get("/api/v1/sessions/" + id + "/summary")
+            .header("Authorization", fixture.token())
+            .header("X-Device-Id", fixture.deviceId()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.waitingIntervals.length()").value(2));
+    // 일시정지 목록과 멈춤 횟수에는 넣지 않는다.
+    org.junit.jupiter.api.Assertions.assertEquals(0, jdbc.queryForObject(
+        "SELECT count(*) FROM session_pauses WHERE session_id = ?", Integer.class, id));
+  }
+
+  private static Object toOffset(Object value) {
+    return value instanceof java.sql.Timestamp stamp
+        ? stamp.toInstant().atOffset(java.time.ZoneOffset.UTC) : value;
+  }
+
   private Ended ended() throws Exception {
     var fixture = started();
+    for (String type : java.util.List.of("TERMS_OF_SERVICE", "PRIVACY_POLICY", "SCREEN_ANALYSIS")) {
+      updateConsent(fixture, type, true);
+    }
     jdbc.update("UPDATE learning_sessions SET status = 'PAUSED', accumulated_active_ms = 1234"
         + " WHERE id = ?", Long.valueOf(fixture.id()));
     String key = UUID.randomUUID().toString();
@@ -640,5 +701,139 @@ class SessionEndTests {
   private LoginResponse desktop(String installationId) {
     return login.exchange(new GoogleExchangeRequest("code", "a".repeat(43), installationId,
         "http://127.0.0.1:49152", new DesktopDevice(installationId, "QA", "MACOS")));
+  }
+
+  @Test
+  void withdrawalAfterClaimPreventsOutboundRequest() throws Exception {
+    var ended = ended();
+    long id = Long.parseLong(ended.fixture().id());
+    insertEvidence(ended, "트랜잭션 격리 수준", "a");
+    insertEvidence(ended, "MVCC 스냅샷", "b");
+
+    try (var executor = Executors.newSingleThreadExecutor()) {
+      var task = new org.springframework.transaction.support.TransactionTemplate(transactions)
+          .execute(status -> {
+            // 사용자 잠금만 먼저 잡는다. Worker는 근거를 읽고 점유를 커밋한 뒤 이 잠금을 기다린다.
+            jdbc.queryForObject("SELECT id FROM users WHERE id = "
+                + "(SELECT user_id FROM learning_sessions WHERE id = ?) FOR UPDATE", Long.class,
+                id);
+            var workerTask = executor.submit(
+                () -> worker.processDue(ended.endedAt().plusSeconds(31)));
+            awaitSummaryClaim(id);
+            updateConsent(ended.fixture(), "SCREEN_ANALYSIS", false);
+            return workerTask;
+          });
+      task.get(5, TimeUnit.SECONDS);
+    }
+
+    assertSummary(ended, "INSUFFICIENT_DATA", 1);
+    org.mockito.Mockito.verifyNoInteractions(ai);
+  }
+
+  @Test
+  void delayedDispatchGetsFullLeaseWhileAwaitingAi() throws Exception {
+    var ended = ended();
+    long id = Long.parseLong(ended.fixture().id());
+    insertEvidence(ended, "트랜잭션 격리 수준", "a");
+    insertEvidence(ended, "MVCC 스냅샷", "b");
+    var claimedAt = ended.endedAt().plusSeconds(31);
+    var leaseAtDispatch = new java.util.concurrent.atomic.AtomicReference<java.time.Instant>();
+    when(ai.submit(org.mockito.ArgumentMatchers.anyLong(), any(), any(), any()))
+        .thenReturn(pending(() -> {
+          leaseAtDispatch.set(jdbc.queryForObject(
+              "SELECT lease_until FROM learning_summaries WHERE session_id = ?",
+              java.sql.Timestamp.class, id).toInstant());
+          throw new LearningSummaryAiClient.AiFailure("AI_TIMEOUT");
+        }));
+
+    try (var executor = Executors.newSingleThreadExecutor()) {
+      var task = new org.springframework.transaction.support.TransactionTemplate(transactions)
+          .execute(status -> {
+            jdbc.queryForObject("SELECT id FROM users WHERE id = "
+                + "(SELECT user_id FROM learning_sessions WHERE id = ?) FOR UPDATE", Long.class,
+                id);
+            var workerTask = executor.submit(() -> worker.processDue(claimedAt));
+            awaitSummaryClaim(id);
+            ticks.addAndGet(TimeUnit.SECONDS.toNanos(55));
+            return workerTask;
+          });
+      task.get(5, TimeUnit.SECONDS);
+    }
+
+    org.junit.jupiter.api.Assertions.assertEquals(claimedAt.plusSeconds(115),
+        leaseAtDispatch.get());
+  }
+
+  @Test
+  void missingRequiredConsentWithLegacyEvidencePreventsOutboundRequest() throws Exception {
+    var ended = ended();
+    long id = Long.parseLong(ended.fixture().id());
+    insertEvidence(ended, "트랜잭션 격리 수준", "a");
+    insertEvidence(ended, "MVCC 스냅샷", "b");
+    jdbc.update("DELETE FROM user_consents WHERE consent_type = 'PRIVACY_POLICY' AND user_id = "
+        + "(SELECT user_id FROM learning_sessions WHERE id = ?)", id);
+
+    worker.processDue(ended.endedAt().plusSeconds(31));
+
+    assertSummary(ended, "INSUFFICIENT_DATA", 1);
+    org.mockito.Mockito.verifyNoInteractions(ai);
+  }
+
+  private void awaitSummaryClaim(long id) {
+    long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+    while (System.nanoTime() < deadline) {
+      if ("GENERATING".equals(jdbc.queryForObject(
+          "SELECT summary_status FROM learning_summaries WHERE session_id = ?", String.class,
+          id))) {
+        return;
+      }
+      java.util.concurrent.locks.LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(10));
+    }
+    throw new AssertionError("학습 정리 작업을 점유하지 못했습니다.");
+  }
+
+  private void updateConsent(Fixture fixture, String type, boolean granted) {
+    try {
+      mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+              .put("/api/v1/users/me/consents/" + type)
+              .header("Authorization", fixture.token())
+              .contentType(MediaType.APPLICATION_JSON)
+              .content("{\"isGranted\":" + granted + ",\"consentVersion\":\"2026-09-17\","
+                  + "\"consentSource\":\"DESKTOP_SETTINGS\"}"))
+          .andExpect(status().isOk());
+    } catch (Exception exception) {
+      throw new AssertionError("테스트 동의 변경에 실패했습니다.", exception);
+    }
+  }
+
+  @Test
+  void failedDispatchTransactionCancelsPendingResponse() throws Exception {
+    var ended = ended();
+    insertEvidence(ended, "트랜잭션 격리 수준", "a");
+    insertEvidence(ended, "MVCC 스냅샷", "b");
+    var canceled = new java.util.concurrent.atomic.AtomicBoolean();
+    when(ai.submit(org.mockito.ArgumentMatchers.anyLong(), any(), any(), any()))
+        .thenAnswer(invocation -> {
+          TransactionSynchronizationManager.registerSynchronization(
+              new org.springframework.transaction.support.TransactionSynchronization() {
+                @Override
+                public void beforeCommit(boolean readOnly) {
+                  throw new IllegalStateException("synthetic commit failure");
+                }
+              });
+          return new LearningSummaryAiClient.PendingDraft(() -> {
+            throw new AssertionError("확정되지 않은 요청의 응답을 기다렸습니다.");
+          }, () -> canceled.set(true));
+        });
+
+    worker.processDue(ended.endedAt().plusSeconds(31));
+
+    org.junit.jupiter.api.Assertions.assertTrue(canceled.get());
+    assertSummary(ended, "GENERATING", 1);
+  }
+
+  private static LearningSummaryAiClient.PendingDraft pending(
+      Supplier<LearningSummaryAiClient.Draft> reader) {
+    return new LearningSummaryAiClient.PendingDraft(reader, () -> {});
   }
 }

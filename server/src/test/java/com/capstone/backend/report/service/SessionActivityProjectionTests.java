@@ -100,4 +100,30 @@ class SessionActivityProjectionTests {
     assertEquals(List.of(new Interval(T0, at(300), Relation.RELATED)), result.timeline());
     assertEquals(Map.of(10L, 100_000L, 20L, 100_000L), result.matchedMsByGoal());
   }
+
+  @Test
+  void excludedTimeFollowsCurrentObservationsAndSkipsPauses() {
+    var excluded = new Run(2, at(10), true, Relation.EXCLUDED, AnalysisStatus.SKIPPED,
+        ContentSource.CHROME_DOM, null, null, false);
+    var stale = new Run(3, at(15), false, Relation.UNRELATED, AnalysisStatus.COMPLETED,
+        ContentSource.CHROME_DOM, null, null, false);
+    var secondExcluded = new Run(4, at(30), true, Relation.EXCLUDED, AnalysisStatus.SKIPPED,
+        ContentSource.TAB_META, null, null, false);
+    var sensitive = new Run(5, at(40), true, Relation.PRIVACY_BLOCKED, AnalysisStatus.SKIPPED,
+        ContentSource.CHROME_DOM, null, null, false);
+    var result = SessionActivityProjection.project(T0, at(70),
+        List.of(new Pause(at(20), at(25))),
+        List.of(matched(1, 0, 42), excluded, stale, secondExcluded, sensitive,
+            run(6, 50, Relation.RELATED)));
+
+    assertEquals(25_000L, result.durations().get(Relation.EXCLUDED));
+    assertEquals(30_000L, result.durations().get(Relation.RELATED));
+    assertEquals(0L, result.durations().get(Relation.UNCERTAIN));
+    assertEquals(0L, result.durations().get(Relation.UNRELATED));
+    assertEquals(Map.of(42L, 10_000L), result.matchedMsByGoal());
+    assertEquals(List.of(new Interval(T0, at(10), Relation.RELATED),
+        new Interval(at(10), at(20), Relation.EXCLUDED),
+        new Interval(at(25), at(40), Relation.EXCLUDED),
+        new Interval(at(50), at(70), Relation.RELATED)), result.timeline());
+  }
 }

@@ -11,6 +11,12 @@ import org.springframework.stereotype.Component;
 /** 단일 서버용 유한 fixed-window 한도. 다중 인스턴스에서는 공유 저장소로 교체한다. */
 @Component
 public class AuthRateLimiter {
+  /** 인증 API의 사용자·기기당 분당 한도. 설정 연속 저장과 집중 중 polling이 60회를 넘었다(#495). */
+  public static final int API_PER_MINUTE = 180;
+  /** 분석 요청의 세션·기기당 분당 한도. 탭 머무름 2초면 분당 30회라 재시도 여유를 더했다(#495). */
+  public static final int ANALYSIS_PER_MINUTE = 40;
+  /** 토큰 갱신의 사용자·기기당 분당 한도. 일반 API 요청과 따로 센다(#495). */
+  public static final int REFRESH_PER_MINUTE = 60;
   private static final int MAX_KEYS = 10000;
   private static final int MAX_PAIRING_INSTALLATIONS_PER_IP = 32;
   private final Map<String, Bucket> loginBuckets = new HashMap<>();
@@ -39,6 +45,11 @@ public class AuthRateLimiter {
     check("google:ip:" + TokenSecrets.hash(remoteAddress), 300, Duration.ofMinutes(10));
     check("google:" + TokenSecrets.hash(remoteAddress + "\n" + installationId),
         5, Duration.ofMinutes(10));
+  }
+
+  /** 시연 티켓 교환은 IP당 10분에 20회까지다(#508). */
+  public void checkDemoLogin(String remoteAddress) {
+    check("google:demo:" + TokenSecrets.hash(remoteAddress), 20, Duration.ofMinutes(10));
   }
 
   /** 미인증 refresh 요청은 별도 공개 공간에서 IP별로 제한한다. */

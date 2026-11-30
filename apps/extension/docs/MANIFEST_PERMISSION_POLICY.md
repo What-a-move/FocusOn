@@ -34,7 +34,7 @@
 - 자동 추적은 여러 학습 사이트에서 동작해야 하므로 HTTP·HTTPS Host 범위 자체는 필요하다.
 - `https://*/*`와 `http://*/*`는 `optional_host_permissions`로 선언하고, 팝업 E01b에서 기능을 설명한 뒤 사용자 클릭 안에서 `chrome.permissions.request()`로 한 번에 받는다(결정 009).
 - 정적 `content_scripts`는 없다. 15초 체류 뒤 제외·민감 사이트가 아닐 때만 Worker가 `scripting.executeScript`로 `inspectPage`를 한 번 실행한다(결정 014). 같은 탭·주소에서는 판정을 한 번만 한다.
-- 권한이 없는 사이트는 `EXCLUDED`로만 알리고, 집중 중 권한을 끄면 E06과 `local-events`로 처리한다.
+- 권한이 없는 사이트는 `PRIVACY_BLOCKED`로만 알리고(`EXCLUDED`는 사용자가 제외한 사이트만), 집중 중 권한을 끄면 E06과 `local-events`로 처리한다.
 - 제외 Domain은 권한을 가지고 있어도 수집·전송하지 않는다.
 - Chrome 내부 Page, Extension Page, Web Store처럼 접근할 수 없는 URL을 정상 예외로 처리한다.
 

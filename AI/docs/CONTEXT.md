@@ -1,8 +1,52 @@
 # AI 작업 컨텍스트
 
+## 2026-12-01 학습 정리 2,400자 안전 선별 및 목표 보조 질문 즉시 Fallback (`fix/ai-summary-trim-and-question-fallback`)
+
+- **학습 정리 2,400자 예산 선별 (`AI/src/learning_summary_openai.py`)**: `eligible_evidence`(중복·민감정보 제거, 최대 20건) 직렬화 길이가 2,400자를 초과할 때 HTTP 422 `INVALID_INPUT`으로 영구 실패시키지 않고, `_fit_evidence_to_budget`으로 2,400자 안에 들어오는 최대 접두 근거 집합(최소 2건)을 선별해 모델 호출·인용 검증(`e1..eN`)·`acceptedCount`를 일치시켰다.
+- **목표 보조 FastAPI 즉시 Fallback (`AI/src/models/llm_client.py`, `AI/src/api/goal_routes.py`)**: `ClaudeGoalGenerationClient(..., wait_for_fallback_deadline: bool = True)` 옵션을 추가하고, 스트리밍 미리보기가 없는 FastAPI `POST /internal/v1/goals/clarify`(`get_goal_workflow`)에서는 `wait_for_fallback_deadline=False`를 사용해 Claude 병렬 2건이 모두 실패(429/5xx·스키마/말투 오류)하거나 중복 질문을 반환했을 때 10초 `asyncio.sleep` 없이 즉시 기본 질문(`_fallback_question`)을 반환하도록 개선했다. 기존 Streamlit 기본 동작(`wait_for_fallback_deadline=True`)과 `ModelConfigurationError` 즉시 전파는 유지한다.
+- 계획: [ai-summary-trim-and-question-fallback.md](plans/ai-summary-trim-and-question-fallback.md). 상세 결정: [DECISION_RECORD.md](DECISION_RECORD.md).
+
+## 2026-11-30 화면 분석 5초 응답 예산·병목 개선 및 관측성 보강 (#505, `fix/ai-analysis-5s-budget`)
+
+- Backend `AnalysisAiClient`의 5초 타임아웃과 적극 모드 30초 포키 알림 기준 안에 `POST /internal/v1/analysis-runs`가 안정적으로 응답하도록 전체 내부 예산(`4.2초`, `AI_ANALYSIS_TOTAL_BUDGET_SECONDS`)과 단계별 조기 종료를 도입했다.
+- **Stage 1 최우선 + Stage 2 타임아웃 정책(#497 정렬)**: Stage 1(1차 활동 판정)이 예산을 초과하거나, Stage 2(할 일 매칭 E5·JEV·지연 본문 `is_study`)가 남은 예산을 초과해 `MATCHED`·`FAR` 근거를 확보하지 못한 경우 모두 `UNCERTAIN / ANALYSIS_UNAVAILABLE`(`matchedGoalId=None`, `matchStatus=None`, `reviewEvidence=[]`)로 종료한다. `MATCHED` 근거를 이미 확보한 뒤 `reviewEvidence` 추출만 타임아웃된 경우에만 `RELATED / MATCHED`를 유지하고 `reviewEvidence=[]`로 반환한다.
+- **JEV 재시도 가드**: `TypeSafeJevGoalMatcher.judge`는 1회 타임아웃을 `min(1.5, remaining)`초로 제한하고 잔여 예산이 `0.8초` 이상일 때만 최대 1회 재시도한다.
+- **E5 중복 연산·락 병목 축소**: 목표 용어 쿼리 임베딩(`role="query"`)에 encoder별 bounded LRU 캐시(최대 512개)를 적용하고, 본문 단독 `is_study` 재분류(`classifier.predict`)는 `FAR` 후보일 때만 지연 실행하며, `activity_lock` 획득을 `asyncio.timeout`으로 보호하고 순수 정규식 처리인 `_extract_review_evidence`의 불필요한 락 점유를 제거했다.
+- **관측성 보강(#504 로그 통일)**: `GET /health`(200·503 모두)에 `commitSha`(`APP_COMMIT_SHA` 또는 기동 시 `git rev-parse --short HEAD`)를 추가하고, `#504`의 판정 메타데이터 키(`contentSource`, `modelTop*`, `rule`, `decision`, `reasonCode`, `jevState`, `goalE5Max`, `goalJevMax`, `jevDifferentStudy`, `jevStudyMaterial` 등)를 기준으로 `stage1Ms`, `stage2Ms`, `timedOut`를 함께 기록한다(타임아웃·`ANALYSIS_UNAVAILABLE`는 `ai.call.fail`, 정상 완료는 `ai.call.ok`).
+- 계획: [ai-analysis-5s-budget.md](plans/ai-analysis-5s-budget.md). 상세 결정: [DECISION_RECORD.md](DECISION_RECORD.md).
+
+## 2026-11-30 할 일 근거 없는 공부 화면 판정 (#497)
+
+- 분석 응답의 `RELATED`는 `MATCHED`·`FAR`만 보낸다. 근거가 부족한 공부 화면은 `UNCERTAIN`, JEV가 공부 자료가 아니라고 보고 할 일과도 맞지 않는 본문 화면은 `UNRELATED`다. 선택 입력 `screenType: SHORT_VIDEO`를 받는다. 판정 로그는 `ai.call.ok`에 남긴다. [결정](DECISION_RECORD.md), [로그 필드](api_spec.md)
+- 검증: AI 테스트 549개 통과(LangSmith 추적 끔). 실제 E5 + 실제 JEV로 화면 817개를 탭 제목·본문 두 단계로 수정 전(dev `fd1b806e`)과 비교했다.
+  - 새 규칙으로 딴짓이 된 화면은 3개(게임 공략 영상 2개, Not Found 1개)이고 공부 화면이 딴짓으로 바뀐 사례는 0개였다.
+  - 합성 세트에서 자기 할 일 본문의 `MATCHED`는 57개로 같고, 이전 `RELATED + NOT_ENOUGH` 10개는 `UNCERTAIN`이 됐다.
+  - 실제 YouTube 로그인 튜토리얼은 본문 4개 중 1개, 로그인 관련 쇼츠는 본문 8개 중 0개(제목 단계 1개)가 `MATCHED`였고 나머지는 `UNCERTAIN`이다.
+  - VS Code OCR 예시 3개 중 로그인 컨트롤러만 `MATCHED`였다(JWT 필터는 JEV 0.54로 기준 0.55에 못 미침).
+  - #501 방식으로 추출한 YouTube 일반 시청 페이지 본문 39건을 실제 E5·JEV가 연결된 AI API에 재입력했다. 오락·게임 공략 27건은 `UNRELATED` 22건, `UNCERTAIN` 5건이었다. 공부 영상 12건은 `RELATED + MATCHED` 1건, `UNCERTAIN` 10건, `UNRELATED` 1건이었다. 로그인 튜토리얼 4건과 둠피스트 공략 1건은 모두 `UNCERTAIN`이었다. 공부 영상의 `UNRELATED` 1건은 E5 활동 분류 단계에서 발생했다. 이 검증은 AI API 본문 재입력 범위이며 실제 세션 시간 집계는 확인이 남았다.
+
+## Discord 화면 판정 검증 (#502)
+
+- Discord 데스크톱은 메신저 보호 경로로 처리된다. Backend가 `PRIVACY_BLOCKED` / `SKIPPED`를 반환하며 AI에는 대화 내용이 들어오지 않는다. 학습 메신저 선택 여부는 Backend 이탈 집계에 적용된다. [#502](https://github.com/What-a-move/FocusOn/issues/502)
+
+## 2026-11-30 topic-bank 방식 코드 정리 (#459)
+
+- #377 병합 뒤 서버와 CI에서 쓰지 않는 topic-bank 매칭 코드(`topic_bank.py`, `topic_family.py`, `task_evidence.py`, `model/topic-bank.json`, `manifest.json`의 `topicBankSHA256`)를 지웠다. 기존 방식 평가 스크립트(`evaluation/build_topic_bank.py`, `evaluation/tech_family/`)도 함께 지웠다. 공부/딴짓 판정에 쓰는 `evidence.py`, `discovery.py`는 유지한다.
+- 기존 방식 재현: #377 병합 직전 dev 커밋 `b6d9a2f`에서 실행한다 (`git checkout b6d9a2f -- AI`). [기존 평가 보고서](https://github.com/What-a-move/FocusOn/blob/b6d9a2f/AI/evaluation/tech_family/REPORT.md)
+- 테스트는 `AI/tests/conftest.py`가 화면 전송을 꺼서, `AI/.env`에 TypeSafe 키가 있어도 실제 TypeSafe를 부르지 않는다. AI 테스트 512개 통과.
+
+## 2026-11-26 목표 보조 지연·중복·문구 개선
+
+- `CLEAR`·`NEEDS_SUGGESTION`·`NEEDS_SELECTION` 경로의 2차 JEV 사후 검증(`verify_generated`)과 후보별 `repair` 루프를 제거해, 1차 JEV 1회 + Claude 1회 생성으로 완료되도록 개선했다. 2차 JEV의 `preserves_user_intent`가 추천(좁히기)·분할(쪼개기)·프로필 확장과 충돌해 `NEEDS_QUESTION`으로 강등되던 문제와 6~9.8초 지연을 해소했다.
+- `RecommendedGoalBatch`의 공백·대소문자 무시 중복 제목 검증, 결정적 중복 제거(`_validate_candidates`: 2개 이상 정상 반환, 2개 미만 `NEEDS_QUESTION` fallback 전환) 및 `goal_routes.py`의 `ValidationError` 502 방어로 HTTP 500을 차단했다.
+- 질문·후보 프롬프트 및 출력 검증에 한국어 해요체 고정과 보기 전제 표현(`다음 중`, `아래에서` 등) 금지를 반영했다.
+- `AI/README.md`에 Python 3.11+ 및 `uv` 실행 안내를 보강했다. (`screen_activity` 토크나이저 경고는 담당 팀원 영역으로 코드를 수정하지 않음.)
+- 계획: [goal-clarify-fixes-PLAN.md](features/goal-clarify-fixes-PLAN.md). 상세 결정: [DECISION_RECORD.md](DECISION_RECORD.md).
+
 ## #29 화면 분석 근거 응답
 
-- AI 내부 분석 응답에 `reviewEvidence`를 추가했다. 매칭된 할 일과 정제 본문에 모두 나타나는 고정 공부 주제 라벨을 최대 1개 제공한다. [내부 계약](api_spec.md)
+- AI 내부 분석 응답은 매칭된 할 일과 정제 본문에서 확인한 학습 개념을 최대 1개 제공한다. [내부 계약](api_spec.md)
+- #462: 학습 근거 라벨은 할 일 문구·프로필에서 나온 이름만 쓴다. 본문에서 잘라 낸 코드 식별자는 2026-11-30 팀 결정으로 뺐다. JEV는 구현에 필요한 정확한 API·구성 요소·동작을 설명하는 문서를 할 일 학습으로 평가한다. 합성 입력으로 민감해 보이는 이름 10종이 근거가 되지 않는 것을 확인했고, 코드 이름만 보이는 화면은 근거가 없다.
 - AI 테스트 451개와 하위 테스트 27개가 통과했다. 실제 E5를 사용한 분석 API 검증에서 React DOM은 근거 1개를 반환했고 React 탭 제목과 SQL `FAR`는 빈 배열을 반환했다.
 
 ## 2026-11-26 encoder tokenizer 경고 (#361)
@@ -19,8 +63,8 @@
 
 ## 2026-11-25 기술 계열 오프라인 평가
 
-- 기존 할 일 매칭에 기술 계열 FAR만 보충했다. 기존 51/660에서 600/660으로 증가했고, 세부 할 일 정답은 두 경우 모두 116/159였다. 같은 기술의 잘못된 FAR 6건은 Express 화면 2개였다. [결과와 재현](../evaluation/tech_family/REPORT.md#세부-할-일-매칭과-기술-계열-far-결합)
-- 01~05에서 기준을 고정하고 06·07을 채점했다. 기존 → 실험 기준 다른 기술 FAR 51/660 → 636/660, 세부 할 일 정답 116/159 → 65/164였다. [결과 및 재현](../evaluation/tech_family/REPORT.md)
+- 기존 할 일 매칭에 기술 계열 FAR만 보충했다. 기존 51/660에서 600/660으로 증가했고, 세부 할 일 정답은 두 경우 모두 116/159였다. 같은 기술의 잘못된 FAR 6건은 Express 화면 2개였다. [결과와 재현](https://github.com/What-a-move/FocusOn/blob/b6d9a2f/AI/evaluation/tech_family/REPORT.md#세부-할-일-매칭과-기술-계열-far-결합)
+- 01~05에서 기준을 고정하고 06·07을 채점했다. 기존 → 실험 기준 다른 기술 FAR 51/660 → 636/660, 세부 할 일 정답 116/159 → 65/164였다. [결과 및 재현](https://github.com/What-a-move/FocusOn/blob/b6d9a2f/AI/evaluation/tech_family/REPORT.md)
 
 ## 2026-11-25 DR-031 할 일 매칭 주제 목록 대조
 
@@ -281,3 +325,16 @@ Client별 사전 제외·권한 검사
 - 2026-10-28 회귀: 화면 계약 47 passed; Kiwi 평가 모듈 2개를 제외하면 158 passed, 1 skipped, 16 subtests passed. 전체 실행은 환경에 `kiwipiepy==0.23.1`이 없어 해당 75건이 실패했고, 임시 설치도 네트워크 제한으로 불가했다. 실제 모델/API 왕복은 하지 않았다. 상세는 `features/screen-analysis-contract-v1-REPORT.md`를 따른다.
 
 - #29 합성 근거용 `generate_synthetic_evidence_summary`는 RELATED 선별·동의·중복·민감정보 검사를 거쳐 기존 합성 생성 검증을 재사용한다. 실제 사용자 데이터와 서버 HTTP 연동은 미완료다.
+
+
+## 2026-11-27 E5 ∥ JEV 병렬 할 일 매칭 재설계 (`feat/ai-goal-match-jev-e5`)
+
+- `ActivityClassifier`에서 2,700개 고정 `topic-bank.json` 로드 및 체크섬 검증을 제거했다.
+- `AI/src/models/screen_activity/jev_goal_matcher.py`를 추가해 `제목 + 본문(최대 2,000자) + 세션 할 일 목록`과 `is_different_study_topic` 질문을 `AsyncTypeSafeClient.system_one`으로 3초 타임아웃·1회 재실행 정책으로 호출한다.
+- `AI/src/models/screen_activity/goal_match.py`의 `match_goal_async`가 로컬 E5 스코어링과 JEV 판별을 `asyncio.gather`로 병렬 실행하고, 가중합(`w_jev=0.65`) + JEV 비토(`jev_veto_threshold=0.35`) 결합으로 `MATCHED` / `FAR` / `NOT_ENOUGH`를 결정한다. JEV 최종 실패 시에는 `NOT_ENOUGH`로 fallback한다.
+- 검증: `PYENV_VERSION=what-a-move PYTHONPATH=AI:. pyenv exec python -m pytest AI/tests/test_goal_match_jev_e5.py AI/tests/test_fastapi_analysis.py -q` **51 passed** (Fake E5 / Fake JEV / TestClient 기반). `AI/evaluation/evaluate_goal_match_jev_e5.py --smoke --sweep` 정상 통과.
+- JEV Live 검증 (2026-11-27): 합성 4건(`exact_match`, `same_domain_rival_subtopic`, `different_subject_far`, `multi_goal_selection`)을 `TypeSafeJevGoalMatcher`로 실제 호출한 결과 **4/4 통과**, 지연 시간 **158.3~380.2ms**(평균 217.4ms, 3초 제한 이내), 같은 도메인 다른 주제(`React Query` vs `React useEffect`, E5=0.88)에서 JEV가 `0.03`으로 비토하고 `different_study_topic=0.94`로 `FAR` 판정 확인.
+- JEV 질문 개선 후 Live 검증 (2026-11-28): `is_different_study_topic` 기준에서 같은 기술 내 인접 주제를 `false`로 명시한 뒤 합성 6건 호출 결과 **6/6 통과**(160.0~247.0ms). 인접 주제 3건(`멀티헤드 어텐션↔위치 인코딩` 0.03, `React useState↔props` 0.04, `Git branch↔stash` 0.05)은 `NOT_ENOUGH`로 보류되고, 다른 기술 2건(`Spring JWT` 0.77, `Django` 0.96)은 `FAR`로 분리됨.
+- JEV 클라우드 전송 민감정보 마스킹 (2026-11-28): `AI/src/models/screen_activity/cloud_sanitizer.py`를 추가해 `TypeSafeJevGoalMatcher`의 `state`와 `questions` 조립 전 API Key·Bearer/JWT·DB 접속 자격증명·`.env` 시크릿·이메일·전화·주민번호·카드·IPv4를 타입별 태그로 치환하고, PEM 개인키 또는 본문 40% 이상 과다 마스킹 시 JEV 호출 자체를 생략(`NOT_ENOUGH`)한다. 단위 테스트 포함 **56 passed** 및 마스킹 본문 JEV Live 호출(`0.90`) 확인.
+- `#362 reviewEvidence` 대체 구현 (2026-11-29): `goal_match.py`의 `review_concept`가 `topic-bank.json` 없이도 `goal.profile`(`core_topics`, `main_topic`) 및 정제된 `goal.text` 핵심 구를 한국어 조사·단어 경계 정규식으로 본문(`CHROME_DOM`·`DESKTOP_APP_OCR` `SUCCESS`)에서 매칭해 정제 개념 1개를 반환하도록 구현했다. 전체 회귀 **57 passed**.
+- 미검증: 로컬 `what-a-move` 환경 `scikit-learn` 미설치로 실제 `ScreenEncoder` 로드 테스트 미실행, 44건 평가 원자료(`results.csv` 등) 부재로 44건 정량 평가 미실행.

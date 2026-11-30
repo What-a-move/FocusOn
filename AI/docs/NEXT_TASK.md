@@ -1,12 +1,31 @@
+## 2026-12-01 학습 정리 2,400자 선별·목표 보조 즉시 Fallback 배포 후속 (`fix/ai-summary-trim-and-question-fallback`)
+
+- 본 브랜치(`fix/ai-summary-trim-and-question-fallback`)를 `dev`에 병합해 EC2 AI 서비스에 반영한다. Backend·Frontend 계약 변경은 없다.
+
+## 2026-11-30 화면 분석 5초 응답 예산 배포 및 실측 후속 (#505, `fix/ai-analysis-5s-budget`)
+
+- **EC2 최신 dev 병합 및 AI 재배포**: `#504`·`#505`가 모두 `dev`에 병합된 뒤 EC2에 AI 서비스를 재배포하고, `GET /health`의 `commitSha`와 Stage 2 타임아웃 시 `UNCERTAIN / ANALYSIS_UNAVAILABLE` 응답 및 `#504` 통일 로그(`stage1Ms`, `stage2Ms`, `timedOut` 포함)를 확인한다.
+- **배포 서버 실 E5 CPU 지연 시간 측정**: 배포된 EC2에서 `ai.call.ok`/`ai.call.fail` 로그의 `durMs`, `stage1Ms`, `stage2Ms`, `timedOut` 분포를 수집해 실제 E5 CPU 환경에서 5초 이내 응답률과 4.2초 예산의 적정성을 확인한다.
+- **EC2 배포 트리거 확인 (인프라/배포 담당 전달 사항, `AI/` 외 경로)**: `.github/workflows/deploy-ec2.yml`의 변경 감지 경로에서 이전 배포(`fd1b806`) 시 `ai=false`로 AI 서비스가 재시작되지 않았던 원인을 점검하고, 필요 시 `deploy_ec2.sh`에서 `APP_COMMIT_SHA` 환경변수 주입 여부를 함께 검토한다.
+
+## #497 후속
+
+- Extension·Backend 담당: `screenType: SHORT_VIDEO` 전송·전달과 계약(Notion API 명세 포함) 확정. AI는 수신을 지원한다.
+- Frontend·Backend 담당: 근거가 부족한 공부 화면이 `RELATED` 대신 `UNCERTAIN`으로 오므로 관련 시간이 줄고 판단 보류 시간이 늘어난다. 화면 문구와 리포트를 실제 세션에서 확인한다.
+- AI: 관련 튜토리얼·VS Code 코드처럼 할 일과 맞는데 JEV 점수가 기준(0.55) 근처이거나 낮아 보류되는 화면을 모아 질문 문구·기준을 조정한다.
+
+## Discord 보호 후속
+
+- #502: Discord 데스크톱 사례는 메신저 보호 경로를 사용하므로 AI 모델 재현 대상에서 제외한다. 실기기 이탈 집계 확인은 Desktop·Backend QA에서 진행한다.
+
 ## 본문 근거 매칭과 기술 계열 FAR 후속
 
 - 제목만으로 작업을 확정하는 경로를 새 화면에서 검증한다. Kubernetes 사례 두 화면의 같은 기술 FAR와 Service 오매칭은 사람 검수로 확인한다.
-- 실제 Desktop·Extension과 Backend 왕복에서 FAR 안내와 응답 지연을 확인한다. [비교 결과](../evaluation/tech_family/REPORT.md#본문-근거-매칭과-기술-계열-far-구현-비교)
+- 실제 Desktop·Extension과 Backend 왕복에서 FAR 안내와 응답 지연을 확인한다. [비교 결과](https://github.com/What-a-move/FocusOn/blob/b6d9a2f/AI/evaluation/tech_family/REPORT.md#본문-근거-매칭과-기술-계열-far-구현-비교)
 
 ## DR-030·031 할 일 매칭 검증
 
 - 실제 클라이언트와 함께 할 일 매칭 정확도와 오판을 사람이 검수한 독립 표본으로 확인한다. AI 생성 기대 라벨과의 불일치는 검수 전까지 오판으로 집계하지 않는다. 0.80·0.81·0.90·0.93·0.01은 고정 실험 기준이며, 보류·불완전 본문에서 FAR를 반환하지 않는다.
-- 주제 목록에 없는 세부 주제는 막지 못한다. 실제 세션의 엉뚱한 매칭 사례로 `build_topic_bank.py` 분야를 보강하고 다시 생성한다.
 - 분석 본문은 2,000자까지라 앞부분이 언어 목록·메뉴로 차면 할 일을 놓친다(영어 위키). Extension 본문 추출 위치는 Frontend Issue로 분리한다.
 - 한국사 화면처럼 E5 활동 판정이 공부를 `UNRELATED`·`UNCERTAIN`으로 보면 할 일 매칭이 실행되지 않는다. 활동 분류기 개선은 별도 Issue로 분리한다.
 
@@ -16,6 +35,7 @@
 
 ## 병행 진행: 학습 정리 Issue #29
 
+- #462 배포 후 실제 계정에서 할 일 용어가 보이는 메모와 문서를 차례로 열고, 서로 다른 할 일 개념 2개가 저장되어 학습 정리가 생성되는지, 1개뿐이면 `내용이 부족했어요`가 보이는지 확인한다.
 - 분석 응답의 `reviewEvidence` 수신·저장을 Backend에 연결하고, 근거 2개 이상인 세션의 정리 생성 경로를 검증한다. [내부 응답 계약](api_spec.md)
 - Chrome은 탭 제목에서 `RELATED + MATCHED`가 나오면 DOM 요청을 생략한다. 해당 경로에서 본문 근거를 확보하는 방식은 Extension 담당과 검토한다.
 
@@ -128,3 +148,18 @@ Server → AI에서는 인증된 세션·목표·실행 문맥을 조회해 `Ver
 - 위 브랜치 실행 이력과 공통 공개 계약을 대조해 4종 응답 변환·목표 길이·인증을 담당자와 확인한 뒤 연결한다. PR 충돌 해소 자체를 통합 완료로 간주하지 않는다.
 
 - #29 서버 담당자와 근거 입력·인증·결과 상태 계약을 확정하고, 실제 사용자 데이터의 제공자·보존·고지 조건을 확인한 뒤 HTTP 어댑터와 종료 후 생성 작업을 연동한다.
+
+
+## 2026-11-27 E5 ∥ JEV 병렬 할 일 매칭 후속 작업 (`feat/ai-goal-match-jev-e5`)
+
+- **44건 평가셋 정량 검증 및 임계값 튜닝**: 평가 원자료(`--data`, `results.csv` 등)와 실제 `TYPESAFE_API_KEY`가 있는 환경에서 `MatchConfig`(`w_jev`, `jev_veto_threshold`, `jev_match_min`, `e5_min_floor`, `combined_match_floor`, `jev_far_min`)를 튜닝한다. (목표: 잘못된 연결 ≤ 2건, 올바른 연결 ≥ 13/14, 올바른 FAR ≥ 10/14, 잘못된 FAR ≤ 1건)
+- **환경 의존성 확인**: `AI/requirements.txt`의 `scikit-learn==1.9.0`이 설치된 환경에서 실제 `ActivityClassifier` 초기화 및 E5 모델 로드 회귀 테스트를 실행한다.
+
+
+### Chrome `TAB_META` `MATCHED` 시 노트용 DOM 보충 연동 (Extension · Server 전달 사항)
+
+- **대상 파일(AI 외 영역, 담당팀 수정 필요)**:
+  - Chrome Extension: `apps/extension/extension/background/tab-analyzer.ts` (`TabAnalyzer.check`) 및 `RunResult` 타입
+  - Spring Server: `/api/v1/sessions/{sessionId}/analysis-runs` 응답 DTO에 `matchStatus`, `reviewEvidence` 전달 확인
+- **합의 조건**: `TAB_META` 응답이 `matchStatus == "MATCHED"`이고 `reviewEvidence`가 빈 배열(`[]`)일 때, 같은 탭·세션 상태(`stillShowing`)가 유지되면 Extension이 `CHROME_DOM`을 **1회만** 보충 전송한다.
+- **판정 우선순위**: 보충된 `CHROME_DOM` 결과로 최종 판정 및 `reviewEvidence`를 함께 갱신하되, DOM 읽기 실패/차단 시 기존 `TAB_META`의 `MATCHED` 판정을 유지하고 재보충 루프를 돌지 않는다.

@@ -35,6 +35,9 @@
 .add-card:hover { border-color: var(--ink); color: var(--ink); }
 .add-card b { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--field); font-size: 18px; }
 .todo-more { display: flex; align-items: center; justify-content: center; gap: 12px; margin: 24px 0 0; color: var(--muted); font-size: 14px; }
+/* 불러오는 중·실패 문구는 목록과 같은 왼쪽 선에 둔다. 카드가 하나뿐일 때 가운데에 두면 어긋나 보인다. */
+.todo-more[role] { justify-content: flex-start; margin-top: 16px; }
+.todo-retry { padding: 0; border: 0; background: none; color: var(--ink); font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 
 /* 아래 줄: 고른 할 일 */
 .todo-window .tray { display: flex; align-items: center; gap: 20px; min-width: 0; overflow: hidden; }

@@ -1,5 +1,29 @@
 # Backend 작업 컨텍스트
 
+## Issue #508 시연 티켓 로그인 (2026-12-01)
+
+- `POST /api/v1/auth/demo/exchange`와 V42 `demo_login_tickets`를 추가했다. 행사 계정은 `scripts/create_demo_account.sql`, 티켓은 `scripts/issue_demo_tickets.sh`로 만든다. `FOCUSON_DEMO_LOGIN_ENABLED` 기본 꺼짐.
+
+## Issue #508 시연 예시 기록 (2026-12-01)
+
+- `server/scripts/seed_demo_sessions.sql`: 지정한 계정 하나에 최근 14일 중 12일, 16개 종료 세션(판정·멈춤·포키 알림·회고·학습 노트)을 넣는다. 합성 데이터이며 `model_version='demo-seed-v1'`로 표시하고, 다시 실행하면 그 세션만 바꾼다. API·DB 구조 변경 없음.
+
+## Issue #478 할 일 종류별 집중률 (2026-11-30)
+
+- 누적 패턴의 `goalTypes`를 첫 번째 할 일의 단어 규칙 분류로 채운다. DB·응답 필드 이름 변경 없음.
+
+## Issue #477 목표 도달 뒤 대기 구간 (2026-11-30)
+
+- 확인 대기 상태에서 연장·종료할 때 `session_target_waits`(V41)에 구간을 저장한다. 판정 집계·흐름·패턴에서 빼고 회차 요약에 `waitingIntervals`로 준다. Desktop 시간순 표시는 FE 작업이 남았다.
+
+## Issue #495 요청 한도 상향 (2026-11-30)
+
+- 일반 인증 API 분당 180회, 분석 요청 분당 40회, 토큰 갱신은 별도 60회. 429·`Retry-After` 형식은 그대로다. DB 변경 없음.
+
+## Issue #487 포키 알림 시간 (2026-11-30)
+
+- 딴짓 시간을 분석 요청의 `observedAt`부터 세고 연속 시간 기준에 도달하면 후보를 만든다. runner Desktop의 `GET /interventions`도 경과 시간을 평가해 다음 heartbeat를 기다리지 않는다. DB·응답 형식 변경 없음.
+
 ## Issue #437 연결 코드 남은 초 (2026-11-30)
 
 - `POST /pairing-codes` 응답에 `expiresInSeconds`를 더했다. 서버·Mac 시계 차이로 코드가 바로 사라지던 문제를 Desktop이 받은 시각 기준으로 계산해 피한다. DB 변경 없음.
@@ -22,20 +46,21 @@
 
 ## Issue #418 회차 요약 포키 반응 이력 (2026-11-29)
 
-- 종료 요약에 `interventionHistory`를 붙였다. 첫 SENT 확인 알림만, 복귀는 같은 실행 구간의 첫 RELATED 시각으로 연결한다. `returnedPromptly`는 기준 결정 전이라 null.
+- 종료 요약에 `interventionHistory`를 붙였다. 첫 SENT 확인 알림만, 복귀는 같은 실행 구간의 첫 RELATED 시각으로 연결한다. `returnedPromptly`는 #450에서 첫 SENT 확인부터 복귀까지 30초 이하이면 true, 초과이면 false다. 복귀 미확인은 null이다.
 
 ## Issue #417 회차 요약 판정별 시간·흐름 (2026-11-29)
 
-- 종료 요약에 판정별 시간 3종, `activityTimeline`, `goalFocusTimes`를 붙였다. 저장된 분석 기록을 순수 계산(`SessionActivityProjection`)으로 펼친다. DB 변경 없음.
+- 종료 요약에 관련·무관·판단 보류·제외 시간, `activityTimeline`, `goalFocusTimes`를 붙였다. 저장된 분석 기록을 순수 계산(`SessionActivityProjection`)으로 펼친다. DB 변경 없음.
 
 ## Issue #416 학습 정리 AI 계약 맞춤 (2026-11-29)
 
 - AI PR #414 형식으로 요청 `{sessionId, goalSnapshot, recordConsent, reviewEvidence[{concept, observation}]}`, 응답 `{status, summary{...}}`을 맞췄다. AI `INSUFFICIENT_DATA`는 같은 상태로, 422는 재시도 없이 FAILED로 끝낸다.
-- `observation`은 화면 본문이 없어 개념 이름으로 만든 고정 문장을 보낸다(임시, 팀 결정 대기).
+- 팀 결정에 따른 후속 변경은 `reviewEvidence` 항목별로 `concept`만 보낸다. AI #414 배포가 서버 변경 적용의 선행 조건이다.
 
 ## Issue #415 동의 철회 시 학습 근거 즉시 삭제 (2026-11-29)
 
 - 필수 동의(약관·개인정보·화면 분석) 철회와 같은 transaction에서 그 사용자의 학습 정리 근거를 모두 지운다. 이미 만든 학습 정리는 세션 보관 기준을 따른다.
+- Worker는 AI 요청 제출 직전에 같은 사용자 잠금 아래 필수 동의와 시도 번호를 다시 확인한다. 이미 제출한 요청의 응답은 철회 후 정리로 저장하지 않는다.
 
 ## Issue #389 세션 데이터 1년 보관 정리 (2026-11-28)
 

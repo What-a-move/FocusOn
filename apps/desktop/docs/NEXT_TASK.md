@@ -1,8 +1,22 @@
 # Desktop 다음 작업
 
+- #502: 패키지 앱과 Backend를 연결한 QA에서 Discord를 학습 메신저로 선택하거나 해제한 상태의 이탈 집계를 확인한다.
+
+- #493: 새 Mac의 패키지 앱에서 화면 기록 설정 목록 등록과 권한 변경 후 재실행을 확인한다.
+
 > Frontend(`apps`) 담당자는 Desktop 작업 시작 전에 이 문서를 확인하고, 작업 종료 후 다음 작업을 갱신한다.
 
 ## 가장 먼저 진행할 작업
+
+- 배포 서버 QA 후속: 목표 `+` 연타·확장 연결 대기 중 요청 수(1분 60회 한도), 사이드바 이름, 4/4 메신저 영역 위치 고정, 파비콘·확장 아이콘을 실기기에서 확인한다. [오류](features/settings-target-stepper-rate-limit-ERROR.md) · [오류](features/onboarding-extension-poll-rate-limit-ERROR.md)
+
+- 재동의 후 실제 계정에서 기존 제외 사이트·앱과 메신저 선택이 유지되는지 확인한다.
+
+- 연장 대기 구간은 마감 전까지 흐름 막대 끝의 합계로 둔다(#467). 마감 후 서버 #480(`waitingIntervals`, 대기 구간)과 Desktop #482(일시정지처럼 빼고 시간순 표시)를 함께 검토해 반영한다.
+
+- 할 일 종류별 집중률은 서버 분류 결과가 있을 때만 표시한다. 실제 분류 기준과 데이터가 준비되면 실계정으로 확인한다.
+
+- [#461](https://github.com/What-a-move/FocusOn/issues/461) 실제 계정에서 화면 분석만 철회하고 재동의한다. 이용약관·개인정보 동의와 카메라 설정이 유지되는지 확인한다.
 
 - [#391 QA 후속] 실제 계정의 분석 제외 사이트에서 파비콘과 아이콘 없는 사이트의 첫 글자 대체를 확인한다.
 - [#395](https://github.com/What-a-move/FocusOn/issues/395) 미리 알림 실기기 QA. 유효한 첫 이탈 기록 3건 이상인 계정으로 예정 시각, 끄기, 일시정지·재개, 알림 클릭과 동일 회차 중복 방지를 확인한다. [결과](features/pre-distraction-reminder-REPORT.md)
@@ -10,7 +24,7 @@
 - [#391](https://github.com/What-a-move/FocusOn/issues/391) 실기기 QA. 집중 중 교체, 목표 저장·달성·연속 기록 표시, 종료 회고, 달성 포키 표시, 온보딩과 설정의 메신저 선택을 실제 계정으로 확인한다. [결과](features/desktop-session-redesign-REPORT.md)
 
 - [#391](https://github.com/What-a-move/FocusOn/issues/391) 실기기 QA. 집중 중 교체, 목표 저장·달성·연속 기록 표시, 종료 회고, 달성 포키 표시, 온보딩과 설정의 메신저 선택을 실제 계정으로 확인한다. [결과](features/desktop-session-redesign-REPORT.md)
-- [#391 QA 후속] 회고는 넓은 창에서 사유와 메모를 나란히 배치한다. 학습용 메신저는 감지한 앱만 고를 수 있고 분석 보호 연동을 추적한다. [공부 범위 장애 기록](features/desktop-session-redesign-goal-profile-ERROR.md)
+- [#391 QA 후속] 같은 메신저를 학습용으로 선택한 회차와 해제한 회차에서 보호 표시, 카메라 중지, 이탈 시간 차이를 확인한다. Chrome 확장에서도 같은 흐름을 확인한다.
 
 - [#398](https://github.com/What-a-move/FocusOn/issues/398) Chrome 제외·민감 상태 알림. BE #428 적용 환경에서 제외 사이트, 내부 페이지·권한 없음, 민감 화면, 정상 탭으로 복귀를 Chrome↔Desktop으로 확인한다.
 
@@ -22,6 +36,7 @@
 - [#404](https://github.com/What-a-move/FocusOn/issues/404) 포키 반응과 복귀 시간은 모의 응답으로 확인했다. 서버 종료 이력 반영 뒤 실계정 QA를 한다. [결과](features/report-poki-REPORT.md)
 
 - [#402](https://github.com/What-a-move/FocusOn/issues/402) 집중 흐름 타임라인과 최장 집중은 모의 응답 검증을 마쳤다. 확정 구간이 제공되면 실기기에서 확인한다. [결과](features/report-timeline-REPORT.md)
+- [#460](https://github.com/What-a-move/FocusOn/issues/460) 실제로 멈췄다가 재개하고, 목표 도달 뒤 잠시 기다려 연장한 회차에서 리포트의 활동 시간을 서버 요약과 대조한다.
 
 - [#400](https://github.com/What-a-move/FocusOn/issues/400) 이탈 경로와 할 일별 시간 화면은 모의 응답으로 확인했다. 서버 필드 반영 후 실제 회차 QA를 한다. [결과](features/report-detail-REPORT.md)
 

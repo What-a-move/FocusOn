@@ -1,9 +1,17 @@
 import type { SessionPause, SessionSummary } from './report-contract.cjs'
 
-export type TimelineRelation = 'RELATED' | 'UNRELATED' | 'UNCERTAIN'
+export type TimelineRelation = 'RELATED' | 'UNRELATED' | 'UNCERTAIN' | 'EXCLUDED'
 export type ActivityInterval = { startedAt: string; endedAt: string; relation: TimelineRelation }
 type Segment = { offsetMs: number; relation: TimelineRelation | 'UNAVAILABLE'; durationMs: number }
 const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/u
+type FlowTotals = Pick<SessionSummary, 'relatedDurationMs' | 'unrelatedDurationMs' | 'uncertainDurationMs' | 'excludedDurationMs'>
+
+export function formatFlowDuration(ms: number): string {
+  if (ms > 0 && ms < 60_000) return '1분 미만'
+  const minutes = Math.floor(ms / 60_000)
+  const remainder = minutes % 60
+  return minutes < 60 ? `${minutes}분` : `${Math.floor(minutes / 60)}시간${remainder ? ` ${remainder}분` : ''}`
+}
 
 export function parseActivityTimeline(value: unknown): ActivityInterval[] | undefined {
   if (!Array.isArray(value)) return undefined
@@ -16,18 +24,39 @@ export function parseActivityTimeline(value: unknown): ActivityInterval[] | unde
     const start = Date.parse(startedAt)
     const end = Date.parse(endedAt)
     if (!Number.isFinite(start) || !Number.isFinite(end) || start < previousEnd || start >= end
-      || (relation !== 'RELATED' && relation !== 'UNRELATED' && relation !== 'UNCERTAIN')) return undefined
+      || (relation !== 'RELATED' && relation !== 'UNRELATED' && relation !== 'UNCERTAIN' && relation !== 'EXCLUDED')) return undefined
     intervals.push({ startedAt, endedAt, relation })
     previousEnd = end
   }
   return intervals
 }
 
-/** Confirmed server intervals on the active-time axis. Pauses break continuity even when their width is removed. */
+export type WaitingInterval = { startedAt: string; endedAt: string }
+
+/** 목표 도달 뒤 대기 구간이다. 형식이 다르면 구간이 없는 것처럼 두고, 흐름은 서버 합계로 보여 준다. */
+export function parseWaitingIntervals(value: unknown): WaitingInterval[] | undefined {
+  if (!Array.isArray(value) || value.length > 100) return undefined
+  const intervals: WaitingInterval[] = []
+  for (const item of value) {
+    if (!item || typeof item !== 'object') return undefined
+    const { startedAt, endedAt } = item as Record<string, unknown>
+    if (typeof startedAt !== 'string' || typeof endedAt !== 'string'
+      || !ISO_INSTANT.test(startedAt) || !ISO_INSTANT.test(endedAt)) return undefined
+    const start = Date.parse(startedAt)
+    const end = Date.parse(endedAt)
+    if (!Number.isFinite(start) || !Number.isFinite(end) || start > end) return undefined
+    intervals.push({ startedAt, endedAt })
+  }
+  return intervals
+}
+
+/** Confirmed server intervals on the active-time axis. Pauses and target waits break continuity even when their width is removed. */
 export function projectTimeline(
-  { activityTimeline, startedAt, endedAt, accumulatedActiveMs }: Pick<SessionSummary, 'activityTimeline' | 'startedAt' | 'endedAt' | 'accumulatedActiveMs'>,
+  summary: Pick<SessionSummary, 'activityTimeline' | 'startedAt' | 'endedAt' | 'accumulatedActiveMs'>
+    & Partial<FlowTotals & Pick<SessionSummary, 'extensionCount' | 'waitingIntervals'>>,
   pauses: SessionPause[],
 ) {
+  const { activityTimeline, startedAt, endedAt, accumulatedActiveMs, extensionCount } = summary
   if (!activityTimeline?.length || !startedAt || !endedAt || accumulatedActiveMs <= 0) return null
   const start = Date.parse(startedAt)
   const end = Date.parse(endedAt)
@@ -37,12 +66,14 @@ export function projectTimeline(
     start: Date.parse(interval.startedAt), end: Date.parse(interval.endedAt), relation: interval.relation,
   }))
   const segments: Segment[] = []
-  const totals = { RELATED: 0, UNRELATED: 0, UNCERTAIN: 0, UNAVAILABLE: 0 }
+  const totals = { RELATED: 0, UNRELATED: 0, UNCERTAIN: 0, EXCLUDED: 0, UNAVAILABLE: 0 }
   let elapsed = 0
+  let runningMs = 0
   let intervalIndex = 0
   let longestMs = 0
 
   function addRunning(from: number, until: number) {
+    runningMs += Math.max(0, until - from)
     const activeEnd = Math.min(until, from + accumulatedActiveMs - elapsed)
     let current = from
     let previous: Segment | undefined
@@ -70,16 +101,32 @@ export function projectTimeline(
     add(activeEnd, 'UNAVAILABLE')
   }
 
+  // 일시정지와 목표 도달 뒤 대기는 모두 활동 시간이 아니다. 시작 순서로 함께 뺀다.
+  const gaps = [
+    ...pauses.map((pause) => ({ from: Date.parse(pause.pausedAt), to: pause.resumedAt ? Date.parse(pause.resumedAt) : end })),
+    ...(summary.waitingIntervals ?? []).map((wait) => ({ from: Date.parse(wait.startedAt), to: Date.parse(wait.endedAt) })),
+  ].sort((a, b) => a.from - b.from)
   let runningFrom = start
-  for (const pause of pauses) {
-    const pausedAt = Math.min(end, Date.parse(pause.pausedAt))
-    const resumedAt = pause.resumedAt ? Math.min(end, Date.parse(pause.resumedAt)) : end
-    addRunning(runningFrom, pausedAt)
-    runningFrom = Math.max(runningFrom, resumedAt)
+  for (const gap of gaps) {
+    addRunning(runningFrom, Math.min(end, gap.from))
+    runningFrom = Math.max(runningFrom, Math.min(end, gap.to))
   }
   addRunning(runningFrom, end)
 
-  if (totals.RELATED + totals.UNRELATED + totals.UNCERTAIN === 0) return null
+  // 연장 대기 구간이 응답에 없는 회차(구버전 서버·이전 기록)는 위치를 알 수 없어 확정 합계 막대를 쓴다.
+  const roundingToleranceMs = intervals.length + gaps.length + 1
+  if (extensionCount && runningMs - accumulatedActiveMs > roundingToleranceMs) return null
+  const confirmed = {
+    RELATED: summary.relatedDurationMs,
+    UNRELATED: summary.unrelatedDurationMs,
+    UNCERTAIN: summary.uncertainDurationMs,
+    EXCLUDED: summary.excludedDurationMs,
+  } as const
+  if ((Object.keys(confirmed) as TimelineRelation[]).some((relation) => {
+    const serverMs = confirmed[relation]
+    return serverMs != null && Math.abs(totals[relation] - serverMs) > roundingToleranceMs
+  })) return null
+  if (totals.RELATED + totals.UNRELATED + totals.UNCERTAIN + totals.EXCLUDED === 0) return null
   const unplacedMs = accumulatedActiveMs - elapsed
   if (unplacedMs > 0) {
     segments.push({ offsetMs: elapsed, relation: 'UNAVAILABLE', durationMs: unplacedMs })
@@ -88,16 +135,18 @@ export function projectTimeline(
   return { segments, totals, longestMs }
 }
 
-/** 판단 보류와 분석 안 됨을 제외하고, 비교할 때도 화면에 표시되는 정수 비율을 쓴다. */
+/** 판단 보류·제외 사이트·분석 안 됨을 제외하고, 비교할 때도 화면에 표시되는 정수 비율을 쓴다.
+ * 서버 합계를 우선 사용하고, 합계가 없더라도 확인된 제외 구간은 분석 안 됨에서 뺀다. */
 export function flowOf(summary: SessionSummary, timeline: ReturnType<typeof projectTimeline> = null) {
-  const related = timeline?.totals.RELATED ?? summary.relatedDurationMs
-  const unrelated = timeline?.totals.UNRELATED ?? summary.unrelatedDurationMs
-  const uncertain = timeline?.totals.UNCERTAIN ?? summary.uncertainDurationMs
+  const related = summary.relatedDurationMs ?? timeline?.totals.RELATED ?? null
+  const unrelated = summary.unrelatedDurationMs ?? timeline?.totals.UNRELATED ?? null
+  const uncertain = summary.uncertainDurationMs ?? timeline?.totals.UNCERTAIN ?? null
   if (related === null || unrelated === null || uncertain === null) return null
+  const excluded = summary.excludedDurationMs ?? (timeline?.totals.EXCLUDED || null)
   const judged = related + unrelated
-  const unavailable = Math.max(0, summary.accumulatedActiveMs - judged - uncertain)
+  const unavailable = Math.max(0, summary.accumulatedActiveMs - judged - uncertain - (excluded ?? 0))
   const rate = judged >= 60_000 ? Math.round((related / judged) * 100) : null
-  return { related, unrelated, uncertain, unavailable, rate }
+  return { related, unrelated, uncertain, excluded, unavailable, rate }
 }
 
 /**

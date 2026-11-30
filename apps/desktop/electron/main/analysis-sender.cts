@@ -3,7 +3,7 @@ import { readFileSync, renameSync, writeFileSync } from 'node:fs'
 import type { AuthService } from './auth-service.cjs'
 import type { Observation } from './screen-observer.cjs'
 
-import type { AnalysisRunRequest, AnalysisRunResponse, MatchStatus, Relation } from '@focuson/shared-types'
+import type { AnalysisObservationData, AnalysisRunRequest, AnalysisRunResponse, MatchStatus, Relation } from '@focuson/shared-types'
 
 export type AnalysisRun = AnalysisRunResponse & { matchStatus?: MatchStatus | null }
 type Sequences = { APP_META: number; DESKTOP_APP_OCR: number }
@@ -49,10 +49,7 @@ export class AnalysisSender {
     const sequence = ++this.session.sequences[contentSource]
     this.saveSequences(sessionId, this.session.sequences)
     const base = { clientRunId: randomUUID(), contentSource, observedAt: observation.observedAt, sequence, ...(observationContextId ? { observationContextId } : {}) }
-    // [주의] 제외·민감 화면은 상태만 보낸다. 앱 이름·창 제목도 넣지 않는다. key·windowId는 보내지 않는다.
-    const body: AnalysisRunRequest = observation.guardStatus
-      ? { ...base, guardStatus: observation.guardStatus }
-      : { ...base, guardStatus: null, metadata: observation.metadata, ...(observation.contentSource === 'DESKTOP_APP_OCR' ? { contentPayload: { text: observation.text } } : {}) }
+    const body: AnalysisRunRequest = { ...base, ...this.observationData(observation) }
     const result = await this.auth.authorizedRequest({
       path: `/api/v1/sessions/${sessionId}/analysis-runs`, method: 'POST', expectedStatus: 200, parse: parseAnalysisRun, body, withDeviceId: true,
       // 로그를 서버 판정 기록과 잇도록 traceId는 clientRunId를 그대로 쓴다. 제목·본문은 로거가 글자 수로만 남긴다.
@@ -62,6 +59,13 @@ export class AnalysisSender {
     if (result.success) return result.data
     if (result.error.code === 'TOO_MANY_REQUESTS') this.pausedUntil = this.now() + RATE_LIMIT_PAUSE_MS
     return null
+  }
+
+  private observationData(observation: Observation): AnalysisObservationData {
+    const { guardStatus } = observation
+    if (guardStatus === 'MESSENGER') return { guardStatus, metadata: { messengerId: observation.messengerId } }
+    if (guardStatus) return { guardStatus }
+    return { guardStatus, metadata: observation.metadata, ...(observation.contentSource === 'DESKTOP_APP_OCR' ? { contentPayload: { text: observation.text } } : {}) }
   }
 
   private savedSequences(sessionId: string): Sequences {

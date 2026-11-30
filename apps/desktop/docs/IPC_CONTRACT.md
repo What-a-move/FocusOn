@@ -122,7 +122,7 @@ type AuthSessionSnapshot = {
 | `onboarding:readiness:get` | `void` | `OnboardingReadiness` | `PUT`(Main이 확인한 `screenAnalysisReady`) → `GET /users/me/onboarding-readiness` |
 | `onboarding:profile:save` | `{ nickname }` | `{ nickname }` | `PUT /users/me/profile` (409 = 중복) |
 | `onboarding:pairing-code:issue` | `void` | `{ codeDisplay, expiresAt }` | `POST /pairing-codes` |
-| `onboarding:permissions-step:save` | `{ consents: 필수 3개, cameraConsent }` | `{ saved: true }` | `PUT /users/me/consents/{type}` ×4 → `PUT onboarding-readiness` |
+| `onboarding:permissions-step:save` | `{ consents: 필수 3개, cameraConsent: boolean \| null }` | `{ saved: true }` | 변경된 동의만 저장 → `PUT onboarding-readiness`. 카메라가 `null`이면 기존 동의를 유지한다. |
 | `onboarding:excluded-domains:save` | `{ domains }` | `{ domains }` | `PUT /users/me/analysis-excluded-domains`(X-Device-Id) → `PUT onboarding-readiness { analysisExcludedDomainsStepCompleted: true }` |
 | `onboarding:summary:get` | `void` | `OnboardingSummary` | readiness·consents·excluded-domains `GET` |
 

@@ -8,8 +8,9 @@ export type Relation = 'RELATED' | 'UNRELATED' | 'UNCERTAIN' | 'EXCLUDED' | 'PRI
 /** 관측을 어디서 어떻게 얻었는지. CHROME_VIEWPORT_OCR은 계약에만 있고 MVP에서는 쓰지 않는다(P1). */
 export type ContentSource = 'APP_META' | 'TAB_META' | 'CHROME_DOM' | 'CHROME_VIEWPORT_OCR' | 'DESKTOP_APP_OCR'
 
-/** 제외·민감 화면. 이 값이 있으면 metadata·contentPayload를 보내지 않는다. */
-export type GuardStatus = 'EXCLUDED' | 'PRIVACY_BLOCKED'
+/** 보호된 화면의 관측 상태. */
+export type GuardStatus = 'EXCLUDED' | 'PRIVACY_BLOCKED' | 'MESSENGER'
+export type MessengerId = 'DISCORD' | 'SLACK' | 'KAKAOTALK' | 'TEAMS' | 'OTHER'
 
 /** AI가 돌려주는 판정 근거 코드(허용 목록). */
 export type ReasonCode = 'SEMANTIC_GOAL_MATCH' | 'SEMANTIC_GOAL_MISMATCH' | 'INSUFFICIENT_CONTEXT' | 'AMBIGUOUS_CONTEXT' | 'ANALYSIS_UNAVAILABLE'
@@ -20,6 +21,11 @@ export type SessionStatus = 'RUNNING' | 'PAUSED' | 'AUTO_PAUSED' | 'AWAITING_END
 /** 관측의 최소 메타데이터. Desktop은 appName·windowTitle, Chrome은 appName·pageTitle·urlHost를 쓴다. */
 export type AnalysisMetadata = { appName?: string; windowTitle?: string | null; pageTitle?: string; urlHost?: string }
 
+export type AnalysisObservationData =
+  | { guardStatus: null; metadata?: AnalysisMetadata; contentPayload?: { text: string } }
+  | { guardStatus: Exclude<GuardStatus, 'MESSENGER'>; metadata?: never; contentPayload?: never }
+  | { guardStatus: 'MESSENGER'; metadata: { messengerId: MessengerId }; contentPayload?: never }
+
 /** `POST /api/v1/sessions/{sessionId}/analysis-runs` 요청 본문. */
 export type AnalysisRunRequest = {
   clientRunId: string
@@ -27,13 +33,9 @@ export type AnalysisRunRequest = {
   observedAt: string
   /** 같은 세션·contentSource 안에서 1부터 늘어나는 순서 번호 */
   sequence: number
-  guardStatus: GuardStatus | null
-  metadata?: AnalysisMetadata
-  /** 일회성 최소 텍스트. 저장·로그·큐에 남기지 않는다. */
-  contentPayload?: { text: string }
   /** 관측한 시점의 전경 context(#182). 이 관측을 맡은 기기일 때만 붙인다. 없으면 서버는 예전 이력으로만 기록한다. */
   observationContextId?: string
-}
+} & AnalysisObservationData
 
 export type MatchStatus = 'MATCHED' | 'FAR' | 'NOT_ENOUGH'
 

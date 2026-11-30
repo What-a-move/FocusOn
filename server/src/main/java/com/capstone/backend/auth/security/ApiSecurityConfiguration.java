@@ -44,6 +44,7 @@ public class ApiSecurityConfiguration {
         .authorizeHttpRequests(auth -> auth
             .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
             .requestMatchers(HttpMethod.POST, "/api/v1/auth/google/exchange",
+                "/api/v1/auth/demo/exchange",
                 "/api/v1/auth/refresh", "/api/v1/extension-pairings").permitAll()
             .requestMatchers(HttpMethod.GET, "/actuator/health", "/actuator/health/**").permitAll()
             .requestMatchers("/api/v1/**").authenticated().anyRequest().denyAll())
@@ -89,7 +90,8 @@ public class ApiSecurityConfiguration {
       String path = request.getRequestURI().substring(request.getContextPath().length());
       return !path.startsWith("/api/v1/")
           || ("POST".equals(request.getMethod())
-              && "/api/v1/auth/google/exchange".equals(path));
+              && ("/api/v1/auth/google/exchange".equals(path)
+                  || "/api/v1/auth/demo/exchange".equals(path)));
     }
 
     @Override
@@ -134,7 +136,7 @@ public class ApiSecurityConfiguration {
         DeviceHeaderValidator.require(request.getHeader("X-Device-Id"), principal);
       }
       limits.check("api:" + principal.userId() + ":" + principal.deviceId(),
-          60, Duration.ofMinutes(1));
+          AuthRateLimiter.API_PER_MINUTE, Duration.ofMinutes(1));
       var auth = new UsernamePasswordAuthenticationToken(principal, null, List.of());
       var context = SecurityContextHolder.createEmptyContext();
       context.setAuthentication(auth);

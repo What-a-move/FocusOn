@@ -62,6 +62,23 @@ function parseExchange(value: unknown, serverNow?: number): ExchangeResult | nul
   return tokens && identity ? { ...tokens, ...identity } : null
 }
 
+/**
+ * 형식이 맞지 않은 응답의 모양만 남긴다(어느 필드가 계약과 다른지 찾으려고). 글은 길이만, …Status 필드의 대문자 상태값(예: NEEDS_QUESTION)만 값을 남긴다.
+ * 예: "clarityStatus=NEEDS_QUESTION question=null suggestions[0] normalizedGoalText:str(212)"
+ */
+export function shapeOf(value: unknown): string {
+  if (!isRecord(value)) return value === null ? 'null' : Array.isArray(value) ? `array[${value.length}]` : typeof value
+  return Object.entries(value).slice(0, 20).map(([raw, item]) => {
+    // 키 이름도 서버가 정한 글이라 영문·숫자만 남긴다. 값은 상태 필드(…Status)의 대문자 값만 남기고, 나머지(토큰·코드 포함)는 길이만 남긴다.
+    const key = /^[A-Za-z0-9_]{1,40}$/.test(raw) ? raw : 'key?'
+    if (item === null) return `${key}=null`
+    if (typeof item === 'string') return key.endsWith('Status') && /^[A-Z_]{2,40}$/.test(item) ? `${key}=${item}` : `${key}:str(${[...item].length})`
+    if (Array.isArray(item)) return `${key}[${item.length}]`
+    if (isRecord(item)) return `${key}{${Object.keys(item).length}}`
+    return `${key}:${typeof item}`
+  }).join(' ').slice(0, 400)
+}
+
 function parseError(value: unknown): AuthApiError {
   if (!isRecord(value) || typeof value.code !== 'string' || !value.code) return SERVICE_UNAVAILABLE
   return { code: value.code, retryable: typeof value.retryable === 'boolean' ? value.retryable : false }
@@ -143,7 +160,7 @@ export class AuthApiClient {
       // 응답 Date 헤더는 서버 시계다. 토큰 파서가 만료 시각을 로컬 시각으로 옮길 때 쓴다.
       const serverNow = Date.parse(response.headers.get('date') ?? '')
       const data = isRecord(payload) ? parse(payload.data, serverNow) : null
-      return data ? trace.ok({ success: true, data }, response.status) : trace.fail(INVALID_RESPONSE, response.status)
+      return data ? trace.ok({ success: true, data }, response.status) : trace.fail(INVALID_RESPONSE, response.status, undefined, shapeOf(isRecord(payload) ? payload.data : payload))
     } catch {
       return trace.fail(INVALID_RESPONSE, response.status)
     }
@@ -200,10 +217,10 @@ function traceRequest(path: string, method: string, traceId: string, fields: Rec
       log('INFO', `${kind}.response.in`, { ...base, status, relation, durMs: durMs() })
       return result
     },
-    fail<T>(error: AuthApiError, status?: number, errorClass: ErrorClass = errorClassOf(error.code, status)): ApiResult<T> {
+    fail<T>(error: AuthApiError, status?: number, errorClass: ErrorClass = errorClassOf(error.code, status), shape?: string): ApiResult<T> {
       // 서버가 거절한 응답(4xx)은 정상 흐름에서도 생겨 WARN, 연결 실패·서버 오류는 ERROR로 남긴다.
       const level = status !== undefined && status < 500 && error.code !== 'INVALID_RESPONSE' ? 'WARN' : 'ERROR'
-      log(level, `${kind}.request.fail`, { ...base, status, code: error.code, errorClass, durMs: durMs() })
+      log(level, `${kind}.request.fail`, { ...base, status, code: error.code, errorClass, durMs: durMs(), shape })
       return { success: false, error }
     },
   }

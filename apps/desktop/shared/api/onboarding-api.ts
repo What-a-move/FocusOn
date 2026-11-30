@@ -2,6 +2,7 @@ import type { PermissionsApi } from '../../electron/shared/permission-contract.c
 import type { AnalysisApi, ExcludedApp, InstalledApp } from '../../electron/shared/analysis-contract.cjs'
 import type { OnboardingApi as MainOnboardingApi, OnboardingReadiness, OnboardingStep, OnboardingSummary, RequiredConsent } from '../../electron/shared/onboarding-contract.cjs'
 import { errorText } from '../lib/error-text'
+import { settingsApi } from './settings-api'
 
 export type ApiError = { code: string; retryable: boolean }
 export type ApiResult<T> = { success: true; data: T } | { success: false; error: ApiError }
@@ -47,6 +48,28 @@ const same = <T,>(data: T) => data
 
 export const onboardingApi = {
   getReadiness: () => viaOnboarding((api) => api.getReadiness(), same),
+  getSavedConsents: (version: string) => via(
+    (api) => api.auth,
+    async (auth) => {
+      const [session, consents] = await Promise.all([auth.getSession(), settingsApi.getConsents()])
+      if (!session.success) return session
+      if (!consents.success) return consents
+      if (!session.data.user) return unavailable()
+      if (consents.data.currentVersion !== version) return { success: false, error: { code: 'LOCAL_CONSENT_VERSION_MISMATCH', retryable: false } } as const
+      const items = consents.data.items
+      return {
+        success: true,
+        data: {
+          userId: session.data.user.userId,
+          accepted: Object.entries(CONSENT_TYPES)
+            .filter(([, type]) => items.some((item) => item.type === type && item.granted && item.version === version))
+            .map(([id]) => id),
+          cameraGranted: items.some((item) => item.type === 'CAMERA_ANALYSIS' && item.granted),
+        },
+      } as const
+    },
+    same,
+  ),
   /** 중복 확인 API가 없어 저장 요청 자체가 중복 확인이다 (409 PROFILE_NICKNAME_DUPLICATE). */
   saveNickname: (nickname: string) => viaOnboarding((api) => api.saveProfile({ nickname }), same),
   issuePairingCode: () => viaOnboarding((api) => api.issuePairingCode(), ({ codeDisplay, expiresAt }) => ({ code: codeDisplay, expiresAt })),
@@ -69,7 +92,7 @@ export const onboardingApi = {
   getNotificationStatus: () => viaPermissions((api) => api.getNotificationStatus(), same),
   /** 시험 알림을 본 사용자 확인을 이 기기에 기록한다. 세션 시작 때 Desktop이 이 기록으로 알림 준비를 막는다(결정 022). */
   confirmNotification: (seen: boolean) => viaPermissions((api) => api.confirmNotification({ seen }), same),
-  savePermissionsStep: (input: { consents: string[]; cameraConsent: boolean }) => viaOnboarding(
+  savePermissionsStep: (input: { consents: string[]; cameraConsent: boolean | null }) => viaOnboarding(
     (api) => api.savePermissionsStep({ consents: input.consents.map((id) => CONSENT_TYPES[id]).filter(Boolean), cameraConsent: input.cameraConsent }),
     same,
   ),

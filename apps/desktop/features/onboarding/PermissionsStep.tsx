@@ -33,17 +33,19 @@ const NOTIFY_BLOCKED: Record<PermState['state'], string> = {
 
 // [유지보수] 앱을 다시 켜면 동의 체크가 사라지므로 이 기기에만 잠깐 기억한다. 저장에 성공하면 지운다.
 const CONSENT_DRAFT_KEY = `focuson.onboarding.consent-draft:${consentDocument.version}`
-type ConsentDraft = { accepted: string[]; cameraConsent: boolean }
-function readDraft(): ConsentDraft | null {
+type ConsentDraft = { accepted: string[]; cameraConsent: boolean | null }
+function readDraft(key: string): ConsentDraft | null {
   try {
-    const draft = JSON.parse(localStorage.getItem(CONSENT_DRAFT_KEY) ?? 'null') as ConsentDraft | null
-    return draft && Array.isArray(draft.accepted) ? draft : null
+    const draft = JSON.parse(localStorage.getItem(key) ?? 'null') as ConsentDraft | null
+    return draft && Array.isArray(draft.accepted)
+      && requiredConsents.every(({ id }) => draft.accepted.includes(id))
+      && (draft.cameraConsent === null || typeof draft.cameraConsent === 'boolean') ? draft : null
   } catch { return null }
 }
-function writeDraft(draft: ConsentDraft | null) {
+function writeDraft(key: string, draft: ConsentDraft | null) {
   try {
-    if (draft) localStorage.setItem(CONSENT_DRAFT_KEY, JSON.stringify(draft))
-    else localStorage.removeItem(CONSENT_DRAFT_KEY)
+    if (draft) localStorage.setItem(key, JSON.stringify(draft))
+    else localStorage.removeItem(key)
   } catch { /* 저장소를 못 쓰면 다시 켠 뒤 동의만 다시 받는다 */ }
 }
 
@@ -65,7 +67,9 @@ export function PermissionsStep() {
   const router = useRouter()
   const [view, setView] = useState<'consents' | 'permission'>('consents')
   const [accepted, setAccepted] = useState<Set<string>>(new Set())
-  const [cameraConsent, setCameraConsent] = useState(false)
+  const [cameraConsent, setCameraConsent] = useState<boolean | null>(null)
+  const [savedConsents, setSavedConsents] = useState<{ draftKey: string; cameraGranted: boolean } | 'error' | null>(null)
+  const [loadAttempt, setLoadAttempt] = useState(0)
   const [perms, setPerms] = useState<Record<PermName, PermState>>({ screen: idle, camera: idle, notify: idle })
   const [detail, setDetail] = useState<Detail | null>(null)
   const [prompt, setPrompt] = useState({ text: '시작하려면 동의가 필요해!', error: false })
@@ -74,16 +78,28 @@ export function PermissionsStep() {
   const dialogRef = useRef<HTMLDialogElement>(null)
 
   useEffect(() => {
-    const draft = readDraft()
-    if (!draft) return
-    queueMicrotask(() => {
-      setAccepted(new Set(draft.accepted))
-      setCameraConsent(draft.cameraConsent)
-      setView('permission')
-      setPrompt({ text: '다시 왔네! 권한 확인할게', error: false })
+    let current = true
+    void onboardingApi.getSavedConsents(consentDocument.version).then((result) => {
+      if (!current) return
+      if (!result.success) {
+        setSavedConsents('error')
+        setFeedback(describeError(result.error, '저장된 동의를 확인하지 못했어요.'))
+        return
+      }
+      const draftKey = `${CONSENT_DRAFT_KEY}:${result.data.userId}`
+      const draft = readDraft(draftKey)
+      setAccepted(new Set(draft?.accepted ?? result.data.accepted))
+      setCameraConsent(draft?.cameraConsent ?? null)
+      setSavedConsents({ draftKey, cameraGranted: result.data.cameraGranted })
+      if (draft) {
+        setView('permission')
+        setPrompt({ text: '다시 왔네! 권한 확인할게', error: false })
+      }
     })
-  }, [])
+    return () => { current = false }
+  }, [loadAttempt])
 
+  const cameraChecked = cameraConsent ?? (savedConsents !== 'error' && savedConsents?.cameraGranted === true)
   const allAccepted = requiredConsents.every(({ id }) => accepted.has(id))
   const screenReady = perms.screen.state === 'granted'
   const notifyReady = perms.notify.state === 'granted'
@@ -205,13 +221,20 @@ export function PermissionsStep() {
   }
 
   async function goNext() {
+    if (savedConsents === 'error') {
+      setFeedback(null)
+      setSavedConsents(null)
+      setLoadAttempt((attempt) => attempt + 1)
+      return
+    }
+    if (!savedConsents || saving) return
     if (view === 'consents') {
       if (!allAccepted) {
         setFeedback({ title: '필수 항목에 동의해 주세요.', body: '필수 항목 3개에 모두 동의해야 시작할 수 있어요.', info: true })
         return
       }
       setView('permission')
-      writeDraft({ accepted: [...accepted], cameraConsent })
+      writeDraft(savedConsents.draftKey, { accepted: [...accepted], cameraConsent })
       setFeedback(null)
       setPrompt({ text: '권한 두 개만 켜 주면 돼', error: false })
       return
@@ -231,11 +254,11 @@ export function PermissionsStep() {
       setFeedback(describeError(result.error, '동의와 권한을 저장하지 못했어요.'))
       return
     }
-    writeDraft(null)
+    writeDraft(savedConsents.draftKey, null)
     router.push('/onboarding/sites/')
   }
 
-  const visiblePerms: PermName[] = cameraConsent ? ['screen', 'camera', 'notify'] : ['screen', 'notify']
+  const visiblePerms: PermName[] = cameraChecked ? ['screen', 'camera', 'notify'] : ['screen', 'notify']
 
   return (
     <OnboardingShell
@@ -244,11 +267,11 @@ export function PermissionsStep() {
       prompt={prompt.text}
       promptError={prompt.error}
       backHref={view === 'consents' ? '/onboarding/extension/' : undefined}
-      onBack={view === 'permission' ? () => { writeDraft(null); setView('consents'); setFeedback(null); setPrompt({ text: '시작하려면 동의가 필요해!', error: false }) } : undefined}
+      onBack={view === 'permission' && savedConsents && savedConsents !== 'error' ? () => { writeDraft(savedConsents.draftKey, null); setView('consents'); setFeedback(null); setPrompt({ text: '시작하려면 동의가 필요해!', error: false }) } : undefined}
       feedback={feedback}
-      next={{ label: '다음', blocked: view === 'consents' ? !allAccepted : !(screenReady && notifyReady), busy: saving, onClick: () => { void goNext() } }}
+      next={{ label: savedConsents === 'error' ? '다시 확인' : '다음', blocked: savedConsents !== 'error' && (view === 'consents' ? !allAccepted : !(screenReady && notifyReady)), busy: saving, onClick: () => { void goNext() } }}
     >
-      {view === 'consents' ? (
+      {savedConsents === null ? <p role="status">저장된 동의를 확인하고 있어요.</p> : savedConsents === 'error' ? null : view === 'consents' ? (
         <div className="consents">
           <p className="substep">필수 동의 <span>1 / 2</span></p>
           <ul className="choice-list">
@@ -289,10 +312,10 @@ export function PermissionsStep() {
                 className="choice"
                 type="button"
                 role="checkbox"
-                aria-checked={cameraConsent}
+                aria-checked={cameraChecked}
                 onClick={() => {
-                  const on = !cameraConsent
-                  setCameraConsent(on)
+                  const on = !cameraChecked
+                  setCameraConsent(on === savedConsents.cameraGranted ? null : on)
                   if (!on) setPerm('camera', idle)
                   setPrompt({ text: on ? '카메라도 같이 볼게!' : '카메라는 안 켜도 괜찮아!', error: false })
                 }}

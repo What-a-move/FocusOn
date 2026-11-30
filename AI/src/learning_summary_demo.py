@@ -34,13 +34,15 @@ _SENSITIVE = (
 @dataclass(frozen=True)
 class DemoEvidence:
     concept: str
-    observation: str
+    observation: str = ""
     label: str = "RELATED"
     page_type: str = "DOCUMENTATION"
 
     @property
     def text(self) -> str:
-        return f"{self.concept.strip()}: {self.observation.strip()}"
+        concept = self.concept.strip()
+        observation = self.observation.strip()
+        return f"{concept}: {observation}" if observation else concept
 
 
 @dataclass(frozen=True)
@@ -62,6 +64,9 @@ class DemoOutcome:
     status: str
     summary: dict[str, object] | None = None
     accepted_count: int = 0
+    failure_codes: tuple[str, ...] = ()
+    repair_attempted: bool = False
+    repair_explanation: str | None = None
 
 
 def _has_sensitive_value(text: str) -> bool:
@@ -110,11 +115,14 @@ def eligible_evidence(evidences: list[DemoEvidence], record_consent: bool) -> li
     for evidence in evidences:
         if evidence.label != "RELATED":
             continue
-        if not evidence.concept.strip() or not evidence.observation.strip():
+        concept = evidence.concept.strip()
+        observation = evidence.observation.strip()
+        if not concept:
             continue
-        if len(evidence.observation.strip()) > MAX_EVIDENCE_CHARS or _has_sensitive_value(evidence.text):
+        if len(observation) > MAX_EVIDENCE_CHARS or _has_sensitive_value(evidence.text):
             continue
-        normalized = " ".join(evidence.observation.split()).casefold()
+        basis = observation if observation else concept
+        normalized = " ".join(basis.split()).casefold()
         if normalized not in seen:
             accepted.append(evidence)
             seen.add(normalized)

@@ -13,8 +13,13 @@ public record SessionSummaryResponse(String sessionId, String goalSnapshot,
     long targetDurationMs, long accumulatedActiveMs, SessionStatus status,
     Instant startedAt, Instant endedAt, long extensionCount, long extendedDurationMs,
     Long relatedDurationMs, Long unrelatedDurationMs, Long uncertainDurationMs,
+    Long excludedDurationMs,
     List<ActivityInterval> activityTimeline, List<GoalFocusTime> goalFocusTimes,
-    List<InterventionHistoryItem> interventionHistory) {
+    List<InterventionHistoryItem> interventionHistory,
+    List<WaitingInterval> waitingIntervals) {
+  /** 목표 시간에 닿은 뒤 연장·종료까지 기다린 구간이다. 활동 시간과 판정 합계에 들어가지 않는다. */
+  public record WaitingInterval(Instant startedAt, Instant endedAt) {}
+
 
   /** 판정이 확정된 시간 구간이다. 시간순이며 겹치지 않는다. */
   public record ActivityInterval(Instant startedAt, Instant endedAt, Relation relation) {}
@@ -24,7 +29,8 @@ public record SessionSummaryResponse(String sessionId, String goalSnapshot,
 
   /**
    * 실제 전송이 확인된 포키 알림이다. returnedAt은 같은 실행 구간에서 서버가 확인한 첫 관련 화면
-   * 시각이며 없으면 null이다. returnedPromptly는 팀 기준이 정해질 때까지 null이다.
+   * 시각이며 없으면 null이다. returnedPromptly는 전송 확인부터 30초 이내 복귀 여부이며,
+   * 복귀 미확인 시 null이다.
    */
   @JsonInclude(JsonInclude.Include.ALWAYS)
   public record InterventionHistoryItem(String interventionId, InterventionDtos.Type type,

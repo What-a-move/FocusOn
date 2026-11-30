@@ -40,6 +40,7 @@ import com.capstone.backend.goal.persistence.GoalRepository;
 import com.capstone.backend.intervention.dto.InterventionDtos;
 import com.capstone.backend.intervention.dto.ObservationContextDtos;
 import com.capstone.backend.intervention.dto.ObservationContextDtos.Observer;
+import com.capstone.backend.intervention.persistence.InterventionEventEntity;
 import com.capstone.backend.intervention.persistence.InterventionEventRepository;
 import com.capstone.backend.intervention.persistence.InterventionPolicyRepository;
 import com.capstone.backend.intervention.persistence.ObservationContextRepository;
@@ -67,6 +68,8 @@ import java.util.UUID;
 import java.util.concurrent.Executors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
@@ -714,6 +717,35 @@ class ObservationDeliveryIntegrationTests {
     return events.findBySessionIdOrderByCreatedAtAscIdAsc(f.session()).getFirst().getId();
   }
 
+  @Test
+  void listingEvaluatesElapsedOffTaskTimeWithoutWaitingForHeartbeat() throws Exception {
+    var f = fixture();
+    String context = contexts.put(f.principal(), f.device(), f.sessionString(),
+        contextRequest(1, Observer.DESKTOP)).observationContextId();
+    seedUnrelatedContext(f, context);
+    assertTrue(events.findBySessionIdOrderByCreatedAtAscIdAsc(f.session()).isEmpty());
+    mvc.perform(auth(get(interventionsPath(f)), f)).andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.length()").value(1))
+        .andExpect(jsonPath("$.data[0].observationContextId").value(context));
+    // 다시 조회해도 같은 근거로 알림을 하나 더 만들지 않는다.
+    mvc.perform(auth(get(interventionsPath(f)), f)).andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.length()").value(1));
+    assertEquals(1, events.findBySessionIdOrderByCreatedAtAscIdAsc(f.session()).size());
+  }
+
+  @Test
+  void listingPresentsExpiredStatusWithoutUpdatingTheStoredIntervention() throws Exception {
+    var f = fixture();
+    long event = generate(f);
+    Instant expired = Instant.now().minusSeconds(1);
+    jdbc.update("UPDATE intervention_events SET created_at=?,expires_at=? WHERE id=?",
+        java.sql.Timestamp.from(expired.minusSeconds(30)), java.sql.Timestamp.from(expired), event);
+    mvc.perform(auth(get(interventionsPath(f)), f)).andExpect(status().isOk())
+        .andExpect(jsonPath("$.data[0].status").value("EXPIRED"));
+    assertEquals("PENDING", jdbc.queryForObject(
+        "SELECT status FROM intervention_events WHERE id=?", String.class, event));
+  }
+
   /** 종료 요약은 SENT가 확인된 알림만 전송 순서로 돌려준다(#418). */
   @Test
   void summaryListsOnlySentInterventions() throws Exception {
@@ -735,7 +767,40 @@ class ObservationDeliveryIntegrationTests {
             .value(Long.toString(event)))
         .andExpect(jsonPath("$.data.interventionHistory[0].type").value("OFF_TASK"))
         .andExpect(jsonPath("$.data.interventionHistory[0].deliveredAt").isNotEmpty())
+        .andExpect(jsonPath("$.data.interventionHistory[0].returnedPromptly").hasJsonPath())
         .andExpect(jsonPath("$.data.interventionHistory[0].returnedPromptly").isEmpty());
+  }
+
+  @ParameterizedTest
+  @CsvSource({"0,true", "30000,true", "30001,false"})
+  void summaryReportsPromptlyReturnedFromFirstSentTime(long elapsedMs, boolean expected)
+      throws Exception {
+    var f = fixture();
+    tx.executeWithoutResult(status -> {
+      var session = sessions.findById(f.session()).orElseThrow();
+      var sentAt = session.getStartedAt().plusSeconds(90);
+      var returnAt = sentAt.plusMillis(elapsedMs);
+      var event = InterventionEventEntity.offTask(f.session(), 1, "[\"MOLE_UI\"]",
+          session.getInterventionPolicyVersion(), session.getLastResumedAt(),
+          sentAt.minusSeconds(5));
+      event.confirmDelivery(sentAt);
+      events.save(event);
+      var request = new AnalysisDtos.Request(UUID.randomUUID().toString(),
+          AnalysisDtos.ContentSource.DESKTOP_APP_OCR, returnAt, BigDecimal.ONE,
+          null, null, null);
+      var run = AnalysisRunEntity.reserve(session,
+          devices.getReferenceById(f.principal().deviceId()), request, returnAt);
+      run.complete(new AnalysisDecision(AnalysisDtos.Relation.RELATED, .9,
+          AnalysisDtos.ReasonCode.SEMANTIC_GOAL_MATCH, AnalysisDtos.AnalysisStatus.COMPLETED,
+          "synthetic-test", "synthetic-test"));
+      runs.save(run);
+      session.end(session.getStartedAt().plusSeconds(140), 140_000);
+    });
+    mvc.perform(get("/api/v1/sessions/" + f.session() + "/summary")
+            .header("Authorization", "Bearer " + f.account().accessToken()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.interventionHistory[0].returnedAt").isNotEmpty())
+        .andExpect(jsonPath("$.data.interventionHistory[0].returnedPromptly").value(expected));
   }
 
   /** 유예가 지난 삭제 계정의 학습 기록만 지우고, 동의 이력과 다른 사용자 기록은 남긴다(#299). */

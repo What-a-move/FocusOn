@@ -10,7 +10,8 @@ import { pickContextId } from '../shared/observation-context'
 import { TabAnalyzer, type Tracking } from './tab-analyzer'
 
 const KEYS = { tracking: 'focuson.analysis.tracking', sequences: 'focuson.analysis.sequences', excluded: 'focuson.analysis.excludedDomains' } as const
-const EXCLUDED_TTL_MS = 5 * 60_000
+// 제외 목록을 바꾸면 1분 안에 반영되게 짧게 둔다(같은 탭 다시 확인 EXCLUDED_RECHECK_MS와 같은 주기).
+const EXCLUDED_TTL_MS = 60_000
 const DWELL_ALARM = 'focuson-dwell'
 const log = createLogger('service-worker', chromeLogStore, { echo: process.env.NODE_ENV !== 'production' })
 // 이 줄은 Worker가 새로 켜질 때마다 한 번 실행된다. 쉬다가 꺼진 뒤 다시 깨어난 시점을 남긴다.
@@ -45,15 +46,15 @@ const analyzer = new TabAnalyzer({
   },
   async activeSession() {
     const result = await getActiveSession()
-    return result.success ? result.data : null
+    return result.success ? result.data : undefined
   },
   excludedDomains,
   async hasSiteAccess(url) {
     return chrome.permissions.contains({ origins: [`${new URL(url).origin}/*`] }).catch(() => false)
   },
-  async inspect(tabId, maxLength) {
+  async inspect(tabId, maxLength, expectedUrl) {
     try {
-      const [result] = await chrome.scripting.executeScript({ target: { tabId }, func: inspectPage, args: [maxLength] })
+      const [result] = await chrome.scripting.executeScript({ target: { tabId }, func: inspectPage, args: [maxLength, expectedUrl] })
       return result?.result ?? null
     } catch {
       return null
@@ -65,6 +66,7 @@ const analyzer = new TabAnalyzer({
     const context = await client.authorized(`/api/v1/sessions/${sessionId}/observation-context`, 'GET', 200, (data) => ({ data }), { headers })
     const observationContextId = context.success ? pickContextId(context.data.data, headers['X-Device-Id'] ?? null) : null
     if (!(await stillShowing())) return { ok: false, code: 'LOCAL_STALE_OBSERVATION' }
+    const metadata = body.guardStatus === null ? body.metadata : undefined
     const result = await client.authorized(`/api/v1/sessions/${sessionId}/analysis-runs`, 'POST', 200, (data) => {
       const run = data as { relation?: unknown; matchStatus?: unknown } | null
       if (typeof run?.relation !== 'string') return null
@@ -75,7 +77,7 @@ const analyzer = new TabAnalyzer({
       body: observationContextId ? { ...body, observationContextId } : body, headers,
       // 로그를 서버 판정 기록과 잇도록 traceId는 clientRunId를 그대로 쓴다. 제목·본문은 로거가 글자 수로만 남긴다.
       traceId: body.clientRunId,
-      logFields: { sessionId, contentSource: body.contentSource, guardStatus: body.guardStatus, domain: body.metadata?.urlHost, title: body.metadata?.pageTitle, text: body.contentPayload?.text },
+      logFields: { sessionId, contentSource: body.contentSource, guardStatus: body.guardStatus, domain: metadata?.urlHost, title: metadata?.pageTitle, text: body.contentPayload?.text },
     })
     return result.success ? { ok: true, ...result.data } : { ok: false, code: result.error.code }
   },

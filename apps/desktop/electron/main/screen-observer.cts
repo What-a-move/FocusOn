@@ -2,7 +2,8 @@
 // 이 파일은 순수 로직이다. 1초마다 맨 앞 앱을 넣으면, 같은 화면이 15초 유지됐을 때 관측 1건을 돌려준다.
 
 export type Frontmost = { bundleId: string | null; appName: string | null; pid: number; windowTitle: string | null; windowId?: number | null; fullScreen?: boolean }
-import type { GuardStatus } from '@focuson/shared-types'
+import type { GuardStatus, MessengerId } from '@focuson/shared-types'
+import messengerApps from '../shared/messenger-apps.json'
 
 export type { GuardStatus }
 type Metadata = { appName: string; windowTitle: string | null }
@@ -11,7 +12,8 @@ type Metadata = { appName: string; windowTitle: string | null }
  * DESKTOP_APP_OCR은 APP_META 결과가 애매할 때 만든다(screen-analysis.cts).
  */
 export type Observation =
-  | { observedAt: string; guardStatus: GuardStatus; contentSource?: 'APP_META' | 'DESKTOP_APP_OCR' }
+  | { observedAt: string; guardStatus: Exclude<GuardStatus, 'MESSENGER'>; contentSource?: 'APP_META' | 'DESKTOP_APP_OCR' }
+  | { observedAt: string; guardStatus: 'MESSENGER'; contentSource: 'APP_META'; messengerId: MessengerId }
   | { observedAt: string; guardStatus: null; contentSource: 'APP_META'; metadata: Metadata; key: string; windowId: number | null }
   | { observedAt: string; guardStatus: null; contentSource: 'DESKTOP_APP_OCR'; metadata: Metadata; text: string }
 
@@ -44,13 +46,14 @@ export const UNSUPPORTED_BROWSERS = new Set([
 export const SENSITIVE_APPS = new Set([
   // 비밀번호·키체인
   'com.apple.keychainaccess', 'com.apple.Passwords', 'com.1password.1password', 'com.agilebits.onepassword7', 'com.bitwarden.desktop',
-  // 메시지·메일
-  'com.apple.MobileSMS', 'com.kakao.KakaoTalkMac', 'com.tinyspeck.slackmacgap', 'com.hnc.Discord', 'ru.keepcoder.Telegram',
-  'net.whatsapp.WhatsApp', 'jp.naver.line.mac', 'com.apple.mail', 'com.microsoft.Outlook',
+  // 메일
+  'com.apple.mail', 'com.microsoft.Outlook',
   // 시스템 설정(암호·보안 항목)
   'com.apple.systempreferences',
 ])
 const SENSITIVE_TITLE = /비밀번호|password|passcode|\botp\b|인증\s?번호|인증\s?코드|verification code|결제|payment|계좌|api\s?key|access token|secret/iu
+const MESSENGER_IDS = new Map(Object.entries(messengerApps).flatMap(([id, bundleIds]) =>
+  bundleIds.map((bundleId) => [bundleId, id as MessengerId] as const)))
 
 type Deps = { selfPid: number; isExcluded: (bundleId: string) => boolean; now: () => number; wallClock: () => Date }
 
@@ -96,7 +99,7 @@ export class ScreenObserver {
     const bundleId = front.bundleId
     if (!bundleId || CHROME.has(bundleId) || front.pid === this.deps.selfPid) return null
     if (this.deps.isExcluded(bundleId)) return 'EXCLUDED_APP'
-    return !UNSUPPORTED_BROWSERS.has(bundleId) && this.isSensitive(front) ? 'PRIVACY' : null
+    return !UNSUPPORTED_BROWSERS.has(bundleId) && (MESSENGER_IDS.has(bundleId.toLowerCase()) || this.isSensitive(front)) ? 'PRIVACY' : null
   }
 
   private isSensitive(front: Frontmost): boolean {
@@ -113,6 +116,8 @@ export class ScreenObserver {
     const bundleId = front.bundleId as string
     // FocusOn 자기 창은 관련·무관 어느 쪽 근거도 아니다(Notion 화면 분석 3.1). 지원하지 않는 브라우저와 함께 분석 제외로만 알린다.
     if (front.pid === this.deps.selfPid || UNSUPPORTED_BROWSERS.has(bundleId) || this.deps.isExcluded(bundleId)) return { observedAt, guardStatus: 'EXCLUDED' }
+    const messengerId = MESSENGER_IDS.get(bundleId.toLowerCase())
+    if (messengerId) return { observedAt, guardStatus: 'MESSENGER', contentSource: 'APP_META', messengerId }
     if (this.isSensitive(front)) return { observedAt, guardStatus: 'PRIVACY_BLOCKED' }
     return { observedAt, guardStatus: null, contentSource: 'APP_META', metadata: { appName: front.appName ?? bundleId, windowTitle: front.windowTitle }, key: this.currentKey() ?? '', windowId: front.windowId ?? null }
   }

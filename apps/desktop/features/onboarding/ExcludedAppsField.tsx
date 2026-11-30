@@ -35,9 +35,9 @@ export function ExcludedAppsField({ apps, onChange }: { apps: ExcludedApp[]; onC
 
   const full = apps.length >= MAX_APPS
   return <div className="app-field">
-    <p className="field-label" id="apps-label">분석 제외 앱 <span className="tag">선택</span></p>
     <div className="app-add">
-      <button className="btn btn-ghost check-button" type="button" onClick={open}>앱 추가</button>
+      <p className="field-label" id="apps-label">분석 제외 앱 <span className="tag">선택</span></p>
+      <button className="link-button" type="button" onClick={open}>+ 앱 추가</button>
     </div>
     <p className={`hint${hint ? ' is-success' : ''}`} aria-live="polite">{hint}</p>
     {apps.length > 0 && <ul className="site-list" aria-labelledby="apps-label">
@@ -55,7 +55,7 @@ export function ExcludedAppsField({ apps, onChange }: { apps: ExcludedApp[]; onC
       {installed === 'loading' && <p role="status">설치된 앱을 확인하고 있어요.</p>}
       {installed === 'error' && <div className="app-error" role="alert">
         <p>설치된 앱을 불러오지 못했어요. 다시 시도해 주세요.</p>
-        <button className="btn btn-ghost" type="button" onClick={() => { void load() }}>다시 시도</button>
+        <button className="link-button" type="button" onClick={() => { void load() }}>다시 시도</button>
       </div>}
       {Array.isArray(installed) && <div className="app-list">
         {installed.map((app) => {

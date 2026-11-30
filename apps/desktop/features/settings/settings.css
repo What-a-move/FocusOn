@@ -142,7 +142,8 @@
 .fo-ex-item.is-new { animation: fo-settings-rise .55s var(--fo-pop) both, fo-ex-added 1.4s ease; }
 @keyframes fo-ex-added { 0%, 40% { background: var(--fo-gold-soft); } 100% { background: transparent; } }
 .fo-item-icon { display: grid; place-items: center; flex: 0 0 40px; width: 40px; height: 40px; border-radius: 12px; background: var(--fo-field); font-size: 16px; font-weight: 700; text-transform: uppercase; }
-.fo-item-icon img { width: 80%; height: 80%; object-fit: contain; }
+.fo-item-icon img { width: 80%; height: 80%; border-radius: 8px; object-fit: contain; }
+.fo-item-icon img.is-small { width: 50%; height: 50%; border-radius: 0; }
 .fo-ex-item:hover .fo-item-icon { background: var(--fo-surface); }
 .fo-item-copy { flex: 1; min-width: 0; }
 .fo-item-copy strong { display: block; overflow: hidden; font-size: 16px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
@@ -221,3 +222,14 @@
 .fo-target-stepper > div { display: flex; align-items: center; gap: 12px; }
 .fo-target-note { margin: 8px 0 0; color: var(--fo-muted); font-size: 13px; line-height: 1.5; }
 .fo-target-stepper output { min-width: 64px; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; }
+/* 설정 항목 안의 작은 오류는 항목 제목과 같은 왼쪽 선에 맞춘다(가운데 정렬은 카드용). */
+.fo-settings-panel .fo-error-state.is-compact { align-items: flex-start; padding: 12px 0 0; text-align: left; }
+.fo-settings-panel .fo-error-state.is-compact .fo-error-copy { max-width: none; }
+.fo-device-icon.is-app { background: none; border-radius: 10px; }
+/* 설명이 있는 항목은 설명과 내용(선택지·불러오는 중·오류) 사이를 띄운다. 상태 문구는 설명과 같은 크기다. */
+.fo-settings-panel .fo-field > .fo-row-copy + * { margin-top: 16px; }
+.fo-settings-panel .fo-field > .fo-row-copy + p { color: var(--fo-muted); font-size: 14px; }
+.fo-settings-panel .fo-field > .fo-row-copy + .fo-error-state.is-compact { padding-top: 0; }
+/* 항목 안 오류의 다시 시도는 글자 버튼으로 둔다. 주변에 두께 있는 버튼이 많아 겹치면 무거워진다. */
+.fo-settings-panel .fo-error-state.is-compact .fo-error-retry { height: auto; margin-top: 10px; padding: 0; border: 0; background: none; box-shadow: none; color: var(--fo-ink); font-size: 14px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.fo-settings-panel .fo-error-state.is-compact .fo-error-retry:active { transform: none; }

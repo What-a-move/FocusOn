@@ -18,7 +18,7 @@ import java.util.Map;
  *
  * <p>클라이언트는 화면이 바뀔 때만 관측을 보내므로, 한 판정은 다음 관측·멈춤·종료까지 이어진다
  * (실시간 이탈 정책과 같은 전제). 순서가 밀린 관측(current_eligible=false)은 쓰지 않는다.
- * 제외·보호·분석 실패·처리 중은 판정이 없는 구간으로 두어 화면에서 "분석 안 됨"으로 보인다.
+ * 제외 관측은 별도 시간으로 센다. 보호·분석 실패·처리 중은 "분석 안 됨"인 빈 구간이다.
  * 제목·앱 이름만 본 무관 판정은 실시간 정책처럼 판단 보류(UNCERTAIN)로 센다. 보호한 미등록
  * 메신저(#383)는 실시간 정책처럼 이탈(UNRELATED)로 센다.
  */
@@ -48,7 +48,8 @@ public final class SessionActivityProjection {
     var ordered = runs.stream().filter(Run::currentEligible)
         .sorted(Comparator.comparing(Run::observedAt).thenComparingLong(Run::id)).toList();
     Map<Relation, Long> durations = new EnumMap<>(Relation.class);
-    for (Relation relation : List.of(Relation.RELATED, Relation.UNRELATED, Relation.UNCERTAIN)) {
+    for (Relation relation : List.of(Relation.RELATED, Relation.UNRELATED, Relation.UNCERTAIN,
+        Relation.EXCLUDED)) {
       durations.put(relation, 0L);
     }
     Map<Long, Long> matched = new LinkedHashMap<>();
@@ -77,6 +78,9 @@ public final class SessionActivityProjection {
   private static Relation effective(Run run) {
     if (run.messengerOffTask()) {
       return Relation.UNRELATED;
+    }
+    if (run.relation() == Relation.EXCLUDED && run.status() == AnalysisStatus.SKIPPED) {
+      return Relation.EXCLUDED;
     }
     if (run.status() != AnalysisStatus.COMPLETED
         && run.status() != AnalysisStatus.NEEDS_CONFIRMATION) {

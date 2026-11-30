@@ -1,8 +1,53 @@
 # AI 결정 기록
 
+## 2026-12-01 학습 정리 2,400자 초과 안전 선별 및 목표 보조 FastAPI 즉시 Fallback
+
+- **학습 정리 입력 2,400자 안전 선별 (`_fit_evidence_to_budget`)**: Backend 현재 운영 입력(`concept` 40자 이하 × 최대 20건, `observation` 없음)은 2,400자 미만이지만, API 스키마상 허용되는 긴 `concept`(최대 120자) 또는 `observation`(최대 120자 × 14건 이상) 입력에서 422 `INVALID_INPUT` 영구 실패가 발생하는 불일치를 해소했다. 중복·민감정보 필터링 후 순서대로 2,400자 이하를 만족하는 최대 접두 근거 집합을 선별하며, 선별 결과가 2건 미만인 극단 입력에서만 `INVALID_INPUT`을 반환한다.
+- **목표 보조 FastAPI 경로 10초 강제 대기 제거**: 과거 Streamlit 스트리밍 UI용 규칙(10초 전 기본 질문 노출 금지)이 동기 FastAPI `POST /internal/v1/goals/clarify` 경로에도 그대로 남아 Claude 2건 실패/중복 시 8~10초 `asyncio.sleep` 지연을 유발했다. `ClaudeGoalGenerationClient(..., wait_for_fallback_deadline=False)`를 `get_goal_workflow()`에만 적용해 Backend·Frontend 계약과 기존 Streamlit 동작을 깨뜨리지 않고 즉시 fallback 질문을 반환한다.
+
+## 2026-11-30 화면 분석 5초 응답 예산·E5 병목 최적화·관측성 보강 (#505, `fix/ai-analysis-5s-budget`)
+
+- **전체 내부 예산 `4.2초` (`AI_ANALYSIS_TOTAL_BUDGET_SECONDS`)**: Backend `AnalysisAiClient`의 5초 타임아웃과 적극 모드 30초 포키 알림 시간 안에 AI 응답이 안정적으로 도달하도록 0.8초 여유를 둔 기본 4.2초 예산을 적용한다.
+- **Stage 1 최우선 + Stage 2 타임아웃 정책 (#497 정렬)**: Stage 1(1차 활동 판정)이 락 대기 또는 추론 중 예산을 초과하거나, Stage 2(할 일 매칭 E5·JEV 또는 지연 본문 `is_study`)가 남은 예산을 초과해 `MATCHED`·`FAR` 근거를 확보하지 못한 경우 모두 `UNCERTAIN / ANALYSIS_UNAVAILABLE`(`matchedGoalId=None`, `matchStatus=None`, `reviewEvidence=[]`)로 반환한다. `MATCHED` 근거를 확보한 뒤 `reviewEvidence` 추출만 타임아웃된 경우에만 `RELATED / MATCHED`를 유지하고 `reviewEvidence=[]`로 반환한다.
+- **JEV 재시도 잔여 예산 조건 (`>= 0.8초`)**: 1회 타임아웃은 `min(1.5, remaining)`초로 유지하되, 일시 실패/타임아웃 후 잔여 예산이 `0.8초` 이상일 때만 최대 1회 재시도하고 미만이면 즉시 폴백한다.
+- **E5 CPU 중복 연산·락 점유 축소 (판정 임계값 유지)**: 목표 용어 쿼리 임베딩(`role="query"`)을 encoder별 bounded LRU 캐시(최대 512개)로 재사용하고, 본문 단독 `is_study` 재분류는 `FAR` 후보(`different_study_topic >= 0.65`, `max_jev < 0.55`)일 때만 지연 실행한다. `activity_lock` 획득은 `asyncio.timeout`으로 제한하고 순수 텍스트 처리인 `_extract_review_evidence`는 락 없이 실행한다.
+- **배포 버전·단계 지연 관측성 (#504 로그 통일)**: `GET /health`(200·503)에 `commitSha`(`APP_COMMIT_SHA` 우선, 미설정 시 기동 시점 `git rev-parse --short HEAD`)를 노출하고, `#504`의 판정 메타데이터 키에 `stage1Ms`, `stage2Ms`, `timedOut`를 추가해 원문/토큰 없이 `ai.call.ok`/`ai.call.fail`에 기록한다.
+
+## 2026-11-30 목표 근거 없는 공부 화면 판정 (#497)
+
+- **문제:** 활동 분류기는 목표와 상관없이 "공부처럼 보이는지"만 본다. 그래서 게임 공략 영상("둠피스트 강의")도 공부 0.98로 보고 `RELATED + NOT_ENOUGH`를 보냈고, 서버는 이를 관련 시간에 넣었다.
+- **결정:** 분석 응답의 `RELATED`는 할 일 근거가 있을 때만 보낸다.
+  - `MATCHED`: 할 일과 맞음 → `RELATED`
+  - `FAR`: 다른 공부 주제 → `RELATED` 유지(할 일 추가 안내 `GOAL_ADD_PROMPT`가 이 값을 쓴다)
+  - 공부 자료가 아니라는 근거 + 어떤 할 일과도 맞지 않음 → `UNRELATED / SEMANTIC_GOAL_MISMATCH`
+  - 그 밖(본문 부족, 제목만 있음, JEV 실패·꺼짐, 가까운 주제) → `UNCERTAIN`. JEV 실패만 `ANALYSIS_UNAVAILABLE`, 나머지는 `INSUFFICIENT_CONTEXT`
+- **"공부 자료가 아님" 근거:** 같은 JEV 호출에 `is_study_material` 질문 하나를 더한다. 화면 전송 범위는 그대로다(공부로 판정된 화면만). 실제 페이지 103개 실험에서 오락·게임 공략·스포츠·음악·쇼츠는 0.01~0.08, 공부 페이지는 0.36~1.0이었다. 기준은 0.20 이하이고 할 일 일치가 모두 0.35 미만이어야 한다. 제목만 있는 화면(`TAB_META`·`APP_META`)은 이 근거로 `UNRELATED`를 만들지 않는다.
+- **쇼츠:** 선택 입력 `screenType: SHORT_VIDEO`를 받는다. 쇼츠 본문은 제목 반복과 댓글 수뿐이라 짧은 본문도 할 일 비교에 쓰고, "공부 자료 아님" 기준을 0.50으로 넓힌다. 쇼츠라는 이유만으로 딴짓 처리하지 않는다. 관련 쇼츠 8개는 0.63~0.98이라 넓힌 기준에 걸리지 않았다.
+- **판정 로그:** `/internal/v1/analysis-runs`가 `ai.call.start`·`ai.call.ok`를 남긴다. `ai.call.ok`에 `traceId`, 입력 출처, 본문 유무·길이, 모델 1·2위와 점수 차(`modelTop*`, 사용자 신뢰도와 별개), 적용 규칙 `rule`, 최종 판정·사유, `matchStatus`, JEV 점수를 넣는다. 제목·URL·본문·목표 원문·개념 라벨은 넣지 않는다.
+
+## 2026-11-26 목표 보조 지연·중복 500·질문 문구 개선
+
+- **목표 보조 2차 JEV 사후 검증 제거 (`CLEAR`·`NEEDS_SUGGESTION`·`NEEDS_SELECTION`):** 1차 JEV에서 명확성 판정을 마친 뒤 생성된 `GoalProfileDraft`·추천 후보·분할 후보를 2차 JEV(`preserves_user_intent`·`contains_one_goal`·`is_specific_enough`)로 재검수하면, 확장 항목·범위 축소(추천)·복수 분리(분할)가 *"지어낸 범위/원래 의도 미보존"* 으로 탈락해 `repair` → `generate_fallback_question`으로 Claude 3~6회 호출(6~9.8초) 및 `NEEDS_QUESTION` 오강등이 발생했다(Live 실측으로 확인). 1차 JEV 1회 + Claude 구조화 생성 1회 + 결정적 스키마/중복 검증(`_validate_candidates`)으로 단순화한다.
+- **후보 중복 제목 500 차단:** `RecommendedGoalBatch.require_unique_titles`의 공백·대소문자 무시 정규화, `_validate_candidates` 중복 제거(2개 이상 정상 반환, 2개 미만 fallback 질문 전환), `goal_routes.py`의 내부 `ValidationError` 502 변환으로 HTTP 500을 원천 차단한다.
+- **질문 문구 해요체·보기 비의존 고정:** Backend가 `question.options`를 버리고 `question.text`만 전달하는 계약에 맞춰, `SYSTEM_PROMPT`·`question_prompt`·`_validate_question_text`에서 보기 전제 표현(`다음 중`, `아래에서`, `선택지` 등)과 모든 하십시오체(`~습니다`/`~습니까` 및 모음 어간 `~ㅂ니다`/`~ㅂ니까`)를 금지한다.
+
 ## #29 학습 정리용 화면 근거
 
-- 사용자가 확인한 기준에 따라 `RELATED + MATCHED`인 성공 DOM·OCR 본문에서만 근거를 만든다. 매칭된 할 일의 문구·대표 주제·핵심 주제와 본문 양쪽에서 이름을 확인한 고정 주제 목록의 개념 라벨을 최대 1개 반환한다. 이름이 확인되지 않으면 빈 배열을 반환한다. 본문은 로컬에서 처리한다.
+- 사용자가 확인한 기준에 따라 `RELATED + MATCHED`인 성공 DOM·OCR 본문에서만 근거를 만든다. 할 일과 정제 본문에서 확인한 기존 개념을 우선하고, 일치하는 문구가 없으면 할 일 문구·프로필에 이미 있는 구체적인 기술 이름 중 본문에서 보이는 것을 최대 1개 반환한다(#462). 확인한 이름이 없으면 빈 배열을 반환한다. 근거 추출은 로컬에서 처리한다.
+- 2026-11-30 팀 결정: **본문에서 잘라 낸 코드 식별자는 근거로 쓰지 않는다.** 형식 제한(#472)으로는 학습 개념처럼 보이는 민감 문자열(내부 클래스명, 사람 이름이 섞인 이름)을 걸러낸다고 확신할 수 없어 저장 위험을 줄이는 쪽을 택했다. 라벨은 할 일에서 나온 문구만 쓴다. 코드 이름만 보이는 화면은 근거가 없고, 서로 다른 근거가 2개 미만인 회차는 학습 정리를 만들지 않는다(`INSUFFICIENT_DATA`).
+- #462에서 구현의 정확한 API·구성 요소·동작을 설명하는 설명서도 할 일의 직접 학습으로 평가하도록 JEV 본문 질문을 구체화했다. 같은 프레임워크나 주제 이름만 공유하는 화면과 점수 기준은 기존 판정 규칙을 적용한다.
+- 개념 이름만 근거로 들어온 학습 정리의 설명에는 JWT·HTTP처럼 영문 대문자 6자 이하인 약어를 허용한다(#462). 개념 이름·코드 식별자·숫자는 계속 근거와 대조한다.
+
+## 2026-11-30 할 일 매칭의 화면 텍스트 외부 전송 (#377)
+
+- 팀장이 E5와 TypeSafe JEV를 함께 쓰는 할 일 매칭(#377) 방향을 승인했다. 공부로 판정된 화면의 제목과 본문 최대 2,000자, 세션 할 일 정보를 민감정보 마스킹 후 JEV로 보낸다. 전송 범위와 고지 의무는 [데이터 처리 기준](../../docs/DATA_PRIVACY.md#외부-ai-제공자-전송)을 따른다.
+- 화면 전송은 `SCREEN_JEV_TRANSFER_ENABLED`로 목표 보조용 TypeSafe 키와 따로 제어한다. 마감 일정에 따라 팀 결정으로 기본 `true`로 둔다. `false`면 할 일 매칭을 하지 않으므로 `MATCHED`·`FAR`·`reviewEvidence`가 나오지 않는다. #497부터 이때 공부 화면은 `UNCERTAIN`이다. 보관·삭제 조건 확인과 사용자 고지는 마감 후 처리한다.
+- 근거: 세트 07(화면×세션 135개)을 실제 JEV로 비교했다. 정답 할 일 연결은 외부 전송이 없는 dev 10/13, 제목+본문 13/14, 제목만 5/14, 화면 정보 없음 0/13이었다. 다른 기술 FAR은 각각 85/88, 86/88, 45/88, 0/88이었다. 본문을 빼면 JEV가 판단하지 못하므로 제목과 본문을 함께 보낸다.
+- JEV 호출은 1회 1.5초, 재시도 포함 3초 안에 끝내 Backend의 5초 제한을 지킨다. 세트 07을 3번 돌린 JEV 호출 514회에서 시간 초과는 0회였다(중앙값 0.17초, 최대 0.54초). JEV가 실패하면 할 일을 붙이지 않고(#497부터 `UNCERTAIN / ANALYSIS_UNAVAILABLE`) `traceId`와 오류 코드만 WARN으로 남긴다. 한 세트만 비교했으므로 세트 06 등 추가 화면으로 차이가 유지되는지 확인한다.
+
+## 2026-11-30 topic-bank 방식 제거 (#459)
+
+- #377로 할 일 매칭이 E5 + JEV로 바뀌어, topic-bank 매칭 코드와 기존 방식 평가 자료를 저장소에서 지운다. 아래 DR-030·031과 기술 계열 FAR 기록은 당시 결정으로 남긴다. 기존 방식은 dev 커밋 `b6d9a2f`에서 재현한다.
 
 ## DR-031 로컬 본문 근거 비교 (2026-11-25)
 
@@ -1389,3 +1434,17 @@ OCR 전달은 개인정보 검사를 통과한 `text`와 `ocr` 메타데이터�
 - 회차는 0~2이며 완료된 답변 수와 일치한다. 두 번 답한 뒤 명확하지 않으면 세 번째 AI 질문을 생성하지 않고 직접 수정·확인을 요청한다. 기존 응답 상태값과 나머지 필드는 유지한다.
 - 자동 요청 재시도는 Backend가 retryable 오류에 1초→3초, 최대 2회 수행한다. 같은 대화 ID·회차·답변을 유지하며 Desktop은 자동 재전송하지 않는다. AI HTTP 경로의 제공자 SDK 재시도는 0, 기존 병렬 후보 생성·의미 검수 Repair는 별도다.
 - Notion 연결 도구의 404 때문에 이번에는 최신 3.2 본문을 확인하지 못했다. 사용자가 직접 전달한 계약을 변경 근거로 기록한다.
+
+
+## 결정 SA-001 - `topic-bank.json` 제거 및 `E5 ∥ JEV` 병렬 할 일 매칭 도입
+
+- 결정일: 2026-11-27
+- 상태: 구현 및 단위 테스트 완료 (`feat/ai-goal-match-jev-e5`), 44건 실측 튜닝 대기
+- 관련 문서: `AI/docs/features/goal-match-jev-e5-PLAN.md`
+
+### 결정 내용
+
+1. 2,700개 고정 합성 공부 목록(`topic-bank.json`)을 `ActivityClassifier` 및 `goal_match`에서 제거한다.
+2. `goal_match_async`에서 로컬 E5 코사인 유사도·`STUDY` 분류와 TypeSafe JEV(`제목 + 본문 최대 2,000자 + 세션 전체 할 일 목록 + is_different_study_topic`)를 병렬 실행한다.
+3. 결합은 **가중합(`w_jev=0.65`) + JEV 비토(`jev_veto_threshold=0.35`)** 방식을 사용한다.
+4. JEV 정상 타임아웃은 3.0초로 두고 타임아웃·일시 오류 시 1회 재실행하며, 재실행까지 실패하면 오매칭 방지를 위해 `NOT_ENOUGH`로 fallback한다.

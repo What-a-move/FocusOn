@@ -678,11 +678,15 @@ if (!hasSingleInstanceLock) {
         if (runtime.snapshot()?.status === 'RUNNING' && mediaStatus('screen') !== 'granted') runtime.screenPermissionLost()
         // 확정된 전경 context가 있을 때만 heartbeat에 붙여 lease(30초)를 이어 간다.
         const heartbeatContext = context?.currentId() ?? null
-        void runtime.heartbeat(heartbeatContext).then((ok) => { if (ok && heartbeatContext) context?.renewed(heartbeatContext) })
-        // 이탈 알림은 heartbeat와 같은 10초 주기로 조회한다(Notion interventions 비고). 진행 중이 아니면 포키를 숨긴다.
-        const current = runtime.snapshot()
-        if (current?.status === 'RUNNING') void watcher?.poll(current.sessionId, current.goalText, runtime.sessionOptions())
-        else if (pendingShow?.kind === 'DISCONNECTED') hideFloating()
+        // 서버는 heartbeat를 받을 때 알림을 만든다. 그래서 heartbeat 응답 직후에 바로 조회하고, 5초 뒤 한 번 더 본다.
+        // 포키는 딴짓 시작부터 강도 기준 시간(적극 30초) 안에 떠야 해서 전달 지연을 5초 안으로 줄인다.
+        const pollAlerts = () => {
+          const current = runtime.snapshot()
+          if (current?.status === 'RUNNING') void watcher?.poll(current.sessionId, current.goalText, runtime.sessionOptions())
+          else if (pendingShow?.kind === 'DISCONNECTED') hideFloating()
+        }
+        void runtime.heartbeat(heartbeatContext).then((ok) => { if (ok && heartbeatContext) context?.renewed(heartbeatContext) }).finally(pollAlerts)
+        setTimeout(pollAlerts, 5_000)
       }, 10_000)
     }
     createMainWindow()

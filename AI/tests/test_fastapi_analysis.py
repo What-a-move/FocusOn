@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 
 from AI.src.main import create_app
 from AI.src.models.screen_activity.activity import model_result
-from AI.src.models.screen_activity.topic_bank import TopicBank
+from AI.src.models.screen_activity.jev_goal_matcher import JevGoalMatchResult
 
 KEY = "local-test-key-only-0123456789abcdef"
 PATH = "/internal/v1/analysis-runs"
@@ -29,13 +29,12 @@ def other_topic(similarity):
 
 
 class FixedScores:
-    def __init__(self, scores=(.9, .05, .05), similarities=None, bank=((0., 0., 1.),), passage=None):
+    def __init__(self, scores=(.9, .05, .05), similarities=None, passage=None):
         self.scores = scores
         self.inputs = []
         self.encoder = self
         self.similarities = similarities or {}
         self.embeddings = []
-        self.topic_bank = TopicBank(bank, bank)
         self.passage = passage or (lambda text: np.array([1., 0., 0.]))
 
     def predict(self, payloads):
@@ -50,20 +49,41 @@ class FixedScores:
         return {text: self.passage(text) for text in texts}
 
 
+class FixedJev:
+    def __init__(self, scores=None, *, different_study_topic=0.1, error=None):
+        self.scores = scores or {}
+        self.different_study_topic = different_study_topic
+        self.error = error
+        self.calls = []
+
+    async def judge(self, *, title, body, content_source, goals):
+        self.calls.append((title, body, content_source, [g.goal_id for g in goals]))
+        if self.error is not None:
+            raise self.error
+        return JevGoalMatchResult(
+            goal_scores={g.goal_id: self.scores.get(g.goal_id, 0.85) for g in goals},
+            different_study_topic=self.different_study_topic,
+        )
+
+    async def aclose(self):
+        return None
+
+
 @pytest.fixture
 def payload():
     return json.loads((Path(__file__).parents[1] / "examples/analysis-reception.json").read_text())
 
 
 @pytest.mark.parametrize("source,scores,decision,reason", [
-    ("TAB_META", (.9, .05, .05), "RELATED", "SEMANTIC_GOAL_MATCH"),
+    # Study without goal evidence (no JEV matcher here) is UNCERTAIN, never RELATED (#497).
+    ("TAB_META", (.9, .05, .05), "UNCERTAIN", "INSUFFICIENT_CONTEXT"),
     ("TAB_META", (.05, .9, .05), "UNCERTAIN", "INSUFFICIENT_CONTEXT"),
     ("APP_META", (.05, .9, .05), "UNCERTAIN", "INSUFFICIENT_CONTEXT"),
     ("CHROME_DOM", (.05, .9, .05), "UNRELATED", "SEMANTIC_GOAL_MISMATCH"),
     ("DESKTOP_APP_OCR", (.05, .9, .05), "UNRELATED", "SEMANTIC_GOAL_MISMATCH"),
     ("CHROME_DOM", (.499, .495, .006), "UNCERTAIN", "AMBIGUOUS_CONTEXT"),
     ("CHROME_DOM", (.599, .3, .101), "UNCERTAIN", "INSUFFICIENT_CONTEXT"),
-    ("CHROME_DOM", (.6, .3, .1), "RELATED", "SEMANTIC_GOAL_MATCH"),
+    ("CHROME_DOM", (.6, .3, .1), "UNCERTAIN", "INSUFFICIENT_CONTEXT"),
 ])
 def test_decision_contract(payload, source, scores, decision, reason):
     payload["request"]["contentSource"] = payload["context"]["contentSource"] = source
@@ -159,7 +179,8 @@ def test_tab_title_can_attribute_but_app_window_title_cannot(payload):
     request.pop("contentPayload")
     request["contentSource"] = payload["context"]["contentSource"] = "TAB_META"
     model = FixedScores(similarities={"JWT 서명": .86})
-    with TestClient(create_app(api_key=KEY, classifier_factory=lambda: model)) as client:
+    jev = FixedJev({"goal-demo": 0.15, "auth": 0.90})
+    with TestClient(create_app(api_key=KEY, classifier_factory=lambda: model, jev_goal_matcher_factory=lambda: jev)) as client:
         tab = client.post(PATH, json=payload, headers=HEADERS).json()
         assert (tab["decision"], tab["matchedGoalId"], tab["matchStatus"]) == ("RELATED", "auth", "MATCHED")
         assert model.embeddings[-2] == ("query", ("React 실습", "인증 구현", "인증", "JWT 서명"))
@@ -167,7 +188,7 @@ def test_tab_title_can_attribute_but_app_window_title_cannot(payload):
         request["contentSource"] = payload["context"]["contentSource"] = "APP_META"
         request["metadata"] = {"appName": "Preview", "windowTitle": "jwt-notes.txt"}
         app = client.post(PATH, json=payload, headers=HEADERS).json()
-        assert (app["decision"], app["matchedGoalId"], app["matchStatus"]) == ("RELATED", None, "NOT_ENOUGH")
+        assert (app["decision"], app["matchedGoalId"], app["matchStatus"]) == ("UNCERTAIN", None, None)
         assert len(model.embeddings) == embedded
         request["goalVersion"] = 2
         stale = client.post(PATH, json=payload, headers=HEADERS)
@@ -175,27 +196,28 @@ def test_tab_title_can_attribute_but_app_window_title_cannot(payload):
         assert len(model.inputs) == 2
 
 
-@pytest.mark.parametrize("bank,expected", [
-    # Another study topic explains the screen better than the selected task.
-    ((other_topic(.95),), (None, "NOT_ENOUGH")),
-    # The same task in other words does not compete with it.
-    ((task_vector(.95),), ("goal-demo", "MATCHED")),
-    # A topic too close to the task to tell apart (query cosine about 0.915) does not block it.
-    (((.95, .192, .246),), ("goal-demo", "MATCHED")),
-    ((other_topic(.80),), ("goal-demo", "MATCHED")),
+@pytest.mark.parametrize("jev_score,diff_topic,expected", [
+    # JEV rejects the subtopic even when E5 similarity is high.
+    (0.20, 0.30, ("UNCERTAIN", None, None)),
+    # JEV confirms the specific subtopic and supports attribution.
+    (0.90, 0.10, ("RELATED", "goal-demo", "MATCHED")),
+    # JEV is borderline-low -> blocked by MATCH_MIN without triggering FAR.
+    (0.45, 0.20, ("UNCERTAIN", None, None)),
 ])
-def test_other_study_topic_blocks_attribution(payload, bank, expected):
+def test_other_study_topic_blocks_attribution(payload, jev_score, diff_topic, expected):
     payload["request"]["contentPayload"]["text"] = LONG_BODY
-    model = FixedScores(similarities={"JWT 인증 구현": .86}, bank=bank)
-    with TestClient(create_app(api_key=KEY, classifier_factory=lambda: model)) as client:
+    model = FixedScores(similarities={"JWT 인증 구현": .86})
+    jev = FixedJev({"goal-demo": jev_score}, different_study_topic=diff_topic)
+    with TestClient(create_app(api_key=KEY, classifier_factory=lambda: model, jev_goal_matcher_factory=lambda: jev)) as client:
         result = client.post(PATH, json=payload, headers=HEADERS).json()
-    assert (result["decision"], result["matchedGoalId"], result["matchStatus"]) == ("RELATED", *expected)
+    assert (result["decision"], result["matchedGoalId"], result["matchStatus"]) == expected
 
 
 def test_task_below_match_floor_is_not_attributed(payload):
     payload["request"]["contentPayload"]["text"] = LONG_BODY
-    model = FixedScores(similarities={"JWT 인증 구현": .79})
-    with TestClient(create_app(api_key=KEY, classifier_factory=lambda: model)) as client:
+    model = FixedScores(similarities={"JWT 인증 구현": .60})
+    jev = FixedJev({"goal-demo": 0.20}, different_study_topic=0.88)
+    with TestClient(create_app(api_key=KEY, classifier_factory=lambda: model, jev_goal_matcher_factory=lambda: jev)) as client:
         result = client.post(PATH, json=payload, headers=HEADERS).json()
     assert (result["matchedGoalId"], result["matchStatus"]) == (None, "FAR")
 
@@ -216,7 +238,10 @@ def test_analysis_accepts_saved_profiles_with_unicode_whitespace_or_duplicates(p
     ])
     payload["request"]["contentPayload"]["text"] = LONG_BODY
     model = FixedScores(similarities={"인증 구현": .9})
-    with TestClient(create_app(api_key=KEY, classifier_factory=lambda: model)) as client:
+    # A fake JEV keeps this test offline instead of reaching TypeSafe through AI/.env.
+    jev = FixedJev({"goal-demo": 0.9})
+    with TestClient(create_app(api_key=KEY, classifier_factory=lambda: model,
+                               jev_goal_matcher_factory=lambda: jev)) as client:
         response = client.post(PATH, json=payload, headers=HEADERS)
     assert response.status_code == 200
     assert response.json()["decision"] == "RELATED"
@@ -224,18 +249,19 @@ def test_analysis_accepts_saved_profiles_with_unicode_whitespace_or_duplicates(p
 
 
 @pytest.mark.parametrize("quality", [None, {"confidence": .2, "captureStatus": "LOW_CONFIDENCE"}])
-def test_ocr_preserves_study_when_match_evidence_is_insufficient(payload, quality):
+def test_ocr_without_match_evidence_is_uncertain(payload, quality):
     payload["request"]["contentSource"] = payload["context"]["contentSource"] = "DESKTOP_APP_OCR"
     payload["request"]["metadata"] = {"appName": "Preview", "windowTitle": "학습 메모"}
     payload["request"]["contentPayload"]["text"] = LONG_BODY
     if quality:
         payload["ocr"] = quality
     # 0.83 is near the goal (no FAR), but another study topic explains the screen better.
-    model = FixedScores(similarities={"JWT 인증 구현": .99 if quality else .83}, bank=(other_topic(.9),))
-    with TestClient(create_app(api_key=KEY, classifier_factory=lambda: model)) as client:
+    model = FixedScores(similarities={"JWT 인증 구현": .99 if quality else .83})
+    jev = FixedJev({"goal-demo": 0.25}, different_study_topic=0.20)
+    with TestClient(create_app(api_key=KEY, classifier_factory=lambda: model, jev_goal_matcher_factory=lambda: jev)) as client:
         result = client.post(PATH, json=payload, headers=HEADERS).json()
     assert (result["decision"], result["matchedGoalId"], result["matchStatus"]) == (
-        "RELATED", None, "NOT_ENOUGH")
+        "UNCERTAIN", None, None)
     assert bool(model.embeddings) == (quality is None)
 
 
@@ -246,7 +272,7 @@ def test_body_that_only_repeats_title_does_not_attribute_goal(payload):
     with TestClient(create_app(api_key=KEY, classifier_factory=lambda: model)) as client:
         result = client.post(PATH, json=payload, headers=HEADERS).json()
     assert (result["decision"], result["matchedGoalId"], result["matchStatus"]) == (
-        "RELATED", None, "NOT_ENOUGH")
+        "UNCERTAIN", None, None)
     assert not model.embeddings
 
 
@@ -256,7 +282,7 @@ def test_short_body_cannot_support_goal_attribution(payload):
     with TestClient(create_app(api_key=KEY, classifier_factory=lambda: model)) as client:
         result = client.post(PATH, json=payload, headers=HEADERS).json()
     assert (result["decision"], result["matchedGoalId"], result["matchStatus"]) == (
-        "RELATED", None, "NOT_ENOUGH")
+        "UNCERTAIN", None, None)
     assert not model.embeddings
 
 
@@ -268,7 +294,8 @@ def test_closest_selected_task_is_attributed(payload):
         {"goalId": "other", "goalText": "세션 쿠키 관리"},
     ])
     model = FixedScores(similarities={"JWT 인증 구현": .95, "세션 쿠키 관리": .94})
-    with TestClient(create_app(api_key=KEY, classifier_factory=lambda: model)) as client:
+    jev = FixedJev({"goal-demo": 0.90, "other": 0.40})
+    with TestClient(create_app(api_key=KEY, classifier_factory=lambda: model, jev_goal_matcher_factory=lambda: jev)) as client:
         result = client.post(PATH, json=payload, headers=HEADERS).json()
     assert (result["decision"], result["matchedGoalId"], result["matchStatus"]) == ("RELATED", "goal-demo", "MATCHED")
 
@@ -280,8 +307,9 @@ def test_body_chunk_after_site_menu_can_support_task(payload, marker, expected):
     evidence = "CHUNK-EVIDENCE 서명 검증 순서와 만료 확인을 예제로 설명합니다. " if marker else ""
     payload["request"]["contentPayload"]["text"] = menu + evidence + "토큰 검증 절차를 정리합니다. " * 20
     near = lambda text: np.array([1., 0., 0.]) if "CHUNK-EVIDENCE" in text and len(text) < 700 else np.array([0., 0., 1.])
-    model = FixedScores(similarities={"JWT 인증 구현": .9}, bank=((0., 1., 0.),), passage=near)
-    with TestClient(create_app(api_key=KEY, classifier_factory=lambda: model)) as client:
+    model = FixedScores(similarities={"JWT 인증 구현": .9}, passage=near)
+    jev = FixedJev({"goal-demo": 0.90 if marker else 0.15}, different_study_topic=0.10 if marker else 0.88)
+    with TestClient(create_app(api_key=KEY, classifier_factory=lambda: model, jev_goal_matcher_factory=lambda: jev)) as client:
         result = client.post(PATH, json=payload, headers=HEADERS).json()
     assert (result["decision"], result["matchedGoalId"], result["matchStatus"]) == ("RELATED", *expected)
 
@@ -316,9 +344,11 @@ def test_review_evidence_requires_matched_goal_and_observed_concept(
             "React useState\n" + body_prefix + "React useEffect를 비교합니다. " + LONG_BODY
         )
     model = FixedScores(similarities={goal: goal_score})
-    model.topic_bank = TopicBank([(0., 0., 1.)], [(0., 0., 1.)],
-                                topics=["React useState", "React useEffect"])
-    with TestClient(create_app(api_key=KEY, classifier_factory=lambda: model)) as client:
+    jev = FixedJev(
+        {"goal-demo": 0.90 if status == "MATCHED" else 0.20},
+        different_study_topic=0.88 if status == "FAR" else 0.10,
+    )
+    with TestClient(create_app(api_key=KEY, classifier_factory=lambda: model, jev_goal_matcher_factory=lambda: jev)) as client:
         response = client.post(PATH, json=payload, headers=HEADERS)
 
     assert response.status_code == 200
@@ -329,19 +359,57 @@ def test_review_evidence_requires_matched_goal_and_observed_concept(
     )
 
 
-def test_matching_failure_keeps_activity_decision(payload):
+def test_matching_failure_is_uncertain_not_related(payload, caplog):
+    payload["request"]["contentPayload"]["text"] = LONG_BODY
     model = FixedScores()
 
     def failed_embed(*args, **kwargs):
         raise RuntimeError("private model error")
 
     model.embed = failed_embed
-    with TestClient(create_app(api_key=KEY, classifier_factory=lambda: model)) as client:
+    with TestClient(create_app(api_key=KEY, classifier_factory=lambda: model,
+                               jev_goal_matcher_factory=lambda: FixedJev())) as client:
         response = client.post(PATH, json=payload, headers=HEADERS)
     assert response.status_code == 200
     result = response.json()
-    assert (result["decision"], result["matchedGoalId"], result["matchStatus"]) == (
-        "RELATED", None, "NOT_ENOUGH")
+    assert (result["decision"], result["reasonCode"], result["matchStatus"]) == (
+        "UNCERTAIN", "ANALYSIS_UNAVAILABLE", None)
+    assert "private" not in caplog.text
+
+
+@pytest.mark.parametrize(("source", "body", "jev_score", "concept"), [
+    ("DESKTOP_APP_OCR", "Filter chain configuration in Spring Security reads the bearer token from the request. "
+     "The verified identity is attached to the security context before the chain continues.",
+     .95, "필터 체인 설정"),
+    ("CHROME_DOM", "NimbusJwtDecoder verifies the bearer token signature and expiry. "
+     "The resource server turns valid claims into authenticated authorities before the handler.",
+     .87, "서명 검증"),
+    ("CHROME_DOM", "NimbusJwtDecoder verifies the bearer token signature and expiry. "
+     "The resource server turns valid claims into authenticated authorities before the handler.",
+     .22, None),
+])
+def test_jwt_study_returns_distinct_evidence_only_after_confirmed_goal_match(
+    payload, source, body, jev_score, concept,
+):
+    goal = "Spring Security JWT 필터 구현"
+    payload["goal"].update(text=goal, goalProfile={
+        "mainTopic": "JWT 토큰 처리",
+        "purpose": "IMPLEMENTATION",
+        "coreTopics": ["필터 체인 설정", "서명 검증"],
+    })
+    payload["context"]["contentSource"] = source
+    payload["request"].update(contentSource=source, goalSnapshot=goal, contentPayload={"text": body})
+    payload["request"]["metadata"]["appName"] = "Preview" if source == "DESKTOP_APP_OCR" else "Google Chrome"
+    model = FixedScores(similarities={goal: .87})
+    jev = FixedJev({"goal-demo": jev_score})
+    with TestClient(create_app(api_key=KEY, classifier_factory=lambda: model,
+                               jev_goal_matcher_factory=lambda: jev)) as client:
+        response = client.post(PATH, json=payload, headers=HEADERS)
+    assert response.status_code == 200
+    result = response.json()
+    assert result["decision"] == ("RELATED" if concept else "UNCERTAIN")
+    assert result["matchStatus"] == ("MATCHED" if concept else None)
+    assert result["reviewEvidence"] == ([{"conceptLabel": concept, "evidenceType": "CONCEPT"}] if concept else [])
 
 
 def test_versioned_goals_can_include_matching_legacy_snapshot(payload):
@@ -363,12 +431,13 @@ def test_far_requires_full_body_with_independent_study_signal(payload):
         "맨 아래 행에서부터 역대입하여 각 미지수의 값을 구한다."
     )
     model = FixedScores(similarities={"JWT 인증 구현": .75})
-    with TestClient(create_app(api_key=KEY, classifier_factory=lambda: model)) as client:
+    jev = FixedJev({"goal-demo": 0.20}, different_study_topic=0.88)
+    with TestClient(create_app(api_key=KEY, classifier_factory=lambda: model, jev_goal_matcher_factory=lambda: jev)) as client:
         far = client.post(PATH, json=payload, headers=HEADERS).json()
         assert (far["decision"], far["matchStatus"], far["matchedGoalId"]) == ("RELATED", "FAR", None)
         payload["extractionStatus"] = "PARTIAL"
         partial = client.post(PATH, json=payload, headers=HEADERS).json()
-        assert (partial["decision"], partial["matchStatus"]) == ("RELATED", "NOT_ENOUGH")
+        assert (partial["decision"], partial["matchStatus"]) == ("UNCERTAIN", None)
 
 
 @pytest.mark.parametrize("source,extraction,title,goal,expected", [
@@ -388,16 +457,15 @@ def test_family_far_only_for_complete_body_and_different_family(payload, source,
     else:
         request.pop("contentPayload")
     model = FixedScores(similarities={goal: .82})
-    vectors = np.repeat([other_topic(.92), task_vector(.65), [0., 0., -1.]], 3, axis=0)
-    fields = ["AWS"] * 3 + ["Django"] * 3 + ["Node.js와 Express"] * 3
-    model.topic_bank = TopicBank(vectors, vectors, fields)
+    jev = FixedJev({"goal-demo": 0.20}, different_study_topic=0.88 if title == "AWS Lambda 함수" else 0.30)
 
-    with TestClient(create_app(api_key=KEY, classifier_factory=lambda: model)) as client:
+    with TestClient(create_app(api_key=KEY, classifier_factory=lambda: model, jev_goal_matcher_factory=lambda: jev)) as client:
         response = client.post(PATH, json=payload, headers=HEADERS)
 
     assert response.status_code == 200
-    assert response.json()["decision"] == "RELATED"
-    assert response.json()["matchStatus"] == expected
+    related = expected == "FAR"
+    assert response.json()["decision"] == ("RELATED" if related else "UNCERTAIN")
+    assert response.json()["matchStatus"] == (expected if related else None)
     assert response.json()["matchedGoalId"] is None
 
 
@@ -417,11 +485,10 @@ def test_ocr_operation_symbols_can_attribute_without_product_name(payload):
         "db.orders.aggregate([{ $match: { status: 'paid' } }, { $group: { _id: '$category', "
         "total: { $sum: '$amount' } } }, { $sort: { total: -1 } }])"
     )
-    model = FixedScores(similarities={"MongoDB find로 문서 조회하기": .91})
-    vectors = [other_topic(.93), task_vector(.58), other_topic(.94)]
-    model.topic_bank = TopicBank(vectors, vectors, ["MongoDB"] * 3)
+    model = FixedScores(similarities={"MongoDB find로 문서 조회하기": .91, "$match 스테이지": .85})
+    jev = FixedJev({"goal-demo": 0.15, "aggregate": 0.92})
 
-    with TestClient(create_app(api_key=KEY, classifier_factory=lambda: model)) as client:
+    with TestClient(create_app(api_key=KEY, classifier_factory=lambda: model, jev_goal_matcher_factory=lambda: jev)) as client:
         response = client.post(PATH, json=payload, headers=HEADERS)
 
     assert response.status_code == 200
@@ -436,11 +503,12 @@ def test_family_name_only_cannot_confirm_specific_task_from_metadata(payload):
     request["metadata"]["pageTitle"] = "React 공식 문서"
     request.pop("contentPayload")
     model = FixedScores(similarities={"React Context로 전역 상태 공유하기": .94})
-    vectors = [task_vector(.95)] * 3
-    model.topic_bank = TopicBank(vectors, vectors, ["React"] * 3)
+    # A generic title: E5 is close, but JEV does not confirm the specific task.
+    jev = FixedJev({"goal-demo": 0.20})
 
-    with TestClient(create_app(api_key=KEY, classifier_factory=lambda: model)) as client:
+    with TestClient(create_app(api_key=KEY, classifier_factory=lambda: model,
+                               jev_goal_matcher_factory=lambda: jev)) as client:
         response = client.post(PATH, json=payload, headers=HEADERS)
 
     assert response.status_code == 200
-    assert response.json()["matchStatus"] == "NOT_ENOUGH"
+    assert (response.json()["decision"], response.json()["matchStatus"]) == ("UNCERTAIN", None)

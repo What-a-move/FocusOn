@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import Link from 'next/link'
 import { firstOffTaskAt, pauseTimelinePositions, sessionResultApi, type LearningSummary, type OffTaskReport, type OffTaskShare, type SessionPause, type SessionSummary } from '../../shared/api/session-result-api'
-import { flowOf, pauseRecord, projectTimeline } from '../../electron/shared/report-timeline'
+import { flowOf, formatFlowDuration, pauseRecord, projectTimeline } from '../../electron/shared/report-timeline'
 import { errorText } from '../../shared/lib/error-text'
 import '../../shared/styles/onboarding-window.css'
 import './session-result.css'
@@ -50,7 +50,7 @@ const activeTimeLabel = (ms: number) => {
   const seconds = Math.floor(ms / 1000)
   return seconds < 60 ? `${seconds}초` : `${Math.floor(seconds / 60)}분${seconds % 60 ? ` ${seconds % 60}초` : ''}`
 }
-const ACTIVITY_LABEL = { RELATED: '목표 활동', UNRELATED: '다른 활동', UNCERTAIN: '판단 보류', UNAVAILABLE: '분석 안 됨' } as const
+const ACTIVITY_LABEL = { RELATED: '목표 활동', UNRELATED: '다른 활동', UNCERTAIN: '판단 보류', EXCLUDED: '제외 사이트', UNAVAILABLE: '분석 안 됨' } as const
 
 /** 숫자가 0에서 목표값까지 올라간다. 동작 줄이기 설정이면 바로 보여 준다. */
 function useCountUp(target: number): number {
@@ -202,19 +202,20 @@ function ResultBody({ step, summary, learning, noLearning, shownMinutes, shownSe
     <LearningBlock sessionId={summary.sessionId} learning={learning} noLearning={noLearning} />
         <section className="block flow-block" aria-labelledby="flow-title">
           <div className="block-head"><h2 id="flow-title">이번 시간의 흐름</h2></div>
-          {flow && flow.related + flow.unrelated + flow.uncertain > 0 ? <>
-            {timeline ? <ActivityTimeline timeline={timeline} durationMs={summary.accumulatedActiveMs} /> : <div className="track" role="img" aria-label={`목표와 연결된 활동 ${minutes(flow.related)}분, 다른 활동 ${minutes(flow.unrelated)}분, 판단 보류 ${minutes(flow.uncertain)}분, 분석 안 됨 ${minutes(flow.unavailable)}분`}>
-              <span className="c-related" style={{ flex: flow.related }} /><span className="c-unrelated" style={{ flex: flow.unrelated }} /><span className="c-uncertain" style={{ flex: flow.uncertain }} /><span className="c-unavailable" style={{ flex: flow.unavailable }} />
+          {flow && flow.related + flow.unrelated + flow.uncertain + (flow.excluded ?? 0) > 0 ? <>
+            {timeline ? <ActivityTimeline timeline={timeline} durationMs={summary.accumulatedActiveMs} /> : <div className="track" role="img" aria-label={`목표 활동 ${formatFlowDuration(flow.related)}, 다른 활동 ${formatFlowDuration(flow.unrelated)}, 판단 보류 ${formatFlowDuration(flow.uncertain)}, ${flow.excluded === null ? '' : `제외 사이트 ${formatFlowDuration(flow.excluded)}, `}분석 안 됨 ${formatFlowDuration(flow.unavailable)}`}>
+              <span className="c-related" style={{ flex: flow.related }} /><span className="c-unrelated" style={{ flex: flow.unrelated }} /><span className="c-uncertain" style={{ flex: flow.uncertain }} /><span className="c-excluded" style={{ flex: flow.excluded ?? 0 }} /><span className="c-unavailable" style={{ flex: flow.unavailable }} />
             </div>}
-            <ul className="legend">
-              <li><i className="c-related" />목표 활동<strong>{minutes(flow.related)}분</strong></li>
-              <li><i className="c-unrelated" />다른 활동<strong>{minutes(flow.unrelated)}분</strong></li>
-              <li><i className="c-uncertain" />판단 보류<strong>{minutes(flow.uncertain)}분</strong></li>
-              <li><i className="c-unavailable" />분석 안 됨<strong>{minutes(flow.unavailable)}분</strong></li>
+            <ul className={flow.excluded === null ? 'legend' : 'legend five'}>
+              <li><i className="c-related" />목표 활동<strong>{formatFlowDuration(flow.related)}</strong></li>
+              <li><i className="c-unrelated" />다른 활동<strong>{formatFlowDuration(flow.unrelated)}</strong></li>
+              <li><i className="c-uncertain" />판단 보류<strong>{formatFlowDuration(flow.uncertain)}</strong></li>
+              {flow.excluded !== null && <li><i className="c-excluded" />제외 사이트<strong>{formatFlowDuration(flow.excluded)}</strong></li>}
+              <li><i className="c-unavailable" />분석 안 됨<strong>{formatFlowDuration(flow.unavailable)}</strong></li>
             </ul>
             {flow.rate === null
               ? <p className="rate"><small>분석된 구간이 짧아 목표 활동 비율은 표시하지 않았어요.</small></p>
-              : <p className="rate" title="판단 보류·분석 안 됨 시간은 빼고 계산해요">목표 활동 비율 <strong>{flow.rate}%</strong>
+              : <p className="rate" title="판단 보류·제외 사이트·분석 안 됨 시간은 빼고 계산해요">목표 활동 비율 <strong>{flow.rate}%</strong>
                 {summary.startedAt && <PreviousFocusRate key={`${summary.sessionId}/${summary.startedAt}`} sessionId={summary.sessionId} startedAt={summary.startedAt} rate={flow.rate} />}
               </p>}
           </> : <p className="muted-note">아직 분석된 흐름이 없어요.</p>}

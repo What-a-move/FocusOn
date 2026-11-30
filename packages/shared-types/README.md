@@ -19,7 +19,7 @@ import type { AnalysisRunRequest, Relation } from '@focuson/shared-types'
 | --- | --- |
 | `Relation` | 공개 분석 관계 5개. AI는 `RELATED`·`UNRELATED`·`UNCERTAIN`만 내고, `EXCLUDED`·`PRIVACY_BLOCKED`는 클라이언트가 AI 호출 전에 정한다. AI 내부 `SUPPORTING`은 `RELATED`로 매핑한다. |
 | `ContentSource` | `APP_META`, `TAB_META`, `CHROME_DOM`, `CHROME_VIEWPORT_OCR`(P1), `DESKTOP_APP_OCR` |
-| `GuardStatus` | `EXCLUDED`, `PRIVACY_BLOCKED` |
+| `GuardStatus` | `EXCLUDED`, `PRIVACY_BLOCKED`, `MESSENGER`. 메신저 보호 요청에는 `metadata.messengerId`만 허용한다. |
 | `ReasonCode` | AI 판정 근거 코드 허용 목록 |
 | `SessionStatus` | 서버 세션 상태 7개 |
 | `AnalysisMetadata`, `AnalysisRunRequest`, `AnalysisRunResponse` | `POST /api/v1/sessions/{sessionId}/analysis-runs` 요청·응답 |

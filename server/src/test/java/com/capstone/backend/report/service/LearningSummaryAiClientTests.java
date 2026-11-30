@@ -77,8 +77,9 @@ class LearningSummaryAiClientTests {
         names(json));
     org.junit.jupiter.api.Assertions.assertTrue(json.path("recordConsent").isBoolean()
         && json.path("recordConsent").booleanValue(), lastBody.get());
-    assertEquals(java.util.Set.of("concept", "observation"),
-        names(json.path("reviewEvidence").get(0)));
+    var evidence = json.path("reviewEvidence").get(0);
+    assertEquals(java.util.Set.of("concept"), names(evidence));
+    assertEquals("개념", evidence.path("concept").asString());
   }
 
   @Test
@@ -128,8 +129,8 @@ class LearningSummaryAiClientTests {
   }
 
   private LearningSummaryAiClient.Draft generate() {
-    return client.generate("1-1", 1L, "목표", List.of(new LearningSummaryAiClient.Evidence("개념",
-        "화면에서 '개념' 개념을 확인했습니다.")), null);
+    return client.submit(1L, "목표",
+        List.of(new LearningSummaryAiClient.Evidence("개념")), null).await();
   }
 
   private final java.util.concurrent.atomic.AtomicReference<String> lastBody =

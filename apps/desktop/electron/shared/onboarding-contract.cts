@@ -39,7 +39,7 @@ export type OnboardingApi = {
   getReadiness(): Promise<IpcResult<OnboardingReadiness>>
   saveProfile(input: { nickname: string }): Promise<IpcResult<{ nickname: string }>>
   issuePairingCode(): Promise<IpcResult<{ codeDisplay: string; expiresAt: string }>>
-  savePermissionsStep(input: { consents: RequiredConsent[]; cameraConsent: boolean }): Promise<IpcResult<{ saved: true }>>
+  savePermissionsStep(input: { consents: RequiredConsent[]; cameraConsent: boolean | null }): Promise<IpcResult<{ saved: true }>>
   saveExcludedDomains(input: { domains: string[] }): Promise<IpcResult<{ domains: string[] }>>
   getSummary(): Promise<IpcResult<OnboardingSummary>>
 }

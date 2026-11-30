@@ -8,7 +8,12 @@
 
 ## 가장 먼저 진행할 작업
 
+- 새 QA 확장 프로그램을 Chrome에 로드한 뒤, YouTube 일반 영상 A → B 전환과 설명란 펼침/접힘에서 서버로 보낸 `CHROME_DOM`을 확인한다. 현재 영상 정보만 남고 추천·댓글·이전 영상 정보가 섞이지 않아야 한다. [검증 조건](features/tab-analysis-youtube-watch-dom-ERROR.md#확인-결과-및-남은-작업)
+
+- 실제 Chrome에서 세션 조회 실패 후 같은 탭을 유지해도 분석이 재개되는지 확인한다.
+
 - [#398](https://github.com/What-a-move/FocusOn/issues/398) Chrome 제외·민감 상태 알림. BE #428 적용 환경에서 제외 사이트, 내부 페이지·권한 없음, 민감 화면, 정상 탭으로 복귀를 Chrome↔Desktop으로 확인한다.
+- [#391](https://github.com/What-a-move/FocusOn/issues/391) 같은 Chrome 메신저를 학습용 선택 전후에 열어 Desktop 보호 표시와 이탈 시간 차이를 실계정으로 확인한다.
 
 - 작업명: 팝업 시간 Desktop과 맞추기 (Issue #255, `fix/255-extension-timer-sync`)
 - 상태: `/sessions/active`의 `accumulatedAt`·`serverNow`(서버 #251)로 RUNNING이면 마지막 heartbeat 뒤 경과분을 더해 센다. 실제 서버로 Desktop 타이머와 일치 확인(2026-11-13). 남은 일 없음.
