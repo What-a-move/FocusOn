@@ -100,8 +100,8 @@ function RecentGoals({ view, onRetry }: { view: RecentView; onRetry: () => void 
       {view.items.map((item) => {
         const ended = new Date(item.endedAt ?? item.startedAt)
         return <li key={item.sessionId}><Link className="fo-recent-item" href={item.endedAt ? `/session-result/?session=${encodeURIComponent(item.sessionId)}` : '/session/'}>
-          <span className="fo-recent-day" aria-hidden="true"><b>{ended.getDate()}</b><small>{ended.getMonth() + 1}월</small></span>
-          <div><span className="fo-recent-goal">{item.goal}</span><small className="fo-recent-date">{new Intl.DateTimeFormat('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' }).format(ended)}</small></div>
+          <span className="fo-recent-day" aria-hidden="true"><small>{new Intl.DateTimeFormat('ko-KR', { weekday: 'short' }).format(ended)}</small><b>{ended.getDate()}</b></span>
+          <div><span className="fo-recent-goal">{item.goal}</span><small className="fo-recent-date">{`${ended.getMonth() + 1}월 · ${new Intl.DateTimeFormat('ko-KR', { hour: 'numeric', minute: '2-digit' }).format(ended)}`}</small></div>
           <span className="fo-recent-time">{Math.floor(item.activeMs / 60000)}분</span>
         </Link></li>
       })}

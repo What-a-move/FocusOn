@@ -74,9 +74,9 @@ a.fo-calendar-day:focus-visible, a.fo-recent-item:focus-visible { outline: 3px s
 a.fo-recent-item { color: inherit; text-decoration: none; transition: background .15s ease; }
 a.fo-recent-item:hover { background: var(--fo-field); }
 .fo-recent-item { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; align-items: center; gap: 16px; margin: 0 -12px; padding: 10px 12px; border-radius: 16px; }
-.fo-recent-day { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 52px; height: 56px; border-radius: 14px; background: var(--fo-field); line-height: 1.1; }
-.fo-recent-day b { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.fo-recent-day small { margin-top: 3px; color: var(--fo-muted); font-size: 12px; font-weight: 600; }
+.fo-recent-day { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 52px; height: 48px; border-right: 1px solid var(--fo-line); line-height: 1.1; }
+.fo-recent-day small { color: var(--fo-brand); font-size: 12px; font-weight: 700; }
+.fo-recent-day b { margin-top: 2px; font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .fo-recent-goal { display: block; overflow: hidden; font-size: 17px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
 .fo-recent-date { display: block; margin-top: 3px; color: var(--fo-muted); font-size: 14px; }
 .fo-recent-time { font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }

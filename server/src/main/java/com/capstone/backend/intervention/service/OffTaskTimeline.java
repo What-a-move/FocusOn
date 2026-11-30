@@ -75,6 +75,15 @@ public final class OffTaskTimeline {
 
   OffTaskTimeline completeEffective(long runId, Relation effective, Instant receivedAt, Instant at,
       String policyVersion, boolean trackRatio) {
+    return completeEffective(runId, effective, at, receivedAt, at, policyVersion, trackRatio);
+  }
+
+  /**
+   * 무관 판정의 딴짓 시간은 화면을 보기 시작한 시각(observedAt)부터 센다(#487). 분석이 걸린 시간도
+   * 그 화면을 보고 있었기 때문이다. 실행 구간 시작과 이미 센 이탈 구간 뒤부터 서버 시각까지만 센다.
+   */
+  OffTaskTimeline completeEffective(long runId, Relation effective, Instant observedAt,
+      Instant receivedAt, Instant at, String policyVersion, boolean trackRatio) {
     if (!Objects.equals(state.pendingRun(), runId)) {
       return this;
     }
@@ -99,8 +108,34 @@ public final class OffTaskTimeline {
     }
     long episode = state.openEpisode() == null ? state.episode() + 1 : state.openEpisode();
     var spans = new ArrayList<>(state.spans());
-    spans.add(new Span(episode, now, null));
+    // A fresh result cannot turn an earlier confirmed UNCERTAIN gap into off-task time.
+    boolean predatesHold = state.openEpisode() != null && state.completedAt() != null
+        && !Objects.equals(state.latestRun(), state.offTaskRun())
+        && observedAt.isBefore(state.completedAt());
+    Instant observedStart = predatesHold ? receivedAt : observedAt;
+    Instant start = spanStart(observedStart, now, spans);
+    spans.add(new Span(episode, start, null));
+    if (related != null) {
+      var disjoint = related.spans().stream()
+          .filter(span -> span.start().isBefore(start))
+          .map(span -> span.end().isAfter(start) ? new RelatedSpan(span.start(), start) : span)
+          .toList();
+      related = new RelatedTime(related.since(), disjoint);
+    }
     return copy(now, episode, null, runId, now, receivedAt, episode, spans, runId, related);
+  }
+
+  private Instant spanStart(Instant observedAt, Instant now, List<Span> counted) {
+    Instant start = observedAt.isAfter(now) ? now : observedAt;
+    if (start.isBefore(state.runningSince())) {
+      start = state.runningSince();
+    }
+    for (Span span : counted) {
+      if (span.end() != null && start.isBefore(span.end())) {
+        start = span.end();
+      }
+    }
+    return start;
   }
 
   /** 보호/미관찰/실행 또는 context 전이는 처리 중 여부와 무관하게 구간을 끊는다. */
@@ -138,7 +173,10 @@ public final class OffTaskTimeline {
     long repeats = state.spans().stream().map(Span::episode).distinct()
         .filter(episode -> duration(episode, left, now)
             .compareTo(Duration.ofSeconds(thresholds[1])) > 0).count();
-    boolean matches = continuous.compareTo(Duration.ofSeconds(thresholds[0])) > 0
+    int continuousComparison = continuous.compareTo(Duration.ofSeconds(thresholds[0]));
+    boolean continuousReached = POLICY_V2.equals(policyVersion)
+        ? continuousComparison >= 0 : continuousComparison > 0;
+    boolean matches = continuousReached
         || repeats >= thresholds[2]
         || (POLICY_V2.equals(policyVersion) && ratio.enabled() && matchesRatio(left, now, ratio));
     // 판단 보류로 멈춘 동안은 지금 화면이 딴짓인지 모르므로 시간은 보고하되 알림 후보는 아니다.

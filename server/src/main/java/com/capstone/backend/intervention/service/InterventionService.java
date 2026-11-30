@@ -50,7 +50,7 @@ public class InterventionService {
   private final InterventionPolicyService policy;
   private final ObjectMapper json;
 
-  /** 원본 계약의 data 배열이며 조회 부수효과로 cooldown을 시작하지 않는다. */
+  /** 원본 계약의 data 배열이다. 조회 전 평가(#487)가 후보를 만들 수 있으나 cooldown은 시작하지 않는다. */
   @Transactional
   public List<Item> list(FocusOnPrincipal principal, String rawSessionId) {
     entityManager.clear();

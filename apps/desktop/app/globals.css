@@ -92,6 +92,8 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--fo-focus); 
 }
 
 .fo-button { min-width: 120px; height: 52px; padding: 0 28px; border: 0; border-radius: 14px; font-size: 16px; font-weight: 700; cursor: pointer; transition: transform .12s, box-shadow .12s, background .2s; }
+/* 링크로 쓴 버튼도 글자를 가운데에 둔다(<a>는 <button>처럼 세로 가운데 정렬이 기본이 아니다). */
+a.fo-button { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
 .fo-button-primary { background: var(--fo-brand); color: var(--fo-on-brand); box-shadow: 0 4px 0 var(--fo-brand-edge); }
 .fo-button-ghost { border: 1.5px solid var(--fo-ghost-edge); background: var(--fo-surface); color: var(--fo-ink); box-shadow: 0 4px 0 var(--fo-ghost-edge); }
 .fo-button:not(:disabled):active { transform: translateY(4px); box-shadow: none; }

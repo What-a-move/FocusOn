@@ -4,6 +4,10 @@
 
 - 확인 대기 상태에서 연장·종료할 때 `session_target_waits`(V41)에 구간을 저장한다. 판정 집계·흐름·패턴에서 빼고 회차 요약에 `waitingIntervals`로 준다. Desktop 시간순 표시는 FE 작업이 남았다.
 
+## Issue #487 포키 알림 시간 (2026-11-30)
+
+- 딴짓 시간을 분석 요청의 `observedAt`부터 세고 연속 시간 기준에 도달하면 후보를 만든다. runner Desktop의 `GET /interventions`도 경과 시간을 평가해 다음 heartbeat를 기다리지 않는다. DB·응답 형식 변경 없음.
+
 ## Issue #437 연결 코드 남은 초 (2026-11-30)
 
 - `POST /pairing-codes` 응답에 `expiresInSeconds`를 더했다. 서버·Mac 시계 차이로 코드가 바로 사라지던 문제를 Desktop이 받은 시각 기준으로 계산해 피한다. DB 변경 없음.

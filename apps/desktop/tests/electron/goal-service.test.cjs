@@ -9,7 +9,7 @@ test('명확성 응답은 결정마다 필요한 값이 있어야 통과한다',
   assert.equal(parseClarifyResult({ ...base, decision: 'CLEAR', normalizedGoalText: 'React Query 캐싱 이해하기' }).normalizedGoalText, 'React Query 캐싱 이해하기')
   assert.equal(parseClarifyResult({ ...base, decision: 'UNKNOWN_TERM' }), null, '확인 질문이 없으면 거부')
   assert.equal(parseClarifyResult({ ...base, decision: 'MULTI_GOAL', question: '어떤 걸 할까요?', goalCandidates: ['영어 단어'] }), null, '후보가 하나뿐이면 거부')
-  assert.equal(parseClarifyResult({ ...base, decision: 'AMBIGUOUS' }), null, '추천도 질문도 없으면 거부')
+  assert.equal(parseClarifyResult({ ...base, decision: 'AMBIGUOUS' })?.decision, 'AMBIGUOUS', '추천도 질문도 없으면 화면에서 직접 정하게 넘긴다')
   assert.equal(parseClarifyResult({ ...base, decision: 'DONE' }), null)
   const ambiguous = parseClarifyResult({ ...base, decision: 'AMBIGUOUS', suggestions: ['미적분 개념 정리하기', '미적분 예제 풀기', '미적분 강의 듣기', '네 번째'], clarificationSessionId: '701' })
   assert.equal(ambiguous.suggestions.length, 3)
@@ -40,7 +40,7 @@ test('목표 요청은 POST로 보내고 빈 clarificationSessionId는 보내지
 
 test('보여 줄 수 없는 선택지를 빼고 나면 개수가 모자란 응답은 거부한다', () => {
   assert.equal(parseClarifyResult({ ...base, decision: 'MULTI_GOAL', question: '어떤 걸 할까요?', goalCandidates: ['영어 단어 외우기', ' '] }), null)
-  assert.equal(parseClarifyResult({ ...base, decision: 'AMBIGUOUS', suggestions: ['가', '미적분 예제 풀기'] }), null)
+  assert.deepEqual(parseClarifyResult({ ...base, decision: 'AMBIGUOUS', suggestions: ['가', '미적분 예제 풀기'] })?.suggestions, ['미적분 예제 풀기'])
 })
 
 test('목표 후보를 공백 없이 비교한 뒤 최대 세 개를 남긴다', () => {

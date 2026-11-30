@@ -10,7 +10,8 @@ import { pickContextId } from '../shared/observation-context'
 import { TabAnalyzer, type Tracking } from './tab-analyzer'
 
 const KEYS = { tracking: 'focuson.analysis.tracking', sequences: 'focuson.analysis.sequences', excluded: 'focuson.analysis.excludedDomains' } as const
-const EXCLUDED_TTL_MS = 5 * 60_000
+// 제외 목록을 바꾸면 1분 안에 반영되게 짧게 둔다(같은 탭 다시 확인 EXCLUDED_RECHECK_MS와 같은 주기).
+const EXCLUDED_TTL_MS = 60_000
 const DWELL_ALARM = 'focuson-dwell'
 const log = createLogger('service-worker', chromeLogStore, { echo: process.env.NODE_ENV !== 'production' })
 // 이 줄은 Worker가 새로 켜질 때마다 한 번 실행된다. 쉬다가 꺼진 뒤 다시 깨어난 시점을 남긴다.
@@ -45,7 +46,7 @@ const analyzer = new TabAnalyzer({
   },
   async activeSession() {
     const result = await getActiveSession()
-    return result.success ? result.data : null
+    return result.success ? result.data : undefined
   },
   excludedDomains,
   async hasSiteAccess(url) {

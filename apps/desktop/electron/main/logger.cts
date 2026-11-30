@@ -14,7 +14,7 @@ export type ErrorClass = 'timeout' | 'network' | 'auth' | 'rate_limit' | 'bad_re
 const ALLOWED = new Set([
   'traceId', 'sessionId', 'method', 'path', 'status', 'code', 'errorClass', 'durMs',
   'contentSource', 'guardStatus', 'relation', 'from', 'to', 'trigger', 'heldMono', 'heldWall', 'sleepSuspected',
-  'interventionType', 'channels', 'domain', 'titleLen', 'textLen', 'retry',
+  'interventionType', 'channels', 'domain', 'titleLen', 'textLen', 'retry', 'shape',
 ])
 // 원문이 될 수 있는 필드는 값 대신 글자 수만 남긴다.
 const LENGTH_ONLY: Record<string, string> = { title: 'titleLen', windowTitle: 'titleLen', pageTitle: 'titleLen', text: 'textLen' }
@@ -28,6 +28,8 @@ export function sanitize(fields: Record<string, unknown>): Record<string, unknow
   for (const [key, value] of Object.entries(fields)) {
     if (LENGTH_ONLY[key]) { if (typeof value === 'string') out[LENGTH_ONLY[key]] = value.length; continue }
     if (!ALLOWED.has(key) || value === undefined) continue
+    // shape는 형식만 담는다. 혹시 다른 글이 섞여도 출력 가능한 ASCII 400자로 자른다.
+    if (key === 'shape') { if (typeof value === 'string') out.shape = value.replace(/[^\x20-\x7E]/g, '?').slice(0, 400); continue }
     if (key === 'path' && typeof value === 'string') out.path = value.split('?')[0]
     else if (key === 'domain' && typeof value === 'string') out.domain = value.replace(/^[a-z]+:\/\//i, '').split(/[/?#]/)[0]
     else out[key] = value

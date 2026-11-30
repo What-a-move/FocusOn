@@ -128,7 +128,7 @@ export function parseClarifyResult(value: unknown): ClarifyResult | null {
   // [주의] 결정에 필요한 값이 없으면 화면에서 할 수 있는 일이 없으므로 계약 위반으로 본다.
   if (decision === 'MULTI_GOAL' && candidates.length < 2) return null
   if ((decision === 'UNKNOWN_TERM' || decision === 'MULTI_GOAL') && !question) return null
-  if (decision === 'AMBIGUOUS' && choices.length < 2 && !question) return null
+  // 범위가 넓은데 질문·추천이 비어 오면(배포 AI가 마지막 차례에 보낸 응답) 거부하지 않는다. 화면은 '질문을 모두 썼어요'로 직접 정하게 한다.
   return {
     decision,
     normalizedGoalText: normalizedGoalText as string | null,
