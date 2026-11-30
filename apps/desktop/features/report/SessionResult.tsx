@@ -283,14 +283,12 @@ function ActivityTimeline({ timeline, durationMs }: { timeline: NonNullable<Retu
       <div className="activity-axis"><span>0분</span><span>{activeTimeLabel(durationMs)}</span></div>
     </div>
     <p className="rate">최장 연속 집중 <strong>{activeTimeLabel(timeline.longestMs)}</strong></p>
-    <details className="activity-breakdown">
-      <summary>시간대별 기록</summary>
-      <ol>
-        {timeline.segments.map(({ relation, offsetMs, durationMs }) => (
-          <li key={offsetMs}>{activeTimeLabel(offsetMs)}부터 {activeTimeLabel(offsetMs + durationMs)}까지 · {ACTIVITY_LABEL[relation]}</li>
-        ))}
-      </ol>
-    </details>
+    {/* 흐름 막대(aria-hidden)의 글 버전. 화면에는 숨기고 보조기술만 읽는다. */}
+    <ol className="sr-only" aria-label="시간대별 기록">
+      {timeline.segments.map(({ relation, offsetMs, durationMs }) => (
+        <li key={offsetMs}>{activeTimeLabel(offsetMs)}부터 {activeTimeLabel(offsetMs + durationMs)}까지 · {ACTIVITY_LABEL[relation]}</li>
+      ))}
+    </ol>
   </>
 }
 
