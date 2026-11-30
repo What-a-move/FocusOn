@@ -75,14 +75,15 @@ def payload():
 
 
 @pytest.mark.parametrize("source,scores,decision,reason", [
-    ("TAB_META", (.9, .05, .05), "RELATED", "SEMANTIC_GOAL_MATCH"),
+    # Study without goal evidence (no JEV matcher here) is UNCERTAIN, never RELATED (#497).
+    ("TAB_META", (.9, .05, .05), "UNCERTAIN", "INSUFFICIENT_CONTEXT"),
     ("TAB_META", (.05, .9, .05), "UNCERTAIN", "INSUFFICIENT_CONTEXT"),
     ("APP_META", (.05, .9, .05), "UNCERTAIN", "INSUFFICIENT_CONTEXT"),
     ("CHROME_DOM", (.05, .9, .05), "UNRELATED", "SEMANTIC_GOAL_MISMATCH"),
     ("DESKTOP_APP_OCR", (.05, .9, .05), "UNRELATED", "SEMANTIC_GOAL_MISMATCH"),
     ("CHROME_DOM", (.499, .495, .006), "UNCERTAIN", "AMBIGUOUS_CONTEXT"),
     ("CHROME_DOM", (.599, .3, .101), "UNCERTAIN", "INSUFFICIENT_CONTEXT"),
-    ("CHROME_DOM", (.6, .3, .1), "RELATED", "SEMANTIC_GOAL_MATCH"),
+    ("CHROME_DOM", (.6, .3, .1), "UNCERTAIN", "INSUFFICIENT_CONTEXT"),
 ])
 def test_decision_contract(payload, source, scores, decision, reason):
     payload["request"]["contentSource"] = payload["context"]["contentSource"] = source
@@ -187,7 +188,7 @@ def test_tab_title_can_attribute_but_app_window_title_cannot(payload):
         request["contentSource"] = payload["context"]["contentSource"] = "APP_META"
         request["metadata"] = {"appName": "Preview", "windowTitle": "jwt-notes.txt"}
         app = client.post(PATH, json=payload, headers=HEADERS).json()
-        assert (app["decision"], app["matchedGoalId"], app["matchStatus"]) == ("RELATED", None, "NOT_ENOUGH")
+        assert (app["decision"], app["matchedGoalId"], app["matchStatus"]) == ("UNCERTAIN", None, None)
         assert len(model.embeddings) == embedded
         request["goalVersion"] = 2
         stale = client.post(PATH, json=payload, headers=HEADERS)
@@ -197,11 +198,11 @@ def test_tab_title_can_attribute_but_app_window_title_cannot(payload):
 
 @pytest.mark.parametrize("jev_score,diff_topic,expected", [
     # JEV rejects the subtopic even when E5 similarity is high.
-    (0.20, 0.30, (None, "NOT_ENOUGH")),
+    (0.20, 0.30, ("UNCERTAIN", None, None)),
     # JEV confirms the specific subtopic and supports attribution.
-    (0.90, 0.10, ("goal-demo", "MATCHED")),
+    (0.90, 0.10, ("RELATED", "goal-demo", "MATCHED")),
     # JEV is borderline-low -> blocked by MATCH_MIN without triggering FAR.
-    (0.45, 0.20, (None, "NOT_ENOUGH")),
+    (0.45, 0.20, ("UNCERTAIN", None, None)),
 ])
 def test_other_study_topic_blocks_attribution(payload, jev_score, diff_topic, expected):
     payload["request"]["contentPayload"]["text"] = LONG_BODY
@@ -209,7 +210,7 @@ def test_other_study_topic_blocks_attribution(payload, jev_score, diff_topic, ex
     jev = FixedJev({"goal-demo": jev_score}, different_study_topic=diff_topic)
     with TestClient(create_app(api_key=KEY, classifier_factory=lambda: model, jev_goal_matcher_factory=lambda: jev)) as client:
         result = client.post(PATH, json=payload, headers=HEADERS).json()
-    assert (result["decision"], result["matchedGoalId"], result["matchStatus"]) == ("RELATED", *expected)
+    assert (result["decision"], result["matchedGoalId"], result["matchStatus"]) == expected
 
 
 def test_task_below_match_floor_is_not_attributed(payload):
@@ -248,7 +249,7 @@ def test_analysis_accepts_saved_profiles_with_unicode_whitespace_or_duplicates(p
 
 
 @pytest.mark.parametrize("quality", [None, {"confidence": .2, "captureStatus": "LOW_CONFIDENCE"}])
-def test_ocr_preserves_study_when_match_evidence_is_insufficient(payload, quality):
+def test_ocr_without_match_evidence_is_uncertain(payload, quality):
     payload["request"]["contentSource"] = payload["context"]["contentSource"] = "DESKTOP_APP_OCR"
     payload["request"]["metadata"] = {"appName": "Preview", "windowTitle": "학습 메모"}
     payload["request"]["contentPayload"]["text"] = LONG_BODY
@@ -260,7 +261,7 @@ def test_ocr_preserves_study_when_match_evidence_is_insufficient(payload, qualit
     with TestClient(create_app(api_key=KEY, classifier_factory=lambda: model, jev_goal_matcher_factory=lambda: jev)) as client:
         result = client.post(PATH, json=payload, headers=HEADERS).json()
     assert (result["decision"], result["matchedGoalId"], result["matchStatus"]) == (
-        "RELATED", None, "NOT_ENOUGH")
+        "UNCERTAIN", None, None)
     assert bool(model.embeddings) == (quality is None)
 
 
@@ -271,7 +272,7 @@ def test_body_that_only_repeats_title_does_not_attribute_goal(payload):
     with TestClient(create_app(api_key=KEY, classifier_factory=lambda: model)) as client:
         result = client.post(PATH, json=payload, headers=HEADERS).json()
     assert (result["decision"], result["matchedGoalId"], result["matchStatus"]) == (
-        "RELATED", None, "NOT_ENOUGH")
+        "UNCERTAIN", None, None)
     assert not model.embeddings
 
 
@@ -281,7 +282,7 @@ def test_short_body_cannot_support_goal_attribution(payload):
     with TestClient(create_app(api_key=KEY, classifier_factory=lambda: model)) as client:
         result = client.post(PATH, json=payload, headers=HEADERS).json()
     assert (result["decision"], result["matchedGoalId"], result["matchStatus"]) == (
-        "RELATED", None, "NOT_ENOUGH")
+        "UNCERTAIN", None, None)
     assert not model.embeddings
 
 
@@ -358,19 +359,22 @@ def test_review_evidence_requires_matched_goal_and_observed_concept(
     )
 
 
-def test_matching_failure_keeps_activity_decision(payload):
+def test_matching_failure_is_uncertain_not_related(payload, caplog):
+    payload["request"]["contentPayload"]["text"] = LONG_BODY
     model = FixedScores()
 
     def failed_embed(*args, **kwargs):
         raise RuntimeError("private model error")
 
     model.embed = failed_embed
-    with TestClient(create_app(api_key=KEY, classifier_factory=lambda: model)) as client:
+    with TestClient(create_app(api_key=KEY, classifier_factory=lambda: model,
+                               jev_goal_matcher_factory=lambda: FixedJev())) as client:
         response = client.post(PATH, json=payload, headers=HEADERS)
     assert response.status_code == 200
     result = response.json()
-    assert (result["decision"], result["matchedGoalId"], result["matchStatus"]) == (
-        "RELATED", None, "NOT_ENOUGH")
+    assert (result["decision"], result["reasonCode"], result["matchStatus"]) == (
+        "UNCERTAIN", "ANALYSIS_UNAVAILABLE", None)
+    assert "private" not in caplog.text
 
 
 @pytest.mark.parametrize(("source", "body", "jev_score", "concept"), [
@@ -403,8 +407,8 @@ def test_jwt_study_returns_distinct_evidence_only_after_confirmed_goal_match(
         response = client.post(PATH, json=payload, headers=HEADERS)
     assert response.status_code == 200
     result = response.json()
-    assert result["decision"] == "RELATED"
-    assert result["matchStatus"] == ("MATCHED" if concept else "NOT_ENOUGH")
+    assert result["decision"] == ("RELATED" if concept else "UNCERTAIN")
+    assert result["matchStatus"] == ("MATCHED" if concept else None)
     assert result["reviewEvidence"] == ([{"conceptLabel": concept, "evidenceType": "CONCEPT"}] if concept else [])
 
 
@@ -433,7 +437,7 @@ def test_far_requires_full_body_with_independent_study_signal(payload):
         assert (far["decision"], far["matchStatus"], far["matchedGoalId"]) == ("RELATED", "FAR", None)
         payload["extractionStatus"] = "PARTIAL"
         partial = client.post(PATH, json=payload, headers=HEADERS).json()
-        assert (partial["decision"], partial["matchStatus"]) == ("RELATED", "NOT_ENOUGH")
+        assert (partial["decision"], partial["matchStatus"]) == ("UNCERTAIN", None)
 
 
 @pytest.mark.parametrize("source,extraction,title,goal,expected", [
@@ -459,8 +463,9 @@ def test_family_far_only_for_complete_body_and_different_family(payload, source,
         response = client.post(PATH, json=payload, headers=HEADERS)
 
     assert response.status_code == 200
-    assert response.json()["decision"] == "RELATED"
-    assert response.json()["matchStatus"] == expected
+    related = expected == "FAR"
+    assert response.json()["decision"] == ("RELATED" if related else "UNCERTAIN")
+    assert response.json()["matchStatus"] == (expected if related else None)
     assert response.json()["matchedGoalId"] is None
 
 
@@ -506,4 +511,4 @@ def test_family_name_only_cannot_confirm_specific_task_from_metadata(payload):
         response = client.post(PATH, json=payload, headers=HEADERS)
 
     assert response.status_code == 200
-    assert response.json()["matchStatus"] == "NOT_ENOUGH"
+    assert (response.json()["decision"], response.json()["matchStatus"]) == ("UNCERTAIN", None)

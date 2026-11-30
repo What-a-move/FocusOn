@@ -35,9 +35,9 @@ export function ExcludedAppsField({ apps, onChange }: { apps: ExcludedApp[]; onC
 
   const full = apps.length >= MAX_APPS
   return <div className="app-field">
-    <p className="field-label" id="apps-label">분석 제외 앱 <span className="tag">선택</span></p>
     <div className="app-add">
-      <button className="btn btn-ghost check-button" type="button" onClick={open}>앱 추가</button>
+      <p className="field-label" id="apps-label">분석 제외 앱 <span className="tag">선택</span></p>
+      <button className="link-button" type="button" onClick={open}>+ 앱 추가</button>
     </div>
     <p className={`hint${hint ? ' is-success' : ''}`} aria-live="polite">{hint}</p>
     {apps.length > 0 && <ul className="site-list" aria-labelledby="apps-label">

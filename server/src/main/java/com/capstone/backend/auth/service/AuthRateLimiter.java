@@ -47,6 +47,11 @@ public class AuthRateLimiter {
         5, Duration.ofMinutes(10));
   }
 
+  /** 시연 티켓 교환은 IP당 10분에 20회까지다(#508). */
+  public void checkDemoLogin(String remoteAddress) {
+    check("google:demo:" + TokenSecrets.hash(remoteAddress), 20, Duration.ofMinutes(10));
+  }
+
   /** 미인증 refresh 요청은 별도 공개 공간에서 IP별로 제한한다. */
   public void checkRefreshIp(String remoteAddress) {
     check("refresh:ip:" + TokenSecrets.hash(remoteAddress), 300, Duration.ofMinutes(10));

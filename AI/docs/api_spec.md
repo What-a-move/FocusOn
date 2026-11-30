@@ -1,5 +1,9 @@
 # AI API 계약 초안
 
+> 2026-11-30 #497: `RELATED`는 할 일 근거(`MATCHED`·`FAR`)가 있을 때만 보내고 `NOT_ENOUGH`는 보내지 않는다. 근거 부족은 `UNCERTAIN`(`INSUFFICIENT_CONTEXT`, JEV 실패는 `ANALYSIS_UNAVAILABLE`), JEV가 공부 자료가 아니라고 본 본문 화면은 `UNRELATED / SEMANTIC_GOAL_MISMATCH`다. 요청의 선택 필드 `screenType`은 `SHORT_VIDEO`만 받는다(다른 값은 422).
+>
+> 판정 로그 `ai.call.ok`(component `screen-analysis`) 필드: `traceId`, `contentSource`, `extractionStatus`, `hasBody`, `titleLen`, `textLen`, `screenType`, `modelLabel`, `modelTop1`·`modelTop1Score`, `modelTop2`·`modelTop2Score`, `modelMarginPp`, `rule`, `decision`, `reasonCode`, `matchStatus`, `matchedGoalId`, `jevState`(`OK`·`FAILED`·`NO_MATCHER`·`INPUT_NOT_MATCHABLE`), `goalE5Max`, `goalJevMax`, `jevDifferentStudy`, `jevStudyMaterial`, `modelVersion`, `durMs`. `modelTop*`는 내부 모델 점수이며 응답 `confidence`(사용자 신뢰도)가 아니다. `rule` 값: `classifier_*`(활동 분류 단계에서 끝남), `goal_matched`, `goal_far`, `goal_not_study_material`, `goal_evidence_weak`, `goal_input_not_matchable`, `goal_matcher_off`, `goal_match_failed`.
+
 > 2026-11-24 DR-030: 서버는 `request.goals`에 목표 1~3개(`goalId`, `goalText`, 선택적 `goalProfile`)와 `request.goalVersion`을 보낸다. 호환 스냅샷을 함께 보내면 첫 목표와 버전이 일치해야 한다. `RELATED` 응답의 `matchStatus`는 `MATCHED`·`FAR`·`NOT_ENOUGH`이며 일치한 목표 ID는 `matchedGoalId`에 담는다. 다른 활동 라벨은 두 필드가 null이다. DR-031부터 `APP_META`는 항상 `NOT_ENOUGH`이고, `TAB_META`·본문은 선택한 할 일이 화면 전체나 본문 조각에서 고정 공부 주제 목록의 분명히 다른 주제보다 화면을 잘 설명할 때만 `MATCHED`다.
 >
 > `reviewEvidence` (#29)는 분석 응답에 항상 배열로 포함한다. `RELATED + MATCHED`이며 성공적으로 수집한 Chrome DOM 또는 Desktop OCR 본문에서 매칭된 할 일의 개념을 확인했을 때만 `[{"conceptLabel":"React useState","evidenceType":"CONCEPT"}]`를 반환한다. 한 응답에 최대 1개, 라벨은 120자 이하다. 메타데이터만 있거나 본문에서 개념을 확인하지 못하면 `[]`다. 서버는 관측 시각과 중복 제거를 관리하며 세션 정리 입력 한도는 별도로 최대 20개다.

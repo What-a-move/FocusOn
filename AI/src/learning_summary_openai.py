@@ -49,6 +49,7 @@ GENERATION_BUDGET_SECONDS = 16.0
 # A repair needs roughly one more full model call; do not start one that cannot finish.
 MIN_REPAIR_SECONDS = 7.0
 MIN_EVIDENCE_QUOTE_CHARS = 12
+MAX_SUMMARY_INPUT_CHARS = 2400
 MAX_REPAIR_DRAFT_CHARS = 4800
 MAX_PROVIDER_RESPONSE_CHARS = 16_000
 SUMMARY_INSTRUCTIONS = """
@@ -389,33 +390,50 @@ def generate_synthetic_evidence_summary(
     return _generate_synthetic_evidence_summary(goal, evidence, client=client, model=model, trace_id=trace_id)
 
 
+def _fit_evidence_to_budget(
+    goal: str, evidence: list[DemoEvidence], *, max_chars: int = MAX_SUMMARY_INPUT_CHARS
+) -> tuple[dict[str, Any], list[DemoEvidence]] | None:
+    """Keep the longest prefix of eligible evidence whose serialized payload fits max_chars."""
+    selected: list[DemoEvidence] = []
+    entries: list[dict[str, str]] = []
+    base_payload: dict[str, Any] = {
+        "goalSnapshot": goal.strip(),
+        "reviewEvidence": entries,
+        "dataOrigin": "SYNTHETIC_DOM_FIXTURE",
+    }
+    for item in evidence:
+        entry = {
+            "id": f"e{len(entries) + 1}",
+            "pageType": item.page_type,
+            # Send the label only when it is the evidence itself. In the DOM demo the
+            # label is a page title, which the provider does not need.
+            "text": item.observation if item.observation else item.concept,
+        }
+        entries.append(entry)
+        if len(_serialize(base_payload)) > max_chars:
+            entries.pop()
+            break
+        selected.append(item)
+    if len(selected) < 2:
+        return None
+    return base_payload, selected
+
+
 def _generate_synthetic_evidence_summary(
     goal: str, evidence: list[DemoEvidence], *, client: Any, model: str | None, trace_id: str | None = None
 ) -> DemoOutcome:
-    payload = {
-        "goalSnapshot": goal.strip(),
-        "reviewEvidence": [
-            {
-                "id": f"e{index}",
-                "pageType": item.page_type,
-                # Send the label only when it is the evidence itself. In the DOM demo the
-                # label is a page title, which the provider does not need.
-                "text": item.observation if item.observation else item.concept,
-            }
-            for index, item in enumerate(evidence, 1)
-        ],
-        "dataOrigin": "SYNTHETIC_DOM_FIXTURE",
-    }
-    if len(_serialize(payload)) > 2400:
+    fitted = _fit_evidence_to_budget(goal, evidence)
+    if fitted is None:
         return DemoOutcome("FAILED", accepted_count=len(evidence), failure_codes=("INVALID_INPUT",))
+    payload, selected_evidence = fitted
     selected_model = resolve_summary_model(model)
     if client is not None:
-        return _generate_with_repair(payload, evidence, client, selected_model, trace_id)
+        return _generate_with_repair(payload, selected_evidence, client, selected_model, trace_id)
     key = configured_summary_api_key()
     if not key:
-        return DemoOutcome("FAILED", accepted_count=len(evidence), failure_codes=("KEY_MISSING",))
+        return DemoOutcome("FAILED", accepted_count=len(selected_evidence), failure_codes=("KEY_MISSING",))
     with Anthropic(api_key=key, max_retries=0, timeout=GENERATION_BUDGET_SECONDS) as owned_client:
-        return _generate_with_repair(payload, evidence, owned_client, selected_model, trace_id)
+        return _generate_with_repair(payload, selected_evidence, owned_client, selected_model, trace_id)
 
 
 def configured_summary_api_key() -> str:

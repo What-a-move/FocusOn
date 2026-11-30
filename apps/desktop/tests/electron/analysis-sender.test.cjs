@@ -3,6 +3,7 @@ const test = require('node:test')
 const os = require('node:os')
 const path = require('node:path')
 const { mkdtempSync } = require('node:fs')
+const { ScreenObserver } = require('../../dist-electron/main/screen-observer.cjs')
 const { AnalysisSender } = require('../../dist-electron/main/analysis-sender.cjs')
 const { analyzeObservation } = require('../../dist-electron/main/screen-analysis.cjs')
 
@@ -57,6 +58,39 @@ test('메신저 관측은 전경 context와 고정 ID만 보내고 OCR은 실행
     observationContextId: 'context-1', guardStatus: 'MESSENGER', metadata: { messengerId: 'TEAMS' },
   })
 })
+
+for (const windowTitle of ['YouTube 영상 설명란 수집', '로그인 API 토큰 검증']) {
+  test(`Discord 창 주제가 "${windowTitle}"이어도 OCR 없이 메신저 ID만 보낸다 (#502)`, async () => {
+    let clock = 0
+    const observedAt = new Date(meta.observedAt)
+    const observer = new ScreenObserver({
+      selfPid: 1,
+      isExcluded: () => false,
+      now: () => clock,
+      wallClock: () => observedAt,
+    })
+    const front = { bundleId: 'com.hnc.Discord', appName: 'Discord', pid: 50, windowId: 12, windowTitle }
+    assert.equal(observer.observe(front), null)
+    clock = 15_000
+    const observation = observer.observe(front)
+    assert.deepEqual(observation, {
+      observedAt: observedAt.toISOString(), guardStatus: 'MESSENGER', contentSource: 'APP_META', messengerId: 'DISCORD',
+    })
+
+    const { sender, calls } = setup([])
+    await analyzeObservation({
+      send: (sessionId, input) => sender.send(sessionId, input, 'context-1'),
+      ocr: () => assert.fail('Discord 화면을 OCR하면 안 된다'),
+      stillShowing: () => true,
+    }, '901', observation)
+
+    assert.equal(calls.length, 1)
+    assert.deepEqual({ ...calls[0].body, clientRunId: 'x' }, {
+      clientRunId: 'x', contentSource: 'APP_META', observedAt: observedAt.toISOString(), sequence: 1,
+      observationContextId: 'context-1', guardStatus: 'MESSENGER', metadata: { messengerId: 'DISCORD' },
+    })
+  })
+}
 
 test('세션이 바뀌면 sequence를 1부터 다시 센다', async () => {
   const { sender, calls } = setup([])

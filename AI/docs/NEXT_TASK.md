@@ -1,3 +1,23 @@
+## 2026-12-01 학습 정리 2,400자 선별·목표 보조 즉시 Fallback 배포 후속 (`fix/ai-summary-trim-and-question-fallback`)
+
+- 본 브랜치(`fix/ai-summary-trim-and-question-fallback`)를 `dev`에 병합해 EC2 AI 서비스에 반영한다. Backend·Frontend 계약 변경은 없다.
+
+## 2026-11-30 화면 분석 5초 응답 예산 배포 및 실측 후속 (#505, `fix/ai-analysis-5s-budget`)
+
+- **EC2 최신 dev 병합 및 AI 재배포**: `#504`·`#505`가 모두 `dev`에 병합된 뒤 EC2에 AI 서비스를 재배포하고, `GET /health`의 `commitSha`와 Stage 2 타임아웃 시 `UNCERTAIN / ANALYSIS_UNAVAILABLE` 응답 및 `#504` 통일 로그(`stage1Ms`, `stage2Ms`, `timedOut` 포함)를 확인한다.
+- **배포 서버 실 E5 CPU 지연 시간 측정**: 배포된 EC2에서 `ai.call.ok`/`ai.call.fail` 로그의 `durMs`, `stage1Ms`, `stage2Ms`, `timedOut` 분포를 수집해 실제 E5 CPU 환경에서 5초 이내 응답률과 4.2초 예산의 적정성을 확인한다.
+- **EC2 배포 트리거 확인 (인프라/배포 담당 전달 사항, `AI/` 외 경로)**: `.github/workflows/deploy-ec2.yml`의 변경 감지 경로에서 이전 배포(`fd1b806`) 시 `ai=false`로 AI 서비스가 재시작되지 않았던 원인을 점검하고, 필요 시 `deploy_ec2.sh`에서 `APP_COMMIT_SHA` 환경변수 주입 여부를 함께 검토한다.
+
+## #497 후속
+
+- Extension·Backend 담당: `screenType: SHORT_VIDEO` 전송·전달과 계약(Notion API 명세 포함) 확정. AI는 수신을 지원한다.
+- Frontend·Backend 담당: 근거가 부족한 공부 화면이 `RELATED` 대신 `UNCERTAIN`으로 오므로 관련 시간이 줄고 판단 보류 시간이 늘어난다. 화면 문구와 리포트를 실제 세션에서 확인한다.
+- AI: 관련 튜토리얼·VS Code 코드처럼 할 일과 맞는데 JEV 점수가 기준(0.55) 근처이거나 낮아 보류되는 화면을 모아 질문 문구·기준을 조정한다.
+
+## Discord 보호 후속
+
+- #502: Discord 데스크톱 사례는 메신저 보호 경로를 사용하므로 AI 모델 재현 대상에서 제외한다. 실기기 이탈 집계 확인은 Desktop·Backend QA에서 진행한다.
+
 ## 본문 근거 매칭과 기술 계열 FAR 후속
 
 - 제목만으로 작업을 확정하는 경로를 새 화면에서 검증한다. Kubernetes 사례 두 화면의 같은 기술 FAR와 Service 오매칭은 사람 검수로 확인한다.

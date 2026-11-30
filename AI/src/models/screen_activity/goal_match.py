@@ -2,18 +2,22 @@
 from __future__ import annotations
 
 import asyncio
+from collections import OrderedDict
 from dataclasses import dataclass
 import logging
 import math
 import re
+import threading
+import time
 from typing import Any, Literal, Sequence
 import unicodedata
+from weakref import WeakKeyDictionary
 
 from starlette.concurrency import run_in_threadpool
 
 from .activity import parts
 from .beta_decision import beta_decision
-from .jev_goal_matcher import GoalMatchJudge, JevGoalMatchResult
+from .jev_goal_matcher import GoalMatchJudge, JevGoalMatchResult, TypeSafeJevGoalMatcher
 from ..errors import InvalidModelResponseError, ModelConfigurationError
 from ...utils.logger import log_event
 
@@ -26,8 +30,106 @@ MIN_BODY_CHARS = 80  # below this a body cannot support a task (file name, menu,
 CHUNK_CHARS = 550
 CHUNK_OVERLAP = 100
 RIVAL_MARGIN = 0.01
+QUERY_EMBED_CACHE_MAX = 512
+MIN_STAGE_BUDGET_SECONDS = 0.05
 PREPROCESSING = PreprocessingConfig()
 MatchStatus = Literal["MATCHED", "FAR", "NOT_ENOUGH"]
+
+_QUERY_EMBED_CACHES: WeakKeyDictionary[Any, OrderedDict[str, Any]] = WeakKeyDictionary()
+_QUERY_EMBED_CACHE_LOCK = threading.Lock()
+
+
+async def _run_locked_budgeted(
+    lock: asyncio.Lock | None,
+    deadline: float | None,
+    fn,
+    *args,
+):
+    """Run synchronous E5/PyTorch work under `lock`, returning at `deadline` while
+    keeping `lock` held until the threadpool worker actually finishes."""
+    if lock is None:
+        if deadline is None:
+            return await run_in_threadpool(fn, *args)
+        remaining = deadline - time.monotonic()
+        if remaining <= MIN_STAGE_BUDGET_SECONDS:
+            raise asyncio.TimeoutError("STAGE_BUDGET_EXHAUSTED")
+        return await asyncio.wait_for(run_in_threadpool(fn, *args), timeout=remaining)
+
+    if deadline is None:
+        async with lock:
+            return await run_in_threadpool(fn, *args)
+
+    remaining = deadline - time.monotonic()
+    if remaining <= MIN_STAGE_BUDGET_SECONDS:
+        raise asyncio.TimeoutError("LOCK_BUDGET_EXHAUSTED")
+    acquired = False
+    try:
+        async with asyncio.timeout(remaining):
+            acquired = await lock.acquire()
+    except BaseException:
+        if acquired:
+            lock.release()
+        raise
+
+    async def _execute_and_release():
+        try:
+            return await run_in_threadpool(fn, *args)
+        finally:
+            lock.release()
+
+    worker_task = asyncio.create_task(_execute_and_release())
+    remaining = deadline - time.monotonic()
+    if remaining <= MIN_STAGE_BUDGET_SECONDS:
+        worker_task.add_done_callback(lambda t: t.exception() if not t.cancelled() else None)
+        raise asyncio.TimeoutError("STAGE_BUDGET_EXHAUSTED")
+    try:
+        return await asyncio.wait_for(asyncio.shield(worker_task), timeout=remaining)
+    except BaseException:
+        worker_task.add_done_callback(lambda t: t.exception() if not t.cancelled() else None)
+        raise
+
+
+def _embed_queries_cached(encoder: Any, terms: tuple[str, ...]) -> dict[str, Any]:
+    """Reuse E5 query embeddings per encoder instance with a bounded LRU cache."""
+    if not terms:
+        return {}
+    result: dict[str, Any] = {}
+    with _QUERY_EMBED_CACHE_LOCK:
+        try:
+            cache = _QUERY_EMBED_CACHES.get(encoder)
+            if cache is None:
+                cache = OrderedDict()
+                _QUERY_EMBED_CACHES[encoder] = cache
+        except TypeError:
+            cache = None
+
+        if cache is not None:
+            missing_list: list[str] = []
+            for term in terms:
+                if term in cache:
+                    cache.move_to_end(term)
+                    result[term] = cache[term]
+                else:
+                    missing_list.append(term)
+            missing = tuple(missing_list)
+        else:
+            missing = terms
+
+    if cache is None:
+        return encoder.embed(terms, role="query")
+
+    if missing:
+        computed = encoder.embed(missing, role="query")
+        with _QUERY_EMBED_CACHE_LOCK:
+            for term in missing:
+                vec = computed[term]
+                result[term] = vec
+                cache[term] = vec
+                cache.move_to_end(term)
+            while len(cache) > QUERY_EMBED_CACHE_MAX:
+                cache.popitem(last=False)
+
+    return result
 
 
 @dataclass(frozen=True, slots=True)
@@ -41,6 +143,11 @@ class MatchConfig:
     combined_match_floor: float = 0.72
     jev_far_min: float = 0.65
     rival_margin: float = RIVAL_MARGIN
+    # #497: JEV "is study material" at or below this, with no goal above the veto, is the
+    # evidence that a screen is unrelated to the goal. Real entertainment pages scored
+    # 0.01-0.08 and real study pages 0.36-1.0; a short video only needs a weaker signal.
+    not_study_max: float = 0.20
+    short_video_not_study_max: float = 0.50
 
 
 DEFAULT_MATCH_CONFIG = MatchConfig()
@@ -283,7 +390,9 @@ class PreparedMatchInput:
     terms_by_goal: dict[str, tuple[str, ...]]
 
 
-def prepare_match_input(content, payload: dict[str, Any], goals: Sequence[Any]) -> PreparedMatchInput | None:
+def prepare_match_input(
+    content, payload: dict[str, Any], goals: Sequence[Any], *, min_body_chars: int = MIN_BODY_CHARS,
+) -> PreparedMatchInput | None:
     """Validate preconditions and normalize title/body before invoking E5 or JEV."""
     if content.content_source is ContentSource.APP_META:
         return None
@@ -297,7 +406,7 @@ def prepare_match_input(content, payload: dict[str, Any], goals: Sequence[Any]) 
     title, text = parts(payload)
     if not metadata_only:
         body = text.removeprefix(title).strip()
-        if len(body) < MIN_BODY_CHARS:
+        if len(body) < min_body_chars:
             return None
     if not text:
         return None
@@ -315,15 +424,11 @@ def prepare_match_input(content, payload: dict[str, Any], goals: Sequence[Any]) 
     )
 
 
-def compute_e5_signals(
-    classifier,
-    prepared: PreparedMatchInput,
-    extraction_status: ExtractionStatus,
-) -> tuple[dict[str, float], bool]:
-    """Compute per-goal max E5 cosine across views and body-only STUDY signal."""
+def compute_e5_scores(classifier, prepared: PreparedMatchInput) -> dict[str, float]:
+    """Compute per-goal max E5 cosine across views with cached query embeddings."""
     encoder = classifier.encoder
     all_terms = tuple(dict.fromkeys(term for terms in prepared.terms_by_goal.values() for term in terms))
-    queries = encoder.embed(all_terms, role="query")
+    queries = _embed_queries_cached(encoder, all_terms)
     body_chunks = () if prepared.metadata_only else split_text(prepared.body, CHUNK_CHARS, CHUNK_OVERLAP, False)
     view_texts = [prepared.title] if prepared.metadata_only else [prepared.text, *body_chunks]
     views = encoder.embed([item for item in view_texts if item])
@@ -338,17 +443,61 @@ def compute_e5_signals(
                 if math.isfinite(score) and score > best_cosine:
                     best_cosine = score
         e5_scores[goal_id] = best_cosine if math.isfinite(best_cosine) else -math.inf
+    return e5_scores
 
-    is_study = False
-    if not prepared.metadata_only and extraction_status is ExtractionStatus.SUCCESS:
-        body_payload = {
-            "contentSource": prepared.payload["contentSource"],
-            "contentPayload": {"text": prepared.body},
-        }
-        prediction = classifier.predict([body_payload])[0]
-        is_study = beta_decision(body_payload, prediction, "SUCCESS")["label"] == "STUDY"
 
+def _check_body_is_study(
+    classifier,
+    prepared: PreparedMatchInput,
+    extraction_status: ExtractionStatus,
+) -> bool:
+    if prepared.metadata_only or extraction_status is not ExtractionStatus.SUCCESS:
+        return False
+    body_payload = {
+        "contentSource": prepared.payload["contentSource"],
+        "contentPayload": {"text": prepared.body},
+    }
+    prediction = classifier.predict([body_payload])[0]
+    return beta_decision(body_payload, prediction, "SUCCESS")["label"] == "STUDY"
+
+
+def compute_e5_signals(
+    classifier,
+    prepared: PreparedMatchInput,
+    extraction_status: ExtractionStatus,
+) -> tuple[dict[str, float], bool]:
+    """Compute per-goal max E5 cosine across views and body-only STUDY signal."""
+    e5_scores = compute_e5_scores(classifier, prepared)
+    is_study = _check_body_is_study(classifier, prepared, extraction_status)
     return e5_scores, is_study
+
+
+def _needs_body_study_check(
+    e5_scores: dict[str, float],
+    jev_result: JevGoalMatchResult | None,
+    goals: Sequence[Any],
+    *,
+    metadata_only: bool,
+    extraction_status: ExtractionStatus,
+    config: MatchConfig,
+) -> bool:
+    """Only reclassify body alone when JEV indicates a FAR study screen."""
+    if (
+        jev_result is None
+        or metadata_only
+        or extraction_status is not ExtractionStatus.SUCCESS
+        or not math.isfinite(jev_result.different_study_topic)
+        or jev_result.different_study_topic < config.jev_far_min
+    ):
+        return False
+    max_jev = 0.0
+    for goal in goals:
+        e5_raw = e5_scores.get(goal.goal_id, -math.inf)
+        jev_score = jev_result.goal_scores.get(goal.goal_id, 0.0)
+        if not math.isfinite(e5_raw) or not math.isfinite(jev_score):
+            return False
+        max_jev = max(max_jev, jev_score)
+    return max_jev < config.jev_match_min
 
 
 def decide_goal_match(
@@ -401,7 +550,48 @@ def decide_goal_match(
     return None, "NOT_ENOUGH"
 
 
-async def match_goal_async(
+JevState = Literal["OK", "FAILED", "NO_MATCHER", "INPUT_NOT_MATCHABLE"]
+
+
+@dataclass(frozen=True, slots=True)
+class GoalMatchOutcome:
+    """Goal attribution plus the numeric evidence behind it (no screen or goal text)."""
+
+    goal_id: str | None
+    status: MatchStatus
+    jev_state: JevState
+    metadata_only: bool = False
+    e5_max: float | None = None
+    jev_max: float | None = None
+    different_study: float | None = None
+    study_material: float | None = None
+    not_study: bool = False
+
+
+def _finite(value: float | None) -> float | None:
+    return value if value is not None and math.isfinite(value) else None
+
+
+def not_study_evidence(
+    jev_result: JevGoalMatchResult,
+    status: MatchStatus,
+    *,
+    metadata_only: bool,
+    short_video: bool = False,
+    config: MatchConfig = DEFAULT_MATCH_CONFIG,
+) -> bool:
+    """True only when JEV says the screen is not study material and matches no goal."""
+    study = jev_result.study_material
+    if metadata_only or status == "MATCHED" or not math.isfinite(study):
+        return False
+    scores = list(jev_result.goal_scores.values())
+    if not scores or any(not math.isfinite(score) for score in scores):
+        return False
+    limit = config.short_video_not_study_max if short_video else config.not_study_max
+    return max(scores) < config.jev_veto_threshold and study <= limit
+
+
+async def evaluate_goal_match_async(
     classifier,
     content,
     payload: dict[str, Any],
@@ -411,27 +601,62 @@ async def match_goal_async(
     activity_lock: asyncio.Lock | None = None,
     config: MatchConfig = DEFAULT_MATCH_CONFIG,
     trace_id: str | None = None,
-) -> tuple[str | None, MatchStatus]:
-    """Run local E5 scoring and external JEV judgment in parallel."""
-    prepared = prepare_match_input(content, payload, goals)
-    if prepared is None or jev_matcher is None:
-        return None, "NOT_ENOUGH"
+    short_video: bool = False,
+    budget_seconds: float | None = None,
+    timings: dict[str, Any] | None = None,
+) -> GoalMatchOutcome:
+    """Run local E5 scoring and external JEV judgment in parallel within an optional budget."""
+    # A short video page is mostly its title, so its body may be shorter than a document's.
+    prepared = prepare_match_input(content, payload, goals, min_body_chars=1 if short_video else MIN_BODY_CHARS)
+    if prepared is None:
+        return GoalMatchOutcome(None, "NOT_ENOUGH", "INPUT_NOT_MATCHABLE")
+    if jev_matcher is None:
+        return GoalMatchOutcome(None, "NOT_ENOUGH", "NO_MATCHER", metadata_only=prepared.metadata_only)
 
-    async def _run_e5() -> tuple[dict[str, float], bool]:
-        if activity_lock is not None:
-            async with activity_lock:
-                return await run_in_threadpool(compute_e5_signals, classifier, prepared, content.extraction_status)
-        return await run_in_threadpool(compute_e5_signals, classifier, prepared, content.extraction_status)
+    deadline = None if budget_seconds is None else (time.monotonic() + max(0.0, budget_seconds))
+    if deadline is not None and (deadline - time.monotonic()) <= 0.1:
+        if timings is not None:
+            timings["timedOut"] = True
+        return GoalMatchOutcome(None, "NOT_ENOUGH", "FAILED", metadata_only=prepared.metadata_only)
+
+    def _remaining() -> float | None:
+        return None if deadline is None else deadline - time.monotonic()
+
+    async def _run_e5() -> dict[str, float] | None:
+        try:
+            return await _run_locked_budgeted(activity_lock, deadline, compute_e5_scores, classifier, prepared)
+        except (TimeoutError, asyncio.TimeoutError):
+            if timings is not None:
+                timings["timedOut"] = True
+            log_event(logger, "request.fail", level=logging.WARNING, error_code="ANALYSIS_TIMEOUT", traceId=trace_id)
+            return None
 
     async def _run_jev() -> JevGoalMatchResult | None:
         try:
-            return await jev_matcher.judge(
-                title=prepared.title,
-                body=prepared.body,
-                content_source=content.content_source.value,
-                goals=goals,
-            )
+            rem = _remaining()
+            if rem is not None and rem <= MIN_STAGE_BUDGET_SECONDS:
+                raise asyncio.TimeoutError("JEV_BUDGET_EXHAUSTED")
+            kwargs: dict[str, Any] = {
+                "title": prepared.title,
+                "body": prepared.body,
+                "content_source": content.content_source.value,
+                "goals": goals,
+            }
+            if rem is not None and isinstance(jev_matcher, TypeSafeJevGoalMatcher):
+                kwargs["budget_seconds"] = rem
+            coro = jev_matcher.judge(**kwargs)
+            return await (asyncio.wait_for(coro, timeout=rem) if rem is not None else coro)
+        except (TimeoutError, asyncio.TimeoutError):
+            if timings is not None:
+                timings["timedOut"] = True
+            log_event(logger, "request.fail", level=logging.WARNING, error_code="ANALYSIS_TIMEOUT", traceId=trace_id)
+            return None
         except Exception as exc:
+            if getattr(exc, "timed_out", False):
+                if timings is not None:
+                    timings["timedOut"] = True
+                log_event(logger, "request.fail", level=logging.WARNING, error_code="ANALYSIS_TIMEOUT", traceId=trace_id)
+                return None
             # The fallback is a normal NOT_ENOUGH response, so log here or a broken JEV
             # integration looks identical to insufficient screen evidence.
             code = (
@@ -443,8 +668,59 @@ async def match_goal_async(
             log_event(logger, "request.fail", level=logging.WARNING, error_code=code, traceId=trace_id)
             return None
 
-    (e5_scores, is_study), jev_result = await asyncio.gather(_run_e5(), _run_jev())
-    return decide_goal_match(
+    e5_scores, jev_result = await asyncio.gather(_run_e5(), _run_jev())
+    e5_values = [value for value in (e5_scores or {}).values() if math.isfinite(value)]
+    jev_values = (
+        [value for value in jev_result.goal_scores.values() if math.isfinite(value)]
+        if jev_result is not None
+        else []
+    )
+    if e5_scores is None or jev_result is None:
+        return GoalMatchOutcome(
+            None,
+            "NOT_ENOUGH",
+            "FAILED",
+            metadata_only=prepared.metadata_only,
+            e5_max=max(e5_values, default=None),
+            jev_max=max(jev_values, default=None),
+            different_study=_finite(jev_result.different_study_topic) if jev_result is not None else None,
+            study_material=_finite(jev_result.study_material) if jev_result is not None else None,
+        )
+
+    is_study = False
+    if _needs_body_study_check(
+        e5_scores,
+        jev_result,
+        goals,
+        metadata_only=prepared.metadata_only,
+        extraction_status=content.extraction_status,
+        config=config,
+    ):
+        try:
+            is_study = await _run_locked_budgeted(
+                activity_lock,
+                deadline,
+                _check_body_is_study,
+                classifier,
+                prepared,
+                content.extraction_status,
+            )
+        except (TimeoutError, asyncio.TimeoutError):
+            if timings is not None:
+                timings["timedOut"] = True
+            log_event(logger, "request.fail", level=logging.WARNING, error_code="ANALYSIS_TIMEOUT", traceId=trace_id)
+            return GoalMatchOutcome(
+                None,
+                "NOT_ENOUGH",
+                "FAILED",
+                metadata_only=prepared.metadata_only,
+                e5_max=max(e5_values, default=None),
+                jev_max=max(jev_values, default=None),
+                different_study=_finite(jev_result.different_study_topic),
+                study_material=_finite(jev_result.study_material),
+            )
+
+    goal_id, status = decide_goal_match(
         e5_scores,
         jev_result,
         goals,
@@ -453,6 +729,47 @@ async def match_goal_async(
         is_study=is_study,
         config=config,
     )
+    return GoalMatchOutcome(
+        goal_id,
+        status,
+        "OK",
+        metadata_only=prepared.metadata_only,
+        e5_max=max(e5_values, default=None),
+        jev_max=max(jev_values, default=None),
+        different_study=_finite(jev_result.different_study_topic),
+        study_material=_finite(jev_result.study_material),
+        not_study=not_study_evidence(jev_result, status, metadata_only=prepared.metadata_only,
+                                     short_video=short_video, config=config),
+    )
+
+
+async def match_goal_async(
+    classifier,
+    content,
+    payload: dict[str, Any],
+    goals: Sequence[Any],
+    *,
+    jev_matcher: GoalMatchJudge | None = None,
+    activity_lock: asyncio.Lock | None = None,
+    config: MatchConfig = DEFAULT_MATCH_CONFIG,
+    trace_id: str | None = None,
+    budget_seconds: float | None = None,
+    timings: dict[str, Any] | None = None,
+) -> tuple[str | None, MatchStatus]:
+    """Goal attribution only, for callers that do not need the evidence."""
+    outcome = await evaluate_goal_match_async(
+        classifier,
+        content,
+        payload,
+        goals,
+        jev_matcher=jev_matcher,
+        activity_lock=activity_lock,
+        config=config,
+        trace_id=trace_id,
+        budget_seconds=budget_seconds,
+        timings=timings,
+    )
+    return outcome.goal_id, outcome.status
 
 
 def match_goal(

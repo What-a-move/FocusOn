@@ -79,6 +79,7 @@ Heartbeat에는 `Authorization`, `X-Device-Id`, `X-Trace-Id`만 사용한다. `I
 
 ```text
 POST   /api/v1/auth/google/exchange
+POST   /api/v1/auth/demo/exchange
 POST   /api/v1/auth/refresh
 POST   /api/v1/auth/logout
 GET    /api/v1/auth/me
@@ -92,6 +93,12 @@ DELETE /api/v1/extension-pairings/{extensionDeviceId}
 `POST /api/v1/pairing-codes`(Desktop) 201 응답은 `{ pairingCodeId, codeDisplay, expiresAt, maxAttempts, expiresInSeconds }`다. `expiresInSeconds`(#437)는 서버 시각 기준 남은 초(발급 시 300)다. Desktop은 Mac 시계와 서버 시계가 달라도 **요청을 보낸 시점의 단조 시계(monotonic) + expiresInSeconds**로 만료를 계산한다. 응답 지연만큼 서버보다 먼저 만료로 보이므로 만료된 코드를 유효로 표시하지 않는다. `expiresAt`은 유지한다.
 
 `POST /api/v1/auth/google/exchange` 요청에는 `authorizationCode`, `codeVerifier`, `state`, `redirectUri`, `device`를 포함한다. `redirectUri`는 Desktop Main이 Google 인증 요청에 사용한 `http://127.0.0.1:<임시 포트>` 주소 그대로다. Main이 callback의 `state` 일치를 먼저 확인한다. Backend는 `redirectUri`의 scheme·host·port·경로를 엄격히 검증한 뒤 서버 설정의 Desktop Google Client ID, code, verifier, 동일한 `redirectUri`로 Google token endpoint에 요청하고 Google ID token을 검증한다. Backend가 사전에 `state`를 저장하지 않았다면 요청에 포함된 값만으로 일치 여부를 검증했다고 간주하지 않는다. [Notion API 정본](https://app.notion.com/p/00f3391cae454614bf51bffbe995f0dc)
+
+### 행사 시연 로그인 (2026-12-01, #508)
+
+- `POST /auth/demo/exchange`(Bearer 없음)의 요청은 `{ ticket, device: { installationId, deviceName, platform: "MACOS" } }`다. 성공은 201이며 응답은 Google 교환과 같다(`accessToken`, `refreshToken`, `accessTokenExpiresAt`, `user`, `device`, `onboardingStatus`). 이후 갱신·로그아웃·페어링은 기존 API를 그대로 쓴다.
+- `ticket`은 서버 운영자가 행사 계정에 발급한 32~128자(`A-Z a-z 0-9 _ -`) 값이고 **한 번만** 쓸 수 있으며 만료가 있다. 틀림·만료·사용됨·삭제 계정·서버에서 꺼짐은 모두 401 `AUTH_RELOGIN_REQUIRED`다. 형식 오류는 400, IP당 10분 20회를 넘으면 429다. 기기 한도 초과(409)처럼 발급에 실패하면 티켓은 남는다. 응답을 받지 못했으면 새 티켓을 쓴다.
+- 서버 설정 `FOCUSON_DEMO_LOGIN_ENABLED`(기본 `false`)가 켜진 동안에만 동작한다. 동의·온보딩은 계정에 미리 넣지 않으므로 부스에서 기존 흐름으로 진행한다. 티켓은 파일·로그에 남기지 않고 행사 뒤 기능을 끈다.
 
 ### 기기 해제 (2026-11-18, #274)
 
@@ -442,7 +449,8 @@ GET /api/v1/learning-summaries?cursor=&limit=
 - 원본 화면과 카메라 영상은 기본 저장하지 않는다.
 - `confidence < 0.6`인 관련성 결과는 `UNCERTAIN`으로 정규화한다. 2026-11-03 AI 계약의 베타 예외로 내부 AI 응답의 `promptVersion`이 `-uncalibrated`로 끝나고 `confidence: null`인 후보 판정만 수치 기준에서 제외한다. 버전을 이력에 남기며 confidence를 임의로 만들지 않는다. metadata만 근거인 UNRELATED는 이 예외에서도 이탈 시간에 포함하지 않는다.
 - AI 장애·시간 초과는 HTTP 오류가 아니라 `relation: UNCERTAIN`, `confidence: null`, `reasonCode: ANALYSIS_UNAVAILABLE`로 응답한다. 베타까지 AI가 준비되지 않으면 서버가 임시 규칙 판정으로 대신할 수 있으며, 응답 형식·`reasonCode` 허용 목록·세션 고정 `policyVersion`은 같게 유지한다(2026-11-02 확정).
-- `matchStatus`(2026-11-23 #319, DR-030): 확정 `RELATED`(`analysisStatus: COMPLETED`)일 때 할 일과 맞는 정도 `MATCHED` / `FAR` / `NOT_ENOUGH`, 그 밖은 `null`이다. POST 응답과 GET 이력 항목에 함께 담긴다. AI가 값을 보내지 않거나 허용 밖 값이면 판정은 유지하고 `null`로 둔다. 서버는 `analysis_runs.match_status`에 저장한다.
+- `matchStatus`(2026-11-23 #319, DR-030): 확정 `RELATED`(`analysisStatus: COMPLETED`)일 때 할 일과 맞는 정도 `MATCHED` / `FAR` / `NOT_ENOUGH`, 그 밖은 `null`이다. #497부터 AI는 할 일 근거가 있을 때만 `RELATED`를 보낸다(`MATCHED` 또는 다른 공부 주제 `FAR`). 공부처럼 보여도 할 일과 맞는 근거가 부족하면 `UNCERTAIN`, 공부 자료가 아니고 할 일과도 맞지 않는다는 근거가 있으면 `UNRELATED`로 보낸다. 따라서 AI 응답에는 `RELATED + NOT_ENOUGH`가 없다(서버가 할 일 ID를 확인하지 못해 낮추는 경우만 남는다). POST 응답과 GET 이력 항목에 함께 담긴다. AI가 값을 보내지 않거나 허용 밖 값이면 판정은 유지하고 `null`로 둔다. 서버는 `analysis_runs.match_status`에 저장한다.
+- `screenType`(#497, 제안·협의 중): Server→AI 분석 요청의 선택 필드로 `SHORT_VIDEO`만 허용한다. Extension이 전체 URL 대신 화면 유형만 보내고 Server가 그대로 전달하는 방식을 제안했다. AI는 수신을 먼저 지원하며, 값이 없어도 동작한다. 쇼츠라는 이유만으로 `UNRELATED`가 되지 않고, 할 일과 맞으면 `RELATED`다. Extension 전송·Server 전달과 Notion 명세 반영은 담당자 확인 후 확정한다.
 - `offTaskCategory`(2026-11-28 #381, 재설계 B): 최종 `relation`이 `UNRELATED`일 때만 `VIDEO` / `SNS` / `COMMUNITY` / `SHOPPING` / `GAME` / `MESSENGER` / `NEWS` / `OTHER` 중 하나, 그 밖은 `null`이다. 서버가 요청의 `urlHost`(가장 구체적인 상위 도메인부터)·`appName`을 고정 목록과 맞춰 정하고 목록에 없으면 `OTHER`다. AI는 관여하지 않는다. `analysis_runs.off_task_category`에 카테고리만 저장하며 host·앱 이름은 저장하지 않는다. POST 응답과 GET 이력 항목에 함께 담긴다.
 - 정책 `v2`(2026-11-21 #296, 새 세션 기본값)에서 `UNCERTAIN`(분석 장애 `ANALYSIS_UNAVAILABLE`, 앱 이름·탭 제목만 보고 낮춘 무관 판정 포함) 시간은 이탈 시간에 합산하지 않고, 현재 연속 이탈 구간을 끊지도 않는다. 구간은 멈췄다가 다음 `UNRELATED`에서 이어서 센다. 멈춘 동안에는 새 개입을 만들지 않고, 보류 전에 만든 아직 표시되지 않은 개입은 만료한다. `RELATED`는 구간을 끊는다. v2 연속 조건은 아래 표의 시간에 도달하면 충족하고, 반복 조건은 v1과 같다.
 - 정책 `v1`(기존 진행 중 세션)에서 `UNCERTAIN` 시간은 이탈 시간에 합산하지 않고 현재 연속 이탈 구간을 끊는다. 이전의 30초 보류·이어붙이기 규칙은 새 세션에 사용하지 않는다. `EXCLUDED`·`PRIVACY_BLOCKED`·미관찰 시간도 연속 이탈을 이어붙일 근거가 아니다.
@@ -520,6 +528,7 @@ GET /api/v1/learning-summaries?cursor=&limit=
 | 대상 | 기준 | 제한 |
 | --- | --- | --- |
 | Google 로그인 교환 | IP + installationId | 10분당 5회 |
+| 시연 티켓 교환 | IP | 10분당 20회 |
 | Refresh Token 갱신 | IP 보호 + 유효 token의 userId/deviceId | IP 10분당 300회 + 갱신 전용 분당 60회 |
 | 연결 코드 발급 | userId + Desktop deviceId | 10분당 3회 |
 | 연결 코드 입력 | IP + Extension installationId | 10분당 10회 |
