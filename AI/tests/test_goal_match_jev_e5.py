@@ -461,7 +461,9 @@ def test_screen_transfer_switch_is_independent_of_the_typesafe_key(monkeypatch, 
         asyncio.run(matcher.aclose())
 
 
-def test_screen_transfer_is_off_by_default():
+def test_screen_transfer_is_on_by_default_and_can_be_turned_off(monkeypatch):
     from AI.src.config import Settings
 
+    assert Settings(_env_file=None).screen_jev_transfer_enabled is True
+    monkeypatch.setenv("SCREEN_JEV_TRANSFER_ENABLED", "false")
     assert Settings(_env_file=None).screen_jev_transfer_enabled is False
