@@ -128,8 +128,8 @@ class LearningSummaryAiClientTests {
   }
 
   private LearningSummaryAiClient.Draft generate() {
-    return client.generate("1-1", 1L, "목표", List.of(new LearningSummaryAiClient.Evidence("개념",
-        "화면에서 '개념' 개념을 확인했습니다.")), null);
+    return client.submit(1L, "목표", List.of(new LearningSummaryAiClient.Evidence("개념",
+        "화면에서 '개념' 개념을 확인했습니다.")), null).await();
   }
 
   private final java.util.concurrent.atomic.AtomicReference<String> lastBody =
