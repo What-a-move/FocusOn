@@ -21,6 +21,9 @@
 - [#461](https://github.com/What-a-move/FocusOn/issues/461) 실제 계정에서 화면 분석만 철회하고 재동의한다. 이용약관·개인정보 동의와 카메라 설정이 유지되는지 확인한다.
 
 - [#391 QA 후속] 실제 계정의 분석 제외 사이트에서 파비콘과 아이콘 없는 사이트의 첫 글자 대체를 확인한다.
+- [#395](https://github.com/What-a-move/FocusOn/issues/395) 미리 알림 실기기 QA. 유효한 첫 이탈 기록 3건 이상인 계정으로 예정 시각, 끄기, 일시정지·재개, 알림 클릭과 동일 회차 중복 방지를 확인한다. [결과](features/pre-distraction-reminder-REPORT.md)
+
+- [#391](https://github.com/What-a-move/FocusOn/issues/391) 실기기 QA. 집중 중 교체, 목표 저장·달성·연속 기록 표시, 종료 회고, 달성 포키 표시, 온보딩과 설정의 메신저 선택을 실제 계정으로 확인한다. [결과](features/desktop-session-redesign-REPORT.md)
 
 - [#391](https://github.com/What-a-move/FocusOn/issues/391) 실기기 QA. 집중 중 교체, 목표 저장·달성·연속 기록 표시, 종료 회고, 달성 포키 표시, 온보딩과 설정의 메신저 선택을 실제 계정으로 확인한다. [결과](features/desktop-session-redesign-REPORT.md)
 - [#391 QA 후속] 같은 메신저를 학습용으로 선택한 회차와 해제한 회차에서 보호 표시, 카메라 중지, 이탈 시간 차이를 확인한다. Chrome 확장에서도 같은 흐름을 확인한다.
