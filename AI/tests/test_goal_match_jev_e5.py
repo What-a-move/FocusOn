@@ -467,3 +467,70 @@ def test_screen_transfer_is_on_by_default_and_can_be_turned_off(monkeypatch):
     assert Settings(_env_file=None).screen_jev_transfer_enabled is True
     monkeypatch.setenv("SCREEN_JEV_TRANSFER_ENABLED", "false")
     assert Settings(_env_file=None).screen_jev_transfer_enabled is False
+
+
+def test_review_concept_matches_korean_goals_against_english_docs_without_false_positives():
+    from AI.src.models.screen_activity.goal_match import review_concept
+
+    classifier = FakeClassifier({})
+
+    # 1. Korean + English goal on English React documentation
+    goal_react = _goal("g1", "리액트 useEffect 의존성 배열 정리하기")
+    en_react_body = (
+        "In React, the useEffect dependency array tells the runtime when to re-run the effect. "
+        "Every reactive value referenced inside the effect should appear in the dependency list."
+    )
+    assert review_concept(
+        classifier,
+        _content(text=en_react_body, page_title="Synchronizing with Effects"),
+        {"contentSource": "CHROME_DOM", "metadata": {"pageTitle": "Synchronizing with Effects"}, "contentPayload": {"text": en_react_body}},
+        goal_react,
+    ) == "리액트 useEffect 의존성 배열"
+
+    # 2. React Query cache invalidation on English docs
+    goal_rq = _goal("g2", "React Query 캐시 무효화")
+    en_rq_body = (
+        "React Query provides cache invalidation helpers so stale queries refetch automatically "
+        "after a mutation completes successfully in the client application."
+    )
+    assert review_concept(
+        classifier,
+        _content(text=en_rq_body, page_title="Query Invalidation"),
+        {"contentSource": "CHROME_DOM", "metadata": {"pageTitle": "Query Invalidation"}, "contentPayload": {"text": en_rq_body}},
+        goal_rq,
+    ) == "React Query 캐시 무효화"
+
+    # 3. JWT authentication on English docs
+    goal_jwt = _goal("g3", "JWT 인증 구현")
+    en_jwt_body = (
+        "Stateless JWT authentication verifies the cryptographic signature and expiration claim "
+        "on each incoming API request before granting access to protected routes."
+    )
+    assert review_concept(
+        classifier,
+        _content(text=en_jwt_body, page_title="JWT Auth"),
+        {"contentSource": "CHROME_DOM", "metadata": {"pageTitle": "JWT Auth"}, "contentPayload": {"text": en_jwt_body}},
+        goal_jwt,
+    ) == "JWT 인증"
+
+    # 4. Negative: must NOT match when a core token (useState) is missing
+    goal_state = _goal("g4", "React useState 사용법")
+    assert review_concept(
+        classifier,
+        _content(text=en_react_body, page_title="Synchronizing with Effects"),
+        {"contentSource": "CHROME_DOM", "metadata": {"pageTitle": "Synchronizing with Effects"}, "contentPayload": {"text": en_react_body}},
+        goal_state,
+    ) is None
+
+    # 5. Negative: must NOT match partial PostgreSQL hash index against B-Tree composite index
+    goal_pg = _goal("g5", "PostgreSQL B-Tree 복합 인덱스")
+    en_pg_hash = (
+        "PostgreSQL hash indexes only handle simple equality comparisons and do not support "
+        "range queries or multi-column ordering across table columns."
+    )
+    assert review_concept(
+        classifier,
+        _content(text=en_pg_hash, page_title="Index Types"),
+        {"contentSource": "CHROME_DOM", "metadata": {"pageTitle": "Index Types"}, "contentPayload": {"text": en_pg_hash}},
+        goal_pg,
+    ) is None
