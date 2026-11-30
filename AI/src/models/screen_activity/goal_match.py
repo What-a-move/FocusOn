@@ -66,13 +66,108 @@ def _clean_body_payload(payload: dict[str, Any], content) -> dict[str, Any]:
 
 
 _CONCEPT_STOPWORDS = frozenset({
-    "공부", "학습", "실습", "이해", "연습", "구현", "정리", "사용", "사용법", "활용", "방법",
-    "기초", "기본", "원리", "개념", "작성", "비교", "분석", "테스트", "예제", "만들기",
-    "하기", "알아보기", "파악", "설정", "관리", "모듈", "코드", "문서", "자료",
+    "공부", "공부하기", "학습", "학습하기", "실습", "실습하기", "이해", "이해하기",
+    "연습", "연습하기", "구현", "구현하기", "정리", "정리하기", "사용", "사용법", "사용하기",
+    "활용", "활용하기", "방법", "기초", "기본", "원리", "개념", "작성", "작성하기",
+    "비교", "비교하기", "분석", "분석하기", "테스트", "예제", "만들기", "익히기",
+    "살펴보기", "풀기", "하기", "알아보기", "파악", "설정", "설정하기", "관리", "모듈",
+    "코드", "문서", "자료",
     "study", "learn", "learning", "using", "use", "guide", "tutorial", "basics",
 })
 _TRAILING_PARTICLE = re.compile(r"(?:은|는|이|가|을|를|의|에|에서|로|으로|와|과|도)$")
 _PARTICLE_MATCH_SUFFIX = r"(?:은|는|이|가|을|를|의|에|에서|로|으로|와|과|도)?"
+
+# Korean concept terms mapped to English equivalents for English documentation matching.
+_BILINGUAL_TERM_ALIASES: dict[str, re.Pattern[str]] = {
+    name: re.compile(pattern, re.IGNORECASE)
+    for name, pattern in (
+        ("인증", r"\b(?:authenticat(?:e|es|ed|ing|ion)|auth)\b"),
+        ("인가", r"\bauthoriz(?:e|es|ed|ing|ation)\b"),
+        ("캐시", r"\bcach(?:e|es|ed|ing)\b"),
+        ("캐싱", r"\bcach(?:e|es|ed|ing)\b"),
+        ("무효화", r"\binvalidat(?:e|es|ed|ing|ion)"),
+        ("의존성", r"\bdependenc(?:y|ies)\b"),
+        ("배열", r"\barrays?\b"),
+        ("상태", r"\bstates?\b"),
+        ("라우팅", r"\brout(?:e|es|ing)\b"),
+        ("미들웨어", r"\bmiddleware\b"),
+        ("집계", r"\baggregat(?:e|es|ed|ing|ion)\b"),
+        ("파이프라인", r"\bpipelines?\b"),
+        ("페이지네이션", r"\bpaginat(?:e|es|ing|ion)\b"),
+        ("페이징", r"\bpag(?:ing|ination)\b"),
+        ("마이그레이션", r"\bmigrat(?:e|es|ed|ing|ion)\b"),
+        ("배포", r"\bdeploy(?:s|ed|ment|ing)?\b"),
+        ("어텐션", r"\battention\b"),
+        ("멀티헤드", r"\bmulti[- ]?head\b"),
+        ("인덱스", r"\bindex(?:es|ing)?\b"),
+        ("인덱싱", r"\bindex(?:es|ing)?\b"),
+        ("복합", r"\b(?:composite|compound)\b"),
+        ("파인튜닝", r"\bfine[- ]?tun(?:e|ed|ing)\b"),
+        ("하이브리드", r"\bhybrid\b"),
+        ("검색", r"\b(?:search(?:ing)?|retriev(?:e|al))\b"),
+        ("역전파", r"\bbackpropagat(?:e|ion)\b"),
+        ("최적화", r"\boptimiz(?:e|ed|ing|ation)\b"),
+        ("트랜잭션", r"\btransactions?\b"),
+        ("직렬화", r"\bserializ(?:e|ed|ing|ation)\b"),
+        ("분산", r"\bdistributed\b"),
+        ("동시성", r"\bconcurrenc(?:y|ies)\b"),
+        ("스레드", r"\bthreads?\b"),
+        ("프로세스", r"\bprocess(?:es)?\b"),
+        ("메모리", r"\bmemory\b"),
+        ("토큰", r"\btokens?\b"),
+        ("서명", r"\b(?:sign(?:ature|ing)?)\b"),
+        ("검증", r"\b(?:verif(?:y|ied|ying|ication)|validat(?:e|ed|ing|ion))\b"),
+        ("선형", r"\blinear\b"),
+        ("행렬", r"\bmatrix\b"),
+        ("분해", r"\b(?:decomposition|factorization)\b"),
+        ("정렬", r"\bsort(?:ed|ing)?\b"),
+        ("탐색", r"\b(?:search(?:ing)?|traversal)\b"),
+        ("그래프", r"\bgraphs?\b"),
+        ("스테이지", r"\bstages?\b"),
+        ("필터", r"\bfilters?\b"),
+        ("리액트", r"\breact\b"),
+        ("파이썬", r"\bpython\b"),
+        ("장고", r"\bdjango\b"),
+        ("스프링", r"\bspring\b"),
+        ("도커", r"\bdocker\b"),
+        ("쿠버네티스", r"\bkubernetes\b"),
+        ("타입스크립트", r"\btypescript\b"),
+        ("자바스크립트", r"\bjavascript\b"),
+    )
+}
+_HAS_HANGUL_RE = re.compile(r"[가-힣]")
+_HAS_ASCII_TECH_RE = re.compile(r"[A-Za-z]")
+
+
+def _token_matches_body(token: str, normalized_body: str) -> bool:
+    """Match a single goal token against Korean or English body text."""
+    clean = _TRAILING_PARTICLE.sub("", token.strip()).casefold()
+    if not clean:
+        return True
+    if _HAS_HANGUL_RE.search(clean):
+        if re.search(rf"(?<!\w){re.escape(clean)}{_PARTICLE_MATCH_SUFFIX}(?!\w)", normalized_body):
+            return True
+        alias = _BILINGUAL_TERM_ALIASES.get(clean)
+        return bool(alias and alias.search(normalized_body))
+    # ASCII/tech token: allow hyphen/space flexibility for terms like B-Tree or Multi-Head.
+    escaped = re.escape(clean).replace(r"\-", r"[- ]?")
+    return bool(re.search(rf"(?<!\w){escaped}(?!\w)", normalized_body))
+
+
+def _matches_bilingual_concept(label: str, normalized_body: str) -> bool:
+    """Require ALL core tokens in `label` to be observed via direct or bilingual alias match."""
+    tokens = [
+        _TRAILING_PARTICLE.sub("", part.strip())
+        for part in unicodedata.normalize("NFC", label).split()
+        if part.strip()
+    ]
+    core_tokens = [tok for tok in tokens if tok.casefold() not in _CONCEPT_STOPWORDS]
+    if not core_tokens:
+        return False
+    # Require either an explicit ASCII tech token or >= 2 matched concept tokens to avoid broad false positives.
+    if not (_HAS_ASCII_TECH_RE.search(" ".join(core_tokens)) or len(core_tokens) >= 2):
+        return False
+    return all(_token_matches_body(tok, normalized_body) for tok in core_tokens)
 
 
 def _concept_candidates(goal) -> tuple[str, ...]:
@@ -189,12 +284,15 @@ def review_concept(classifier, content, payload, goal) -> str | None:
         return None
 
     normalized_body = unicodedata.normalize("NFC", body).casefold()
-    for label in _concept_candidates(goal):
+    candidates = _concept_candidates(goal)
+    for label in candidates:
         term = label.casefold()
-        if term not in normalized_body:
-            continue
-        pattern = rf"(?<!\w){re.escape(term)}{_PARTICLE_MATCH_SUFFIX}(?!\w)"
-        if re.search(pattern, normalized_body):
+        if term in normalized_body:
+            pattern = rf"(?<!\w){re.escape(term)}{_PARTICLE_MATCH_SUFFIX}(?!\w)"
+            if re.search(pattern, normalized_body):
+                return label
+    for label in candidates:
+        if _matches_bilingual_concept(label, normalized_body):
             return label
 
     # Profile phrases are often Korean descriptions ("JWT 토큰 처리") that never appear
