@@ -12,6 +12,7 @@ from src.api.schemas import (
     GoalClarifyRequest,
     RecommendedGoal,
     RecommendedGoalBatch,
+    RecommendedGoalDrafts,
 )
 from src.config import Settings
 from src.models.fakes import FakeGoalGenerationClient, FakeJevClient
@@ -72,7 +73,7 @@ async def test_two_answers_never_generate_a_third_question(candidate_fallback):
 
     class DuplicateCandidateGenerator(FakeGoalGenerationClient):
         async def generate_candidates(self, request, status):
-            return RecommendedGoalBatch.model_construct(
+            return RecommendedGoalDrafts(
                 goals=[
                     RecommendedGoal(id="a", title="자료구조 스택 정리", reason="스택에 집중해요."),
                     RecommendedGoal(id="b", title="자료구조  스택 정리", reason="중복 제목"),
@@ -231,7 +232,7 @@ async def test_follow_up_uses_displayed_jev_assessment_without_reassessing():
 async def test_candidate_deduplication_keeps_two_unique_candidates_without_500():
     class CollidingThreeGenerator(FakeGoalGenerationClient):
         async def generate_candidates(self, request, status):
-            return RecommendedGoalBatch.model_construct(
+            return RecommendedGoalDrafts(
                 goals=[
                     RecommendedGoal(id="g1", title="자료구조 스택 개념 정리하기", reason="스택에 집중해요."),
                     RecommendedGoal(id="g2", title="자료구조 큐와 덱 구현하기", reason="큐에 집중해요."),
@@ -258,7 +259,7 @@ async def test_candidate_deduplication_keeps_two_unique_candidates_without_500()
 async def test_duplicate_candidates_below_two_fall_back_to_question_without_500():
     class DuplicateTwoGenerator(FakeGoalGenerationClient):
         async def generate_candidates(self, request, status):
-            return RecommendedGoalBatch.model_construct(
+            return RecommendedGoalDrafts(
                 goals=[
                     RecommendedGoal(id="g1", title="자료구조 스택 정리", reason="스택에 집중해요."),
                     RecommendedGoal(id="g2", title="자료구조  스택 정리", reason="중복 제목"),
@@ -275,3 +276,49 @@ async def test_duplicate_candidates_below_two_fall_back_to_question_without_500(
     assert result.question is not None
     assert jev.verify_calls == 0
     assert generator.repair_calls == 0
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("titles", "expected_status", "expected_titles"),
+    [
+        (["자료구조 스택 정리", "자료구조 큐 정리", "자료구조  큐 정리"],
+         ClarityStatus.NEEDS_SUGGESTION, ["자료구조 스택 정리", "자료구조 큐 정리"]),
+        (["자료구조 큐 정리", "자료구조  큐 정리"], ClarityStatus.NEEDS_QUESTION, []),
+    ],
+)
+async def test_real_claude_client_duplicate_titles_reach_deduplication(
+    titles, expected_status, expected_titles
+):
+    """Regression: the schema used to reject duplicates before the workflow could dedupe."""
+    from types import SimpleNamespace
+
+    from src.models.llm_client import ClaudeGoalGenerationClient
+
+    settings = Settings(_env_file=None, anthropic_api_key="test-key")
+    generator = ClaudeGoalGenerationClient(settings)
+    calls = []
+
+    async def parse(**kwargs):
+        calls.append(kwargs["output_format"])
+        goals = [{"id": f"g{i}", "title": t, "reason": "범위를 좁혀요."} for i, t in enumerate(titles)]
+        return SimpleNamespace(stop_reason="end_turn", parsed_output={"goals": goals})
+
+    generator._client = SimpleNamespace(messages=SimpleNamespace(parse=parse))
+
+    async def fallback_question(request, status, on_partial=None):
+        from src.api.schemas import ClarificationQuestion, GoalQuestionOption
+
+        return ClarificationQuestion(
+            id="q1", text="어떤 자료구조를 공부하고 싶나요?",
+            options=[GoalQuestionOption(id="a", label="스택"), GoalQuestionOption(id="b", label="큐")],
+        )
+
+    generator.generate_question = fallback_question
+    workflow = GoalAssistanceWorkflow(settings, FakeJevClient([score(specificity=1.5)], []), generator)
+
+    result = await workflow.run(req(originalText="자료구조 공부하기"))
+
+    assert len(calls) == 1
+    assert result.clarity_status is expected_status
+    assert [goal.title for goal in result.recommended_goals] == expected_titles

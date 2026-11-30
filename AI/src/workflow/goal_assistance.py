@@ -14,6 +14,7 @@ from src.api.schemas import (
     GoalProfileDraft,
     RecommendedGoal,
     RecommendedGoalBatch,
+    RecommendedGoalDrafts,
 )
 from src.config import Settings
 from src.models.errors import InputValidationError
@@ -50,7 +51,7 @@ class GoalAssistanceState(TypedDict, total=False):
     request: GoalClarifyRequest
     assessment: GoalAssessment
     clarity_status: ClarityStatus
-    candidates: RecommendedGoalBatch | None
+    candidates: RecommendedGoalBatch | RecommendedGoalDrafts | None
     profile: GoalProfileDraft
     question: ClarificationQuestion
     failed_checks: list[str]

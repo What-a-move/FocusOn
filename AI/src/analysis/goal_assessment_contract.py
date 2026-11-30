@@ -57,14 +57,17 @@ def build_goal_assessment_question_specs() -> dict[str, dict[str, Any]]:
             ),
             "criteria": {
                 "true": (
-                    "Contains an unexpanded 2-4 letter shorthand/abbreviation, a Korean "
-                    "syllable-clipped contraction of a longer subject name, a typo, or slang "
+                    "Contains an unexpanded 2-4 letter shorthand/abbreviation (especially lowercase "
+                    "or informal forms such as ds, dp, fe), a Korean syllable-clipped contraction of "
+                    "a longer subject name (such as 자구, 컴구, 알고), a typo, or slang "
                     "(even if guessable from surrounding words)."
                 ),
                 "false": (
                     "All terms are full words or universally established standard technology, "
                     "tool, or language names (such as Docker, React, SQL, FastAPI, PyTorch, JWT), "
-                    "or already clarified in clarification_answers."
+                    "standard uppercase computing acronyms used as names (such as DB, OS, UI, API, "
+                    "CSS, HTML, HTTP, TCP, AWS, CI/CD, ORM, JPA), or already clarified in "
+                    "clarification_answers."
                 ),
             },
         },

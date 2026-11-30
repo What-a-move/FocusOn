@@ -25,6 +25,7 @@ from src.api.schemas import (
     GoalQuestionOption,
     RecommendedGoal,
     RecommendedGoalBatch,
+    RecommendedGoalDrafts,
 )
 from src.config import Settings
 from src.models.errors import (
@@ -44,7 +45,7 @@ from src.prompts.goal_prompt import (
 class GoalGenerationClient(Protocol):
     async def generate_candidates(
         self, request: GoalClarifyRequest, status: ClarityStatus
-    ) -> RecommendedGoalBatch: ...
+    ) -> RecommendedGoalBatch | RecommendedGoalDrafts: ...
 
     async def generate_question(
         self,
@@ -170,7 +171,7 @@ class ClaudeGoalGenerationClient:
                             "without formal endings (~습니다, ~습니까) and never mention choices "
                             "such as '다음 중' or '아래에서'."
                         )
-                    elif schema is RecommendedGoalBatch:
+                    elif schema is RecommendedGoalDrafts:
                         repair_instruction += (
                             " Make sure every candidate has a clearly distinct Korean title "
                             "(2 to 40 characters) with no duplicate titles."
@@ -193,9 +194,11 @@ class ClaudeGoalGenerationClient:
 
     async def generate_candidates(
         self, request: GoalClarifyRequest, status: ClarityStatus
-    ) -> RecommendedGoalBatch:
+    ) -> RecommendedGoalDrafts:
+        # Duplicate titles are removed by the workflow; rejecting them here turned a
+        # recoverable duplicate into a schema retry and then a 502.
         return await self._generate(
-            RecommendedGoalBatch, candidate_prompt(request, status)
+            RecommendedGoalDrafts, candidate_prompt(request, status)
         )
 
     async def _stream_question(

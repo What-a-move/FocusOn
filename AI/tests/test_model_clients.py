@@ -164,7 +164,8 @@ async def test_initial_jev_assessment_sends_four_typed_questions_in_one_call():
         "is_usable_goal", "has_multiple_main_goals", "has_unclear_term", "specificity_level"
     }
     unclear_term_question = transport.calls[0]["questions"]["has_unclear_term"]
-    assert "abbreviation, typo, slang" in unclear_term_question.instructions
+    assert "abbreviation, shorthand" in unclear_term_question.instructions
+    assert "typo, or slang" in unclear_term_question.instructions
     specificity_question = transport.calls[0]["questions"]["specificity_level"]
     assert "specific and actionable" in specificity_question.instructions
     assert "Missing essential topic" in specificity_question.criteria[1]
