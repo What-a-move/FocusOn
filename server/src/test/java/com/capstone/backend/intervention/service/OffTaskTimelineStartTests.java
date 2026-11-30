@@ -9,16 +9,19 @@ import com.capstone.backend.user.persistence.UserFocusSettingsEntity.Interventio
 import java.time.Duration;
 import java.time.Instant;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 class OffTaskTimelineStartTests {
   private static final Instant START = Instant.parse("2026-11-09T00:00:00Z");
 
-  /** 10초에 보기 시작한 화면의 분석이 18초에 끝나도 10초부터 센다(#487). */
-  @Test
-  void offTaskTimeStartsWhenTheScreenWasFirstSeen() {
+  @ParameterizedTest
+  @CsvSource({"ACTIVE,30", "NORMAL,60", "GENTLE,180"})
+  void offTaskTimeReachesTheThresholdAtTheExactBoundary(InterventionLevel level, long seconds) {
     var timeline = completed(empty().pending(1, at(12)), 1, at(10), at(12), at(18));
-    assertFalse(timeline.evaluate("v2", InterventionLevel.ACTIVE, at(40), null).candidate());
-    assertTrue(timeline.evaluate("v2", InterventionLevel.ACTIVE, at(41), null).candidate());
+    Instant threshold = at(10 + seconds);
+    assertFalse(timeline.evaluate("v2", level, threshold.minusNanos(1), null).candidate());
+    assertTrue(timeline.evaluate("v2", level, threshold, null).candidate());
   }
 
   @Test
@@ -29,13 +32,32 @@ class OffTaskTimelineStartTests {
     assertEquals(Duration.ofSeconds(14), continuous(future, 20));
   }
 
-  /** 기기 시계가 많이 느려도 접수 20초 전까지만 거슬러 센다. */
   @Test
-  void slowDeviceClockCannotRaiseAnAlertByItself() {
-    var skewed = completed(empty().pending(1, at(100)), 1, START.minusSeconds(600), at(100),
-        at(101));
-    assertEquals(Duration.ofSeconds(21), continuous(skewed, 101));
-    assertFalse(skewed.evaluate("v2", InterventionLevel.ACTIVE, at(101), null).candidate());
+  void delayedAnalysisUsesTheObservedTimeEvenWhenItArrivesMoreThanTwentySecondsLater() {
+    var timeline = completed(empty().pending(1, at(36)), 1, at(10), at(36), at(38));
+    assertEquals(Duration.ofSeconds(29), continuous(timeline, 39));
+    assertTrue(timeline.evaluate("v2", InterventionLevel.ACTIVE, at(40), null).candidate());
+  }
+
+  @Test
+  void backdatedUnrelatedTimeDoesNotOverlapRelatedTime() {
+    var related = empty().pending(1, START)
+        .completeEffective(1, Relation.RELATED, START, START, START, "v2", true);
+    var unrelated = related.pending(2, at(10))
+        .completeEffective(2, Relation.UNRELATED, at(8), at(10), at(12), "v2", true);
+    assertEquals(at(8), unrelated.snapshot().spans().getFirst().start());
+    assertEquals(at(8), unrelated.snapshot().relatedTime().spans().getFirst().end());
+  }
+
+  @Test
+  void reanalysisDoesNotBackfillPreviouslyUncertainTime() {
+    var unrelated = completed(empty().pending(1, at(4)), 1, START, at(4), at(6));
+    var held = unrelated.pending(2, at(8))
+        .completeEffective(2, Relation.UNCERTAIN, at(8), at(8), at(10), "v2", false);
+    var resumed = completed(held.pending(3, at(20)), 3, at(9), at(20), at(22));
+    assertEquals(Duration.ofSeconds(13), continuous(resumed, 25));
+    var freshObservation = completed(held.pending(4, at(20)), 4, at(15), at(20), at(22));
+    assertEquals(Duration.ofSeconds(18), continuous(freshObservation, 25));
   }
 
   /** 같은 화면을 다시 분석해도 이미 센 시간을 두 번 더하지 않는다. */

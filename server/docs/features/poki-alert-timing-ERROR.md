@@ -41,13 +41,13 @@
 ## 원인 및 해결
 
 - 실제 원인: 딴짓 시간을 분석 완료 시각부터 셌고, 경과 시간은 heartbeat에서만 평가했다.
-- 해결 방법: 구간 시작을 `observedAt`(접수 20초 전까지)으로 맞추고, 알림 조회 때도 평가한다.
+- 해결 방법: 구간 시작을 `observedAt`으로 맞추고, 알림 조회 때도 평가한다.
 - 변경 파일: `OffTaskTimeline`, `InterventionPolicyService`, `HeartbeatPolicyEvaluator`, `InterventionController`
 
 ## 확인 결과
 
 - [ ] 동일 요청으로 재현되지 않는다. (배포 후 확인)
-- [x] 시작 시각 보정(이른 값·미래 값·느린 시계·재분석)을 단위 테스트로 확인했다.
+- [x] 시작 시각 보정(이른 값·미래 값·재분석)을 단위 테스트로 확인했다.
 - [x] runner Desktop 조회에서 알림이 한 번만 생기는 것을 통합 테스트로 확인했다.
 - [x] 백엔드 전체 테스트(H2)와 Checkstyle 통과.
 

@@ -135,7 +135,7 @@ public class InterventionPolicyService {
       // 지금 화면이 딴짓인지 모르는 상태라 v1처럼 만료한다.
       expirePending(session, now, true);
     }
-    evaluate(session, selected, state, timeline, run, now);
+    evaluate(session, selected, state, timeline, run, now, false);
   }
 
   /** 신호 자체는 관측이 아니므로 최신 확정 상태의 경과 시간만 평가한다. */
@@ -170,7 +170,7 @@ public class InterventionPolicyService {
       state.suspendFar();
       return;
     }
-    evaluate(session, binding.get(), state, timeline, current, now);
+    evaluate(session, binding.get(), state, timeline, current, now, false);
   }
 
   /**
@@ -197,7 +197,7 @@ public class InterventionPolicyService {
         || !Objects.equals(current.getId(), snapshot.latestRun())) {
       return;
     }
-    evaluate(session, binding, state, timeline, current, now);
+    evaluate(session, binding, state, timeline, current, now, true);
   }
 
   /** 실제 앱이 아직 보내지 않는 context를 기기별 번호/시각으로 만들어내지 않는다. */
@@ -336,18 +336,22 @@ public class InterventionPolicyService {
   }
 
   private void evaluate(LearningSessionEntity session, ForegroundPolicyContext.Binding context,
-      InterventionPolicyState state, OffTaskTimeline timeline, AnalysisRunEntity run, Instant now) {
-    boolean far = timeline.snapshot().pendingRun() == null && confirmedFar(session, run);
-    final boolean promptReady = far && state.countConfirmedFar(session.getGoalVersion(), now);
-    if (!far) {
-      state.suspendFar();
-    }
+      InterventionPolicyState state, OffTaskTimeline timeline, AnalysisRunEntity run, Instant now,
+      boolean fromInterventionsRead) {
     var history = events.findBySessionIdOrderByCreatedAtAscIdAsc(session.getId());
-    history.stream().filter(event -> !now.isBefore(event.getExpiresAt())
-        || (event.getType() == Type.GOAL_ADD_PROMPT ? !far
-            : timeline.snapshot().openEpisode() == null))
-        .forEach(InterventionEventEntity::expire);
-    events.flush();
+    boolean promptReady = false;
+    if (!fromInterventionsRead) {
+      boolean far = timeline.snapshot().pendingRun() == null && confirmedFar(session, run);
+      promptReady = far && state.countConfirmedFar(session.getGoalVersion(), now);
+      if (!far) {
+        state.suspendFar();
+      }
+      history.stream().filter(event -> !now.isBefore(event.getExpiresAt())
+          || (event.getType() == Type.GOAL_ADD_PROMPT ? !far
+              : timeline.snapshot().openEpisode() == null))
+          .forEach(InterventionEventEntity::expire);
+      events.flush();
+    }
     if (!context.deliveryContractReady() || context.deliveryUnconfirmed()
         || timeline.snapshot().pendingRun() != null) {
       return;

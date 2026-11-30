@@ -2,7 +2,7 @@
 
 ## Issue #487 포키 알림 시간 (2026-11-30)
 
-- 딴짓 시간을 분석 요청의 `observedAt`부터 센다(접수 20초 전까지). runner Desktop의 `GET /interventions`도 경과 시간을 평가해 다음 heartbeat를 기다리지 않는다. DB·응답 형식 변경 없음.
+- 딴짓 시간을 분석 요청의 `observedAt`부터 세고 연속 시간 기준에 도달하면 후보를 만든다. runner Desktop의 `GET /interventions`도 경과 시간을 평가해 다음 heartbeat를 기다리지 않는다. DB·응답 형식 변경 없음.
 
 ## Issue #437 연결 코드 남은 초 (2026-11-30)
 

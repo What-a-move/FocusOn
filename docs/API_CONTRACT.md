@@ -338,7 +338,7 @@ v2에서 확정 본문 관측의 `RELATED / FAR`가 유효 전경 기준으로 �
 
 `POST /api/v1/interventions/{interventionId}/acknowledgements`의 `action`은 `ACKNOWLEDGED`(확인·돌아가기)·`DISMISSED`(닫기)·`NOT_OFF_TASK`(「이것도 공부야」, 딴짓 판정이 틀림)다(2026-11-21 #300 — 서버 제안, 문서 오너 확인 필요). `NOT_OFF_TASK`는 `OFF_TASK` 알림에만 쓰며 `BREAK_SUGGESTION`에 보내면 400 `VALIDATION_ERROR`다. 상태와 응답 `status`도 같은 값(`NOT_OFF_TASK`)이 되고, 다른 반응처럼 첫 결정만 남는다. 서버는 이 반응을 알림을 만든 판정 기록 id와만 잇고 제목·URL은 저장하지 않는다. 만료된 알림에 보내면 지금처럼 `EXPIRED`를 돌려준다.
 
-딴짓 시간은 무관 판정을 받은 분석 요청의 `observedAt`(그 화면을 보기 시작한 시각)부터 센다(#487, 2026-11-30 FE 요청). 현재 실행 구간 시작·이미 센 구간·서버 접수 20초 전보다 이르면 그중 가장 늦은 시각으로, 서버 시각보다 미래면 서버 시각으로 맞춘다. 서버는 유효 heartbeat와 runner Desktop의 `GET /interventions`에서 경과 시간을 평가하므로, 기준 시간(약하게 180초·보통 60초·적극 30초)을 넘긴 뒤 첫 조회에 알림이 담긴다. 조회 평가는 구간을 끊거나 기존 알림을 초기화하지 않으며 전송·표시 영수증이 아니다.
+딴짓 시간은 무관 판정을 받은 분석 요청의 `observedAt`(그 화면을 보기 시작한 시각)부터 센다(#487, 2026-11-30 FE 요청). 현재 실행 구간 시작이나 이미 센 이탈 구간보다 이르면 둘 중 더 늦은 시각으로, 서버 시각보다 미래면 서버 시각으로 맞춘다. 이전 판단 보류 시간은 소급 합산하지 않는다. 서버는 유효 heartbeat와 runner Desktop의 `GET /interventions`에서 경과 시간을 평가하므로, 기준 시간(약하게 180초·보통 60초·적극 30초)에 도달한 뒤 첫 조회에 알림이 담긴다. 조회 평가는 구간을 끊거나 기존 알림을 초기화하지 않으며 전송·표시 영수증이 아니다.
 
 ### 실제 알림 연결 (#182, 2026-11-09 사용자 승인)
 
@@ -373,7 +373,7 @@ v2에서 확정 본문 관측의 `RELATED / FAR`가 유효 전경 기준으로 �
 - 기존 sequence는 source별 증가 번호다. 선택 observationSequence(양의 정수, JS 안전 정수 최대9007199254740991)는 같은 session+device 전체에서 source와 무관하게 관측 생성 시 배정·원자적으로 증가·영속화한다. 공개 응답과 AI 내부 schema는 유지한다.
 - 번호가 있으면 번호로 현재 상태를 선택한다. 번호 중복은409 IDEMPOTENCY_CONFLICT이며 작은 번호·늦은 AI 완료는 현재 보호 상태를 덮지 않는다. 번호 모드에 들어온 기기에 번호 없는 요청을 보내도 현재 상태에 사용하지 않는다.
 - 기존 요청은 source별 명백한 과거 sequence를 제외하고 observedAt으로 비교한다. 시계 역행/지연으로 순서를 확정할 수 없으면 AI를 보류하고 UNCERTAIN/ANALYSIS_UNAVAILABLE 또는 기존 보호 상태를 유지한다. 번호 있는 새 관측이나 새 세션으로 복구한다.
-- observedAt은 기기 원본, receivedAt은 서버 수신 시각이다. 다른 clock끼리 직접 비교하지 않는다. 원문이나 전체 URL을 저장하지 않는다. TAB_META와 CHROME_DOM 본문의 guard 없는 요청은 유효 host가 필수다.
+- observedAt은 기기 원본, receivedAt은 서버 수신 시각이다. 관측 순서 판단에서는 서로 다른 clock을 직접 비교하지 않는다. 원문이나 전체 URL을 저장하지 않는다. TAB_META와 CHROME_DOM 본문의 guard 없는 요청은 유효 host가 필수다.
 - [Notion POST 정본](https://app.notion.com/p/58cf7aade6614fc9a00e248affb052f9), [Frontend 인계](../server/docs/features/analysis-observation-order-handoff.md). 실제 클라이언트 적용·AI·앱 QA와 Server 구현을 구분한다.
 
 ### 리포트
@@ -443,7 +443,7 @@ GET /api/v1/learning-summaries?cursor=&limit=
 - AI 장애·시간 초과는 HTTP 오류가 아니라 `relation: UNCERTAIN`, `confidence: null`, `reasonCode: ANALYSIS_UNAVAILABLE`로 응답한다. 베타까지 AI가 준비되지 않으면 서버가 임시 규칙 판정으로 대신할 수 있으며, 응답 형식·`reasonCode` 허용 목록·세션 고정 `policyVersion`은 같게 유지한다(2026-11-02 확정).
 - `matchStatus`(2026-11-23 #319, DR-030): 확정 `RELATED`(`analysisStatus: COMPLETED`)일 때 할 일과 맞는 정도 `MATCHED` / `FAR` / `NOT_ENOUGH`, 그 밖은 `null`이다. POST 응답과 GET 이력 항목에 함께 담긴다. AI가 값을 보내지 않거나 허용 밖 값이면 판정은 유지하고 `null`로 둔다. 서버는 `analysis_runs.match_status`에 저장한다.
 - `offTaskCategory`(2026-11-28 #381, 재설계 B): 최종 `relation`이 `UNRELATED`일 때만 `VIDEO` / `SNS` / `COMMUNITY` / `SHOPPING` / `GAME` / `MESSENGER` / `NEWS` / `OTHER` 중 하나, 그 밖은 `null`이다. 서버가 요청의 `urlHost`(가장 구체적인 상위 도메인부터)·`appName`을 고정 목록과 맞춰 정하고 목록에 없으면 `OTHER`다. AI는 관여하지 않는다. `analysis_runs.off_task_category`에 카테고리만 저장하며 host·앱 이름은 저장하지 않는다. POST 응답과 GET 이력 항목에 함께 담긴다.
-- 정책 `v2`(2026-11-21 #296, 새 세션 기본값)에서 `UNCERTAIN`(분석 장애 `ANALYSIS_UNAVAILABLE`, 앱 이름·탭 제목만 보고 낮춘 무관 판정 포함) 시간은 이탈 시간에 합산하지 않고, 현재 연속 이탈 구간을 끊지도 않는다. 구간은 멈췄다가 다음 `UNRELATED`에서 이어서 센다. 멈춘 동안에는 새 개입을 만들지 않고, 보류 전에 만든 아직 표시되지 않은 개입은 만료한다. `RELATED`는 구간을 끊는다. 개입 조건 표는 `v1`과 같다.
+- 정책 `v2`(2026-11-21 #296, 새 세션 기본값)에서 `UNCERTAIN`(분석 장애 `ANALYSIS_UNAVAILABLE`, 앱 이름·탭 제목만 보고 낮춘 무관 판정 포함) 시간은 이탈 시간에 합산하지 않고, 현재 연속 이탈 구간을 끊지도 않는다. 구간은 멈췄다가 다음 `UNRELATED`에서 이어서 센다. 멈춘 동안에는 새 개입을 만들지 않고, 보류 전에 만든 아직 표시되지 않은 개입은 만료한다. `RELATED`는 구간을 끊는다. v2 연속 조건은 아래 표의 시간에 도달하면 충족하고, 반복 조건은 v1과 같다.
 - 정책 `v1`(기존 진행 중 세션)에서 `UNCERTAIN` 시간은 이탈 시간에 합산하지 않고 현재 연속 이탈 구간을 끊는다. 이전의 30초 보류·이어붙이기 규칙은 새 세션에 사용하지 않는다. `EXCLUDED`·`PRIVACY_BLOCKED`·미관찰 시간도 연속 이탈을 이어붙일 근거가 아니다.
 - `RELATED`가 확인되면 기존 이탈 구간과 카메라 알림 후보를 즉시 초기화한다. 15초 미만의 짧은 화면 전환은 이탈 구간으로 집계하지 않는다.
 - 개입 조건은 아래 `v1` 표를 사용한다. 각 강도에서 연속 조건과 반복 조건 중 하나만 충족해도 후보가 된다. `초과`는 엄격한 `>`이며 경계값과 같은 시간에는 충족하지 않는다. 15초 미만 전환 제외와 신뢰도·세션·권한 검사를 먼저 적용한다.

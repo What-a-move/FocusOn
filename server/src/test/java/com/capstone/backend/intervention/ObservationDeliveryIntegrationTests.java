@@ -733,6 +733,19 @@ class ObservationDeliveryIntegrationTests {
     assertEquals(1, events.findBySessionIdOrderByCreatedAtAscIdAsc(f.session()).size());
   }
 
+  @Test
+  void listingPresentsExpiredStatusWithoutUpdatingTheStoredIntervention() throws Exception {
+    var f = fixture();
+    long event = generate(f);
+    Instant expired = Instant.now().minusSeconds(1);
+    jdbc.update("UPDATE intervention_events SET created_at=?,expires_at=? WHERE id=?",
+        java.sql.Timestamp.from(expired.minusSeconds(30)), java.sql.Timestamp.from(expired), event);
+    mvc.perform(auth(get(interventionsPath(f)), f)).andExpect(status().isOk())
+        .andExpect(jsonPath("$.data[0].status").value("EXPIRED"));
+    assertEquals("PENDING", jdbc.queryForObject(
+        "SELECT status FROM intervention_events WHERE id=?", String.class, event));
+  }
+
   /** 종료 요약은 SENT가 확인된 알림만 전송 순서로 돌려준다(#418). */
   @Test
   void summaryListsOnlySentInterventions() throws Exception {
