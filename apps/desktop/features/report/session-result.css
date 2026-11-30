@@ -52,9 +52,6 @@
 .result-window .activity-timeline .track { gap: 0; }
 .result-window .activity-timeline .track span { flex-basis: 0; border-radius: 0; }
 .result-window .activity-axis { display: flex; justify-content: space-between; margin-top: 6px; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
-.result-window .activity-breakdown { margin-top: 10px; font-size: 14px; }
-.result-window .activity-breakdown summary { width: fit-content; cursor: pointer; }
-.result-window .activity-breakdown ol { padding-inline-start: 25px; line-height: 1.7; }
 .result-window .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .result-window .c-related { background: var(--gold); }
 .result-window .c-unrelated { background: var(--flow-other); }
