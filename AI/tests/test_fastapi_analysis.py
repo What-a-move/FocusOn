@@ -377,10 +377,10 @@ def test_matching_failure_keeps_activity_decision(payload):
     ("DESKTOP_APP_OCR", "JwtAuthenticationFilter reads the bearer token from the request. "
      "The verified identity is attached to the security context before the chain continues.",
      .95, "JwtAuthenticationFilter"),
-    ("CHROME_DOM", "JwtDecoder verifies the bearer token signature and expiry. "
+    ("CHROME_DOM", "NimbusJwtDecoder verifies the bearer token signature and expiry. "
      "The resource server turns valid claims into authenticated authorities before the handler.",
-     .87, "JwtDecoder"),
-    ("CHROME_DOM", "JwtDecoder verifies the bearer token signature and expiry. "
+     .87, "NimbusJwtDecoder"),
+    ("CHROME_DOM", "NimbusJwtDecoder verifies the bearer token signature and expiry. "
      "The resource server turns valid claims into authenticated authorities before the handler.",
      .22, None),
 ])
