@@ -30,7 +30,7 @@ from ..models.screen_activity.beta_decision import beta_decision
 from ..models.screen_activity.goal_match import (
     GoalMatchOutcome,
     MIN_STAGE_BUDGET_SECONDS,
-    _budgeted_lock,
+    _run_locked_budgeted,
     evaluate_goal_match_async,
     goal_terms,
     review_concept,
@@ -258,14 +258,14 @@ async def run_analysis_async(
         payload = _build_payload(content)
         stage1_started = perf_counter()
         try:
-            async with _budgeted_lock(activity_lock, deadline):
-                remaining = deadline - monotonic()
-                if remaining <= MIN_STAGE_BUDGET_SECONDS:
-                    raise asyncio.TimeoutError("STAGE1_BUDGET_EXHAUSTED")
-                activity = await asyncio.wait_for(
-                    run_in_threadpool(_predict_activity, classifier, payload, content.extraction_status),
-                    timeout=remaining,
-                )
+            activity = await _run_locked_budgeted(
+                activity_lock,
+                deadline,
+                _predict_activity,
+                classifier,
+                payload,
+                content.extraction_status,
+            )
         except (TimeoutError, asyncio.TimeoutError):
             timed_out = True
             rule = "stage1_timeout"

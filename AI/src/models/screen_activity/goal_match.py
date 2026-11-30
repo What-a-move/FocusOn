@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import asyncio
 from collections import OrderedDict
-from contextlib import asynccontextmanager
 from dataclasses import dataclass
 import logging
 import math
@@ -40,15 +39,26 @@ _QUERY_EMBED_CACHES: WeakKeyDictionary[Any, OrderedDict[str, Any]] = WeakKeyDict
 _QUERY_EMBED_CACHE_LOCK = threading.Lock()
 
 
-@asynccontextmanager
-async def _budgeted_lock(lock: asyncio.Lock | None, deadline: float | None):
+async def _run_locked_budgeted(
+    lock: asyncio.Lock | None,
+    deadline: float | None,
+    fn,
+    *args,
+):
+    """Run synchronous E5/PyTorch work under `lock`, returning at `deadline` while
+    keeping `lock` held until the threadpool worker actually finishes."""
     if lock is None:
-        yield
-        return
+        if deadline is None:
+            return await run_in_threadpool(fn, *args)
+        remaining = deadline - time.monotonic()
+        if remaining <= MIN_STAGE_BUDGET_SECONDS:
+            raise asyncio.TimeoutError("STAGE_BUDGET_EXHAUSTED")
+        return await asyncio.wait_for(run_in_threadpool(fn, *args), timeout=remaining)
+
     if deadline is None:
         async with lock:
-            yield
-        return
+            return await run_in_threadpool(fn, *args)
+
     remaining = deadline - time.monotonic()
     if remaining <= MIN_STAGE_BUDGET_SECONDS:
         raise asyncio.TimeoutError("LOCK_BUDGET_EXHAUSTED")
@@ -56,10 +66,27 @@ async def _budgeted_lock(lock: asyncio.Lock | None, deadline: float | None):
     try:
         async with asyncio.timeout(remaining):
             acquired = await lock.acquire()
-        yield
-    finally:
+    except BaseException:
         if acquired:
             lock.release()
+        raise
+
+    async def _execute_and_release():
+        try:
+            return await run_in_threadpool(fn, *args)
+        finally:
+            lock.release()
+
+    worker_task = asyncio.create_task(_execute_and_release())
+    remaining = deadline - time.monotonic()
+    if remaining <= MIN_STAGE_BUDGET_SECONDS:
+        worker_task.add_done_callback(lambda t: t.exception() if not t.cancelled() else None)
+        raise asyncio.TimeoutError("STAGE_BUDGET_EXHAUSTED")
+    try:
+        return await asyncio.wait_for(asyncio.shield(worker_task), timeout=remaining)
+    except BaseException:
+        worker_task.add_done_callback(lambda t: t.exception() if not t.cancelled() else None)
+        raise
 
 
 def _embed_queries_cached(encoder: Any, terms: tuple[str, ...]) -> dict[str, Any]:
@@ -597,12 +624,7 @@ async def evaluate_goal_match_async(
 
     async def _run_e5() -> dict[str, float] | None:
         try:
-            async with _budgeted_lock(activity_lock, deadline):
-                rem = _remaining()
-                if rem is not None and rem <= MIN_STAGE_BUDGET_SECONDS:
-                    raise asyncio.TimeoutError("E5_BUDGET_EXHAUSTED")
-                coro = run_in_threadpool(compute_e5_scores, classifier, prepared)
-                return await (asyncio.wait_for(coro, timeout=rem) if rem is not None else coro)
+            return await _run_locked_budgeted(activity_lock, deadline, compute_e5_scores, classifier, prepared)
         except (TimeoutError, asyncio.TimeoutError):
             if timings is not None:
                 timings["timedOut"] = True
@@ -675,12 +697,14 @@ async def evaluate_goal_match_async(
         config=config,
     ):
         try:
-            async with _budgeted_lock(activity_lock, deadline):
-                rem = _remaining()
-                if rem is not None and rem <= MIN_STAGE_BUDGET_SECONDS:
-                    raise asyncio.TimeoutError("BODY_STUDY_BUDGET_EXHAUSTED")
-                coro = run_in_threadpool(_check_body_is_study, classifier, prepared, content.extraction_status)
-                is_study = await (asyncio.wait_for(coro, timeout=rem) if rem is not None else coro)
+            is_study = await _run_locked_budgeted(
+                activity_lock,
+                deadline,
+                _check_body_is_study,
+                classifier,
+                prepared,
+                content.extraction_status,
+            )
         except (TimeoutError, asyncio.TimeoutError):
             if timings is not None:
                 timings["timedOut"] = True

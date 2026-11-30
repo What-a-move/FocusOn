@@ -699,3 +699,58 @@ def test_review_evidence_timeout_preserves_related_matched_and_logs_timed_out(mo
     assert last["decision"] == "RELATED"
     assert last["matchStatus"] == "MATCHED"
     assert last["matchedGoalId"] == goal_id
+
+
+def test_timed_out_inference_keeps_activity_lock_until_worker_finishes():
+    async def scenario():
+        payload = _sample_payload()
+        content, goals = _adapt_payload(payload)
+        lock = asyncio.Lock()
+        active_workers = 0
+        max_concurrent_workers = 0
+
+        class _TrackingClassifier(StubClassifier):
+            def predict(self, payloads):
+                nonlocal active_workers, max_concurrent_workers
+                active_workers += 1
+                max_concurrent_workers = max(max_concurrent_workers, active_workers)
+                try:
+                    time.sleep(0.35)
+                    return [model_result((0.05, 0.90, 0.05)) for _ in payloads]
+                finally:
+                    active_workers -= 1
+
+        classifier = _TrackingClassifier()
+        started = time.monotonic()
+        first = await run_analysis_async(
+            content,
+            classifier,
+            goals,
+            jev_matcher=StubJev(),
+            activity_lock=lock,
+            trace_id="trace-serialize-1",
+            budget_seconds=0.12,
+        )
+        first_elapsed = time.monotonic() - started
+        locked_right_after_timeout = lock.locked()
+
+        # Second request arriving immediately must serialize behind the still-running worker.
+        second = await run_analysis_async(
+            content,
+            classifier,
+            goals,
+            jev_matcher=StubJev(),
+            activity_lock=lock,
+            trace_id="trace-serialize-2",
+            budget_seconds=1.5,
+        )
+        return first, first_elapsed, locked_right_after_timeout, second, max_concurrent_workers, lock.locked()
+
+    first, first_elapsed, locked_after, second, max_conc, still_locked = asyncio.run(scenario())
+    assert first.decision == "UNCERTAIN"
+    assert first.reason_code == "ANALYSIS_UNAVAILABLE"
+    assert first_elapsed < 0.25
+    assert locked_after is True
+    assert second.decision == "UNRELATED"
+    assert max_conc == 1
+    assert still_locked is False
