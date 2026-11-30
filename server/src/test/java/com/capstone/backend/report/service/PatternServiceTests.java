@@ -12,10 +12,13 @@ import com.capstone.backend.analysis.dto.AnalysisDtos.Relation;
 import com.capstone.backend.auth.persistence.UserDeviceEntity.DeviceType;
 import com.capstone.backend.auth.security.FocusOnPrincipal;
 import com.capstone.backend.common.api.ApiException;
+import com.capstone.backend.report.dto.PatternResponse;
 import com.capstone.backend.report.persistence.ReportReadRepository;
 import com.capstone.backend.report.persistence.ReportReadRepository.PatternRow;
 import com.capstone.backend.report.service.SessionActivityProjection.Interval;
 import com.capstone.backend.report.service.SessionActivityProjection.Result;
+import com.capstone.backend.session.persistence.SessionGoalEntity;
+import com.capstone.backend.session.persistence.SessionGoalRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -31,7 +34,8 @@ class PatternServiceTests {
   private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
   private final ReportReadRepository reports = mock(ReportReadRepository.class);
   private final SessionActivityReader reader = mock(SessionActivityReader.class);
-  private final PatternService service = new PatternService(reports, reader,
+  private final SessionGoalRepository goals = mock(SessionGoalRepository.class);
+  private final PatternService service = new PatternService(reports, reader, goals,
       Clock.fixed(Instant.parse("2026-11-29T14:59:59Z"), SEOUL));
   private final FocusOnPrincipal desktop = new FocusOnPrincipal(1L, 2L, 3L, DeviceType.DESKTOP);
 
@@ -66,6 +70,36 @@ class PatternServiceTests {
         12_000L), result.firstOffTaskMs());
     assertEquals(List.of(20_000L), result.previousFirstOffTaskMs());
     assertEquals(List.of(), result.goalTypes());
+  }
+
+  /** 첫 번째 할 일의 종류로 관련·무관 시간만 더하고, 분석 시간이 긴 종류가 먼저다(#478). */
+  @Test
+  void sumsJudgedTimeByTheFirstGoalType() {
+    LocalDate today = LocalDate.of(2026, 11, 29);
+    Instant at = Instant.parse("2026-11-29T00:00:00Z");
+    when(reports.findPatternRows(eq(1L), any(), any()))
+        .thenReturn(List.of(row(1, today, at), row(2, today, at), row(3, today, at)));
+    when(reader.pauses(anyLong())).thenReturn(List.of());
+    when(reader.read(anyLong(), any(), any(), any())).thenReturn(new Result(Map.of(), List.of(
+        new Interval(at, at.plusSeconds(60), Relation.RELATED),
+        new Interval(at.plusSeconds(60), at.plusSeconds(80), Relation.UNRELATED),
+        new Interval(at.plusSeconds(80), at.plusSeconds(200), Relation.UNCERTAIN)), Map.of()));
+    var coding = goal("로그인 API 구현");
+    var reading = goal("React 문서 읽기");
+    when(goals.findByIdSessionIdOrderByIdPositionAsc(1L)).thenReturn(List.of(reading));
+    when(goals.findByIdSessionIdOrderByIdPositionAsc(2L)).thenReturn(List.of(coding, reading));
+    when(goals.findByIdSessionIdOrderByIdPositionAsc(3L)).thenReturn(List.of(coding));
+
+    var result = service.patterns(desktop, 7, "Asia/Seoul");
+
+    assertEquals(List.of(new PatternResponse.GoalType("코딩", 120_000, 160_000),
+        new PatternResponse.GoalType("읽기·정리", 60_000, 80_000)), result.goalTypes());
+  }
+
+  private static SessionGoalEntity goal(String text) {
+    var goal = mock(SessionGoalEntity.class);
+    when(goal.getGoalTextSnapshot()).thenReturn(text);
+    return goal;
   }
 
   @Test
