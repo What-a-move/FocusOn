@@ -604,3 +604,14 @@ def test_body_identifier_never_leaks_any_raw_code_name_from_body(goal_title, pro
         "세션 중 임의 변수명이나 사람 이름이 섞인 클래스명, 두 단어짜리 이름만으로는 근거를 만들지 않습니다."
     )
     assert _concept(ContentSource.CHROME_DOM, body, goal) is None
+
+
+@pytest.mark.parametrize("name", ["KimMinsuSecurityToken", "AcmeSecurityVaultKey", "ProjectFalconJwtFilter"])
+def test_long_sensitive_looking_names_are_not_evidence(name):
+    """#462: three-word PascalCase names passed the #472 shape rule; body names are never labels."""
+    goal = _goal("g1", "Spring Security JWT 필터 구현", **SPRING_JWT_PROFILE)
+    body = (
+        f"화면에서 {name} 항목이 보이지만 학습 개념 이름으로 저장하면 안 되는 예시 문장입니다. "
+        "할 일에 없는 이름은 형식과 관계없이 근거를 만들지 않으며, 본문에서 잘라 내지 않습니다."
+    )
+    assert _concept(ContentSource.CHROME_DOM, body, goal) is None
