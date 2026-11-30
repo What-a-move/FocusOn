@@ -324,7 +324,7 @@ POST /api/v1/sessions/{sessionId}/local-events
 - 상태는 그 context에 묶인 Extension의 현재 관측(실시간 정책과 같은 순서 규칙)으로 정한다. `EXCLUDED` → `EXCLUDED_SITE`, `PRIVACY_BLOCKED` → `PRIVACY_BLOCKED`, 그 밖의 관측 → `CLEAR`.
 - 메신저 보호 관측도 `PRIVACY_BLOCKED`다. 지난 전경 context의 nonce 재시도 응답은 같은 context를 돌려주되 `chromeGuard`는 `null`이다.
 - `remainingMs`는 context lease 남은 시간이다. 전경이 바뀌면 새 context, 탭이 바뀌면 새 관측이 이전 상태를 대신한다. 도메인·제목·본문은 넣지 않는다.
-- 제한: Extension은 Chrome 내부 페이지·사이트 권한 없음도 `EXCLUDED`로 보내므로 지금은 `EXCLUDED_SITE`로 함께 보인다. 구분하려면 Extension의 보호 사유 값 추가가 먼저 필요하다.
+- `EXCLUDED_SITE`는 사용자가 제외한 사이트다. Chrome 내부 페이지와 사이트 권한 없음은 Extension이 `PRIVACY_BLOCKED`로 보낸다(#470·#476). 그 변경 전 Extension 빌드는 이 두 경우도 `EXCLUDED`로 보냈다.
 
 메신저 보호 요청(#383·#391)은 기본 관측 필드에 `guardStatus: MESSENGER`와 `metadata: { messengerId }`만 추가한다. Desktop은 `APP_META`, Extension은 `TAB_META`를 사용한다. 본문·제목·앱 이름·호스트는 보내지 않는다. 서버는 현재 집중 설정에서 선택한 메신저의 시간은 이탈 집계에서 제외하고, 감지됐지만 선택하지 않은 메신저의 시간은 이탈로 센다.
 
@@ -398,7 +398,7 @@ GET /api/v1/learning-summaries?cursor=&limit=
   - 한 판정은 다음 관측·멈춤·종료까지 이어진다(클라이언트는 화면이 바뀔 때만 관측을 보낸다). 순서가 밀린 관측은 쓰지 않는다.
   - `excludedDurationMs`는 서버에 `EXCLUDED / SKIPPED`로 확정된 활성 시간이다. 분석 기록이 있고 제외 시간이 없으면 0이다. 해당 구간은 `activityTimeline`에서 `relation: EXCLUDED`로 반환한다.
   - 보호·분석 실패·처리 중과 첫 관측 전은 "분석 안 됨"인 빈 구간이다. 멈춘 시간은 빠지며, 제외 시간은 관련·무관·판단 보류나 할 일별 시간에 합산하지 않는다. 미등록 보호 메신저는 #383과 같이 무관 시간으로 센다.
-  - 기존 Chrome Extension은 내부 페이지나 사이트 권한 없음도 `EXCLUDED`로 보내므로 현재 저장된 값만으로 사용자 제외 목록과 구분할 수 없다.
+  - 현재 Extension은 사용자가 제외한 사이트만 `EXCLUDED`로 보내고, 내부 페이지·사이트 권한 없음은 `PRIVACY_BLOCKED`다(#470·#476). 그 변경 전에 저장된 판정에는 두 경우가 `EXCLUDED`로 남아 있어 제외 사이트 시간에 포함될 수 있다.
   - 제목·앱 이름만 본 무관 판정(`APP_META`·`TAB_META`)은 실시간 이탈 정책처럼 `UNCERTAIN`으로 센다.
   - `activityTimeline`은 시간순이며 겹치지 않고, 맞닿은 같은 판정은 하나로 잇는다.
   - `goalFocusTimes`는 현재 할 일을 위치 순으로 모두(0ms 포함) 넣고, 중간에 교체된 할 일은 MATCHED 시간이 있을 때만 뒤에 붙인다. `matchedActiveMs`는 `RELATED + MATCHED` 구간만 더한다. 교체된 할 일 제목은 목표의 현재 이름이다.
