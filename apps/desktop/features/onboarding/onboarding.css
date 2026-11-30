@@ -95,7 +95,9 @@
 }
 
 /* 분석 제외 앱 (FocusOn-design/exclusions.html 앱 탭·앱 고르기 대화상자) */
-.onboarding-window .app-field { margin-top: 32px; }
+.onboarding-window .app-field { margin-top: 28px; }
+.onboarding-window .site-list:empty { display: none; }
+.onboarding-window #site-hint:empty { min-height: 0; margin: 0; }
 .onboarding-window .app-add { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .onboarding-window .app-add p { margin: 0; color: var(--muted); font-size: 15px; }
 .onboarding-window .app-field .hint:empty { min-height: 0; margin: 0; }
@@ -119,9 +121,20 @@
 .onboarding-window .messenger-chips input { margin: 0; accent-color: var(--brand); }
 .onboarding-window .messenger-load-failed { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
 /* 메신저: 제목·안내·선택지 사이를 다른 항목처럼 넉넉하게 띄운다. 불러오는 중·실패 문구는 안내와 같은 크기로 둔다. */
-.onboarding-window .messenger-field { margin-top: 36px; }
+.onboarding-window .messenger-field { margin-top: 28px; }
 .onboarding-window .messenger-field > .hint { margin: 4px 0 16px; }
 .onboarding-window .messenger-field > p:not(.hint), .onboarding-window .messenger-load-failed p { margin: 0; color: var(--muted); font-size: 15px; }
 /* 4/4는 메신저 불러오기·사이트 추가로 내용 높이가 자주 바뀐다. 가운데 정렬이면 내용 전체가 위아래로 움직여서 위쪽 기준으로 고정한다. */
-.onboarding-window .step:has(.messenger-field) { align-items: start; padding-top: max(32px, 10vh); }
+.onboarding-window .step:has(.messenger-field) { align-items: start; padding-top: max(24px, 4vh); }
 .onboarding-window .step:has(.messenger-field) > .speaker { align-self: center; }
+
+/* 제외 단계는 사이트·앱·메신저가 한 화면에 모두 있어 낮은 창에서 높이를 줄인다 */
+@media (max-height: 760px) {
+  .onboarding-window .step:has(.messenger-field) .check-button { height: 48px; }
+  .onboarding-window .step:has(.messenger-field) .text-input { height: 48px; }
+  .onboarding-window .step:has(.messenger-field) .site-list { margin-top: 12px; }
+  .onboarding-window .step:has(.messenger-field) .site-list li { height: 36px; }
+  .onboarding-window .app-field, .onboarding-window .messenger-field { margin-top: 20px; }
+  .onboarding-window .step:has(.messenger-field) { padding-top: 8px; }
+  .onboarding-window .messenger-field > .hint { margin: 4px 0 12px; }
+}
