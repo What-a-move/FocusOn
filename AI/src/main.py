@@ -2,7 +2,10 @@
 from asyncio import Lock
 from contextlib import asynccontextmanager
 import os
+from pathlib import Path
 import logging
+import re
+import subprocess
 from time import perf_counter
 
 from fastapi import FastAPI, Request
@@ -11,7 +14,7 @@ from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 
 from .api.reception import AnalysisReception
-from .api.routes import router
+from .api.routes import DEFAULT_ANALYSIS_TOTAL_BUDGET_SECONDS, router
 from src.api.goal_routes import router as goal_router
 from src.api.schemas import ErrorResponse
 from src.utils.logger import configure_logging, log_event
@@ -19,6 +22,26 @@ from .models.screen_activity.activity import ActivityClassifier
 from .models.screen_activity.jev_goal_matcher import TypeSafeJevGoalMatcher
 
 logger = logging.getLogger(__name__)
+_COMMIT_SHA_RE = re.compile(r"^[A-Za-z0-9._-]{4,40}$")
+
+
+def _resolve_commit_sha() -> str | None:
+    configured = os.environ.get("APP_COMMIT_SHA", "").strip()
+    if configured and _COMMIT_SHA_RE.fullmatch(configured):
+        return configured
+    try:
+        result = subprocess.run(
+            ["git", "rev-parse", "--short", "HEAD"],
+            cwd=Path(__file__).resolve().parents[1],
+            capture_output=True,
+            text=True,
+            timeout=1.0,
+            check=False,
+        )
+    except Exception:
+        return None
+    sha = result.stdout.strip() if result.returncode == 0 else ""
+    return sha if sha and _COMMIT_SHA_RE.fullmatch(sha) else None
 
 
 def load_activity_classifier():
@@ -43,6 +66,7 @@ def create_app(
     api_key: str | None = None,
     classifier_factory=load_activity_classifier,
     jev_goal_matcher_factory=load_jev_goal_matcher,
+    analysis_total_budget_seconds: float | None = None,
 ) -> FastAPI:
     @asynccontextmanager
     async def lifespan(application: FastAPI):
@@ -51,6 +75,15 @@ def create_app(
             raise RuntimeError("FOCUSON_AI_API_KEY_REQUIRED_MIN_32_BYTES")
         application.state.backend_api_key = key
         application.state.activity_lock = Lock()
+        application.state.commit_sha = _resolve_commit_sha()
+        if analysis_total_budget_seconds is not None:
+            application.state.analysis_total_budget_seconds = analysis_total_budget_seconds
+        else:
+            try:
+                from .config import get_settings
+                application.state.analysis_total_budget_seconds = get_settings().analysis_total_budget_seconds
+            except Exception:
+                application.state.analysis_total_budget_seconds = DEFAULT_ANALYSIS_TOTAL_BUDGET_SECONDS
         started = perf_counter()
         try:
             application.state.activity_classifier = await run_in_threadpool(classifier_factory)
@@ -80,14 +113,17 @@ def create_app(
 
     @application.get("/health")
     async def health():
+        commit_sha = getattr(application.state, "commit_sha", None)
         if application.state.activity_classifier is None:
             return JSONResponse(status_code=503, content={
                 "status": "unavailable", "analysisEnabled": False,
                 "modelConnected": False, "reasonCode": "ANALYSIS_UNAVAILABLE",
+                "commitSha": commit_sha,
             })
         return {"status": "ready", "mode": "analysis", "analysisEnabled": True,
                 "decisionMode": "candidate", "modelConnected": True,
-                "modelProbeMs": application.state.model_load_ms}
+                "modelProbeMs": application.state.model_load_ms,
+                "commitSha": commit_sha}
 
     @application.exception_handler(RequestValidationError)
     async def invalid_request(request: Request, exc: RequestValidationError):

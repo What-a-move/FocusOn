@@ -15,6 +15,9 @@ ALLOWED_METADATA = {
     "path",
     "traceId",
     "durMs",
+    "stage1Ms",
+    "stage2Ms",
+    "timedOut",
     "module",
     "component",
     # Screen-analysis decision trace (#497): codes, lengths and model numbers only.
