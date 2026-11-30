@@ -59,6 +59,15 @@ public class LearningSummaryEntity {
   @Column(name = "updated_at")
   private Instant updatedAt;
 
+  /** 아직 유효한 생성 시도에 제출 시각부터 응답을 기다릴 lease를 부여한다. */
+  public boolean renewDispatchLease(Instant now, Instant until) {
+    if (leaseUntil == null || !leaseUntil.isAfter(now)) {
+      return false;
+    }
+    this.leaseUntil = until;
+    return true;
+  }
+
   /** 점유한 시도가 검증된 결과를 READY로 저장한다. 호출자는 행 잠금과 시도 번호를 확인한다. */
   public void markReady(String overview, List<KeyConcept> concepts, String nextStartPrompt,
       String modelVersion, int evidenceCount, Instant now) {
