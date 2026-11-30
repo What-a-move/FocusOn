@@ -4,6 +4,8 @@
 
 ## 가장 먼저 진행할 작업
 
+- [#461](https://github.com/What-a-move/FocusOn/issues/461) 실제 계정에서 화면 분석만 철회하고 재동의한다. 이용약관·개인정보 동의와 카메라 설정이 유지되는지 확인한다.
+
 - [#391 QA 후속] 실제 계정의 분석 제외 사이트에서 파비콘과 아이콘 없는 사이트의 첫 글자 대체를 확인한다.
 
 - [#391](https://github.com/What-a-move/FocusOn/issues/391) 실기기 QA. 집중 중 교체, 목표 저장·달성·연속 기록 표시, 종료 회고, 달성 포키 표시, 온보딩과 설정의 메신저 선택을 실제 계정으로 확인한다. [결과](features/desktop-session-redesign-REPORT.md)
@@ -19,6 +21,7 @@
 - [#404](https://github.com/What-a-move/FocusOn/issues/404) 포키 반응과 복귀 시간은 모의 응답으로 확인했다. 서버 종료 이력 반영 뒤 실계정 QA를 한다. [결과](features/report-poki-REPORT.md)
 
 - [#402](https://github.com/What-a-move/FocusOn/issues/402) 집중 흐름 타임라인과 최장 집중은 모의 응답 검증을 마쳤다. 확정 구간이 제공되면 실기기에서 확인한다. [결과](features/report-timeline-REPORT.md)
+- [#460](https://github.com/What-a-move/FocusOn/issues/460) 실제로 멈췄다가 재개하고, 목표 도달 뒤 잠시 기다려 연장한 회차에서 리포트의 활동 시간을 서버 요약과 대조한다.
 
 - [#400](https://github.com/What-a-move/FocusOn/issues/400) 이탈 경로와 할 일별 시간 화면은 모의 응답으로 확인했다. 서버 필드 반영 후 실제 회차 QA를 한다. [결과](features/report-detail-REPORT.md)
 

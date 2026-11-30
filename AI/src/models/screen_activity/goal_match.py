@@ -109,6 +109,75 @@ def _concept_candidates(goal) -> tuple[str, ...]:
     return tuple(sorted(unique, key=lambda label: (-len(label), label)))
 
 
+# Technical names inside a goal profile: multi-word ASCII phrases ("Spring Security"),
+# acronyms ("JWT") and code identifiers ("useState"). A single plain word such as "React"
+# is too broad to count as an observed concept on its own.
+_ASCII_PHRASE = re.compile(r"[A-Za-z][A-Za-z0-9.+#-]*(?:\s+[A-Za-z][A-Za-z0-9.+#-]*)*")
+_ACRONYM = re.compile(r"^[A-Z][A-Z0-9]{1,9}$")
+_CODE_IDENTIFIER = re.compile(r"(?<![A-Za-z0-9_$])(?:[a-z]+(?:[A-Z][a-z0-9]+)+|[A-Z][a-z0-9]+(?:[A-Z][a-z0-9]+)+)(?![A-Za-z0-9_])")
+_CAMEL_SEGMENT = re.compile(r"[A-Z]?[a-z0-9]+|[A-Z]+(?![a-z])")
+_GENERIC_SEGMENTS = frozenset({
+    "use", "get", "set", "is", "to", "of", "on", "for", "and", "with", "the", "new", "my", "app",
+    "main", "test", "util", "utils", "data", "item", "value", "type", "info",
+})
+
+
+def _is_specific_term(term: str) -> bool:
+    words = term.split()
+    if len(words) > 1:
+        return True
+    return bool(_ACRONYM.match(term) or _CODE_IDENTIFIER.fullmatch(term))
+
+
+def _goal_tech_terms(goal) -> tuple[str, ...]:
+    """Specific technical names in the goal text and profile, longest first."""
+    terms: list[str] = []
+    for item in _match_terms(goal):
+        for phrase in _ASCII_PHRASE.findall(unicodedata.normalize("NFC", item)):
+            words = [word for word in phrase.split() if word.casefold() not in _CONCEPT_STOPWORDS]
+            # The phrase, its leading parts and single specific words, so "Spring Security JWT"
+            # yields "Spring Security JWT", "Spring Security" and "JWT" (not "Security JWT").
+            candidates = [" ".join(words[:end]) for end in range(len(words), 1, -1)] + words
+            for term in candidates:
+                if 2 <= len(term) <= 40 and _is_specific_term(term):
+                    terms.append(term)
+    return tuple(sorted(dict.fromkeys(terms), key=lambda term: (-len(term), term)))
+
+
+def _segments(identifier: str) -> set[str]:
+    return {
+        segment.casefold() for segment in _CAMEL_SEGMENT.findall(identifier)
+        if len(segment) >= 3 and segment.casefold() not in _GENERIC_SEGMENTS
+    }
+
+
+def _goal_segments(goal) -> set[str]:
+    segments: set[str] = set()
+    for item in _match_terms(goal):
+        for word in re.findall(r"[A-Za-z][A-Za-z0-9]*", item):
+            if word.casefold() in _CONCEPT_STOPWORDS:
+                continue
+            segments |= _segments(word) if _CODE_IDENTIFIER.fullmatch(word) else (
+                {word.casefold()} if len(word) >= 3 and word.casefold() not in _GENERIC_SEGMENTS else set())
+    return segments
+
+
+def _body_identifier(body: str, goal) -> str | None:
+    """First code identifier in the body that shares a meaningful name part with the goal.
+
+    Gives each screen its own concept (e.g. JwtAuthenticationFilter, SecurityFilterChain)
+    instead of repeating the goal title, so a session can reach two distinct concepts.
+    """
+    wanted = _goal_segments(goal)
+    if not wanted:
+        return None
+    for match in _CODE_IDENTIFIER.finditer(body):
+        identifier = match.group(0)
+        if 4 <= len(identifier) <= 40 and _segments(identifier) & wanted:
+            return identifier
+    return None
+
+
 def review_concept(classifier, content, payload, goal) -> str | None:
     """Return a goal/profile concept observed in a complete DOM or OCR body."""
     if (content.content_source not in {ContentSource.CHROME_DOM, ContentSource.DESKTOP_APP_OCR}
@@ -127,6 +196,15 @@ def review_concept(classifier, content, payload, goal) -> str | None:
         pattern = rf"(?<!\w){re.escape(term)}{_PARTICLE_MATCH_SUFFIX}(?!\w)"
         if re.search(pattern, normalized_body):
             return label
+
+    # Profile phrases are often Korean descriptions ("JWT 토큰 처리") that never appear
+    # verbatim in an English page or code memo (#462). Fall back to names the body shows.
+    identifier = _body_identifier(unicodedata.normalize("NFC", body), goal)
+    if identifier:
+        return identifier
+    for term in _goal_tech_terms(goal):
+        if re.search(rf"(?<![A-Za-z0-9]){re.escape(term)}(?![A-Za-z0-9])", body, re.IGNORECASE):
+            return term
     return None
 
 

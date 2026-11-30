@@ -468,3 +468,54 @@ def test_screen_transfer_is_on_by_default_and_can_be_turned_off(monkeypatch):
     assert Settings(_env_file=None).screen_jev_transfer_enabled is True
     monkeypatch.setenv("SCREEN_JEV_TRANSFER_ENABLED", "false")
     assert Settings(_env_file=None).screen_jev_transfer_enabled is False
+
+
+SPRING_JWT_PROFILE = dict(main_topic="Spring Security JWT 필터",
+                          core_topics=("JWT 토큰 처리", "필터 체인 설정", "인증 로직 구현", "토큰 검증"))
+
+
+def _concept(source, body, goal):
+    from AI.src.models.screen_activity.goal_match import review_concept
+
+    content = _content(source=source, text=body, page_title="노트")
+    payload = {"contentSource": source.value, "metadata": {"pageTitle": "노트"}, "contentPayload": {"text": body}}
+    return review_concept(FakeClassifier({}), content, payload, goal)
+
+
+def test_review_concept_uses_body_identifiers_when_korean_profile_phrases_are_absent():
+    """#462: AI-written profile phrases rarely appear verbatim, so MATCHED screens had no evidence."""
+    goal = _goal("g1", "Spring Security JWT 필터 구현", **SPRING_JWT_PROFILE)
+    memo = ("JWT 필터 구현 메모. OncePerRequestFilter를 상속한 JwtAuthenticationFilter를 만들고 "
+            "Authorization 헤더의 Bearer 토큰을 검증한 뒤 SecurityContextHolder에 인증을 넣는다.")
+    docs = ("A Review of Filters. FilterChainProxy delegates to a SecurityFilterChain, which holds the "
+            "security filters that run for each request in the configured order of the application.")
+    first = _concept(ContentSource.DESKTOP_APP_OCR, memo, goal)
+    second = _concept(ContentSource.CHROME_DOM, docs, goal)
+    assert first == "JwtAuthenticationFilter"
+    assert second == "SecurityFilterChain"
+    assert first != second  # two screens of one goal can reach the summary's two-concept minimum
+
+
+def test_review_concept_falls_back_to_a_specific_goal_term():
+    goal = _goal("g1", "Spring Security JWT 필터 구현", **SPRING_JWT_PROFILE)
+    body = ("Spring Security 설정에서 인증 방식을 고르고 요청마다 토큰을 확인하는 흐름을 그림으로 설명합니다. "
+            "세션 대신 상태 없는 인증을 쓸 때 어떤 순서로 요청이 처리되는지 단계별로 보여 줍니다.")
+    assert _concept(ContentSource.CHROME_DOM, body, goal) == "Spring Security"
+
+
+def test_review_concept_keeps_exact_profile_phrase_first():
+    goal = _goal("g1", "Spring Security JWT 필터 구현", **SPRING_JWT_PROFILE)
+    body = ("이번 메모는 토큰 검증 순서를 정리합니다. JwtAuthenticationFilter에서 서명과 만료를 확인합니다. "
+            "실패하면 401을 돌려주고 다음 필터로 넘기지 않으며, 성공하면 인증 객체를 컨텍스트에 넣습니다.")
+    assert _concept(ContentSource.DESKTOP_APP_OCR, body, goal) == "토큰 검증"
+
+
+@pytest.mark.parametrize("body", [
+    ("React useEffect를 비교합니다. 렌더링 뒤에 실행할 작업을 정하고 정리 함수를 반환하는 방법을 봅니다. "
+     "의존성 배열이 바뀔 때마다 효과가 다시 실행되는 흐름도 함께 확인합니다."),
+    ("React useStateful을 사용합니다. 이름이 비슷한 다른 함수라서 상태 훅과는 다르게 동작합니다. "
+     "초기값을 넘기는 방식과 반환값의 모양이 달라서 따로 문서를 확인해야 합니다."),
+])
+def test_broad_brand_word_or_lookalike_identifier_is_not_evidence(body):
+    goal = _goal("g2", "React useState 사용법")
+    assert _concept(ContentSource.CHROME_DOM, body, goal) is None

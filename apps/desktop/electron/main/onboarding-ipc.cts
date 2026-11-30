@@ -41,9 +41,10 @@ export function registerOnboardingIpc(getMainWindow: () => BrowserWindow | null,
   handle(
     ONBOARDING_CHANNELS.savePermissionsStep,
     (args) => args.length === 1 && onlyKeys(args[0], ['consents', 'cameraConsent'])
-      && isValidConsentList(args[0].consents) && (args[0].consents as unknown[]).length === 3 && typeof args[0].cameraConsent === 'boolean',
+      && isValidConsentList(args[0].consents) && (args[0].consents as unknown[]).length === 3
+      && (args[0].cameraConsent === null || typeof args[0].cameraConsent === 'boolean'),
     (s, args) => {
-      const input = args[0] as { consents: Parameters<OnboardingService['savePermissionsStep']>[0]; cameraConsent: boolean }
+      const input = args[0] as { consents: Parameters<OnboardingService['savePermissionsStep']>[0]; cameraConsent: boolean | null }
       return s.savePermissionsStep(input.consents, input.cameraConsent)
     },
   )

@@ -21,10 +21,13 @@
 
 ### 완료된 작업
 
+- 재동의 화면은 현재 문서에 동의한 필수 항목과 기존 카메라 동의를 불러온다. 바꾸지 않은 카메라 동의는 저장 대상에서 제외한다. [#461](https://github.com/What-a-move/FocusOn/issues/461)
+
 - Desktop 할 일 교체, 목표 진행·하루 달성·연속 기록, 종료 회고, 설정·온보딩에서 설치된 학습용 메신저 선택을 저장한다. 메신저별 분석 보호 연동은 대기 중이다. 달성일 포키와 체크 배지의 표시 영역을 분리했다. [#391](https://github.com/What-a-move/FocusOn/issues/391) · [결과](features/desktop-session-redesign-REPORT.md)
 - macOS 메뉴바와 WidgetKit 소형·중형 목표 진행률을 서버 진행 요약에 연결했다. [#412](https://github.com/What-a-move/FocusOn/issues/412) · [결과](features/progress-surfaces-REPORT.md)
 
 - 날짜별 집중 기록에 선택 일간 흐름을 표시하고 학습 노트의 돌아가기·복사 안내를 개선했다. [#410](https://github.com/What-a-move/FocusOn/issues/410) · [결과](features/daily-flow-note-REPORT.md)
+- 회차 리포트와 일간 흐름의 활동 시간 표기를 통일했다. 연장 대기 구간을 확인할 수 없는 회차는 서버가 확정한 판정별 합계로 막대를 표시한다. [#460](https://github.com/What-a-move/FocusOn/issues/460)
 - 집중 기록 패턴 탭에서 기간별 요일·시간대/할 일 종류 집중률과 첫 이탈 변화를 표시한다. 서버 집계는 제안 단계다. [#408](https://github.com/What-a-move/FocusOn/issues/408) · [결과](features/record-patterns-REPORT.md)
 - 종료 리포트에 직전 비교 가능 회차 대비 목표 활동 비율 차이를 표시한다. [#406](https://github.com/What-a-move/FocusOn/issues/406) · [결과](features/report-comparison-REPORT.md)
 - 종료 리포트의 포키 반응·복귀 시간은 전송과 복귀가 확인된 종료 이력으로 표시한다. [#404](https://github.com/What-a-move/FocusOn/issues/404) · [결과](features/report-poki-REPORT.md)

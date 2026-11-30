@@ -278,6 +278,34 @@ test('타임라인은 멈춤을 시간축에서 빼고 멈춤·미분석 구간�
   assert.equal(clipped.segments.length, 1)
 })
 
+test('연장 대기 시간을 배치할 수 없으면 서버 합계로 활동 흐름을 표시한다', () => {
+  const { flowOf, formatFlowDuration, projectTimeline } = require('../../dist-electron/shared/report-timeline.js')
+  const time = (second) => new Date(Date.UTC(2026, 10, 30, 0, 0, second)).toISOString()
+  const interval = (start, end, relation) => ({ startedAt: time(start), endedAt: time(end), relation })
+  const summary = {
+    startedAt: time(0), endedAt: time(984), accumulatedActiveMs: 646_000, extensionCount: 1,
+    relatedDurationMs: 115_000, unrelatedDurationMs: 328_000, uncertainDurationMs: 3_000, excludedDurationMs: 60_000,
+    activityTimeline: [interval(0, 115, 'RELATED'), interval(407, 410, 'UNCERTAIN'), interval(410, 470, 'EXCLUDED'), interval(656, 984, 'UNRELATED')],
+  }
+  const pauses = [{ pausedAt: time(115), resumedAt: time(407), pauseReason: 'USER' }]
+  const timeline = projectTimeline(summary, pauses)
+  assert.equal(timeline, null)
+  assert.deepEqual(flowOf(summary, timeline), {
+    related: 115_000, unrelated: 328_000, uncertain: 3_000, excluded: 60_000, unavailable: 140_000, rate: 26,
+  })
+  assert.deepEqual([0, 3_000, 115_000, 200_000, 328_000, 3_660_000].map(formatFlowDuration),
+    ['0분', '1분 미만', '1분', '3분', '5분', '1시간 1분'])
+
+  const ordinary = {
+    ...summary, endedAt: time(120), accumulatedActiveMs: 120_000, extensionCount: 0,
+    relatedDurationMs: 115_000, unrelatedDurationMs: 0, uncertainDurationMs: 0, excludedDurationMs: 0,
+    activityTimeline: [interval(0, 115, 'RELATED')],
+  }
+  assert.equal(projectTimeline(ordinary, []).longestMs, 115_000)
+  assert.equal(projectTimeline({ ...ordinary, relatedDurationMs: 110_000 }, []), null)
+  assert.equal(projectTimeline({ ...ordinary, excludedDurationMs: 5_000 }, []), null)
+})
+
 test('전송 확인 이력에서 알림 반응과 화면 복귀를 따로 집계한다', () => {
   const { parseSessionSummary } = require('../../dist-electron/shared/report-contract.cjs')
   const time = (second) => new Date(Date.UTC(2026, 10, 29, 1, 0, second)).toISOString()
@@ -330,6 +358,8 @@ test('제외 사이트 구간을 읽고 분석 안 됨에서 제외 시간을 �
   assert.deepEqual(flowOf(summary, timeline), { related: 4 * min, unrelated: 2 * min, uncertain: min, excluded: 2 * min, unavailable: min, rate: 67 })
   // 타임라인 없이 요약 값만 있어도 같은 계산을 한다.
   assert.equal(flowOf(parseSessionSummary({ ...base, excludedDurationMs: 2 * min })).unavailable, min)
+  const intervalOnly = parseSessionSummary({ ...base, activityTimeline })
+  assert.deepEqual(flowOf(intervalOnly, projectTimeline(intervalOnly, [])), flowOf(summary, timeline))
   // 구버전 서버: 필드가 없으면 제외를 따로 세지 않고 분석 안 됨에 포함한다.
   const legacy = flowOf(parseSessionSummary(base))
   assert.equal(legacy.excluded, null)
