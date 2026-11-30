@@ -19,13 +19,22 @@ const valid = {
 test('요일 칸은 30분 이상 표시하고 0%와 첫 이탈 0초를 실제 기록으로 유지한다', () => {
   assert.deepEqual(parsePatternReport(valid), {
     sessionCount: 4,
-    slots: [{ weekday: 1, slot: 2, rate: 0 }, { weekday: 3, slot: 4, rate: 91 }],
+    slots: [{ weekday: 1, slot: 1, rate: 0 }, { weekday: 3, slot: 2, rate: 91 }],
     goalTypes: [{ label: '코딩', rate: 80, judgedMs: 250_000 }],
     firstOffTaskMs: [0, null, 300_000, 600_000],
     firstOffTaskMedianMs: 300_000,
     previousFirstOffTaskMedianMs: 120_000,
     reminder: { enabled: false, nextAtActiveMs: null },
   })
+})
+
+test('서버 7개 시간대를 4칸으로 합쳐 30분 기준과 비율을 다시 계산한다', () => {
+  const merged = parsePatternReport({ ...valid, timeSlots: [
+    { weekday: 5, slot: 5, relatedMs: 600_000, judgedMs: 1_200_000 }, // 금 18–21시 20분
+    { weekday: 5, slot: 6, relatedMs: 900_000, judgedMs: 900_000 }, // 금 21–24시 15분
+    { weekday: 5, slot: 0, relatedMs: 0, judgedMs: 1_000_000 }, // 금 새벽 17분은 따로 남아 기준 미달
+  ] })
+  assert.deepEqual(merged.slots, [{ weekday: 5, slot: 3, rate: 71 }])
 })
 
 test('표본 없음과 미연동 알림을 보존하고 범위·비율·중복 칸 검증을 적용한다', () => {

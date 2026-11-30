@@ -10,7 +10,8 @@ import './record-patterns.css'
 
 const RANGES = [7, 30] as const
 const WEEKDAYS = ['월', '화', '수', '목', '금', '토', '일']
-const SLOTS = [['새벽', '0–6시'], ['아침', '6–9시'], ['오전', '9–12시'], ['점심', '12–15시'], ['오후', '15–18시'], ['저녁', '18–21시'], ['밤', '21–24시']]
+// 파서가 서버 7개 시간대를 합친 4칸(report-patterns.cts `BAND_OF_SLOT`)
+const SLOTS = [['새벽', '0–6시'], ['오전', '6–12시'], ['오후', '12–18시'], ['저녁', '18–24시']]
 const tone = (rate: number) => rate < 60 ? 1 : rate < 75 ? 2 : rate < 85 ? 3 : 4
 const minutes = (ms: number) => Math.round(ms / 60_000)
 
@@ -84,8 +85,6 @@ function PatternHeatmap({ slots }: { slots: PatternReport['slots'] }) {
         <div><span>{label}</span><strong>{WEEKDAYS[item.weekday - 1]}요일 {SLOTS[item.slot][0]}</strong></div>
       </li>)}
     </ul>}
-    {/* 표본이 하나도 없으면 빈 칸 49개 대신 한 줄로 알린다. */}
-    {slots.length === 0 ? <p>요일·시간대마다 분석된 시간이 30분 넘게 쌓이면 보여 드릴게요.</p> : <>
     <div className="fo-pattern-heat-scroll" role="region" aria-labelledby="pattern-heat-heading" tabIndex={0}>
       <table className="fo-pattern-heat">
         <thead><tr><th scope="col">요일</th>{SLOTS.map(([name, time]) => <th key={name} scope="col">{name}<small>{time}</small></th>)}</tr></thead>
@@ -101,7 +100,6 @@ function PatternHeatmap({ slots }: { slots: PatternReport['slots'] }) {
       </table>
     </div>
     <p className="fo-pattern-caption">– 분석 30분 미만</p>
-    </>}
   </section>
 }
 
@@ -109,6 +107,9 @@ function FirstOffTask({ data }: { data: PatternReport }) {
   const { firstOffTaskMs: samples, firstOffTaskMedianMs: median, previousFirstOffTaskMedianMs: previous, reminder } = data
   const difference = median === null || previous === null ? null : minutes(median) - minutes(previous)
   const max = Math.max(35 * 60_000, ...samples.map((sample) => sample ?? 0))
+  // 아주 짧은 값도 4%는 보이게 한다. 중간값 선은 막대 끝에 닿게 같은 식을 쓰고, 바닥에 가까우면(8% 이하) 바닥선에 붙여 막대 아래끝과 맞춘다.
+  const height = (ms: number) => Math.max((ms / max) * 100, 4)
+  const lineBottom = median !== null && (median / max) * 100 > 8 ? `calc(${height(median)}% - 1px)` : '0px'
   const chartLabel = samples.map((sample) => sample === null ? '이탈 없음' : `${minutes(sample)}분`).join(', ')
 
   return <section aria-labelledby="pattern-first-heading">
@@ -121,8 +122,8 @@ function FirstOffTask({ data }: { data: PatternReport }) {
       </div>
       <div className="fo-pattern-first-chart" role="img" aria-label={`오래된 순서부터 첫 이탈까지 ${chartLabel}, 중간값 ${minutes(median)}분`}>
         {samples.map((sample, index) => <span key={index} data-held={sample === null}
-          style={{ height: `${((sample ?? max) / max) * 100}%` }} />)}
-        <i style={{ bottom: `${(median / max) * 100}%` }} />
+          style={{ height: `${height(sample ?? max)}%` }} />)}
+        <i style={{ bottom: lineBottom }} />
       </div>
       <p className="fo-pattern-caption">최근 {samples.length}번 · 테두리만 있는 막대는 이탈 없음 · 점선은 중간값</p>
     </>}

@@ -16,7 +16,7 @@
 .fo-pattern-insights div span { color: var(--fo-muted); font-size: 13px; font-weight: 600; }
 .fo-pattern-insights strong { font-size: 17px; }
 .fo-pattern-heat-scroll { max-width: 100%; overflow-x: auto; }
-.fo-pattern-heat { width: 100%; min-width: 510px; border-collapse: separate; border-spacing: 6px; table-layout: fixed; text-align: center; }
+.fo-pattern-heat { width: 100%; min-width: 340px; border-collapse: separate; border-spacing: 6px; table-layout: fixed; text-align: center; }
 .fo-pattern-heat th { padding: 4px 0; font-size: 13px; }
 .fo-pattern-heat th:first-child { position: sticky; z-index: 1; inset-inline-start: 0; width: 35px; background: var(--fo-surface); }
 .fo-pattern-heat th small { display: block; color: var(--fo-muted); font-size: 11px; }
@@ -43,7 +43,7 @@
 .fo-pattern-first strong small { margin-inline-start: 3px; font-size: 18px; }
 .fo-pattern-first span { color: var(--fo-muted); font-size: 14px; }
 .fo-pattern-first-chart { position: relative; display: flex; align-items: end; gap: 8px; height: 104px; margin-top: 16px; }
-.fo-pattern-first-chart span { flex: 1 1 0; min-height: 4px; border-radius: 6px 6px 3px 3px; background: var(--fo-gold); }
+.fo-pattern-first-chart span { flex: 1 1 0; box-sizing: border-box; border-radius: 6px 6px 3px 3px; background: var(--fo-gold); }
 .fo-pattern-first-chart span[data-held="true"] { border: 1.5px dashed var(--fo-muted); background: none; }
 .fo-pattern-first-chart i { position: absolute; inset-inline: 0; border-top: 2px dashed var(--fo-ink); }
 .fo-pattern-reminder { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 16px; margin-top: 18px; border-radius: 12px; background: var(--fo-field); font-size: 14px; }
