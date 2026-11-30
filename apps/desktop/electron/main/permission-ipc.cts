@@ -51,9 +51,9 @@ export function registerPermissionIpc(getMainWindow: () => BrowserWindow | null,
   handleVoid(PERMISSION_CHANNELS.screenStatus, () => ({ status: mediaStatus('screen') }))
 
   handleVoid(PERMISSION_CHANNELS.screenOpenSettings, async () => {
-    // [주의] 화면 기록은 앱 안에서 허용 창을 띄우는 API가 없다. 아직 한 번도 묻지 않은 상태라면
-    // 캡처 목록을 한 번만 조회해 시스템 설정 목록에 FocusOn이 나타나게 하고, 그 뒤 설정 화면을 연다.
-    if (mediaStatus('screen') === 'not-determined') {
+    // [주의] 화면 기록은 앱 안에서 허용 창을 띄우는 API가 없다. 캡처 목록을 조회해야 시스템 설정 목록에
+    // FocusOn이 나타난다. macOS는 한 번도 묻지 않은 앱도 'denied'로 알려 줄 수 있어, 허용 전에는 항상 조회한다.
+    if (mediaStatus('screen') !== 'granted') {
       await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 0, height: 0 } }).catch(() => [])
     }
     await shell.openExternal(SCREEN_SETTINGS_URL)
