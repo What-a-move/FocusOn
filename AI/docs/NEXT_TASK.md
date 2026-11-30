@@ -1,12 +1,11 @@
 ## 본문 근거 매칭과 기술 계열 FAR 후속
 
 - 제목만으로 작업을 확정하는 경로를 새 화면에서 검증한다. Kubernetes 사례 두 화면의 같은 기술 FAR와 Service 오매칭은 사람 검수로 확인한다.
-- 실제 Desktop·Extension과 Backend 왕복에서 FAR 안내와 응답 지연을 확인한다. [비교 결과](../evaluation/tech_family/REPORT.md#본문-근거-매칭과-기술-계열-far-구현-비교)
+- 실제 Desktop·Extension과 Backend 왕복에서 FAR 안내와 응답 지연을 확인한다. [비교 결과](https://github.com/What-a-move/FocusOn/blob/b6d9a2f/AI/evaluation/tech_family/REPORT.md#본문-근거-매칭과-기술-계열-far-구현-비교)
 
 ## DR-030·031 할 일 매칭 검증
 
 - 실제 클라이언트와 함께 할 일 매칭 정확도와 오판을 사람이 검수한 독립 표본으로 확인한다. AI 생성 기대 라벨과의 불일치는 검수 전까지 오판으로 집계하지 않는다. 0.80·0.81·0.90·0.93·0.01은 고정 실험 기준이며, 보류·불완전 본문에서 FAR를 반환하지 않는다.
-- 주제 목록에 없는 세부 주제는 막지 못한다. 실제 세션의 엉뚱한 매칭 사례로 `build_topic_bank.py` 분야를 보강하고 다시 생성한다.
 - 분석 본문은 2,000자까지라 앞부분이 언어 목록·메뉴로 차면 할 일을 놓친다(영어 위키). Extension 본문 추출 위치는 Frontend Issue로 분리한다.
 - 한국사 화면처럼 E5 활동 판정이 공부를 `UNRELATED`·`UNCERTAIN`으로 보면 할 일 매칭이 실행되지 않는다. 활동 분류기 개선은 별도 Issue로 분리한다.
 
@@ -133,7 +132,6 @@ Server → AI에서는 인증된 세션·목표·실행 문맥을 조회해 `Ver
 ## 2026-11-27 E5 ∥ JEV 병렬 할 일 매칭 후속 작업 (`feat/ai-goal-match-jev-e5`)
 
 - **44건 평가셋 정량 검증 및 임계값 튜닝**: 평가 원자료(`--data`, `results.csv` 등)와 실제 `TYPESAFE_API_KEY`가 있는 환경에서 `MatchConfig`(`w_jev`, `jev_veto_threshold`, `jev_match_min`, `e5_min_floor`, `combined_match_floor`, `jev_far_min`)를 튜닝한다. (목표: 잘못된 연결 ≤ 2건, 올바른 연결 ≥ 13/14, 올바른 FAR ≥ 10/14, 잘못된 FAR ≤ 1건)
-- **구형 `TopicBank` 테스트 정리**: `AI/tests/test_fastapi_analysis.py` 내 구 `TopicBank` 및 동기 `create_app` 가정 테스트 18건은 `jev_goal_matcher_factory` 주입 또는 새 `goal_match` 계약에 맞게 정리한다.
 - **환경 의존성 확인**: `AI/requirements.txt`의 `scikit-learn==1.9.0`이 설치된 환경에서 실제 `ActivityClassifier` 초기화 및 E5 모델 로드 회귀 테스트를 실행한다.
 
 

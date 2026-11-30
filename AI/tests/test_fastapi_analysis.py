@@ -9,7 +9,6 @@ from fastapi.testclient import TestClient
 from AI.src.main import create_app
 from AI.src.models.screen_activity.activity import model_result
 from AI.src.models.screen_activity.jev_goal_matcher import JevGoalMatchResult
-from AI.src.models.screen_activity.topic_bank import TopicBank
 
 KEY = "local-test-key-only-0123456789abcdef"
 PATH = "/internal/v1/analysis-runs"
@@ -30,13 +29,12 @@ def other_topic(similarity):
 
 
 class FixedScores:
-    def __init__(self, scores=(.9, .05, .05), similarities=None, bank=((0., 0., 1.),), passage=None):
+    def __init__(self, scores=(.9, .05, .05), similarities=None, passage=None):
         self.scores = scores
         self.inputs = []
         self.encoder = self
         self.similarities = similarities or {}
         self.embeddings = []
-        self.topic_bank = TopicBank(bank, bank)
         self.passage = passage or (lambda text: np.array([1., 0., 0.]))
 
     def predict(self, payloads):
@@ -465,10 +463,11 @@ def test_family_name_only_cannot_confirm_specific_task_from_metadata(payload):
     request["metadata"]["pageTitle"] = "React 공식 문서"
     request.pop("contentPayload")
     model = FixedScores(similarities={"React Context로 전역 상태 공유하기": .94})
-    vectors = [task_vector(.95)] * 3
-    model.topic_bank = TopicBank(vectors, vectors, ["React"] * 3)
+    # A generic title: E5 is close, but JEV does not confirm the specific task.
+    jev = FixedJev({"goal-demo": 0.20})
 
-    with TestClient(create_app(api_key=KEY, classifier_factory=lambda: model)) as client:
+    with TestClient(create_app(api_key=KEY, classifier_factory=lambda: model,
+                               jev_goal_matcher_factory=lambda: jev)) as client:
         response = client.post(PATH, json=payload, headers=HEADERS)
 
     assert response.status_code == 200

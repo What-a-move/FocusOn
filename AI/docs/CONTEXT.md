@@ -1,5 +1,11 @@
 # AI 작업 컨텍스트
 
+## 2026-11-30 topic-bank 방식 코드 정리 (#459)
+
+- #377 병합 뒤 서버와 CI에서 쓰지 않는 topic-bank 매칭 코드(`topic_bank.py`, `topic_family.py`, `task_evidence.py`, `model/topic-bank.json`, `manifest.json`의 `topicBankSHA256`)를 지웠다. 기존 방식 평가 스크립트(`evaluation/build_topic_bank.py`, `evaluation/tech_family/`)도 함께 지웠다. 공부/딴짓 판정에 쓰는 `evidence.py`, `discovery.py`는 유지한다.
+- 기존 방식 재현: #377 병합 직전 dev 커밋 `b6d9a2f`에서 실행한다 (`git checkout b6d9a2f -- AI`). [기존 평가 보고서](https://github.com/What-a-move/FocusOn/blob/b6d9a2f/AI/evaluation/tech_family/REPORT.md)
+- 테스트는 `AI/tests/conftest.py`가 화면 전송을 꺼서, `AI/.env`에 TypeSafe 키가 있어도 실제 TypeSafe를 부르지 않는다. AI 테스트 512개 통과.
+
 ## 2026-11-26 목표 보조 지연·중복·문구 개선
 
 - `CLEAR`·`NEEDS_SUGGESTION`·`NEEDS_SELECTION` 경로의 2차 JEV 사후 검증(`verify_generated`)과 후보별 `repair` 루프를 제거해, 1차 JEV 1회 + Claude 1회 생성으로 완료되도록 개선했다. 2차 JEV의 `preserves_user_intent`가 추천(좁히기)·분할(쪼개기)·프로필 확장과 충돌해 `NEEDS_QUESTION`으로 강등되던 문제와 6~9.8초 지연을 해소했다.
@@ -27,8 +33,8 @@
 
 ## 2026-11-25 기술 계열 오프라인 평가
 
-- 기존 할 일 매칭에 기술 계열 FAR만 보충했다. 기존 51/660에서 600/660으로 증가했고, 세부 할 일 정답은 두 경우 모두 116/159였다. 같은 기술의 잘못된 FAR 6건은 Express 화면 2개였다. [결과와 재현](../evaluation/tech_family/REPORT.md#세부-할-일-매칭과-기술-계열-far-결합)
-- 01~05에서 기준을 고정하고 06·07을 채점했다. 기존 → 실험 기준 다른 기술 FAR 51/660 → 636/660, 세부 할 일 정답 116/159 → 65/164였다. [결과 및 재현](../evaluation/tech_family/REPORT.md)
+- 기존 할 일 매칭에 기술 계열 FAR만 보충했다. 기존 51/660에서 600/660으로 증가했고, 세부 할 일 정답은 두 경우 모두 116/159였다. 같은 기술의 잘못된 FAR 6건은 Express 화면 2개였다. [결과와 재현](https://github.com/What-a-move/FocusOn/blob/b6d9a2f/AI/evaluation/tech_family/REPORT.md#세부-할-일-매칭과-기술-계열-far-결합)
+- 01~05에서 기준을 고정하고 06·07을 채점했다. 기존 → 실험 기준 다른 기술 FAR 51/660 → 636/660, 세부 할 일 정답 116/159 → 65/164였다. [결과 및 재현](https://github.com/What-a-move/FocusOn/blob/b6d9a2f/AI/evaluation/tech_family/REPORT.md)
 
 ## 2026-11-25 DR-031 할 일 매칭 주제 목록 대조
 

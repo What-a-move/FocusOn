@@ -119,12 +119,6 @@ def review_concept(classifier, content, payload, goal) -> str | None:
     if len(body) < MIN_BODY_CHARS:
         return None
 
-    topic_bank = getattr(classifier, "topic_bank", None)
-    if topic_bank is not None and hasattr(topic_bank, "observed_concept"):
-        matched = topic_bank.observed_concept(body, _match_terms(goal))
-        if matched:
-            return matched
-
     normalized_body = unicodedata.normalize("NFC", body).casefold()
     for label in _concept_candidates(goal):
         term = label.casefold()
