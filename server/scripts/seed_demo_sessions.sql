@@ -36,7 +36,12 @@ BEGIN
     WHERE user_id = uid AND device_type = 'DESKTOP'
     ORDER BY (status = 'ACTIVE') DESC, id DESC LIMIT 1;
   IF device IS NULL THEN
-    RAISE EXCEPTION '이 계정으로 Desktop 로그인을 한 번 해야 합니다';
+    -- 로그인 전 계정이면 예시 기록 전용의 해제된 기기를 둔다. 로그인에 쓸 수 없고 기기 한도에 안 센다.
+    INSERT INTO user_devices (user_id, device_type, installation_id_hash, display_name, status,
+        revoked_at, created_at)
+      VALUES (uid, 'DESKTOP', encode(sha256(convert_to('demo-seed-' || uid, 'UTF8')), 'hex'),
+        '시연 예시 기록', 'REVOKED', now(), now())
+      RETURNING id INTO device;
   END IF;
 
   SELECT coalesce(array_agg(s.id), '{}') INTO old_ids FROM learning_sessions s

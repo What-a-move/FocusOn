@@ -1,5 +1,9 @@
 # Backend 작업 컨텍스트
 
+## Issue #508 시연 티켓 로그인 (2026-12-01)
+
+- `POST /api/v1/auth/demo/exchange`와 V42 `demo_login_tickets`를 추가했다. 행사 계정은 `scripts/create_demo_account.sql`, 티켓은 `scripts/issue_demo_tickets.sh`로 만든다. `FOCUSON_DEMO_LOGIN_ENABLED` 기본 꺼짐.
+
 ## Issue #508 시연 예시 기록 (2026-12-01)
 
 - `server/scripts/seed_demo_sessions.sql`: 지정한 계정 하나에 최근 14일 중 12일, 16개 종료 세션(판정·멈춤·포키 알림·회고·학습 노트)을 넣는다. 합성 데이터이며 `model_version='demo-seed-v1'`로 표시하고, 다시 실행하면 그 세션만 바꾼다. API·DB 구조 변경 없음.

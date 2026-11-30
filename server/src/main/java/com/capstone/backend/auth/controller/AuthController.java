@@ -1,5 +1,6 @@
 package com.capstone.backend.auth.controller;
 
+import com.capstone.backend.auth.dto.AuthDtos.DemoExchangeRequest;
 import com.capstone.backend.auth.dto.AuthDtos.GoogleExchangeRequest;
 import com.capstone.backend.auth.dto.AuthDtos.Identity;
 import com.capstone.backend.auth.dto.AuthDtos.LoginResponse;
@@ -45,6 +46,18 @@ public class AuthController {
     RedirectUriValidator.validate(body.redirectUri());
     limits.checkGoogleLogin(request.getRemoteAddr(), body.device().installationId());
     return ApiResponse.of(login.exchange(body));
+  }
+
+  /** 부스 Mac의 1회용 티켓을 시연 계정의 Desktop token으로 바꾼다(#508). */
+  @PostMapping("/demo/exchange")
+  @Operation(summary = "시연 계정 1회용 티켓 교환",
+      description = "Bearer 불필요. 서버에서 시연 로그인을 켠 동안에만 동작합니다.")
+  @SecurityRequirements
+  @ResponseStatus(HttpStatus.CREATED)
+  public ApiResponse<LoginResponse> demoExchange(@Valid @RequestBody DemoExchangeRequest body,
+      HttpServletRequest request) {
+    limits.checkDemoLogin(request.getRemoteAddr());
+    return ApiResponse.of(login.exchangeDemo(body));
   }
 
   /** userId query 없이 검증된 요청 주체의 정보만 반환한다. */
