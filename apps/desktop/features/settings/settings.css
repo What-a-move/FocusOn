@@ -219,4 +219,5 @@
 .fo-target-stepper legend { margin-bottom: 10px; }
 .fo-field > .fo-target-stepper { margin-top: 16px; }
 .fo-target-stepper > div { display: flex; align-items: center; gap: 12px; }
+.fo-target-note { margin: 8px 0 0; color: var(--fo-muted); font-size: 13px; line-height: 1.5; }
 .fo-target-stepper output { min-width: 64px; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; }

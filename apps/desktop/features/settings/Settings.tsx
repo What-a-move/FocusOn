@@ -10,6 +10,7 @@ import type { LearningMessenger } from '../../electron/shared/session-contract.c
 import { sessionApi, type NotificationChannel } from '../../shared/api/session-api'
 import { getInstalledLearningMessengers, MESSENGER_SUPPORT_NOTE, supportedLearningMessengers, type InstalledLearningMessenger } from '../../shared/api/learning-messengers'
 import { onboardingApi } from '../../shared/api/onboarding-api'
+import { dashboardApi, dayKey } from '../../shared/api/dashboard-api'
 import { AccountPanel, DevicesPanel } from './AccountPanels'
 import { LoadError, SettingsShell, ToastView, failText, useToast } from '../../shared/ui/SettingsShell'
 import './settings.css'
@@ -99,6 +100,16 @@ type ShowToast = (toast: { text: string }) => void
 
 /** 집중 기본값 (focus-settings). 바꿀 때마다 전체 객체를 저장하고, 실패하면 이전 값으로 되돌린다. */
 function FocusPanel({ showToast, targets = false }: { showToast: ShowToast; targets?: boolean }) {
+  // 서버는 그날 첫 세션의 하루 목표로 오늘을 고정한다. 바꾼 값이 오늘과 다르면 내일부터 적용된다.
+  const [todayTargetMs, setTodayTargetMs] = useState<number | null>(null)
+  useEffect(() => {
+    if (!targets) return
+    let cancelled = false
+    void dashboardApi.getProgress(dayKey(new Date())).then((result) => {
+      if (!cancelled && result.success) setTodayTargetMs(result.data.today.dailyTargetMs)
+    })
+    return () => { cancelled = true }
+  }, [targets])
   const [view, setView] = useState<Load<FocusSettings>>({ status: 'loading' })
   const [saving, setSaving] = useState(false)
 
@@ -139,6 +150,7 @@ function FocusPanel({ showToast, targets = false }: { showToast: ShowToast; targ
     return <>
       <TargetStepper label="하루 목표" value={daily} min={10} max={600} step={10} disabled={saving}
         onChange={(value) => { void save({ ...settings, dailyTargetMs: value * 60_000 }) }} />
+      {todayTargetMs !== null && todayTargetMs !== daily * 60_000 && <p className="fo-target-note" role="status">오늘은 {todayTargetMs / 60_000}분, 내일부터 {daily}분으로 적용돼요</p>}
       <div className="fo-field">
         <div className="fo-row-copy"><strong id="weekly-target-title">주간 목표</strong></div>
         <div className="fo-segmented" role="group" aria-labelledby="weekly-target-title">
