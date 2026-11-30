@@ -224,7 +224,7 @@ export function TodoPick() {
             <li><Link className="add-card" href="/goal/"><b aria-hidden="true">+</b>새 할 일 적기</Link></li>
           </ul>
           {loading && <p className="todo-more" role="status">할 일을 불러오고 있어요.</p>}
-          {failed && <p className="todo-more" role="alert">더 불러오지 못했어요. <button className="btn btn-ghost" type="button" onClick={() => { void load(nextCursor ?? undefined) }}>다시 시도</button></p>}
+          {failed && <p className="todo-more" role="alert">{shown.length ? '더 불러오지 못했어요.' : '할 일을 불러오지 못했어요.'} <button className="todo-retry" type="button" onClick={() => { void load(nextCursor ?? undefined) }}>다시 시도</button></p>}
           {!loading && !failed && nextCursor && <p className="todo-more"><button className="btn btn-ghost" type="button" onClick={() => { void load(nextCursor) }}>할 일 더 보기</button></p>}
         </div>}
       </div>

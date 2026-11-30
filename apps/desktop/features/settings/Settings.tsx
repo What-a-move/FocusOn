@@ -112,6 +112,8 @@ function FocusPanel({ showToast, targets = false }: { showToast: ShowToast; targ
   }, [targets])
   const [view, setView] = useState<Load<FocusSettings>>({ status: 'loading' })
   const [saving, setSaving] = useState(false)
+  // 목표 저장은 겹칠 수 있다(누른 뒤 0.6초 묶음). 늦게 온 이전 응답이 최신 값을 덮지 않게 마지막 저장만 반영한다.
+  const saveSeq = useRef(0)
 
   const load = useCallback(async () => {
     setView({ status: 'loading' })
@@ -128,12 +130,14 @@ function FocusPanel({ showToast, targets = false }: { showToast: ShowToast; targ
   async function save(next: FocusSettings) {
     setView({ status: 'ready', data: next })
     setSaving(true)
+    const seq = ++saveSeq.current
     const result = await settingsApi.saveFocusSettings({
       ...coreFocusSettings(next),
       ...(next.dailyTargetMs === settings.dailyTargetMs ? {} : { dailyTargetMs: next.dailyTargetMs }),
       ...(next.weeklyTargetMs === settings.weeklyTargetMs ? {} : { weeklyTargetMs: next.weeklyTargetMs }),
       ...(next.retrospectiveEnabled === settings.retrospectiveEnabled ? {} : { retrospectiveEnabled: next.retrospectiveEnabled }),
     })
+    if (seq !== saveSeq.current) return
     setSaving(false)
     if (result.success) {
       setView({ status: 'ready', data: result.data })
@@ -148,7 +152,7 @@ function FocusPanel({ showToast, targets = false }: { showToast: ShowToast; targ
     const daily = (settings.dailyTargetMs ?? 3_600_000) / 60_000
     const weekly = settings.weeklyTargetMs == null ? null : settings.weeklyTargetMs / 60_000
     return <>
-      <TargetStepper label="하루 목표" value={daily} min={10} max={600} step={10} disabled={saving}
+      <TargetStepper key={`d${daily}`} label="하루 목표" value={daily} min={10} max={600} step={10}
         onChange={(value) => { void save({ ...settings, dailyTargetMs: value * 60_000 }) }} />
       {todayTargetMs !== null && todayTargetMs !== daily * 60_000 && <p className="fo-target-note" role="status">오늘은 {todayTargetMs / 60_000}분, 내일부터 {daily}분으로 적용돼요</p>}
       <div className="fo-field">
@@ -157,7 +161,7 @@ function FocusPanel({ showToast, targets = false }: { showToast: ShowToast; targ
           <button type="button" aria-pressed={weekly === null} disabled={saving} onClick={() => { if (weekly !== null) void save({ ...settings, weeklyTargetMs: null }) }}>정하지 않음</button>
           <button type="button" aria-pressed={weekly !== null} disabled={saving} onClick={() => { if (weekly === null) void save({ ...settings, weeklyTargetMs: 18_000_000 }) }}>정하기</button>
         </div>
-        {weekly !== null && <TargetStepper label="주간 목표 시간" value={weekly} min={60} max={4200} step={60} disabled={saving}
+        {weekly !== null && <TargetStepper key={`w${weekly}`} label="주간 목표 시간" value={weekly} min={60} max={4200} step={60}
           onChange={(value) => { void save({ ...settings, weeklyTargetMs: value * 60_000 }) }} />}
       </div>
       <div className="fo-row">
@@ -193,22 +197,35 @@ function FocusPanel({ showToast, targets = false }: { showToast: ShowToast; targ
       </div>
     </div>
     <div className="fo-row" style={{ '--n': 2 } as CSSProperties}>
-      <div className="fo-row-copy"><strong id="break-title">휴식 제안</strong></div>
-      <button className="fo-switch" type="button" role="switch" aria-labelledby="break-title" aria-checked={settings.breakSuggestionEnabled} disabled={saving}
+      <div className="fo-row-copy"><strong id="break-title">휴식 제안</strong><small id="break-desc">딴짓이 반복되면 포키가 잠깐 쉬어 가자고 알려요</small></div>
+      <button className="fo-switch" type="button" role="switch" aria-labelledby="break-title" aria-describedby="break-desc" aria-checked={settings.breakSuggestionEnabled} disabled={saving}
         onClick={() => { void save({ ...settings, breakSuggestionEnabled: !settings.breakSuggestionEnabled }) }} />
     </div>
   </>
 }
 
-function TargetStepper({ label, value, min, max, step, disabled, onChange }: {
-  label: string; value: number; min: number; max: number; step: number; disabled: boolean; onChange: (value: number) => void
+/**
+ * 숫자는 바로 바꾸고, 마지막으로 누른 뒤 0.6초가 지나면 한 번만 저장한다. 누를 때마다 저장하면 서버 한도(60회/분)를 넘긴다.
+ * 저장된 값이 바뀌면 부모가 key로 다시 만들어 draft를 맞춘다. 화면을 떠나면 남은 저장을 바로 보낸다.
+ */
+function TargetStepper({ label, value, min, max, step, onChange }: {
+  label: string; value: number; min: number; max: number; step: number; onChange: (value: number) => void
 }) {
+  const [draft, setDraft] = useState(value)
+  const pending = useRef<{ timer: ReturnType<typeof setTimeout>; flush: () => void } | null>(null)
+  useEffect(() => () => { if (pending.current) { clearTimeout(pending.current.timer); pending.current.flush() } }, [])
+  function bump(next: number) {
+    setDraft(next)
+    if (pending.current) clearTimeout(pending.current.timer)
+    const flush = () => { pending.current = null; if (next !== value) onChange(next) }
+    pending.current = { timer: setTimeout(flush, 600), flush }
+  }
   return <fieldset className="fo-field fo-target-stepper">
     <legend className="fo-field-title">{label}</legend>
     <div>
-      <button className="fo-small-btn" type="button" aria-label={`${label} 줄이기`} disabled={disabled || value <= min} onClick={() => onChange(Math.max(min, value - step))}>−</button>
-      <output aria-live="polite">{value}분</output>
-      <button className="fo-small-btn" type="button" aria-label={`${label} 늘리기`} disabled={disabled || value >= max} onClick={() => onChange(Math.min(max, value + step))}>+</button>
+      <button className="fo-small-btn" type="button" aria-label={`${label} 줄이기`} disabled={draft <= min} onClick={() => bump(Math.max(min, draft - step))}>−</button>
+      <output aria-live="polite">{draft}분</output>
+      <button className="fo-small-btn" type="button" aria-label={`${label} 늘리기`} disabled={draft >= max} onClick={() => bump(Math.min(max, draft + step))}>+</button>
     </div>
   </fieldset>
 }
@@ -320,7 +337,9 @@ function LearningMessengerSettings({ showToast }: { showToast: ShowToast }) {
       const latest = await sessionApi.getFocusSettings()
       if (!latest.success) { showToast({ text: failText(latest.error.code) }); return }
       const selected = supportedLearningMessengers(latest.data.learningMessengers)
-      const learningMessengers = selected.includes(messenger) ? selected.filter((item) => item !== messenger) : [...selected, messenger]
+      const changed = selected.includes(messenger) ? selected.filter((item) => item !== messenger) : [...selected, messenger]
+      const other = latest.data.learningMessengers?.filter((id) => id === 'OTHER') ?? []
+      const learningMessengers = [...changed, ...other]
       const result = await settingsApi.saveFocusSettings({ ...coreFocusSettings(latest.data), learningMessengers })
       if (!result.success) { showToast({ text: failText(result.error.code) }); return }
       setView((current) => current.status === 'ready'

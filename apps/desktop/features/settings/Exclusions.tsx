@@ -16,7 +16,8 @@ const SUGGESTED = ['youtube.com', 'instagram.com', 'netflix.com', 'x.com']
 const DEFAULT_HINT = { kind: '' as '' | 'error' | 'success', text: '' }
 type Kind = 'sites' | 'apps'
 type Load<T> = { status: 'loading' } | { status: 'error'; code: string } | { status: 'ready'; data: T }
-type Item = { id: string; label: string; icon?: string | null }
+// icon이 여러 개면 앞에서부터 시도한다. 사이트는 큰 아이콘(180px) → favicon.ico(16~32px) 순서다.
+type Item = { id: string; label: string; icon?: string | string[] | null }
 type Installed = InstalledApp[] | 'loading' | 'error'
 
 /**
@@ -112,7 +113,7 @@ export function Exclusions() {
               id: domain,
               label: domain,
               // shortcut: 표준 경로만 조회하고, 다른 아이콘 경로 지원이 필요해지면 별도로 연결한다.
-              icon: DOMAIN.test(domain) ? `https://${domain}/favicon.ico` : null,
+              icon: DOMAIN.test(domain) ? [`https://${domain}/apple-touch-icon.png`, `https://${domain}/favicon.ico`] : null,
             }))} onRetry={() => { void loadSites() }} onRemove={(item) => remove('sites', item.id, item.label)} />
         </section>
         : <section className="fo-ex-panel" id="apps-panel" role="tabpanel" aria-labelledby="tab-apps" key="apps">
@@ -228,10 +229,12 @@ function AppPicker({ apps, installed, load, saving, showToast, onAdd }: {
 }
 
 function ItemIcon({ icon, label }: Pick<Item, 'icon' | 'label'>) {
-  const [failedIcon, setFailedIcon] = useState<string | null>(null)
+  const [failed, setFailed] = useState<string[]>([])
+  const src = (icon == null ? [] : [icon].flat()).find((url) => !failed.includes(url))
   return <span className="fo-item-icon" aria-hidden="true">
+    {/* 작은 favicon.ico는 크게 그리면 흐려서 작게 둔다. */}
     {/* eslint-disable-next-line @next/next/no-img-element */}
-    {icon && icon !== failedIcon ? <img src={icon} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailedIcon(icon)} /> : [...label][0]}
+    {src ? <img className={src.endsWith('.ico') ? 'is-small' : undefined} src={src} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed((list) => [...list, src])} /> : [...label][0]}
   </span>
 }
 
