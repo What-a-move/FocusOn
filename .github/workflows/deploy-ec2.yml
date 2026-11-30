@@ -1,9 +1,9 @@
 name: Deploy EC2
 
-# main에 머지되면 바뀐 영역(server/AI)만 EC2에 배포한다.
+# dev 또는 main에 머지되면 그 브랜치의 바뀐 영역(server/AI)만 EC2(테스트 서버)에 배포한다(#489).
 on:
   push:
-    branches: [main]
+    branches: [main, dev]
     paths:
       - "server/**"
       - "AI/**"
@@ -27,10 +27,12 @@ permissions:
   contents: read
 
 env:
-  DEPLOY_BRANCH: main
+  DEPLOY_BRANCH: ${{ github.ref_name }}
 
 jobs:
   deploy:
+    # 수동 실행으로 작업 브랜치가 서버에 올라가지 않게 한다.
+    if: github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
