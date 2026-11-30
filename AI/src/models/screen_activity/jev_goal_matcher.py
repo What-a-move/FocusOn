@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 from dataclasses import dataclass
 import logging
+import math
 import time
 from typing import Any, Protocol, Sequence
 
@@ -36,10 +37,16 @@ DEFAULT_JEV_MAX_BODY_CHARS = 2_000
 
 @dataclass(frozen=True, slots=True)
 class JevGoalMatchResult:
-    """Typed System-1 probabilities for each session goal and off-target study."""
+    """Typed System-1 probabilities for each session goal and off-target study.
+
+    study_material is the probability that the main content is study or work material at all
+    (NaN when the answer is missing). A low value is the only evidence that turns a screen the
+    activity classifier calls study into UNRELATED (#497).
+    """
 
     goal_scores: dict[str, float]
     different_study_topic: float
+    study_material: float = math.nan
 
 
 class GoalMatchJudge(Protocol):
@@ -151,6 +158,22 @@ def build_goal_match_questions(goals: Sequence[Any], *, metadata_only: bool = Fa
             ),
         },
     )
+    questions["is_study_material"] = Noul(
+        instructions=(
+            "Determine whether the main content of the screen (judge by its title and main text, not by "
+            "recommendation lists, ads or comments) is study or work material: it teaches, explains or "
+            "documents an academic, professional or technical subject, or is code, documentation, a paper, "
+            "a lecture or a tutorial."
+        ),
+        criteria={
+            "true": "The main content teaches, explains or documents an academic, professional or technical subject.",
+            "false": (
+                "The main content is entertainment or leisure: gameplay or game strategy guides (even when "
+                "called a lecture or 강의), sports, music or idol videos, vlogs, comedy, food or mukbang, pets, "
+                "celebrities, movies or dramas, shopping, or a feed of such videos."
+            ),
+        },
+    )
     return questions
 
 
@@ -231,9 +254,15 @@ class TypeSafeJevGoalMatcher:
                     for goal in goals
                 }
                 different_study = float(answers["is_different_study_topic"].noul)
+                try:
+                    study_material = float(answers["is_study_material"].noul)
+                except (KeyError, TypeError, ValueError, AttributeError):
+                    # Missing evidence only disables the UNRELATED path; matching still works.
+                    study_material = math.nan
                 return JevGoalMatchResult(
                     goal_scores=goal_scores,
                     different_study_topic=different_study,
+                    study_material=study_material,
                 )
             except (
                 TypeSafeAuthenticationError,

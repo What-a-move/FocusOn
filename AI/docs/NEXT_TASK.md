@@ -1,3 +1,9 @@
+## #497 후속
+
+- Extension·Backend 담당: `screenType: SHORT_VIDEO` 전송·전달과 계약(Notion API 명세 포함) 확정. AI는 수신을 지원한다.
+- Frontend·Backend 담당: 근거가 부족한 공부 화면이 `RELATED` 대신 `UNCERTAIN`으로 오므로 관련 시간이 줄고 판단 보류 시간이 늘어난다. 화면 문구와 리포트를 실제 세션에서 확인한다.
+- AI: 관련 튜토리얼·VS Code 코드처럼 할 일과 맞는데 JEV 점수가 기준(0.55) 근처이거나 낮아 보류되는 화면을 모아 질문 문구·기준을 조정한다.
+
 ## 본문 근거 매칭과 기술 계열 FAR 후속
 
 - 제목만으로 작업을 확정하는 경로를 새 화면에서 검증한다. Kubernetes 사례 두 화면의 같은 기술 FAR와 Service 오매칭은 사람 검수로 확인한다.
