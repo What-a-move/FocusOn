@@ -1,5 +1,9 @@
 # Backend 작업 컨텍스트
 
+## Issue #478 할 일 종류별 집중률 (2026-11-30)
+
+- 누적 패턴의 `goalTypes`를 첫 번째 할 일의 단어 규칙 분류로 채운다. DB·응답 필드 이름 변경 없음.
+
 ## Issue #487 포키 알림 시간 (2026-11-30)
 
 - 딴짓 시간을 분석 요청의 `observedAt`부터 세고 연속 시간 기준에 도달하면 후보를 만든다. runner Desktop의 `GET /interventions`도 경과 시간을 평가해 다음 heartbeat를 기다리지 않는다. DB·응답 형식 변경 없음.
