@@ -12,7 +12,7 @@ export class DemoPokiTimer {
     this.timer = setTimeout(() => {
       this.timer = undefined
       this.show(runningSessionId)
-    }, 7_000)
+    }, 10_000)
   }
 
   cancel(): void {
