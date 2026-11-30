@@ -63,14 +63,16 @@ function parseExchange(value: unknown, serverNow?: number): ExchangeResult | nul
 }
 
 /**
- * 형식이 맞지 않은 응답의 모양만 남긴다(어느 필드가 계약과 다른지 찾으려고). 글은 길이만, 대문자 상태값(예: NEEDS_QUESTION)만 값을 남긴다.
+ * 형식이 맞지 않은 응답의 모양만 남긴다(어느 필드가 계약과 다른지 찾으려고). 글은 길이만, …Status 필드의 대문자 상태값(예: NEEDS_QUESTION)만 값을 남긴다.
  * 예: "clarityStatus=NEEDS_QUESTION question=null suggestions[0] normalizedGoalText:str(212)"
  */
 export function shapeOf(value: unknown): string {
   if (!isRecord(value)) return value === null ? 'null' : Array.isArray(value) ? `array[${value.length}]` : typeof value
-  return Object.entries(value).map(([key, item]) => {
+  return Object.entries(value).slice(0, 20).map(([raw, item]) => {
+    // 키 이름도 서버가 정한 글이라 영문·숫자만 남긴다. 값은 상태 필드(…Status)의 대문자 값만 남기고, 나머지(토큰·코드 포함)는 길이만 남긴다.
+    const key = /^[A-Za-z0-9_]{1,40}$/.test(raw) ? raw : 'key?'
     if (item === null) return `${key}=null`
-    if (typeof item === 'string') return /^[A-Z_]{2,40}$/.test(item) ? `${key}=${item}` : `${key}:str(${[...item].length})`
+    if (typeof item === 'string') return key.endsWith('Status') && /^[A-Z_]{2,40}$/.test(item) ? `${key}=${item}` : `${key}:str(${[...item].length})`
     if (Array.isArray(item)) return `${key}[${item.length}]`
     if (isRecord(item)) return `${key}{${Object.keys(item).length}}`
     return `${key}:${typeof item}`

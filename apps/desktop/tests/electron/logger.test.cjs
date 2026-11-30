@@ -151,4 +151,5 @@ test('형식 오류 응답은 글 없이 모양만 남긴다', () => {
   const shape = shapeOf({ clarityStatus: 'NEEDS_QUESTION', question: null, suggestions: [], normalizedGoalText: '스프링 세션 로그인', goalProfileDraft: { a: 1 }, conversationTurn: 2 })
   assert.equal(shape, 'clarityStatus=NEEDS_QUESTION question=null suggestions[0] normalizedGoalText:str(10) goalProfileDraft{1} conversationTurn:number')
   assert.ok(!shape.includes('스프링'))
+  assert.equal(shapeOf({ code: 'ABCDEF', 'bad key!': 'x' }), 'code:str(6) key?:str(1)', '상태 필드가 아닌 대문자 값과 이상한 키는 남기지 않음')
 })
