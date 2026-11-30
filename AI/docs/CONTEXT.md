@@ -1,5 +1,14 @@
 # AI 작업 컨텍스트
 
+## 2026-11-30 화면 분석 5초 응답 예산·병목 개선 및 관측성 보강 (#505, `fix/ai-analysis-5s-budget`)
+
+- Backend `AnalysisAiClient`의 5초 타임아웃과 적극 모드 30초 포키 알림 기준 안에 `POST /internal/v1/analysis-runs`가 안정적으로 응답하도록 전체 내부 예산(`4.2초`, `AI_ANALYSIS_TOTAL_BUDGET_SECONDS`)과 단계별 조기 종료를 도입했다.
+- **Stage 1 최우선 + Stage 2 타임아웃 정책(#497 정렬)**: Stage 1(1차 활동 판정)이 예산을 초과하거나, Stage 2(할 일 매칭 E5·JEV·지연 본문 `is_study`)가 남은 예산을 초과해 `MATCHED`·`FAR` 근거를 확보하지 못한 경우 모두 `UNCERTAIN / ANALYSIS_UNAVAILABLE`(`matchedGoalId=None`, `matchStatus=None`, `reviewEvidence=[]`)로 종료한다. `MATCHED` 근거를 이미 확보한 뒤 `reviewEvidence` 추출만 타임아웃된 경우에만 `RELATED / MATCHED`를 유지하고 `reviewEvidence=[]`로 반환한다.
+- **JEV 재시도 가드**: `TypeSafeJevGoalMatcher.judge`는 1회 타임아웃을 `min(1.5, remaining)`초로 제한하고 잔여 예산이 `0.8초` 이상일 때만 최대 1회 재시도한다.
+- **E5 중복 연산·락 병목 축소**: 목표 용어 쿼리 임베딩(`role="query"`)에 encoder별 bounded LRU 캐시(최대 512개)를 적용하고, 본문 단독 `is_study` 재분류(`classifier.predict`)는 `FAR` 후보일 때만 지연 실행하며, `activity_lock` 획득을 `asyncio.timeout`으로 보호하고 순수 정규식 처리인 `_extract_review_evidence`의 불필요한 락 점유를 제거했다.
+- **관측성 보강(#504 로그 통일)**: `GET /health`(200·503 모두)에 `commitSha`(`APP_COMMIT_SHA` 또는 기동 시 `git rev-parse --short HEAD`)를 추가하고, `#504`의 판정 메타데이터 키(`contentSource`, `modelTop*`, `rule`, `decision`, `reasonCode`, `jevState`, `goalE5Max`, `goalJevMax`, `jevDifferentStudy`, `jevStudyMaterial` 등)를 기준으로 `stage1Ms`, `stage2Ms`, `timedOut`를 함께 기록한다(타임아웃·`ANALYSIS_UNAVAILABLE`는 `ai.call.fail`, 정상 완료는 `ai.call.ok`).
+- 계획: [ai-analysis-5s-budget.md](plans/ai-analysis-5s-budget.md). 상세 결정: [DECISION_RECORD.md](DECISION_RECORD.md).
+
 ## 2026-11-30 할 일 근거 없는 공부 화면 판정 (#497)
 
 - 분석 응답의 `RELATED`는 `MATCHED`·`FAR`만 보낸다. 근거가 부족한 공부 화면은 `UNCERTAIN`, JEV가 공부 자료가 아니라고 보고 할 일과도 맞지 않는 본문 화면은 `UNRELATED`다. 선택 입력 `screenType: SHORT_VIDEO`를 받는다. 판정 로그는 `ai.call.ok`에 남긴다. [결정](DECISION_RECORD.md), [로그 필드](api_spec.md)

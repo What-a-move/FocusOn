@@ -1,5 +1,13 @@
 # AI 결정 기록
 
+## 2026-11-30 화면 분석 5초 응답 예산·E5 병목 최적화·관측성 보강 (#505, `fix/ai-analysis-5s-budget`)
+
+- **전체 내부 예산 `4.2초` (`AI_ANALYSIS_TOTAL_BUDGET_SECONDS`)**: Backend `AnalysisAiClient`의 5초 타임아웃과 적극 모드 30초 포키 알림 시간 안에 AI 응답이 안정적으로 도달하도록 0.8초 여유를 둔 기본 4.2초 예산을 적용한다.
+- **Stage 1 최우선 + Stage 2 타임아웃 정책 (#497 정렬)**: Stage 1(1차 활동 판정)이 락 대기 또는 추론 중 예산을 초과하거나, Stage 2(할 일 매칭 E5·JEV 또는 지연 본문 `is_study`)가 남은 예산을 초과해 `MATCHED`·`FAR` 근거를 확보하지 못한 경우 모두 `UNCERTAIN / ANALYSIS_UNAVAILABLE`(`matchedGoalId=None`, `matchStatus=None`, `reviewEvidence=[]`)로 반환한다. `MATCHED` 근거를 확보한 뒤 `reviewEvidence` 추출만 타임아웃된 경우에만 `RELATED / MATCHED`를 유지하고 `reviewEvidence=[]`로 반환한다.
+- **JEV 재시도 잔여 예산 조건 (`>= 0.8초`)**: 1회 타임아웃은 `min(1.5, remaining)`초로 유지하되, 일시 실패/타임아웃 후 잔여 예산이 `0.8초` 이상일 때만 최대 1회 재시도하고 미만이면 즉시 폴백한다.
+- **E5 CPU 중복 연산·락 점유 축소 (판정 임계값 유지)**: 목표 용어 쿼리 임베딩(`role="query"`)을 encoder별 bounded LRU 캐시(최대 512개)로 재사용하고, 본문 단독 `is_study` 재분류는 `FAR` 후보(`different_study_topic >= 0.65`, `max_jev < 0.55`)일 때만 지연 실행한다. `activity_lock` 획득은 `asyncio.timeout`으로 제한하고 순수 텍스트 처리인 `_extract_review_evidence`는 락 없이 실행한다.
+- **배포 버전·단계 지연 관측성 (#504 로그 통일)**: `GET /health`(200·503)에 `commitSha`(`APP_COMMIT_SHA` 우선, 미설정 시 기동 시점 `git rev-parse --short HEAD`)를 노출하고, `#504`의 판정 메타데이터 키에 `stage1Ms`, `stage2Ms`, `timedOut`를 추가해 원문/토큰 없이 `ai.call.ok`/`ai.call.fail`에 기록한다.
+
 ## 2026-11-30 목표 근거 없는 공부 화면 판정 (#497)
 
 - **문제:** 활동 분류기는 목표와 상관없이 "공부처럼 보이는지"만 본다. 그래서 게임 공략 영상("둠피스트 강의")도 공부 0.98로 보고 `RELATED + NOT_ENOUGH`를 보냈고, 서버는 이를 관련 시간에 넣었다.
