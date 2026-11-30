@@ -1,5 +1,7 @@
 # AI 작업 컨텍스트
 
+- Discord 데스크톱은 메신저 보호 경로로 처리된다. Backend가 `PRIVACY_BLOCKED` / `SKIPPED`를 반환하며 AI에는 대화 내용이 들어오지 않는다. 학습 메신저 선택 여부는 Backend 이탈 집계에 적용된다. [#502](https://github.com/What-a-move/FocusOn/issues/502)
+
 ## 2026-11-30 topic-bank 방식 코드 정리 (#459)
 
 - #377 병합 뒤 서버와 CI에서 쓰지 않는 topic-bank 매칭 코드(`topic_bank.py`, `topic_family.py`, `task_evidence.py`, `model/topic-bank.json`, `manifest.json`의 `topicBankSHA256`)를 지웠다. 기존 방식 평가 스크립트(`evaluation/build_topic_bank.py`, `evaluation/tech_family/`)도 함께 지웠다. 공부/딴짓 판정에 쓰는 `evidence.py`, `discovery.py`는 유지한다.

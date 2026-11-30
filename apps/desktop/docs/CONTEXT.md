@@ -1,5 +1,7 @@
 # Desktop 작업 컨텍스트
 
+- Discord 데스크톱은 창 주제와 관계없이 OCR 없이 고정 메신저 ID만 보낸다. YouTube 수집 논의와 로그인 API 논의 두 합성 사례를 관측·전송 회귀 테스트에 추가했다. [#502](https://github.com/What-a-move/FocusOn/issues/502)
+
 - 화면 기록 설정을 열 때 허용 전 상태면 캡처 목록을 조회해 macOS 설정에 앱을 등록한다(#493). 새 Mac 실기기 확인은 남았다.
 
 - 리포트 흐름에서 서버의 연장 대기 구간을 일시정지처럼 빼고 시간순으로 배치한다. 자동 테스트로 확인했고 실계정 확인은 남아 있다. [#477](https://github.com/What-a-move/FocusOn/issues/477)

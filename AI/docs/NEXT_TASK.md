@@ -1,5 +1,7 @@
 ## 본문 근거 매칭과 기술 계열 FAR 후속
 
+- #502: Discord 데스크톱 사례는 메신저 보호 경로를 사용하므로 AI 모델 재현 대상에서 제외한다. 실기기 이탈 집계 확인은 Desktop·Backend QA에서 진행한다.
+
 - 제목만으로 작업을 확정하는 경로를 새 화면에서 검증한다. Kubernetes 사례 두 화면의 같은 기술 FAR와 Service 오매칭은 사람 검수로 확인한다.
 - 실제 Desktop·Extension과 Backend 왕복에서 FAR 안내와 응답 지연을 확인한다. [비교 결과](https://github.com/What-a-move/FocusOn/blob/b6d9a2f/AI/evaluation/tech_family/REPORT.md#본문-근거-매칭과-기술-계열-far-구현-비교)
 
