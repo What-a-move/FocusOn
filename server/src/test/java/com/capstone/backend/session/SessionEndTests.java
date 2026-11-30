@@ -596,16 +596,24 @@ class SessionEndTests {
     org.junit.jupiter.api.Assertions.assertEquals(runningSince.plusSeconds(1800),
         ((java.time.OffsetDateTime) toOffset(first.get("started_at"))).toInstant());
 
-    // 연장 뒤 다시 목표에 닿아 기다리다가 끝낸다.
+    // 연장 뒤 10분을 더 진행해 새 목표 40분에 닿고, 기다리다가 끝낸다.
+    var secondRunning = java.time.Instant.now().minusSeconds(900)
+        .truncatedTo(java.time.temporal.ChronoUnit.MICROS);
     jdbc.update("UPDATE learning_sessions SET status = 'AWAITING_END_CONFIRMATION', "
-        + "accumulated_active_ms = 1800000 WHERE id = ?", id);
+        + "accumulated_active_ms = 2400000, last_resumed_at = ? WHERE id = ?",
+        java.sql.Timestamp.from(secondRunning), id);
     long version = sessions.findById(id).orElseThrow().getVersion();
     mvc.perform(post("/api/v1/sessions/" + id + "/end")
             .header("Authorization", fixture.token())
             .header("Idempotency-Key", UUID.randomUUID())
             .header("If-Match-Version", version).contentType(MediaType.APPLICATION_JSON)
-            .content("{\"accumulatedActiveMs\":1800000}"))
+            .content("{\"accumulatedActiveMs\":2400000}"))
         .andExpect(status().isOk());
+    // 두 번째 대기는 이번 실행 구간에서 늘어난 10분이 끝난 시각에 시작한다.
+    var second = jdbc.queryForMap("SELECT started_at FROM session_target_waits "
+        + "WHERE session_id = ? ORDER BY id DESC LIMIT 1", id);
+    org.junit.jupiter.api.Assertions.assertEquals(secondRunning.plusSeconds(600),
+        ((java.time.OffsetDateTime) toOffset(second.get("started_at"))).toInstant());
     mvc.perform(get("/api/v1/sessions/" + id + "/summary")
             .header("Authorization", fixture.token())
             .header("X-Device-Id", fixture.deviceId()))
