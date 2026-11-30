@@ -10,6 +10,10 @@
   - VS Code OCR 예시 3개 중 로그인 컨트롤러만 `MATCHED`였다(JWT 필터는 JEV 0.54로 기준 0.55에 못 미침).
   - #501 방식으로 추출한 YouTube 일반 시청 페이지 본문 39건을 실제 E5·JEV가 연결된 AI API에 재입력했다. 오락·게임 공략 27건은 `UNRELATED` 22건, `UNCERTAIN` 5건이었다. 공부 영상 12건은 `RELATED + MATCHED` 1건, `UNCERTAIN` 10건, `UNRELATED` 1건이었다. 로그인 튜토리얼 4건과 둠피스트 공략 1건은 모두 `UNCERTAIN`이었다. 공부 영상의 `UNRELATED` 1건은 E5 활동 분류 단계에서 발생했다. 이 검증은 AI API 본문 재입력 범위이며 실제 세션 시간 집계는 확인이 남았다.
 
+## Discord 화면 판정 검증 (#502)
+
+- Discord 데스크톱은 메신저 보호 경로로 처리된다. Backend가 `PRIVACY_BLOCKED` / `SKIPPED`를 반환하며 AI에는 대화 내용이 들어오지 않는다. 학습 메신저 선택 여부는 Backend 이탈 집계에 적용된다. [#502](https://github.com/What-a-move/FocusOn/issues/502)
+
 ## 2026-11-30 topic-bank 방식 코드 정리 (#459)
 
 - #377 병합 뒤 서버와 CI에서 쓰지 않는 topic-bank 매칭 코드(`topic_bank.py`, `topic_family.py`, `task_evidence.py`, `model/topic-bank.json`, `manifest.json`의 `topicBankSHA256`)를 지웠다. 기존 방식 평가 스크립트(`evaluation/build_topic_bank.py`, `evaluation/tech_family/`)도 함께 지웠다. 공부/딴짓 판정에 쓰는 `evidence.py`, `discovery.py`는 유지한다.
