@@ -31,7 +31,7 @@
 ## Issue #416 학습 정리 AI 계약 맞춤 (2026-11-29)
 
 - AI PR #414 형식으로 요청 `{sessionId, goalSnapshot, recordConsent, reviewEvidence[{concept, observation}]}`, 응답 `{status, summary{...}}`을 맞췄다. AI `INSUFFICIENT_DATA`는 같은 상태로, 422는 재시도 없이 FAILED로 끝낸다.
-- `observation`은 화면 본문이 없어 개념 이름으로 만든 고정 문장을 보낸다(임시, 팀 결정 대기).
+- 팀 결정에 따른 후속 변경은 `reviewEvidence` 항목별로 `concept`만 보낸다. AI #414 배포가 서버 변경 적용의 선행 조건이다.
 
 ## Issue #415 동의 철회 시 학습 근거 즉시 삭제 (2026-11-29)
 
