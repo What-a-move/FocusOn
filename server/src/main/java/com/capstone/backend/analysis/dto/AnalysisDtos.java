@@ -160,5 +160,5 @@ public final class AnalysisDtos {
   public record Response(String analysisRunId, AnalysisStatus analysisStatus, Relation relation,
       Double confidence, ReasonCode reasonCode, Instant observedAt, String policyVersion,
       MatchStatus matchStatus, String matchedGoalId, long goalVersion,
-      OffTaskCategory offTaskCategory) {}
+      OffTaskCategory offTaskCategory, ContentSource contentSource) {}
 }

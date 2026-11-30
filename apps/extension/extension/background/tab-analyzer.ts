@@ -28,7 +28,7 @@ export type Deps = {
   hasSiteAccess(url: string): Promise<boolean>
   /** 페이지 안에서 민감 입력칸 확인·본문 읽기. 읽을 수 없으면 null. */
   inspect(tabId: number, maxLength: number): Promise<{ sensitive: boolean; text: string } | null>
-  post(sessionId: string, body: RunBody): Promise<RunResult>
+  post(sessionId: string, body: RunBody, stillShowing: () => Promise<boolean>): Promise<RunResult>
   loadTracking(): Promise<Tracking | null>
   saveTracking(tracking: Tracking | null): Promise<void>
   loadSequences(): Promise<Sequences | null>
@@ -84,30 +84,30 @@ export class TabAnalyzer {
     if (session?.status !== 'RUNNING' || this.deps.now() < this.pausedUntil) return
 
     const guard = await this.guardOf(target)
-    if (guard) { await this.send(session.sessionId, 'TAB_META', guard); return }
+    if (guard) { await this.send(tracking, session.sessionId, 'TAB_META', guard); return }
     const metadata = { appName: 'Google Chrome' as const, pageTitle: target.title, urlHost: hostOf(target.url) ?? '' }
-    const meta = await this.send(session.sessionId, 'TAB_META', null, metadata)
+    const meta = await this.send(tracking, session.sessionId, 'TAB_META', null, metadata)
     if (!meta.ok || !['RELATED', 'UNRELATED', 'UNCERTAIN'].includes(meta.relation)) return
     if (meta.relation === 'RELATED' && meta.matchStatus === 'MATCHED') return
     if (!(await this.stillShowing(tracking))) return
     const page = await this.deps.inspect(target.tabId, MAX_TEXT_LENGTH)
     if (!page || !(await this.stillShowing(tracking))) return
     const cleaned = cleanPageText(page.text)
-    if (page.sensitive || cleaned.sensitive) { await this.send(session.sessionId, 'CHROME_DOM', 'PRIVACY_BLOCKED'); return }
-    if (cleaned.text) await this.send(session.sessionId, 'CHROME_DOM', null, metadata, cleaned.text)
+    if (page.sensitive || cleaned.sensitive) { await this.send(tracking, session.sessionId, 'CHROME_DOM', 'PRIVACY_BLOCKED'); return }
+    if (cleaned.text) await this.send(tracking, session.sessionId, 'CHROME_DOM', null, metadata, cleaned.text)
   }
 
   /** 제외·민감 화면이면 보낼 상태. 내용 없이 상태만 보낸다. */
   private async guardOf(target: Target): Promise<Guard | null> {
     const host = hostOf(target.url)
-    if (!isWebPage(target.url) || !host) return 'EXCLUDED'
-    // [주의] 제외 목록을 한 번도 받지 못했으면 제외 사이트인지 알 수 없어 내용을 보내지 않는다.
+    // shortcut: 별도 보호 사유가 계약에 생기기 전까지 확인할 수 없는 화면은 공통 보호 상태로 보낸다.
+    if (!isWebPage(target.url) || !host) return 'PRIVACY_BLOCKED'
     const domains = await this.deps.excludedDomains()
-    if (!domains || isExcludedHost(host, domains)) return 'EXCLUDED'
-    if (isPrivateHost(host)) return 'PRIVACY_BLOCKED'
-    if (!(await this.deps.hasSiteAccess(target.url))) return 'EXCLUDED'
+    if (!domains) return 'PRIVACY_BLOCKED'
+    if (isExcludedHost(host, domains)) return 'EXCLUDED'
+    if (isPrivateHost(host) || !(await this.deps.hasSiteAccess(target.url))) return 'PRIVACY_BLOCKED'
     const page = await this.deps.inspect(target.tabId, 0)
-    return page?.sensitive ? 'PRIVACY_BLOCKED' : null
+    return !page || page.sensitive ? 'PRIVACY_BLOCKED' : null
   }
 
   /** 응답을 기다리는 사이 다른 화면으로 옮겼으면 그 결과로 다음 단계를 보내지 않는다(AI 분석 계약 8). */
@@ -116,7 +116,9 @@ export class TabAnalyzer {
     return saved?.navigationId === tracking.navigationId && !!target && keyOf(target) === tracking.key
   }
 
-  private async send(sessionId: string, source: Source, guard: Guard | null, metadata?: RunBody['metadata'], text?: string): Promise<RunResult> {
+  private async send(tracking: Tracking, sessionId: string, source: Source, guard: Guard | null, metadata?: RunBody['metadata'], text?: string): Promise<RunResult> {
+    const stillShowing = () => this.stillShowing(tracking)
+    if (!(await stillShowing())) return { ok: false, code: 'LOCAL_STALE_OBSERVATION' }
     const saved = await this.deps.loadSequences()
     const sequences = saved?.sessionId === sessionId ? saved : { sessionId, TAB_META: 0, CHROME_DOM: 0 }
     sequences[source] += 1
@@ -125,7 +127,7 @@ export class TabAnalyzer {
       clientRunId: this.deps.uuid(), contentSource: source, observedAt: new Date(this.deps.now()).toISOString(), sequence: sequences[source], guardStatus: guard,
       ...(guard ? {} : { metadata, ...(text ? { contentPayload: { text } } : {}) }),
     }
-    const result = await this.deps.post(sessionId, body)
+    const result = await this.deps.post(sessionId, body, stillShowing)
     if (!result.ok && result.code === 'TOO_MANY_REQUESTS') this.pausedUntil = this.deps.now() + RATE_LIMIT_PAUSE_MS
     return result
   }

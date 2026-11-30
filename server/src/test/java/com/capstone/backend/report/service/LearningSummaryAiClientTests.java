@@ -44,9 +44,11 @@ class LearningSummaryAiClientTests {
   @Test
   void completeResponseIsParsed() {
     respond(exchange -> {
-      byte[] body = ("{\"overview\":\"정리\",\"keyConcepts\":[{\"name\":\"MVCC\","
-          + "\"briefExplanation\":\"설명\"}],\"nextStartPrompt\":\"다음\","
-          + "\"modelVersion\":\"summary-v1\"}").getBytes(StandardCharsets.UTF_8);
+      byte[] body = ("{\"status\":\"READY\",\"summary\":{\"overview\":\"정리\","
+          + "\"keyConcepts\":[{\"name\":\"MVCC\",\"briefExplanation\":\"설명\","
+          + "\"sessionEvidence\":\"근거\"}],\"nextStartPrompt\":\"다음\"},"
+          + "\"acceptedCount\":2,\"failureCodes\":[],\"modelVersion\":\"summary-v1\","
+          + "\"promptVersion\":\"p1\"}").getBytes(StandardCharsets.UTF_8);
       exchange.sendResponseHeaders(200, body.length);
       exchange.getResponseBody().write(body);
       exchange.close();
@@ -54,6 +56,40 @@ class LearningSummaryAiClientTests {
     var draft = generate();
     assertEquals("정리", draft.overview());
     assertEquals("summary-v1", draft.modelVersion());
+  }
+
+  @Test
+  void requestMatchesAiContractExactly() {
+    respond(exchange -> {
+      byte[] body = "{\"status\":\"INSUFFICIENT_DATA\",\"summary\":null,\"acceptedCount\":1,"
+          .concat("\"failureCodes\":[],\"modelVersion\":\"m\",\"promptVersion\":\"p\"}")
+          .getBytes(StandardCharsets.UTF_8);
+      exchange.sendResponseHeaders(200, body.length);
+      exchange.getResponseBody().write(body);
+      exchange.close();
+    });
+    var failure = org.junit.jupiter.api.Assertions.assertThrows(
+        LearningSummaryAiClient.AiFailure.class, this::generate);
+    assertEquals(LearningSummaryAiClient.INSUFFICIENT_DATA, failure.code());
+    var json = new tools.jackson.databind.ObjectMapper().readTree(lastBody.get());
+    org.junit.jupiter.api.Assertions.assertTrue(json.isObject(), lastBody.get());
+    assertEquals(java.util.Set.of("sessionId", "goalSnapshot", "recordConsent", "reviewEvidence"),
+        names(json));
+    org.junit.jupiter.api.Assertions.assertTrue(json.path("recordConsent").isBoolean()
+        && json.path("recordConsent").booleanValue(), lastBody.get());
+    assertEquals(java.util.Set.of("concept", "observation"),
+        names(json.path("reviewEvidence").get(0)));
+  }
+
+  @Test
+  void unprocessableInputIsNotRetryable() {
+    respond(exchange -> {
+      exchange.sendResponseHeaders(422, -1);
+      exchange.close();
+    });
+    var failure = org.junit.jupiter.api.Assertions.assertThrows(
+        LearningSummaryAiClient.AiFailure.class, this::generate);
+    assertEquals(LearningSummaryAiClient.INVALID_INPUT, failure.code());
   }
 
   @Test
@@ -85,14 +121,23 @@ class LearningSummaryAiClientTests {
     assertTrue(elapsed < TIMEOUT.toMillis() + 3000, "took " + elapsed + "ms");
   }
 
-  private LearningSummaryAiClient.Draft generate() {
-    return client.generate("1-1", 1L, "목표", List.of(new LearningSummaryAiClient.Evidence("1",
-        "개념", "CONCEPT", "2026-11-21T00:00:00Z")), null);
+  private static java.util.Set<String> names(tools.jackson.databind.JsonNode node) {
+    var result = new java.util.HashSet<String>();
+    node.propertyNames().forEach(result::add);
+    return result;
   }
+
+  private LearningSummaryAiClient.Draft generate() {
+    return client.generate("1-1", 1L, "목표", List.of(new LearningSummaryAiClient.Evidence("개념",
+        "화면에서 '개념' 개념을 확인했습니다.")), null);
+  }
+
+  private final java.util.concurrent.atomic.AtomicReference<String> lastBody =
+      new java.util.concurrent.atomic.AtomicReference<>();
 
   private void respond(com.sun.net.httpserver.HttpHandler handler) {
     server.createContext(PATH, exchange -> {
-      exchange.getRequestBody().readAllBytes();
+      lastBody.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
       handler.handle(exchange);
     });
   }

@@ -18,9 +18,12 @@ public final class PairingDtos {
     }
   }
 
-  /** 원문 코드는 발급 응답에서만 제공한다. */
+  /**
+   * 원문 코드는 발급 응답에서만 제공한다. {@code expiresInSeconds}는 서버 시각 기준 남은 초라서
+   * 클라이언트 시계가 서버와 달라도 받은 시각에 더해 만료를 계산할 수 있다.
+   */
   public record IssuedCode(String pairingCodeId, String codeDisplay, Instant expiresAt,
-      int maxAttempts) {
+      int maxAttempts, long expiresInSeconds) {
     @Override
     public String toString() {
       return "IssuedCode[code=<redacted>]";

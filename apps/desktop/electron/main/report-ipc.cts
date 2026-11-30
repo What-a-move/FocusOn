@@ -1,8 +1,8 @@
 import type { BrowserWindow, IpcMainInvokeEvent } from 'electron'
 import { ipcMain } from 'electron'
 import type { IpcResult } from '../shared/auth-contract.cjs'
-import { REPORT_CHANNELS, isFocusComparisonInput, isNoteCursor, isValidDate, isValidMonth, isValidSessionId, parseCalendar, parseDaily, parseEarlierEndedSessions, parseLearningNoteList, parseLearningSummary, parseOffTaskBreakdown, parseSessionPauses, parseSessionSummary } from '../shared/report-contract.cjs'
-import type { CalendarMonth, DailyReport, FocusComparisonInput, LearningNoteList, LearningSummary, OffTaskReport, SessionPause, SessionSummary } from '../shared/report-contract.cjs'
+import { REPORT_CHANNELS, isFocusComparisonInput, isNoteCursor, isValidDate, isValidMonth, isValidSessionId, parseCalendar, parseDaily, parseEarlierEndedSessions, parseFocusProgress, parseLearningNoteList, parseLearningSummary, parseOffTaskBreakdown, parseSessionPauses, parseSessionSummary } from '../shared/report-contract.cjs'
+import type { CalendarMonth, DailyReport, FocusComparisonInput, FocusProgress, LearningNoteList, LearningSummary, OffTaskReport, SessionPause, SessionSummary } from '../shared/report-contract.cjs'
 import { flowOf, projectTimeline } from '../shared/report-timeline.js'
 import { isPatternRange, parsePatternReport, type PatternRange, type PatternReport } from '../shared/report-patterns.cjs'
 import type { ApiResult } from './auth-api.cjs'
@@ -28,6 +28,18 @@ export class ReportService {
     const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
     const query = new URLSearchParams({ days: String(days), timeZone })
     return this.auth.authorizedRequest({ path: `/api/v1/reports/patterns?${query}`, method: 'GET', expectedStatus: 200, parse: parsePatternReport, withDeviceId: true })
+  }
+
+  getProgress(date: string): Promise<ApiResult<FocusProgress>> {
+    if (!isValidDate(date)) return Promise.resolve(INVALID_REQUEST)
+    return this.auth.authorizedRequest({
+      path: `/api/v1/reports/progress?date=${date}`, method: 'GET', expectedStatus: 200,
+      parse: (response) => {
+        const progress = parseFocusProgress(response)
+        return progress?.date === date ? progress : null
+      },
+      withDeviceId: true,
+    })
   }
 
   getSessionSummary(sessionId: string): Promise<ApiResult<SessionSummary>> {

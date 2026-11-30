@@ -4,6 +4,10 @@
 
 ## 가장 먼저 진행할 작업
 
+- [#398](https://github.com/What-a-move/FocusOn/issues/398) Chrome 제외·민감 상태 알림. BE #428 적용 환경에서 제외 사이트, 내부 페이지·권한 없음, 민감 화면, 정상 탭으로 복귀를 Chrome↔Desktop으로 확인한다.
+
+- [#412](https://github.com/What-a-move/FocusOn/issues/412) 메뉴바와 위젯의 목표 진행률을 서명된 앱에서 QA했다. 디자인과 배포용 공증은 별도 작업이다. [결과](features/progress-surfaces-REPORT.md)
+
 - [#410](https://github.com/What-a-move/FocusOn/issues/410) 일간 흐름·노트 목록/상세 흐름을 모의 응답으로 검증했다. 실제 계정 QA는 일간 집계와 노트 선택 필드 반영 뒤 진행한다. 다음 구현은 메뉴바·위젯의 목표 진행률이다. [결과](features/daily-flow-note-REPORT.md)
 - [#408](https://github.com/What-a-move/FocusOn/issues/408) 누적 패턴 탭은 모의 응답으로 확인했다. 제안 집계 API 연동 후 실계정 QA를 진행한다. [결과](features/record-patterns-REPORT.md)
 - [#406](https://github.com/What-a-move/FocusOn/issues/406) 지난 회차 비교 실계정 QA는 서버 활동 시간 집계가 반영된 뒤 모아서 진행한다. [결과](features/report-comparison-REPORT.md)

@@ -23,6 +23,12 @@ export type CalendarMonth = { month: string; studyDayCount: number; days: Calend
 export type DailySession = { sessionId: string; goal: string; startedAt: string; endedAt: string | null; activeMs: number }
 export type DailyFlow = { relatedMs: number; unrelatedMs: number; uncertainMs: number; unavailableMs: number }
 export type DailyReport = { date: string; totalActiveMs: number; sessions: DailySession[]; flow?: DailyFlow }
+export type FocusProgress = {
+  date: string
+  today: { totalActiveMs: number; dailyTargetMs: number; achieved?: boolean }
+  week: { totalActiveMs: number; weeklyTargetMs: number | null }
+  streak?: { currentDays: number; longestDays: number }
+}
 
 /**
  * GET /api/v1/sessions/{id}/summary. 시간 필드 이름은 리포트 설계서 3.1을 따른다.
@@ -117,6 +123,21 @@ export function isValidDate(value: unknown): value is string {
   const [year, month, day] = value.split('-').map(Number)
   const date = new Date(Date.UTC(year, month - 1, day))
   return date.getUTCMonth() === month - 1 && date.getUTCDate() === day
+}
+
+export function parseFocusProgress(value: unknown): FocusProgress | null {
+  if (!isRecord(value) || !isValidDate(value.date) || !isRecord(value.today) || !isRecord(value.week)) return null
+  const { today, week, streak } = value
+  if (!isCount(today.totalActiveMs) || !isCount(today.dailyTargetMs) || today.dailyTargetMs === 0
+    || !isCount(week.totalActiveMs) || (week.weeklyTargetMs !== null && (!isCount(week.weeklyTargetMs) || week.weeklyTargetMs === 0))) return null
+  return {
+    date: value.date,
+    today: { totalActiveMs: today.totalActiveMs, dailyTargetMs: today.dailyTargetMs,
+      ...(typeof today.achieved === 'boolean' ? { achieved: today.achieved } : {}) },
+    week: { totalActiveMs: week.totalActiveMs, weeklyTargetMs: week.weeklyTargetMs },
+    ...(isRecord(streak) && isCount(streak.currentDays) && isCount(streak.longestDays) && streak.longestDays >= streak.currentDays
+      ? { streak: { currentDays: streak.currentDays, longestDays: streak.longestDays } } : {}),
+  }
 }
 
 export function parseCalendar(value: unknown): CalendarMonth | null {

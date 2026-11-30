@@ -199,3 +199,17 @@ test('요청별 헤더는 X-Device-Id와 합쳐지고 Access Token(Authorization
   assert.deepEqual(headers, { 'Idempotency-Key': 'key-1', 'X-Device-Id': 'desktop-1' })
   assert.match(traceId, /^[0-9a-f-]{36}$/)
 })
+
+test('연결 코드 만료 시각은 서버 남은 초(expiresInSeconds)를 내 시계에 더해 만들고, 없으면 expiresAt을 쓴다', async () => {
+  const skewed = '2020-01-01T00:00:00.000Z' // 맥 시계와 크게 어긋난 서버 시각
+  let reply = { codeDisplay: 'ABC-123', expiresAt: skewed, maxAttempts: 5, expiresInSeconds: 300 }
+  const { auth } = signedIn({ 'POST /api/v1/pairing-codes': () => ({ success: true, data: reply }) })
+  await auth.restore()
+  const service = new OnboardingService(auth, () => true)
+  const before = Date.now()
+  const result = await service.issuePairingCode()
+  const left = Date.parse(result.data.expiresAt) - before
+  assert.ok(left >= 299_000 && left <= 301_000, `남은 시간 ${left}ms`)
+  reply = { codeDisplay: 'ABC-123', expiresAt: skewed }
+  assert.equal((await service.issuePairingCode()).data.expiresAt, skewed)
+})

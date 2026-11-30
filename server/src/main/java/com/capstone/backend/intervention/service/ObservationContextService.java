@@ -1,5 +1,6 @@
 package com.capstone.backend.intervention.service;
 
+import com.capstone.backend.analysis.persistence.AnalysisRunRepository;
 import com.capstone.backend.auth.persistence.TokenFamilyEntity;
 import com.capstone.backend.auth.persistence.TokenFamilyRepository;
 import com.capstone.backend.auth.persistence.UserDeviceEntity;
@@ -9,6 +10,8 @@ import com.capstone.backend.auth.security.FocusOnPrincipal;
 import com.capstone.backend.auth.security.TokenFamilyGuard;
 import com.capstone.backend.common.api.ApiErrorCode;
 import com.capstone.backend.common.api.ApiException;
+import com.capstone.backend.intervention.dto.ObservationContextDtos.ChromeGuard;
+import com.capstone.backend.intervention.dto.ObservationContextDtos.ChromeGuardStatus;
 import com.capstone.backend.intervention.dto.ObservationContextDtos.Item;
 import com.capstone.backend.intervention.dto.ObservationContextDtos.Observer;
 import com.capstone.backend.intervention.dto.ObservationContextDtos.Put;
@@ -42,6 +45,7 @@ public class ObservationContextService {
   private final InterventionPolicyRepository states;
   private final InterventionEventRepository events;
   private final ObjectMapper json;
+  private final AnalysisRunRepository runs;
 
   /** 같은 nonce는 최초 context를 보존하고 lease를 연장하지 않는다. */
   @Transactional
@@ -129,6 +133,33 @@ public class ObservationContextService {
         ? Math.max(0, Duration.between(now, value.getValidUntil()).toMillis()) : 0;
     return new Item(value.getId().toString(), value.getObserver(),
         value.getObserverDeviceId() == null ? null : value.getObserverDeviceId().toString(),
-        value.getForegroundSequence(), value.getCreatedAt(), remaining);
+        value.getForegroundSequence(), value.getCreatedAt(), remaining,
+        chromeGuard(value, session, remaining));
+  }
+
+  /**
+   * 유효한 Extension 전경일 때만, 그 context에 묶인 Extension의 현재 관측(실시간 정책과 같은 순서)
+   * 으로 보호 상태를 정한다. 관측이 아직 없거나 lease가 끝났으면 null이다. Extension은 Chrome 내부
+   * 페이지·사이트 권한 없음도 EXCLUDED로 보내므로 지금은 EXCLUDED_SITE로 함께 보인다.
+   */
+  private ChromeGuard chromeGuard(ObservationContextEntity value, LearningSessionEntity session,
+      long remaining) {
+    if (value.getObserver() != Observer.EXTENSION || value.getObserverDeviceId() == null
+        || remaining <= 0 || !contexts.findFirstBySessionIdOrderByForegroundSequenceDesc(
+            session.getId()).map(latest -> latest.getId().equals(value.getId())).orElse(false)) {
+      // 지난 전경의 nonce 재시도 응답에는 이전 화면의 보호 상태를 싣지 않는다.
+      return null;
+    }
+    return runs.findCurrent(session.getId(), value.getObserverDeviceId(), value.getId())
+        .map(run -> new ChromeGuard(guardStatus(run), remaining)).orElse(null);
+  }
+
+  private static ChromeGuardStatus guardStatus(
+      com.capstone.backend.analysis.persistence.AnalysisRunEntity run) {
+    return switch (run.getRelation()) {
+      case EXCLUDED -> ChromeGuardStatus.EXCLUDED_SITE;
+      case PRIVACY_BLOCKED -> ChromeGuardStatus.PRIVACY_BLOCKED;
+      default -> ChromeGuardStatus.CLEAR;
+    };
   }
 }

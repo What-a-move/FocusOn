@@ -1,5 +1,45 @@
 # Backend 다음 작업
 
+## Issue #437 연결 코드 남은 초 (2026-11-30)
+
+- Desktop: 요청 시작 시점의 단조 시계 + `expiresInSeconds`로 만료 표시(응답 지연만큼 보수적). 문서 오너: Notion 연결 코드 발급 응답에 필드 추가.
+
+## Issue #420 누적 패턴 API (2026-11-29)
+
+- Desktop #409와 실계정 QA. 할 일 종류 분류(`goalTypes`)와 `reminder`는 기준이 정해지면 별도 Issue로 진행한다.
+- 문서 오너: Notion API 명세에 patterns 응답 반영.
+
+## Issue #421 관측 맥락 Chrome 보호 상태 (2026-11-29)
+
+- Extension 담당: Chrome 내부 페이지·사이트 권한 없음을 사용자 제외 사이트와 구분하려면 보호 사유 값 추가(예: `UNSUPPORTED_PAGE`)를 서버와 합의한다. 지금은 모두 `EXCLUDED_SITE`.
+- Desktop #399: 실제 Chrome 전경에서 말풍선 표시·제거 QA.
+
+## Issue #419 리포트 보조 필드 (2026-11-29)
+
+- Desktop #401·#411: `contentSource`로 브라우저/다른 앱 구분, 일간 분석 안 됨 시간, 노트 목록 "외 N개" 표시 확인.
+- #424 머지 뒤 이 PR을 `dev`로 다시 맞춘다.
+
+## Issue #418 회차 요약 포키 반응 이력 (2026-11-29)
+
+- 팀 결정: "바로 돌아옴"(`returnedPromptly`) 기준 시간. 정해지면 서버에서 계산해 채운다.
+- #423(#417) 머지 뒤 이 PR을 `dev`로 다시 맞춘다.
+
+## Issue #417 회차 요약 판정별 시간·흐름 (2026-11-29)
+
+- Desktop #401·#403·#407: 실제 회차로 판정별 시간 합과 흐름 구간을 확인한다.
+- 문서 오너: Notion 세션 요약 명세에 `activityTimeline`·`goalFocusTimes` 추가.
+
+## Issue #416 학습 정리 AI 계약 맞춤 (2026-11-29)
+
+- 팀 결정(2026-11-29): **A. AI가 개념 이름만으로 정리**. AI가 `observation`을 선택값으로 바꿔 배포하면 서버의 고정 관찰 문장(`LearningSummaryWorker.observation`)을 빼고 `concept`만 보낸다. DATA_PRIVACY는 바꾸지 않는다.
+- AI #414 배포 뒤 테스트 서버에서 근거 2개 이상 회차가 READY가 되는지 같은 traceId로 확인한다.
+
+## Issue #389 세션 데이터 1년 보관 정리 (2026-11-28)
+
+- 배포 뒤 첫 실행 로그에 `session-retention` 실패가 없는지 확인한다.
+- (#430에서 해결) 로컬 PostgreSQL `TokenLifecycleApiTests` 실패는 테스트 fixture 문제였다.
+- 다음 마이그레이션은 V40부터.
+
 ## Issue #383 학습 메신저 보호와 이탈 집계
 
 - Desktop·Extension 담당자는 메신저 화면을 로컬에서 먼저 차단하고 `guardStatus: MESSENGER`, `metadata.messengerId`와 기존 관측 번호·전경 참조만 전송하도록 연결한다. shared-types에는 해당 요청만 추가한다.

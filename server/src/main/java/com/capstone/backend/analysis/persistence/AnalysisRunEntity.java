@@ -197,7 +197,8 @@ public class AnalysisRunEntity {
     return new Response(id.toString(), analysisStatus, relation,
         relationConfidence == null ? null : relationConfidence.doubleValue(), reasonCode,
         observedAt, policyVersion, matchStatus,
-        matchedGoalId == null ? null : matchedGoalId.toString(), goalVersion, offTaskCategory);
+        matchedGoalId == null ? null : matchedGoalId.toString(), goalVersion, offTaskCategory,
+        contentSource);
   }
 
   /** 보호한 미등록 메신저는 내부 시간 집계용 이탈 신호로 사용한다. */

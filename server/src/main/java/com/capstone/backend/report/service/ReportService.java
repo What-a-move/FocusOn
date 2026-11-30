@@ -1,5 +1,6 @@
 package com.capstone.backend.report.service;
 
+import com.capstone.backend.analysis.dto.AnalysisDtos.Relation;
 import com.capstone.backend.auth.persistence.UserDeviceEntity.DeviceType;
 import com.capstone.backend.auth.security.FocusOnPrincipal;
 import com.capstone.backend.common.api.ApiErrorCode;
@@ -41,6 +42,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class ReportService {
   private final ReportReadRepository reports;
+  private final SessionActivityReader activityReader;
   private final UserFocusSettingsRepository focusSettings;
   /** 기록이 없을 때 진행 요약의 기본 날짜를 정하는 시간대다. */
   private static final ZoneId FALLBACK_ZONE = ZoneId.of("Asia/Seoul");
@@ -97,7 +99,21 @@ public class ReportService {
         .map(row -> new DailySession(row.getSessionId().toString(), row.getGoalTextSnapshot(),
             row.getStartedAt(), row.getEndedAt(), row.getAccumulatedActiveMs())).toList();
     long total = rows.stream().mapToLong(DailySession::accumulatedActiveMs).sum();
-    return new Daily(date, total, rows);
+    long[] sums = new long[3];
+    boolean analyzed = false;
+    for (DailySession row : rows) {
+      long sessionId = Long.parseLong(row.sessionId());
+      var activity = activityReader.read(sessionId, row.startedAt(), row.endedAt(),
+          activityReader.pauses(sessionId));
+      if (activity != null) {
+        analyzed = true;
+        sums[0] += activity.durations().get(Relation.RELATED);
+        sums[1] += activity.durations().get(Relation.UNRELATED);
+        sums[2] += activity.durations().get(Relation.UNCERTAIN);
+      }
+    }
+    return analyzed ? new Daily(date, total, rows, sums[0], sums[1], sums[2])
+        : new Daily(date, total, rows, null, null, null);
   }
 
   /**

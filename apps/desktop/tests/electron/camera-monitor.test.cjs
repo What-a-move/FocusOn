@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict')
 const test = require('node:test')
-const { CameraMonitor, parseCameraReply, CAMERA_COOLDOWN_MS } = require('../../dist-electron/main/camera-monitor.cjs')
+const { CameraMonitor, parseCameraReply, CAMERA_COOLDOWN_MS, AWAY_GRACE_MS } = require('../../dist-electron/main/camera-monitor.cjs')
 
 const sample = (gaze, quality = 'GOOD', faceCount = gaze === 'AWAY' ? 0 : 1) => ({ kind: 'SAMPLE', sample: { faceCount, eyesVisible: gaze === 'SCREEN', gaze, quality } })
 const OPEN = { screenRelated: false, canShow: true }
@@ -30,14 +30,36 @@ test('유효한 AWAY가 끊기지 않으면 60초에 후보, 90초에 확정되�
   assert.equal(m.update(sample('AWAY'), OPEN).alert, false, '같은 이탈 동안 다시 띄우지 않음')
 })
 
-test('SCREEN 복귀·신호 불량·켜는 중·카메라 실패는 누적을 지운다 (불확실한 신호를 AWAY로 보지 않음)', () => {
-  for (const [breaker, state] of [[sample('SCREEN'), 'CAMERA_ATTENTION'], [sample('UNKNOWN', 'LOW'), 'CAMERA_UNKNOWN'], [sample('AWAY', 'UNUSABLE'), 'CAMERA_UNKNOWN'], [{ kind: 'STARTING' }, 'CAMERA_STARTING'], [{ kind: 'UNAVAILABLE' }, 'LOCAL_CAMERA_UNAVAILABLE']]) {
+test('SCREEN 복귀·신호 불량이 6초를 넘게 이어지면 누적을 지운다 (불확실한 신호를 AWAY로 보지 않음)', () => {
+  for (const [breaker, state] of [[sample('SCREEN'), 'CAMERA_ATTENTION'], [sample('UNKNOWN', 'LOW'), 'CAMERA_UNKNOWN'], [sample('AWAY', 'UNUSABLE'), 'CAMERA_UNKNOWN']]) {
+    const clock = { t: 0 }
+    const m = new CameraMonitor(() => clock.t)
+    run(m, clock, sample('AWAY'), 80)
+    run(m, clock, breaker, AWAY_GRACE_MS / 1000 + 2)
+    assert.equal(m.current(), state)
+    assert.deepEqual(run(m, clock, sample('AWAY'), 88), [], `${state} 뒤에는 다시 90초를 센다`)
+  }
+})
+
+test('켜는 중·카메라 실패는 한 번이어도 바로 누적을 지운다', () => {
+  for (const [breaker, state] of [[{ kind: 'STARTING' }, 'CAMERA_STARTING'], [{ kind: 'UNAVAILABLE' }, 'LOCAL_CAMERA_UNAVAILABLE']]) {
     const clock = { t: 0 }
     const m = new CameraMonitor(() => clock.t)
     run(m, clock, sample('AWAY'), 80)
     assert.equal(m.update(breaker, OPEN).state, state)
     assert.deepEqual(run(m, clock, sample('AWAY'), 88), [], `${state} 뒤에는 다시 90초를 센다`)
   }
+})
+
+test('6초 안의 짧은 SCREEN·LOW 흔들림은 누적을 지우지 않아 90초에 알림이 뜬다 (#432)', () => {
+  const clock = { t: 0 }
+  const m = new CameraMonitor(() => clock.t)
+  run(m, clock, sample('AWAY'), 84)
+  assert.deepEqual(m.update(sample('SCREEN'), OPEN), { state: 'CAMERA_ALERT_CANDIDATE', alert: false }, '흔들림 중에는 상태를 유지하고 알리지 않음')
+  clock.t += 2000
+  m.update(sample('UNKNOWN', 'LOW'), OPEN)
+  clock.t += 4000
+  assert.deepEqual(m.update(sample('AWAY'), OPEN), { state: 'CAMERA_AWAY_CONFIRMED', alert: true })
 })
 
 test('최신 화면 판정이 RELATED이면 누적을 지우고 알리지 않는다. 포키가 떠 있으면 미뤘다가 비면 띄운다', () => {
