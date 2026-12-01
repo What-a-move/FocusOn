@@ -29,6 +29,7 @@ import { SessionService, registerSessionIpc } from './session-ipc.cjs'
 import { PreDistractionReminder } from './pre-distraction-reminder.cjs'
 import { NotificationReadiness } from './notification-readiness.cjs'
 import { connectDemoChrome } from './demo-chrome.cjs'
+import { demoNotificationSound } from './demo-notification.cjs'
 import { DemoPokiTimer } from './demo-poki-timer.cjs'
 import { SessionRuntime } from './session-runtime.cjs'
 import { SESSION_CHANNELS, type SessionSnapshot } from '../shared/session-contract.cjs'
@@ -353,8 +354,7 @@ if (!hasSingleInstanceLock) {
     })
     sessionRuntime = authService ? new SessionRuntime(authService, (snapshot, trigger) => {
       demoTimer.update(snapshot?.status === 'RUNNING' ? snapshot.sessionId : null,
-        demoActive && trigger === 'start' && snapshot?.sessionId !== lastSession?.sessionId
-          && sessionRuntime?.sessionOptions().interventionLevel === 'ACTIVE')
+        demoActive && trigger === 'start' && snapshot?.sessionId !== lastSession?.sessionId)
       if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(SESSION_CHANNELS.changed, snapshot)
       const disconnected = disconnectedNotice(lastSession, snapshot)
       if (disconnected) void showFloating(disconnected)
@@ -442,11 +442,15 @@ if (!hasSingleInstanceLock) {
         return demoActive && !isQuitting && screenReady() && current?.sessionId === session.sessionId
           && current.status === 'RUNNING' && !current.busy
       }
-      const { interventionLevel: level } = runtime.sessionOptions()
-      void showFloating({
+      const { interventionLevel: level, notificationChannels } = runtime.sessionOptions()
+      const payload: FloatingShow = {
         interventionId: DEMO_POKI_ID, kind: 'OFF_TASK', sessionId: session.sessionId,
         level, goalText: session.goalText, ...COPY[level],
-      }, undefined, canShow).catch(() => {
+      }
+      void showFloating(payload, undefined, canShow).then((shown) => {
+        const sound = demoNotificationSound(notificationChannels)
+        if (shown && sound !== null && canShow()) notifyIntervention(payload, sound)
+      }).catch(() => {
         log('WARN', 'api.request.fail', { component: 'intervention', code: 'LOCAL_APP_ERROR' })
       })
     }
@@ -589,16 +593,18 @@ if (!hasSingleInstanceLock) {
       }
     }
 
+    function notifyIntervention(payload: FloatingShow, sound: boolean): boolean {
+      if (!Notification.isSupported()) return false
+      const notification = new Notification({ title: 'FocusOn', body: `${payload.say} ${payload.sub}`, silent: !sound })
+      if (payload.kind === 'GOAL_ADD') notification.on('click', () => { void openAddGoal(payload.sessionId) })
+      notification.show()
+      return true
+    }
+
     const watcher = authService && runtime ? new InterventionWatcher({
       auth: authService,
       show: showFloating,
-      notify: (payload, sound) => {
-        if (!Notification.isSupported()) return false
-        const notification = new Notification({ title: 'FocusOn', body: `${payload.say} ${payload.sub}`, silent: !sound })
-        if (payload.kind === 'GOAL_ADD') notification.on('click', () => { void openAddGoal(payload.sessionId) })
-        notification.show()
-        return true
-      },
+      notify: notifyIntervention,
       pause: () => runtime.pause('USER'),
       isCurrent: (sessionId) => { const current = runtime.snapshot(); return current?.status === 'RUNNING' && current.sessionId === sessionId },
       currentContext: () => context?.currentId() ?? null,
