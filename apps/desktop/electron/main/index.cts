@@ -29,7 +29,7 @@ import { SessionService, registerSessionIpc } from './session-ipc.cjs'
 import { PreDistractionReminder } from './pre-distraction-reminder.cjs'
 import { NotificationReadiness } from './notification-readiness.cjs'
 import { connectDemoChrome } from './demo-chrome.cjs'
-import { demoNotificationSound, floatingWindowLevel } from './demo-notification.cjs'
+import { demoNotificationSound } from './demo-notification.cjs'
 import { DemoPokiTimer } from './demo-poki-timer.cjs'
 import { SessionRuntime } from './session-runtime.cjs'
 import { SESSION_CHANNELS, type SessionSnapshot } from '../shared/session-contract.cjs'
@@ -517,7 +517,6 @@ if (!hasSingleInstanceLock) {
       }
       const selected = selectStage()
       if (selected && selected !== stage) return showFloating(raw, selectStage, canShow)
-      window.setAlwaysOnTop(true, floatingWindowLevel(backdrop, payload.interventionId))
       if (floatingBackdrop) window.setVibrancy('hud')
       window.setIgnoreMouseEvents(!floatingBackdrop, { forward: true })
       window.webContents.send(INTERVENTION_CHANNELS.show, payload)

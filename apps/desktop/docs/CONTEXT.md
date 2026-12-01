@@ -1,6 +1,6 @@
 # Desktop 작업 컨텍스트
 
-- 시연 포키가 macOS 알림 배너를 가리는 문제를 줄이도록 시연 포키 창만 낮은 높이로 표시한다. 전체 화면 앱과 알림 배너는 실기기 확인이 필요하다. [#518](https://github.com/What-a-move/FocusOn/issues/518)
+- 포키가 macOS 알림 배너를 가리는 문제를 줄이도록 시연·일반 포키 창을 낮은 높이로 표시한다. 일반 세션과 전체 화면 앱에서는 실기기 확인이 필요하다. [#518](https://github.com/What-a-move/FocusOn/issues/518) · [#520](https://github.com/What-a-move/FocusOn/issues/520)
 
 - Discord 데스크톱은 창 주제와 관계없이 OCR 없이 고정 메신저 ID만 보낸다. YouTube 수집 논의와 로그인 API 논의 두 합성 사례를 관측·전송 회귀 테스트에 추가했다. [#502](https://github.com/What-a-move/FocusOn/issues/502)
 

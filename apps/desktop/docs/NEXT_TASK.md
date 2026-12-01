@@ -1,6 +1,7 @@
 # Desktop 다음 작업
 
 - [#518](https://github.com/What-a-move/FocusOn/issues/518) 시연 포키의 흐림 유지, macOS 알림 배너와 소리, Chrome 전체 화면 위 표시를 실제 Mac에서 확인한다.
+- [#520](https://github.com/What-a-move/FocusOn/issues/520) 일반 세션의 강도별 포키와 전체 화면 앱 위 표시, macOS 알림과 소리를 실제 Mac에서 확인한다.
 
 - #502: 패키지 앱과 Backend를 연결한 QA에서 Discord를 학습 메신저로 선택하거나 해제한 상태의 이탈 집계를 확인한다.
 
