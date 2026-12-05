@@ -32,9 +32,10 @@ test('누적 시간은 주입한 monotonic clock으로만 세고, 목표 시간�
   advance(4 * 60000 + 0.7)
   assert.equal(runtime.snapshot().accumulatedActiveMs, 4 * 60000, '정수 ms로 내림')
   advance(7 * 60000)
-  runtime.tick()
+  assert.equal(runtime.tick(), true)
   assert.equal(runtime.snapshot().status, 'AWAITING_END_CONFIRMATION')
   assert.equal(runtime.snapshot().accumulatedActiveMs, 10 * 60000, '목표 시간을 넘겨 세지 않음')
+  assert.equal(runtime.tick(), false, '같은 목표에 중복 알림을 보내지 않음')
   advance(60000)
   assert.equal(runtime.snapshot().accumulatedActiveMs, 10 * 60000)
 })
@@ -202,6 +203,9 @@ test('시간이 끝난 뒤 연장하면 목표 시간이 늘고 다시 센다', 
   assert.equal(runtime.snapshot().status, 'RUNNING')
   advance(60000)
   assert.equal(runtime.snapshot().accumulatedActiveMs, 11 * 60000)
+  advance(14 * 60000)
+  assert.equal(runtime.tick(), true, '연장한 목표에 닿으면 다시 알림')
+  assert.equal(runtime.tick(), false)
 })
 
 test('같은 의도로 다시 보낼 때는 처음 키와 본문을 그대로 쓰고, 연장 시간이 바뀌면 새 키를 만든다', async () => {
