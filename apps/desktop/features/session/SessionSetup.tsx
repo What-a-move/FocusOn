@@ -186,7 +186,7 @@ export function SessionSetup() {
               <input className={`minutes-input${validMinutes ? '' : ' is-error'}`} ref={customRef} type="number" inputMode="numeric" min={MIN_MINUTES} max={MAX_MINUTES} step={5}
                 value={custom} onChange={(event) => { setCustom(event.target.value); setFeedback(null) }} aria-label="직접 입력한 집중 시간(분)" aria-describedby="custom-hint" aria-invalid={!validMinutes} />
               <button className="stepper" type="button" onClick={() => step(5)} aria-label="5분 늘리기">+</button>
-              <span className={`custom-hint${validMinutes ? '' : ' is-error'}`} id="custom-hint">{validMinutes ? '5~300분' : '5~300분(5시간) 사이로 입력해 주세요'}</span>
+              <span className={`custom-hint${validMinutes ? '' : ' is-error'}`} id="custom-hint">{validMinutes ? '5~720분' : '5~720분(12시간) 사이로 입력해 주세요'}</span>
             </div>}
           </div>
         </div>

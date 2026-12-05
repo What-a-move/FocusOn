@@ -838,3 +838,11 @@ Notion에 조회 응답 필드와 목표 도달 전이 방법이 없어 앱 재�
 - 서버의 시연 로그인 API·티켓 테이블·시연 계정 정리는 서버 담당이 진행한다.
 - 영향받는 파일: `app/page.tsx`, `app/globals.css`, `electron/main/index.cts`, `electron/main/auth-*.cts`, `electron/shared/auth-contract.cts`, `electron/shared/intervention-contract.cts`, `electron/preload/index.cts`, `features/floating/OffTaskAlert.tsx`, `shared/lib/error-text.ts`, `scripts/write-build-config.cjs`, Extension `app/demo-connect`
 
+## 결정 048 - 집중 시간 최대값을 12시간으로 늘린다
+
+- 2026-12-05. 소프트웨이브 피드백("5시간보다 더 길게")을 반영해 집중 시작·연장 최대값을 300분 → 720분(12시간)으로 늘린다. 결정 008·결정 021의 5~300분 기준을 대체한다.
+- 무제한은 앱을 켜 둔 채 잊으면 기록이 망가져서 두지 않는다.
+- 서버 `SessionService.MAX_DURATION_MS`·`SessionCommandService.MAX_EXTENSION_MS`도 `43_200_000`이어야 한다. Desktop만 먼저 배포하면 5시간 넘는 시작이 서버에서 거절된다.
+- 남은 시간이 10시간 이상이면 집중 화면 시계 글자를 22cqw → 18cqw로 줄인다(`11:59:59`가 링 폭의 93%를 차지해 링에 닿음, 18cqw에서 76%).
+- 영향받는 파일: `electron/shared/session-contract.cts`, `shared/api/session-api.ts`, `features/session/SessionSetup.tsx`, `features/session/FocusSession.tsx`, `features/session/focus-session.css`, `tests/electron/session-service.test.cjs`
+

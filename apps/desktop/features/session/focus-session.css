@@ -24,6 +24,8 @@
 .focus-window .timer-ring .fill { stroke: var(--gold); stroke-linecap: round; transition: stroke-dashoffset 1s linear, stroke .3s ease; }
 .focus-window.is-paused .timer-ring .fill { stroke: var(--dim); }
 .focus-window .ring-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+/* 10시간 이상(11:59:59)은 한 자리가 늘어 링에 닿지 않게 줄인다. */
+.focus-window .clock.is-long { font-size: 18cqw; }
 .focus-window .clock { font-size: 22cqw; font-weight: 700; letter-spacing: -.04em; font-variant-numeric: tabular-nums; line-height: 1; transition: color .3s ease; }
 .focus-window.is-paused .clock { color: var(--faint); }
 .focus-window .clock-caption { margin-top: 3cqw; color: var(--muted); font-size: clamp(12px, 4cqw, 15px); font-weight: 600; }
