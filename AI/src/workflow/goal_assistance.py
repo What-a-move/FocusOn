@@ -20,6 +20,7 @@ from src.config import Settings
 from src.models.errors import InputValidationError
 from src.models.jev_client import GoalJudgmentClient
 from src.models.llm_client import GoalGenerationClient
+from src.prompts.goal_prompt import goal_language
 
 
 # GoalClarifyRequest allows at most two answered questions (conversationTurn <= 2).
@@ -328,7 +329,11 @@ class GoalAssistanceWorkflow:
         return {
             "response": GoalClarifyData(
                 clarity_status=ClarityStatus.INVALID,
-                invalid_reason="학습 목표로 해석하기 어려워 내용을 수정해 주세요.",
+                invalid_reason=(
+                    "Please revise this so it describes a learning goal."
+                    if goal_language(state["request"]) == "English"
+                    else "학습 목표로 해석하기 어려워 내용을 수정해 주세요."
+                ),
                 requires_user_confirmation=True,
                 fallback_allowed=False,
             )

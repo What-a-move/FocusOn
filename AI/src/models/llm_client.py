@@ -34,8 +34,12 @@ from src.models.errors import (
     ModelUnavailableError,
 )
 from src.prompts.goal_prompt import (
+    GOAL_TITLE_LENGTH,
+    HANGUL,
     SYSTEM_PROMPT,
+    GoalLanguage,
     candidate_prompt,
+    goal_language,
     profile_prompt,
     question_prompt,
     repair_prompt,
@@ -75,6 +79,11 @@ class GoalGenerationClient(Protocol):
 _FORBIDDEN_CHOICE_REF = re.compile(
     r"(?:다음\s*중|아래\s*중|아래에서|아래\s*보기|선택지|보기\s*중|골라\s*주세요)"
 )
+_ENGLISH_CHOICE_REF = re.compile(
+    r"\b(?:which of the following|(?:choose|select|pick) from|"
+    r"(?:options|choices) (?:below|above)|the following (?:options|choices))\b",
+    re.IGNORECASE,
+)
 _HAPSYOCHE_SUFFIX = re.compile(r"([가-힣])(?:니다|니까)(?:[.?!\s]|$)")
 _BIEUP_JONGSEONG_INDEX = 17
 
@@ -87,10 +96,37 @@ def _has_formal_hapsyoche(text: str) -> bool:
 
 
 def _validate_question_text(text: str) -> None:
-    if _FORBIDDEN_CHOICE_REF.search(text):
+    if _FORBIDDEN_CHOICE_REF.search(text) or _ENGLISH_CHOICE_REF.search(text):
         raise ValueError("Question text must not reference hidden choice options")
     if _has_formal_hapsyoche(text):
         raise ValueError("Question text must use haeyoche instead of formal hapsyoche")
+
+
+def _validate_goal_title(title: str) -> None:
+    if len(title) > 40 or sum(not char.isspace() for char in title) < 2:
+        raise ValueError("Generated goal title is outside the supported length")
+
+
+def _validate_language(
+    language: GoalLanguage, prose: tuple[str, ...], terms: tuple[str, ...] = ()
+) -> None:
+    if language == "English" and (
+        any(HANGUL.search(value) for value in (*prose, *terms))
+        or any(not re.search(r"[A-Za-z]", value) for value in prose)
+    ):
+        raise ValueError("Generated text must be in English")
+    if language == "Korean" and (
+        any(not HANGUL.search(value) for value in prose)
+        or any(not HANGUL.search(value) and len(value.split()) != 1 for value in terms)
+    ):
+        raise ValueError("Korean output must localize descriptions and retain technical identifiers")
+
+
+def _validate_candidate(candidate: RecommendedGoal, language: GoalLanguage) -> None:
+    _validate_goal_title(candidate.title)
+    _validate_language(language, (candidate.title, candidate.reason))
+    if language == "Korean" and _has_formal_hapsyoche(candidate.reason):
+        raise ValueError("Candidate reason must use haeyoche instead of formal hapsyoche")
 
 
 SchemaT = TypeVar("SchemaT", bound=BaseModel)
@@ -127,13 +163,34 @@ class ClaudeGoalGenerationClient:
             self._client = None
 
     @staticmethod
-    def _validated_output(response: Any, schema: type[SchemaT]) -> SchemaT:
+    def _validated_output(
+        response: Any, schema: type[SchemaT], language: GoalLanguage
+    ) -> SchemaT:
         # Refusals and truncated JSON must never reach the workflow as valid drafts.
         if response.stop_reason != "end_turn" or response.parsed_output is None:
             raise ValueError("Incomplete structured response")
         validated = schema.model_validate(response.parsed_output)
         if isinstance(validated, ClarificationQuestion):
             _validate_question_text(validated.text)
+            _validate_language(
+                language, (validated.text, *(option.label for option in validated.options))
+            )
+        elif isinstance(validated, RecommendedGoalDrafts):
+            for candidate in validated.goals:
+                _validate_candidate(candidate, language)
+        elif isinstance(validated, RecommendedGoal):
+            _validate_candidate(validated, language)
+        elif isinstance(validated, GoalProfileDraft):
+            _validate_goal_title(validated.interpreted_goal)
+            _validate_language(
+                language,
+                (validated.interpreted_goal, *validated.expected_activities),
+                (
+                    validated.main_topic,
+                    *validated.core_topics,
+                    *validated.supporting_topics,
+                ),
+            )
         return validated
 
     @staticmethod
@@ -149,7 +206,9 @@ class ClaudeGoalGenerationClient:
             return ModelConfigurationError("Claude 사용 가능 잔액 또는 결제 설정을 확인해 주세요.")
         return ModelUnavailableError("Claude 생성 서비스를 일시적으로 사용할 수 없습니다.")
 
-    async def _generate(self, schema: type[SchemaT], prompt: str) -> SchemaT:
+    async def _generate(
+        self, schema: type[SchemaT], prompt: str, language: GoalLanguage = "Korean"
+    ) -> SchemaT:
         if self._client is None:
             raise ModelConfigurationError("Claude API Key 설정을 확인해 주세요.")
         messages = [{"role": "user", "content": prompt}]
@@ -163,25 +222,20 @@ class ClaudeGoalGenerationClient:
                     messages=messages,
                     output_format=schema,
                 )
-                return self._validated_output(result, schema)
+                return self._validated_output(result, schema, language)
             except (ValidationError, TypeError, ValueError, APIResponseValidationError) as exc:
                 last_schema_error = exc
                 if attempt == 0:
                     repair_instruction = (
-                        "The previous result failed schema validation. Repair it and "
-                        "return only an object that exactly matches the requested schema."
+                        "The previous result failed validation. Return only the requested "
+                        f"schema with all generated natural-language fields in {language}."
                     )
                     if schema is ClarificationQuestion:
-                        repair_instruction += (
-                            " Write question.text in natural Korean haeyoche (~나요?, ~인가요?) "
-                            "without formal endings (~습니다, ~습니까) and never mention choices "
-                            "such as '다음 중' or '아래에서'."
-                        )
-                    elif schema is RecommendedGoalDrafts:
-                        repair_instruction += (
-                            " Make sure every candidate has a clearly distinct Korean title "
-                            "(2 to 40 characters) with no duplicate titles."
-                        )
+                        repair_instruction += " Write one standalone question without referencing options."
+                    else:
+                        repair_instruction += f" {GOAL_TITLE_LENGTH}"
+                    if schema is RecommendedGoalDrafts:
+                        repair_instruction += " Make all candidate titles distinct."
                     messages = [
                         *messages,
                         {
@@ -204,11 +258,11 @@ class ClaudeGoalGenerationClient:
         # Duplicate titles are removed by the workflow; rejecting them here turned a
         # recoverable duplicate into a schema retry and then a 502.
         return await self._generate(
-            RecommendedGoalDrafts, candidate_prompt(request, status)
+            RecommendedGoalDrafts, candidate_prompt(request, status), goal_language(request)
         )
 
     async def _stream_question(
-        self, prompt: str, on_partial: Callable[[str], None]
+        self, prompt: str, on_partial: Callable[[str], None], language: GoalLanguage = "Korean"
     ) -> ClarificationQuestion:
         if self._client is None:
             raise ModelConfigurationError("Claude API Key 설정을 확인해 주세요.")
@@ -231,11 +285,14 @@ class ClaudeGoalGenerationClient:
                     except ValueError:
                         continue
                     preview = partial.get("text") if isinstance(partial, dict) else None
-                    if isinstance(preview, str) and preview and preview != last_preview:
+                    if (
+                        isinstance(preview, str) and preview and preview != last_preview
+                        and bool(HANGUL.search(preview)) == (language == "Korean")
+                    ):
                         on_partial(preview)
                         last_preview = preview
                 response = await stream.get_final_message()
-            return self._validated_output(response, ClarificationQuestion)
+            return self._validated_output(response, ClarificationQuestion, language)
         except (ValidationError, TypeError, ValueError, AttributeError, APIResponseValidationError) as exc:
             raise InvalidModelResponseError(
                 "Claude 구조화 응답을 확인하지 못했습니다."
@@ -251,31 +308,38 @@ class ClaudeGoalGenerationClient:
     def _fallback_question(
         request: GoalClarifyRequest, status: ClarityStatus
     ) -> ClarificationQuestion:
+        english = goal_language(request) == "English"
         if status is ClarityStatus.UNRECOGNIZED_TERM:
-            questions = [
-                "목표에서 사용한 표현은 어떤 뜻인가요?",
-                "확인이 필요한 표현을 풀어서 적어주실 수 있나요?",
-            ]
+            questions = (
+                ("What does the term in your goal mean?", "How would you explain that term?")
+                if english else
+                ("목표에서 사용한 표현은 어떤 뜻인가요?", "확인이 필요한 표현을 풀어서 적어주실 수 있나요?")
+            )
             options = [
-                GoalQuestionOption(id="technology", label="기술·도구 이름"),
-                GoalQuestionOption(id="activity", label="학습 활동"),
+                GoalQuestionOption(id="technology", label="Tool or technology" if english else "기술·도구 이름"),
+                GoalQuestionOption(id="activity", label="Learning activity" if english else "학습 활동"),
             ]
         else:
-            questions = [
-                "이 목표에서 무엇을 해보고 싶나요?",
-                "어떤 학습 활동에 집중하고 싶나요?",
-            ]
+            questions = (
+                ("What would you like to do for this goal?", "Which learning activity will you focus on?")
+                if english else
+                ("이 목표에서 무엇을 해보고 싶나요?", "어떤 학습 활동에 집중하고 싶나요?")
+            )
             options = [
-                GoalQuestionOption(id="concept", label="개념 학습"),
-                GoalQuestionOption(id="implementation", label="직접 구현"),
+                GoalQuestionOption(id="concept", label="Learn a concept" if english else "개념 학습"),
+                GoalQuestionOption(id="implementation", label="Build something" if english else "직접 구현"),
             ]
+        final_question = (
+            "Could you describe the topic or activity in one sentence?"
+            if english else "학습할 대상이나 활동을 한 문장으로 적어주실 수 있나요?"
+        )
         previous = {
             " ".join(answer.question.casefold().split())
             for answer in request.clarification_answers
         }
         text = next(
             (item for item in questions if " ".join(item.casefold().split()) not in previous),
-            "학습할 대상이나 활동을 한 문장으로 적어주실 수 있나요?",
+            final_question,
         )
         return ClarificationQuestion(
             id=f"fallback-{len(request.clarification_answers) + 1}",
@@ -294,15 +358,16 @@ class ClaudeGoalGenerationClient:
             raise ModelConfigurationError("Claude API Key 설정을 확인해 주세요.")
 
         prompt = question_prompt(request, status)
+        language = goal_language(request)
         previous_questions = {
             " ".join(answer.question.casefold().split())
             for answer in request.clarification_answers
         }
         tasks = {
             asyncio.create_task(
-                self._stream_question(prompt, on_partial)
+                self._stream_question(prompt, on_partial, language)
                 if on_partial is not None and index == 0
-                else self._generate(ClarificationQuestion, prompt)
+                else self._generate(ClarificationQuestion, prompt, language)
             )
             for index in range(self._question_parallelism)
         }
@@ -361,7 +426,7 @@ class ClaudeGoalGenerationClient:
             await asyncio.gather(*all_tasks, return_exceptions=True)
 
     async def generate_profile(self, request: GoalClarifyRequest) -> GoalProfileDraft:
-        return await self._generate(GoalProfileDraft, profile_prompt(request))
+        return await self._generate(GoalProfileDraft, profile_prompt(request), goal_language(request))
 
     async def repair_candidate(
         self,
@@ -379,6 +444,7 @@ class ClaudeGoalGenerationClient:
                 failed_checks,
                 existing_titles=existing_titles,
             ),
+            goal_language(request),
         )
 
     async def repair_profile(
@@ -395,4 +461,5 @@ class ClaudeGoalGenerationClient:
                 profile.model_dump(mode="json", by_alias=True),
                 failed_checks,
             ),
+            goal_language(request),
         )
