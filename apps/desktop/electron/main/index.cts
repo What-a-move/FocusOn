@@ -47,6 +47,7 @@ import { CAMERA_ID, DISCONNECTED_ID, INTERVENTION_CHANNELS, isActInput, type Flo
 const useProductionRenderer = app.isPackaged || process.env.FOCUSON_RENDERER_MODE === 'production'
 const rendererUrl = useProductionRenderer ? PROD_RENDERER_URL : DEV_RENDERER_URL
 // 패키지 앱에는 .env가 없어 빌드할 때 넣은 값을 쓴다(scripts/write-build-config.cjs). 개발 실행은 환경 변수가 우선한다.
+const LEGAL_URLS = new Set(['https://focuson-landing.vercel.app/terms', 'https://focuson-landing.vercel.app/privacy'])
 const buildConfig: { apiBaseUrl?: string; googleClientId?: string } = (() => {
   try { return JSON.parse(readFileSync(path.join(__dirname, '../build-config.json'), 'utf8')) } catch { return {} }
 })()
@@ -153,7 +154,11 @@ if (!hasSingleInstanceLock) {
       if (!isAllowedNavigation(targetUrl, rendererUrl)) event.preventDefault()
     })
 
-    window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+    // 로그인 화면의 약관 링크만 기본 브라우저로 연다. 다른 새 창은 모두 막는다.
+    window.webContents.setWindowOpenHandler(({ url }) => {
+      if (LEGAL_URLS.has(url)) void shell.openExternal(url)
+      return { action: 'deny' }
+    })
     window.webContents.on('will-attach-webview', (event) => event.preventDefault())
 
     // [주의] 기능별 권한 UX가 구현되기 전에는 화면·카메라 등 권한을 자동 승인하지 않는다.

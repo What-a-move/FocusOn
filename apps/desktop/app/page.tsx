@@ -70,7 +70,7 @@ function LoginScreen({ onLogin, onRetry, busy, authenticating, message, action, 
           {offline ? <div className="fo-notice" role="alert"><strong>로그인 상태를 확인하지 못했어요.</strong><span>{message ?? errorText({ code: 'LOCAL_NETWORK_UNAVAILABLE' })}</span></div> : <Alert message={message} action={action} />}
           {!available && <p className="fo-app-only">Google 로그인은 FocusOn 데스크톱 앱에서 사용할 수 있어요.</p>}
         </div>
-        <p className="fo-legal"><span>이용약관 · 개인정보 처리방침</span><span>화면 원본과 카메라 영상은 저장하지 않아요.</span></p>
+        <p className="fo-legal"><span><a href="https://focuson-landing.vercel.app/terms" target="_blank" rel="noreferrer">이용약관</a> · <a href="https://focuson-landing.vercel.app/privacy" target="_blank" rel="noreferrer">개인정보 처리방침</a></span><span>화면 원본과 카메라 영상은 저장하지 않아요.</span></p>
       </section>
       <div className="fo-auth-poki"><Image src="/design/poki-login-wave.png" alt="손을 흔들어 인사하는 포키" width={1402} height={1122} priority /></div>
     </div>

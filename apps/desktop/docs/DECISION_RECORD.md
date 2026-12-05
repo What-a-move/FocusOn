@@ -838,3 +838,11 @@ Notion에 조회 응답 필드와 목표 도달 전이 방법이 없어 앱 재�
 - 서버의 시연 로그인 API·티켓 테이블·시연 계정 정리는 서버 담당이 진행한다.
 - 영향받는 파일: `app/page.tsx`, `app/globals.css`, `electron/main/index.cts`, `electron/main/auth-*.cts`, `electron/shared/auth-contract.cts`, `electron/shared/intervention-contract.cts`, `electron/preload/index.cts`, `features/floating/OffTaskAlert.tsx`, `shared/lib/error-text.ts`, `scripts/write-build-config.cjs`, Extension `app/demo-connect`
 
+## 결정 047 - 동의 문서에 국외 이전을 고지하고 동의 버전을 올린다
+
+- 2026-12-05, #479. 개인정보 처리방침·화면 분석 동의에 '국외로 보내는 정보'(TypeSafe JEV·Anthropic Claude, 미국)를 추가한다. 기준은 `docs/DATA_PRIVACY.md`의 외부 AI 제공자 전송 표다.
+- 동의 내용이 바뀌어 동의 버전을 `2026-09-17` → `2026-12-05`로 올린다(`electron/shared/consent-document.json`).
+- 서버 `UserConfigurationService.CURRENT_CONSENT_VERSION`도 같은 값이어야 한다. 다르면 온보딩·설정이 `LOCAL_CONSENT_VERSION_MISMATCH`로 막히므로 서버 변경과 함께 배포한다.
+- 로그인 화면의 이용약관·개인정보 처리방침은 랜딩 `/terms`·`/privacy`로 연결한다. Main은 이 두 주소만 기본 브라우저로 열고 다른 새 창은 계속 막는다.
+- 영향받는 파일: `shared/lib/consent-docs.ts`, `electron/shared/consent-document.json`, `app/page.tsx`, `app/globals.css`, `electron/main/index.cts`, 동의 버전을 쓰는 테스트
+
