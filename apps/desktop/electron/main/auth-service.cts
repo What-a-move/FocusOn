@@ -302,15 +302,9 @@ export class AuthService {
     await this.acceptExchange((device) => this.api.exchange(outcome.data, device), generation)
   }
 
-  signInDemo(ticket: string, expectedUserId: string): Promise<IpcResult<{ signedIn: true }>> {
-    const generation = ++this.generation
-    return this.runAuthOperation(() => this.acceptExchange((device) => this.api.exchangeDemo(ticket, device), generation, expectedUserId))
-  }
-
   private async acceptExchange(
     exchange: (device: DesktopDevice) => Promise<ApiResult<ExchangeResult>>,
     generation: number,
-    expectedUserId?: string,
   ): Promise<IpcResult<{ signedIn: true }>> {
     try {
       const device = await this.getDevice()
@@ -324,10 +318,6 @@ export class AuthService {
       if (!result.success) {
         this.publish(result.error.code === 'LOCAL_NETWORK_UNAVAILABLE' ? 'OFFLINE' : 'SIGNED_OUT', result.error)
         return result
-      }
-      if (expectedUserId && result.data.user.userId !== expectedUserId) {
-        await this.api.logout(result.data.accessToken)
-        return { success: false, error: LOCAL_APP_ERROR }
       }
       try {
         await this.vault.write(result.data.refreshToken)

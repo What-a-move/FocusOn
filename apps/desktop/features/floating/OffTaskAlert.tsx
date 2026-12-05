@@ -9,13 +9,12 @@ const ACTIVE_COPY = ['언제까지 놀기만 할래?', '공부 좀 하자..', '�
 const STUDY_TOAST = '공부로 표시했어요.'
 // Renderer에서는 Electron 계약을 타입으로만 참조한다.
 const CAMERA_ID: typeof import('../../electron/shared/intervention-contract.cjs').CAMERA_ID = 'local-camera'
-const DEMO_POKI_ID: typeof import('../../electron/shared/intervention-contract.cjs').DEMO_POKI_ID = 'local-demo-poki'
 
 type Dismissal = 'return' | 'study' | 'timeout'
 
 export function OffTaskAlert({ show, presentation, lift }: { show: FloatingShow; presentation: OffTaskPresentation; lift: number }) {
   const { stage } = presentation
-  const canMarkStudy = show.interventionId !== CAMERA_ID && show.interventionId !== DEMO_POKI_ID
+  const canMarkStudy = show.interventionId !== CAMERA_ID
   const isCorner = stage === 'gentle' || stage === 'peek'
   const [up, setUp] = useState(false)
   const [entered, setEntered] = useState(false)

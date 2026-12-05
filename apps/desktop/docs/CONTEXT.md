@@ -1,6 +1,8 @@
 # Desktop 작업 컨텍스트
 
-- 포키가 macOS 알림 배너를 가리는 문제를 줄이도록 시연·일반 포키 창을 낮은 높이로 표시한다. 일반 세션과 전체 화면 앱에서는 실기기 확인이 필요하다. [#518](https://github.com/What-a-move/FocusOn/issues/518) · [#520](https://github.com/What-a-move/FocusOn/issues/520)
+- 2026-12-05 배포용 전환: 소프트웨이브 시연 기능(시연 시작·시연 코드·Chrome 자동 연결·10초 포키·⌘⇧D)을 지웠다(결정 046).
+
+- 포키가 macOS 알림 배너를 가리는 문제를 줄이도록 일반 포키 창을 낮은 높이로 표시한다. 일반 세션과 전체 화면 앱에서는 실기기 확인이 필요하다. [#520](https://github.com/What-a-move/FocusOn/issues/520)
 
 - Discord 데스크톱은 창 주제와 관계없이 OCR 없이 고정 메신저 ID만 보낸다. YouTube 수집 논의와 로그인 API 논의 두 합성 사례를 관측·전송 회귀 테스트에 추가했다. [#502](https://github.com/What-a-move/FocusOn/issues/502)
 

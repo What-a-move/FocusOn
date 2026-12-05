@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict')
 const test = require('node:test')
-const { AuthSessionStore, beginGoogleLogin, isTrustedAuthSender, isValidAuthRequest, isValidDemoArgs } = require('../../dist-electron/main/auth-ipc.cjs')
+const { AuthSessionStore, beginGoogleLogin, isTrustedAuthSender, isValidAuthRequest } = require('../../dist-electron/main/auth-ipc.cjs')
 const { parseAuthSessionSnapshot } = require('../../dist-electron/shared/auth-contract.cjs')
 
 test('인증 상태 변경은 revision을 증가시키고 안전한 Snapshot을 보낸다', () => {
@@ -91,33 +91,4 @@ test('설정 누락 또는 브라우저 실패를 로그인 성공으로 취급�
   const thrown = await beginGoogleLogin(store, { start: async () => { throw new Error('secret internal error') } })
   assert.deepEqual(thrown, { success: false, error: { code: 'LOCAL_BROWSER_OPEN_FAILED', retryable: true } })
   assert.equal(store.getSnapshot().status, 'SIGNED_OUT')
-})
-
-test('시연 버튼 상태는 Main이 계산하며 진입 뒤 이전 Snapshot을 다시 보내도 유지되지 않는다', () => {
-  const notifications = []
-  let entered = false
-  const store = new AuthSessionStore((snapshot) => notifications.push(snapshot),
-    (snapshot) => !entered && snapshot.status === 'SIGNED_IN' && snapshot.user?.userId === 'demo')
-
-  const signedIn = { status: 'SIGNED_IN', user: { userId: 'normal', nickname: null }, onboardingStatus: 'COMPLETED', error: null }
-  store.publish({ ...signedIn, demoPending: true })
-  assert.equal(notifications.at(-1).demoPending, undefined)
-  store.publish({ ...signedIn, user: { userId: 'demo', nickname: null } })
-  const pending = store.getSnapshot()
-  assert.equal(parseAuthSessionSnapshot(pending).demoPending, true)
-  entered = true
-  store.publish(pending)
-  assert.equal(notifications.at(-1).demoPending, undefined)
-  assert.equal(notifications.at(-1).revision, pending.revision + 1)
-})
-
-test('시연 시작은 인자가 없거나 시연 코드 형식 문자열 하나만 받는다', () => {
-  assert.equal(isValidDemoArgs([]), true)
-  assert.equal(isValidDemoArgs(['a'.repeat(43)]), true)
-  assert.equal(isValidDemoArgs(['Ab-_9'.repeat(8)]), true)
-  assert.equal(isValidDemoArgs(['short']), false)
-  assert.equal(isValidDemoArgs(['has space in it and long enough']), false)
-  assert.equal(isValidDemoArgs(['a'.repeat(129)]), false)
-  assert.equal(isValidDemoArgs([{ ticket: 'a'.repeat(43) }]), false)
-  assert.equal(isValidDemoArgs(['a'.repeat(43), 'extra']), false)
 })
