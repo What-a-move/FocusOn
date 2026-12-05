@@ -1,5 +1,11 @@
 # AI 작업 컨텍스트
 
+## 2026-12-06 목표 구체화 영어 출력 (#526)
+
+- 영어·한국어 출력은 확정하려는 목표 문장의 마지막 한글 또는 라틴 문자로 선택한다. Claude 질문·추천·프로필·수정 프롬프트와 기본 질문이 이 언어를 사용한다. 한영 혼합 문구는 끝의 숫자와 구두점을 건너뛴다.
+- 추천 제목·최종 목표는 공백 제외 최소 2자, 양 끝을 제외한 공백 포함 최대 40자로 검증한다. 검증 실패는 기존 구조화 재시도·질문 fallback을 사용한다.
+- [구현과 검증 계획](plans/english-goal-output.md) · [Issue #526](https://github.com/What-a-move/FocusOn/issues/526)
+
 ## 2026-12-01 학습 정리 2,400자 안전 선별 및 목표 보조 질문 즉시 Fallback (`fix/ai-summary-trim-and-question-fallback`)
 
 - **학습 정리 2,400자 예산 선별 (`AI/src/learning_summary_openai.py`)**: `eligible_evidence`(중복·민감정보 제거, 최대 20건) 직렬화 길이가 2,400자를 초과할 때 HTTP 422 `INVALID_INPUT`으로 영구 실패시키지 않고, `_fit_evidence_to_budget`으로 2,400자 안에 들어오는 최대 접두 근거 집합(최소 2건)을 선별해 모델 호출·인용 검증(`e1..eN`)·`acceptedCount`를 일치시켰다.
