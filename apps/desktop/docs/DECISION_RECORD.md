@@ -822,8 +822,19 @@ Notion에 조회 응답 필드와 목표 도달 전이 방법이 없어 앱 재�
 - 할 일 1~3개를 선택한다. 서버가 세션에 저장한 목록과 버전만 Main 타이머의 화면 상태에 반영한다. 세션 중 추가 제안은 같은 세션이 실행 중이며 자리가 있을 때 기존 집중 화면의 추가 양식을 연다.
 - 앱 메타데이터로 학습 확인과 해당 할 일 확인이 모두 끝난 경우만 OCR 없이 완료한다. 기존 화면 유지 확인, 권한, 민감 정보 검사는 그대로 적용한다.
 
-## 결정 045 - 부스 시연도 실제 서버 세션을 사용한다
+## 결정 045 - 부스 시연도 실제 서버 세션을 사용한다 (폐기)
+
+- 폐기(2026-12-05): 소프트웨이브 행사가 끝나 배포용으로 전환하면서 시연 시작·시연 코드·Chrome 자동 연결·10초 포키·⌘⇧D를 지웠다(결정 046). 아래는 당시 기록이다.
 
 - #508. 시연 진입은 부스용 빌드에 지정한 계정의 기존 Keychain 로그인과 기기별 온보딩·확장 연결을 검증한다.
 - 예시 이력은 서버의 전용 계정에 저장하고 기존 보고서를 읽는다.
 - 10초 타이머와 단축키는 포키 창만 표시한다. 서버 개입 ID를 만들거나 전달 결과·확인을 전송하지 않는다.
+
+## 결정 046 - 배포용 앱에서 시연 기능을 지운다
+
+- 2026-12-05. 소프트웨이브 행사(#508)가 끝나 공개 배포용으로 전환한다.
+- 지운 것: 로그인 화면의 시연 시작·시연 코드 입력, 시연 티켓 교환(`auth:demo:start`, `exchangeDemo`), 시연 티켓 Keychain, Chrome 자동 연결(`demo-chrome`), 10초 자동 포키(`demo-poki-timer`), 시연 포키 알림(`demo-notification`), ⌘⇧D, 빌드 설정 `demoUserId`, 확장의 `demo-connect` 화면.
+- 유지한 것: 시연 작업 중 함께 고친 일반 포키의 알림 창 순서(#521)와 알림 공통 함수(`notifyIntervention`).
+- 서버의 시연 로그인 API·티켓 테이블·시연 계정 정리는 서버 담당이 진행한다.
+- 영향받는 파일: `app/page.tsx`, `app/globals.css`, `electron/main/index.cts`, `electron/main/auth-*.cts`, `electron/shared/auth-contract.cts`, `electron/shared/intervention-contract.cts`, `electron/preload/index.cts`, `features/floating/OffTaskAlert.tsx`, `shared/lib/error-text.ts`, `scripts/write-build-config.cjs`, Extension `app/demo-connect`
+

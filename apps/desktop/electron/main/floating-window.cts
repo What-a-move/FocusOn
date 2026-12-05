@@ -16,7 +16,7 @@ export function createFloatingWindow(preload: string, backdrop: boolean): Browse
     ...(backdrop ? { enableLargerThanScreen: true, roundedCorners: false, vibrancy: 'hud', visualEffectState: 'active' } : {}),
     webPreferences: { preload, contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true },
   })
-  window.setAlwaysOnTop(true, backdrop ? 'screen-saver' : 'modal-panel')
+  window.setAlwaysOnTop(true, 'modal-panel')
   window.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
   window.setIgnoreMouseEvents(!backdrop, { forward: true })
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))

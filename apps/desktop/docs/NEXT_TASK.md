@@ -1,6 +1,9 @@
 # Desktop 다음 작업
 
+- [#520](https://github.com/What-a-move/FocusOn/issues/520) 일반 세션의 강도별 포키와 전체 화면 앱 위 표시, macOS 알림과 소리를 실제 Mac에서 확인한다.
+
 - #503: 서명된 패키지 앱에서 목표 시간 도달·연장·알림 클릭과 실제 소리를 확인한다.
+
 - #502: 패키지 앱과 Backend를 연결한 QA에서 Discord를 학습 메신저로 선택하거나 해제한 상태의 이탈 집계를 확인한다.
 
 - #493: 새 Mac의 패키지 앱에서 화면 기록 설정 목록 등록과 권한 변경 후 재실행을 확인한다.
@@ -8,8 +11,6 @@
 > Frontend(`apps`) 담당자는 Desktop 작업 시작 전에 이 문서를 확인하고, 작업 종료 후 다음 작업을 갱신한다.
 
 ## 가장 먼저 진행할 작업
-
-- #508 전용 계정 ID와 예시 기록을 확인하고 EC2 주소가 같은 Desktop DMG·Chrome ZIP으로 실제 세션 종료와 리포트를 리허설한다. [시연 절차](features/software-wave-demo-REPORT.md#다음-작업)
 
 - 배포 서버 QA 후속: 목표 `+` 연타·확장 연결 대기 중 요청 수(1분 60회 한도), 사이드바 이름, 4/4 메신저 영역 위치 고정, 파비콘·확장 아이콘을 실기기에서 확인한다. [오류](features/settings-target-stepper-rate-limit-ERROR.md) · [오류](features/onboarding-extension-poll-rate-limit-ERROR.md)
 

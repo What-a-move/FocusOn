@@ -170,10 +170,6 @@ export class AuthApiClient {
     return this.call('/api/v1/auth/google/exchange', 'POST', 201, parseExchange, { ...code, device })
   }
 
-  exchangeDemo(ticket: string, device: DesktopDevice): Promise<ApiResult<ExchangeResult>> {
-    return this.call('/api/v1/auth/demo/exchange', 'POST', 201, parseExchange, { ticket, device })
-  }
-
   refresh(refreshToken: string): Promise<ApiResult<TokenPair>> {
     // [주의] Refresh API는 Bearer 헤더 없이 JSON body의 refreshToken으로만 호출한다.
     return this.call('/api/v1/auth/refresh', 'POST', 200, parseTokenPair, { refreshToken })

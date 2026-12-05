@@ -96,17 +96,18 @@ test('세션 조회 실패 후 같은 탭에서 재시도하고 진행 중이면
   assert.equal(t.sent.length, 1)
 })
 
-test('집중 중이 아니면 같은 탭을 다시 확인하지 않는다', async () => {
+test('집중 전에 열어 둔 탭도 집중을 시작하면 30초 안에 분석한다', async () => {
   for (const session of [null, 'PAUSED']) {
     const t = setup({ session })
     await t.analyzer.onChange()
     t.advance(DWELL_MS)
     await t.fire()
-    assert.equal(t.tracking()?.done, true, `${session}: 끝냄으로 표시`)
+    assert.equal(t.sent.length, 0, `${session}: 집중 전에는 보내지 않음`)
+    assert.equal(t.tracking()?.done, false, `${session}: 끝냄으로 표시하지 않음`)
     t.setSession('RUNNING')
     t.advance(30_000)
     await t.fire()
-    assert.equal(t.sent.length, 0, `${session}: 30초 재시도 없음`)
+    assert.ok(t.sent.length >= 1, `${session}: 집중 시작 뒤 분석`)
   }
 })
 
