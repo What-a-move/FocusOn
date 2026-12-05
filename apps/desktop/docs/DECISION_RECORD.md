@@ -889,3 +889,11 @@ Notion에 조회 응답 필드와 목표 도달 전이 방법이 없어 앱 재�
 - 앱 실행 후 5초·4시간 주기 백그라운드 확인은 `app.isPackaged === true`일 때만 동작하며, 백그라운드 확인 실패는 `IDLE`로 조용히 되돌리고 로그에도 `component`/`code`만 남긴다(`autoUpdater.logger = null`).
 - 인앱 모달(`shared/ui/UpdateModal.tsx`)은 `app/layout.tsx`에 전역 마운트하되 `/floating` 경로에서는 `usePathname()` 가드로 구독·표시하지 않는다. 사용자가 `지금 업데이트`를 누르면 진행률을 보여 주고, 다운로드 완료 뒤 `prepareForQuit()`로 `isQuitting = true`를 먼저 세팅해 `window.on('close')` 숨김 가드에 막히지 않고 `quitAndInstall(false, true)`로 자동 재시작한다.
 - 영향받는 파일: `apps/desktop/package.json`, `apps/desktop/electron-builder.yml`, `.github/workflows/desktop-release.yml`, `electron/shared/update-contract.cts`, `electron/shared/auth-contract.cts`, `electron/main/app-updater.cts`, `electron/main/update-ipc.cts`, `electron/main/index.cts`, `electron/preload/index.cts`, `shared/api/update-api.ts`, `shared/ui/UpdateModal.tsx`, `shared/styles/update-modal.css`, `app/layout.tsx`, `tests/electron/app-updater.test.cjs`, `tests/electron/preload-settings.test.cjs`, `docs/IPC_CONTRACT.md`
+
+## 결정 054 - 동의 문서에 국외 이전을 고지하고 동의 버전을 올린다
+
+- 2026-12-05, #479. 개인정보 처리방침·화면 분석 동의에 '국외로 보내는 정보'(TypeSafe JEV·Anthropic Claude, 미국)를 추가한다. 기준은 `docs/DATA_PRIVACY.md`의 외부 AI 제공자 전송 표다.
+- 동의 내용이 바뀌어 동의 버전을 `2026-09-17` → `2026-12-05`로 올린다(`electron/shared/consent-document.json`).
+- 서버 `UserConfigurationService.CURRENT_CONSENT_VERSION`도 같은 값이어야 한다. 다르면 온보딩·설정이 `LOCAL_CONSENT_VERSION_MISMATCH`로 막히므로 서버 변경과 함께 배포한다.
+- 로그인 화면의 이용약관·개인정보 처리방침은 랜딩 `/terms`·`/privacy`로 연결한다. Main은 이 두 주소만 기본 브라우저로 열고 다른 새 창은 계속 막는다.
+- 영향받는 파일: `shared/lib/consent-docs.ts`, `electron/shared/consent-document.json`, `app/page.tsx`, `app/globals.css`, `electron/main/index.cts`, 동의 버전을 쓰는 테스트
