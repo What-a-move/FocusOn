@@ -10,10 +10,11 @@ const { isValidStartInput, parseFocusSettings, parseStartedSession } = require('
 const options = { interventionLevel: 'NORMAL', notificationChannels: ['MOLE_UI', 'MACOS_NOTIFICATION'], cameraAnalysisEnabled: false }
 const input = { goalId: '12', goalText: '미적분 풀기', targetDurationMs: 30 * 60000, timeZone: 'Asia/Seoul', sessionOptions: options, idempotencyKey: '3f2b8a52-7c1e-4d6a-9b0f-1e2d3c4b5a69' }
 
-test('시작 입력은 5~300분·분 단위·IANA 시간대·알림 1개 이상·UUID 키만 받는다', () => {
+test('시작 입력은 5~720분·분 단위·IANA 시간대·알림 1개 이상·UUID 키만 받는다', () => {
   assert.equal(isValidStartInput(input), true)
   assert.equal(isValidStartInput({ ...input, targetDurationMs: 4 * 60000 }), false)
-  assert.equal(isValidStartInput({ ...input, targetDurationMs: 301 * 60000 }), false)
+  assert.equal(isValidStartInput({ ...input, targetDurationMs: 720 * 60000 }), true)
+  assert.equal(isValidStartInput({ ...input, targetDurationMs: 721 * 60000 }), false)
   assert.equal(isValidStartInput({ ...input, targetDurationMs: 30 * 60000 + 1 }), false)
   assert.equal(isValidStartInput({ ...input, targetDurationMs: null }), false, 'MVP에는 종료 없는 세션이 없다')
   assert.equal(isValidStartInput({ ...input, timeZone: 'Mars/Base' }), false)

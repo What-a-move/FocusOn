@@ -197,7 +197,7 @@ export function FocusSession() {
             <circle className="fill" cx="100" cy="100" r="90" style={{ strokeDasharray: CIRCUMFERENCE, strokeDashoffset: CIRCUMFERENCE * (1 - Math.min(1, elapsed / snapshot.targetDurationMs)) }} />
           </svg>
           <div className="ring-center">
-            <div className="clock" role="timer" aria-live="off">{formatClock(Math.ceil(remaining / 1000) * 1000)}</div>
+            <div className={`clock${remaining >= 36_000_000 ? ' is-long' : ''}`} role="timer" aria-live="off">{formatClock(Math.ceil(remaining / 1000) * 1000)}</div>
             <div className={`clock-caption${say?.error ? ' is-error' : ''}`}>{caption}</div>
           </div>
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -267,7 +267,7 @@ export function FocusSession() {
           <input id="extend-input" type="number" inputMode="numeric" min={MIN_MINUTES} max={MAX_MINUTES} placeholder="직접 입력 (분)" value={custom} aria-invalid={customError} onChange={(event) => { setCustom(event.target.value); setCustomError(false) }} />
           <button className="btn btn-ghost" type="submit" disabled={snapshot.busy}>연장</button>
         </form>
-        {customError && <p className="dialog-error" role="alert">5~300분(5시간) 사이로 입력해 주세요.</p>}
+        {customError && <p className="dialog-error" role="alert">5~720분(12시간) 사이로 입력해 주세요.</p>}
         <button className="btn btn-ghost" type="button" onClick={() => setDialog('timeup')}>뒤로</button>
       </div>}
       </>}
