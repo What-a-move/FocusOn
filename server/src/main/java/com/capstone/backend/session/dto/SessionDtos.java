@@ -42,7 +42,7 @@ public final class SessionDtos {
       @JsonInclude(JsonInclude.Include.NON_NULL)
       @Size(min = 1, max = 3) List<@NotBlank String> goalIds,
       @NotNull @Digits(integer = 8, fraction = 0)
-      @Schema(example = "1800000", description = "5~300분, 1분 단위의 밀리초")
+      @Schema(example = "1800000", description = "5~720분, 1분 단위의 밀리초")
       BigDecimal targetDurationMs,
       @Schema(example = "Asia/Seoul") String timeZone,
       @NotNull @Valid SessionOptions sessionOptions,
@@ -103,7 +103,7 @@ public final class SessionDtos {
 
   /** 추가 학습 시간이다. */
   public record ExtendRequest(@NotNull @Digits(integer = 8, fraction = 0)
-      @Schema(example = "600000", description = "추가 시간: 5~300분, 1분 단위 밀리초")
+      @Schema(example = "600000", description = "추가 시간: 5~720분, 1분 단위 밀리초")
       BigDecimal additionalDurationMs) {}
 
   /** 연장 후 확정된 상태와 목표 시간이다. */

@@ -41,7 +41,7 @@ public class SessionCommandService {
   private static final String PAUSE_SCOPE = "PAUSE_SESSION";
   private static final String EXTEND_SCOPE = "EXTEND_SESSION";
   private static final long MIN_EXTENSION_MS = 300_000L;
-  private static final long MAX_EXTENSION_MS = 18_000_000L;
+  private static final long MAX_EXTENSION_MS = 43_200_000L;
   private static final long MINUTE_MS = 60_000L;
   private static final Duration IDEMPOTENCY_RETENTION = Duration.ofHours(24);
   private static final long CLOCK_TOLERANCE_MS = 30_000L;

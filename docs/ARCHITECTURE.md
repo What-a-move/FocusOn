@@ -127,7 +127,7 @@ AI 관련성 판정은 `RELATED`, `UNRELATED`, `UNCERTAIN`만 반환한다. `EXC
 - Extension의 일시정지·재개·종료 요청은 Server가 검증한 뒤 상태를 변경한다.
 - Desktop과 Extension은 상태 변경 응답 또는 동기화 이벤트를 받아 화면을 갱신한다.
 - 매초 서버에 시간을 요청하지 않고 `targetDurationMs`와 Server가 확정한 `accumulatedActiveMs`를 이용해 클라이언트에서 남은 시간을 계산한다.
-- MVP 세션 생성은 5~300분의 분 단위 `targetDurationMs`를 필수로 받으며 null을 거절한다. 현재 API가 무기한 세션을 지원한다고 구현하지 않는다.
+- MVP 세션 생성은 5~720분의 분 단위 `targetDurationMs`를 필수로 받으며 null을 거절한다. 현재 API가 무기한 세션을 지원한다고 구현하지 않는다.
 - Desktop은 `RUNNING`에서 10초마다 heartbeat를 보내며, 60초 무신호 후보와 3분 자동 종료는 Server가 원자적으로 처리한다.
 - 앱 재실행으로 monotonic 기준점이 사라지면 서버 확정값으로 `AUTO_PAUSED` 복구하고 사용자 재개 뒤 새 기준점을 만든다.
 
