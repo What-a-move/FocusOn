@@ -27,7 +27,7 @@ public final class UserConfigurationDtos {
   /** 동의 변경 요청이다. */
   public record UpdateConsentRequest(
       @Schema(example = "true") @NotNull Boolean isGranted,
-      @Schema(description = "현재 동의 문서 버전", example = "2026-09-17")
+      @Schema(description = "현재 동의 문서 버전", example = "2026-12-05")
       @NotBlank @Size(max = 32) String consentVersion,
       @Schema(description = "동의를 수집한 클라이언트", example = "DESKTOP_ONBOARDING")
       @NotBlank @Size(max = 32) String consentSource) {}
