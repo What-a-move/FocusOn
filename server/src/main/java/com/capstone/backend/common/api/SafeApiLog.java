@@ -10,7 +10,7 @@ import org.slf4j.spi.LoggingEventBuilder;
 public final class SafeApiLog {
   private static final Logger LOGGER = LoggerFactory.getLogger(SafeApiLog.class);
   private static final Set<String> SAFE_SEGMENTS = Set.of(
-      "api", "v1", "auth", "google", "demo", "exchange", "refresh", "logout", "me", "users",
+      "api", "v1", "auth", "google", "exchange", "refresh", "logout", "me", "users",
       "profile", "consents", "focus-settings", "analysis-excluded-domains",
       "onboarding-readiness", "pairing-codes", "extension-pairings", "devices", "goals",
       "clarify", "sessions", "active", "pause", "pauses", "resume", "extend", "end", "heartbeats",

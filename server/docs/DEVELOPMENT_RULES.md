@@ -37,7 +37,7 @@ Controller에 상태 전이와 정책 판단을 작성하지 않는다.
 - 서버가 세션 상태와 기준 시간을 관리한다.
 - 시작·종료·일시정지 시각은 서버 UTC를 사용한다. Desktop monotonic 누적값을 서버가 검증·확정하고, PC 벽시계 변경이나 무응답 시간을 누적값에 임의로 반영하지 않는다.
 - 활성 시간은 `accumulatedActiveMs`, 목표 시간은 `targetDurationMs`로 표현한다.
-- MVP 세션 생성의 `targetDurationMs`는 5~300분, 1분 단위의 필수 정수(ms)이며 null·누락을 거절한다. 이전 무기한 세션 정의는 현재 MVP에 적용하지 않는다.
+- MVP 세션 생성의 `targetDurationMs`는 5~720분, 1분 단위의 필수 정수(ms)이며 null·누락을 거절한다. 이전 무기한 세션 정의는 현재 MVP에 적용하지 않는다.
 - Heartbeat는 10초 간격, 무신호 60초를 `ABANDONED` 후보 기준으로 사용한다. 마지막 유효 heartbeat(첫 heartbeat 전은 `lastResumedAt`, 최초 시작은 `startedAt`) 뒤 총 3분까지 복구되지 않으면 마지막 서버 확정 누적 시간과 `HEARTBEAT_TIMEOUT` 사유로 원자적 자동 종료한다. 3분 전에 신호가 복구되면 후보를 해제한다.
 - 한 사용자에게 `RUNNING`, `PAUSED`, `AUTO_PAUSED`, `AWAITING_END_CONFIRMATION`, `ENDING` 상태 세션은 하나만 허용한다.
 - `DRAFT`는 클라이언트 생성 전 상태이며 DB에 저장하지 않는다. `ABANDONED` 후보는 `RUNNING`의 생존 기준 시각으로 계산하고 별도 상태값을 만들지 않는다.

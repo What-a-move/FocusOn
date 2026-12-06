@@ -115,7 +115,7 @@ class SessionApiTests {
         .andExpect(status().isConflict())
         .andExpect(jsonPath("$.code").value("SESSION_VERSION_CONFLICT"));
     long currentVersion = sessions.findById(Long.valueOf(id)).orElseThrow().getVersion();
-    for (String invalid : new String[] {"0", "299999", "360001", "18060000", "300000.5"}) {
+    for (String invalid : new String[] {"0", "299999", "360001", "43260000", "300000.5"}) {
       mvc.perform(post(path).header("Authorization", token)
               .header("Idempotency-Key", UUID.randomUUID())
               .header("If-Match-Version", currentVersion).contentType(MediaType.APPLICATION_JSON)
@@ -316,6 +316,38 @@ class SessionApiTests {
           "SELECT count(*) FROM session_extensions WHERE session_id = ?", Integer.class,
           numericId));
     }
+  }
+
+  /** 시작과 연장 모두 12시간까지 받고 1분만 넘어도 거절한다(#528). */
+  @Test
+  void startAndExtensionAcceptUpToTwelveHours() throws Exception {
+    LoginResponse owner = desktop("twelve-hours-" + UUID.randomUUID());
+    String token = "Bearer " + owner.accessToken();
+    String goal = mvc.perform(post("/api/v1/goals").header("Authorization", token)
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"goalText\":\"twelve goal\",\"confirmationSource\":\"MANUAL_CONFIRMED\"}"))
+        .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+    String goalId = json.readTree(goal).path("data").path("goalId").asText();
+    mvc.perform(post("/api/v1/sessions").header("Authorization", token)
+            .header("X-Device-Id", owner.device().deviceId())
+            .header("Idempotency-Key", UUID.randomUUID()).contentType(MediaType.APPLICATION_JSON)
+            .content(request(goalId, 43_260_000)))
+        .andExpect(status().isBadRequest());
+    String started = mvc.perform(post("/api/v1/sessions").header("Authorization", token)
+            .header("X-Device-Id", owner.device().deviceId())
+            .header("Idempotency-Key", UUID.randomUUID()).contentType(MediaType.APPLICATION_JSON)
+            .content(request(goalId, 43_200_000)))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.data.targetDurationMs").value(43_200_000)).andReturn()
+        .getResponse().getContentAsString();
+    String id = json.readTree(started).path("data").path("sessionId").asText();
+    long version = sessions.findById(Long.valueOf(id)).orElseThrow().getVersion();
+    mvc.perform(post("/api/v1/sessions/" + id + "/extend").header("Authorization", token)
+            .header("Idempotency-Key", UUID.randomUUID()).header("If-Match-Version", version)
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"additionalDurationMs\":43200000}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.targetDurationMs").value(86_400_000));
   }
 
   private String startForExtend(LoginResponse owner) throws Exception {

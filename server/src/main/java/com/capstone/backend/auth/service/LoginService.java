@@ -1,14 +1,12 @@
 package com.capstone.backend.auth.service;
 
 import com.capstone.backend.auth.AccessJwtService;
-import com.capstone.backend.auth.dto.AuthDtos.DemoExchangeRequest;
 import com.capstone.backend.auth.dto.AuthDtos.DesktopDevice;
 import com.capstone.backend.auth.dto.AuthDtos.DeviceInfo;
 import com.capstone.backend.auth.dto.AuthDtos.GoogleExchangeRequest;
 import com.capstone.backend.auth.dto.AuthDtos.Identity;
 import com.capstone.backend.auth.dto.AuthDtos.LoginResponse;
 import com.capstone.backend.auth.dto.AuthDtos.UserInfo;
-import com.capstone.backend.auth.persistence.DemoLoginTicketRepository;
 import com.capstone.backend.auth.persistence.OauthIdentityEntity;
 import com.capstone.backend.auth.persistence.OauthIdentityRepository;
 import com.capstone.backend.auth.persistence.PairingCodeRepository;
@@ -27,7 +25,6 @@ import com.capstone.backend.user.service.OnboardingReadinessService;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -47,18 +44,13 @@ public class LoginService {
   private final PairingCodeRepository pairingCodes;
   private final OnboardingReadinessService readiness;
   private final TransactionTemplate transaction;
-  private final DemoLoginTicketRepository demoTickets;
-  private final boolean demoLoginEnabled;
 
   /** 기존 인증 저장 모델을 재사용한다. */
   public LoginService(GoogleOauthClient google, AccessJwtService jwt, UserRepository users,
       OauthIdentityRepository identities, UserDeviceRepository devices,
       TokenFamilyRepository families, RefreshTokenRecordRepository refreshTokens,
       PairingCodeRepository pairingCodes, PlatformTransactionManager transactions,
-      OnboardingReadinessService readiness, DemoLoginTicketRepository demoTickets,
-      @Value("${focuson.demo-login.enabled:false}") boolean demoLoginEnabled) {
-    this.demoTickets = demoTickets;
-    this.demoLoginEnabled = demoLoginEnabled;
+      OnboardingReadinessService readiness) {
     this.google = google;
     this.pairingCodes = pairingCodes;
     this.jwt = jwt;
@@ -87,28 +79,6 @@ public class LoginService {
         return issue(subject, request);
       });
     }
-  }
-
-  /**
-   * 행사 시연 계정 로그인이다(#508). 기능이 꺼져 있거나 티켓이 틀림·만료·사용됨이면 같은 401이다.
-   * 티켓 사용 처리와 token 발급은 한 transaction이라 발급에 실패하면 티켓은 남는다.
-   */
-  public LoginResponse exchangeDemo(DemoExchangeRequest request) {
-    if (!demoLoginEnabled) {
-      throw new ApiException(ApiErrorCode.AUTH_RELOGIN_REQUIRED);
-    }
-    return transaction.execute(status -> {
-      String hash = TokenSecrets.hash(request.ticket());
-      if (demoTickets.consume(hash, Instant.now()) != 1) {
-        throw new ApiException(ApiErrorCode.AUTH_RELOGIN_REQUIRED);
-      }
-      long userId = demoTickets.findById(hash)
-          .orElseThrow(() -> new ApiException(ApiErrorCode.AUTH_RELOGIN_REQUIRED)).getUserId();
-      UserEntity user = users.findByIdForUpdate(userId)
-          .filter(value -> value.getDeletedAt() == null)
-          .orElseThrow(() -> new ApiException(ApiErrorCode.AUTH_RELOGIN_REQUIRED));
-      return issueDesktop(user, request.device());
-    });
   }
 
   private LoginResponse issue(String subject, GoogleExchangeRequest request) {
