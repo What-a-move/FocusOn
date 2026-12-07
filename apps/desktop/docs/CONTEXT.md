@@ -1,5 +1,7 @@
 # Desktop 작업 컨텍스트
 
+- 할 일 고르기에서 끝낸 할 일을 볼 수 있다(#533). 다시 하기는 `goal:reopen`(PATCH OPEN), 지우기는 5초 뒤 DELETE이며 둘 다 되돌릴 수 있다. [결과](features/finished-todos-REPORT.md)
+
 - 2026-12-05 배포용 전환: 소프트웨이브 시연 기능(시연 시작·시연 코드·Chrome 자동 연결·10초 포키·⌘⇧D)을 지웠다(결정 046).
 
 - 포키가 macOS 알림 배너를 가리는 문제를 줄이도록 일반 포키 창을 낮은 높이로 표시한다. 일반 세션과 전체 화면 앱에서는 실기기 확인이 필요하다. [#520](https://github.com/What-a-move/FocusOn/issues/520)
