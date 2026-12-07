@@ -1,5 +1,15 @@
 # Desktop 다음 작업
 
+- [#542](https://github.com/What-a-move/FocusOn/issues/542) D안 집중 화면의 실제 앱 확인 뒤 병합한다(#536 먼저). [결과](features/session-screen-d-REPORT.md)
+
+- [#535](https://github.com/What-a-move/FocusOn/issues/535) 실제 앱에서 끝내기 실패(오프라인)·카메라 멈춤 안내를 확인한다. 다음은 회고·리포트 재배치(C)다.
+
+- [#541](https://github.com/What-a-move/FocusOn/issues/541) D안 고르기·집중 준비의 실제 앱 확인 뒤 병합한다(#534 먼저). [결과](features/pick-setup-d-REPORT.md)
+
+- [#533](https://github.com/What-a-move/FocusOn/issues/533) 실제 계정에서 끝낸 할 일 목록·다시 하기·지우기를 확인한다. 다음은 집중 준비·집중 중 상태와 문구(B), 회고·리포트 재배치(C)다.
+
+- [#537](https://github.com/What-a-move/FocusOn/issues/537) 리포트·회고 D안 디자인은 확정했다. 집중 화면 D안과 합칠 때 `FocusSession.tsx`의 직접 리포트 진입에 `from=session`이 남는지 확인한다. [결과](features/report-layout-d-REPORT.md)
+
 - [#538](https://github.com/What-a-move/FocusOn/issues/538) 학습 노트·패턴 D안을 실제 앱에서 확인하고 병합한다. 첫 이탈 전체 집계는 후속 계약으로 검토한다. [결과](features/notes-pattern-d-REPORT.md)
 
 - [#520](https://github.com/What-a-move/FocusOn/issues/520) 일반 세션의 강도별 포키와 전체 화면 앱 위 표시, macOS 알림과 소리를 실제 Mac에서 확인한다.

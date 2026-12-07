@@ -24,6 +24,8 @@ export const goalApi = {
   clarify: (input: ClarifyInput) => viaGoals<ClarifyResult>((api) => api.clarify(input)),
   create: (input: CreateGoalInput) => viaGoals<CreatedGoal>((api) => api.create(input)),
   listOpen: (cursor?: string) => viaGoals<OpenGoalList>((api) => api.listOpen(cursor)),
+  listDone: (cursor?: string) => viaGoals<OpenGoalList>((api) => api.listDone(cursor)),
+  reopen: (goalId: string) => viaGoals<Record<string, never>>((api) => api.reopen(goalId)),
   remove: (goalId: string) => viaGoals<Record<string, never>>((api) => api.remove(goalId)),
   complete: (goalId: string) => viaGoals<Record<string, never>>((api) => api.complete(goalId)),
   updateProfile: (goalId: string, goalProfile: GoalProfile) => viaGoals<CreatedGoal>((api) => api.updateProfile({ goalId, goalProfile })),
@@ -62,5 +64,22 @@ export function readPicked(): SessionGoal[] {
     return [...new Map(valid.map((goal) => [goal.goalId, goal])).values()].slice(0, MAX_TODO_PICK)
   } catch {
     return []
+  }
+}
+
+// 할 일 고르기에서 받은 범위를 집중 준비로 넘긴다(집중 준비에서 범위를 보고 고친다). { [goalId]: GoalProfile }
+const PICKED_PROFILES_KEY = 'focuson.pickedProfiles'
+export function writePickedProfiles(profiles: Record<string, GoalProfile>): void {
+  try { sessionStorage.setItem(PICKED_PROFILES_KEY, JSON.stringify(profiles)) } catch { /* 범위 없이 할 일 이름만 보인다. */ }
+}
+export function readPickedProfiles(): Record<string, GoalProfile> {
+  try {
+    const saved: unknown = JSON.parse(sessionStorage.getItem(PICKED_PROFILES_KEY) ?? 'null')
+    if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return {}
+    const lists = (value: unknown): value is GoalProfile => !!value && typeof value === 'object'
+      && (['coreTopics', 'supportingTopics', 'expectedActivities'] as const).every((key) => Array.isArray((value as GoalProfile)[key]))
+    return Object.fromEntries(Object.entries(saved).filter(([, value]) => lists(value)))
+  } catch {
+    return {}
   }
 }

@@ -4,20 +4,30 @@ import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import type { SessionGoal } from '../../electron/shared/session-contract.cjs'
-import { readPicked } from '../../shared/api/goal-api'
+import type { GoalProfile } from '../../electron/shared/goal-contract.cjs'
+import { readPicked, readPickedProfiles, writePickedProfiles } from '../../shared/api/goal-api'
 import {
   formatMinutes, isValidMinutes, MAX_MINUTES, MIN_MINUTES, sessionApi,
   type InterventionLevel, type NotificationChannel,
 } from '../../shared/api/session-api'
-import { CHANNELS, LEVELS, PREVIEW } from '../../shared/lib/intervention-options'
+import { CHANNELS, LEVELS } from '../../shared/lib/intervention-options'
 import { errorText } from '../../shared/lib/error-text'
 import '../../shared/styles/onboarding-window.css'
+import '../../shared/styles/d-flow.css'
+import { ScopeDialog } from './ScopeDialog'
 import './session-setup.css'
 
 // 시간 선택지는 Notion 계약(30분·1시간·2시간·직접)을 따른다. MVP에 종료 없는 세션은 없다.
 const DURATIONS = [{ key: '30', label: '30분' }, { key: '60', label: '1시간' }, { key: '120', label: '2시간' }, { key: 'custom', label: '직접' }] as const
 const DEFAULT_CHANNELS: NotificationChannel[] = ['MOLE_UI', 'MACOS_NOTIFICATION']
 const timeFormat = new Intl.DateTimeFormat('ko-KR', { hour: 'numeric', minute: '2-digit' })
+// 개입 세기 칸: 강도별 실제 팻말 포키 + 기준 (개입 정책 v2, 시안 d-rich.html .tiles)
+const TILES: Record<InterventionLevel, { poki: string; lines: [string, string] }> = {
+  GENTLE: { poki: '/design/poki-sign-gentle.webp', lines: ['3분 넘게 딴짓하면', '구석에서 팻말만'] },
+  NORMAL: { poki: '/design/poki-sign-normal.webp', lines: ['1분 넘게 딴짓하면', '고개를 내밀어'] },
+  ACTIVE: { poki: '/design/poki-active-sign-1.webp', lines: ['30초 넘게 딴짓하면', '화면을 흐리고 크게'] },
+}
+const TICK = <span className="tick" aria-hidden="true"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 7.2 5.8 10 11 4.5" /></svg></span>
 
 // action: 안내 아래에 붙는 바로 가기 (시안 session-setup.html START_ERRORS)
 type Feedback = { title: string; body: string; info?: boolean; action?: 'session' | 'todo' | 'screen' } | null
@@ -34,10 +44,13 @@ function startError(error: { code: string; retryable: boolean }): Feedback {
   }
 }
 
-/** D09 세션 설정 (FocusOn-design/session-setup.html). 기본값은 서버 집중 설정, 시작은 POST /sessions. */
+/** 집중 준비 (FocusOn-design/redesign/d-rich.html?s=setup, D안). 기본값은 서버 집중 설정, 시작은 POST /sessions.
+ *  오른쪽 이번에 할 일을 누르면 공부로 볼 범위를 보고 고친다. */
 export function SessionSetup() {
   const router = useRouter()
   const [selectedGoals, setSelectedGoals] = useState<SessionGoal[]>([])
+  const [profiles, setProfiles] = useState<Record<string, GoalProfile>>({})
+  const [scopeOf, setScopeOf] = useState<number | null>(null)
   const [duration, setDuration] = useState<string>('60')
   const [custom, setCustom] = useState('40')
   const [level, setLevel] = useState<InterventionLevel>('NORMAL')
@@ -64,7 +77,7 @@ export function SessionSetup() {
 
   useEffect(() => {
     // 고른 할 일 없이 들어오면 할 일 고르기로 보낸다.
-    queueMicrotask(() => { const picked = readPicked(); if (!picked.length) { router.replace('/todo/'); return } setSelectedGoals(picked); setNow(new Date()) })
+    queueMicrotask(() => { const picked = readPicked(); if (!picked.length) { router.replace('/todo/'); return } setSelectedGoals(picked); setProfiles(readPickedProfiles()); setNow(new Date()) })
     const timer = setInterval(() => setNow(new Date()), 30_000)
     void sessionApi.getFocusSettings().then((result) => {
       if (!result.success) return
@@ -77,7 +90,9 @@ export function SessionSetup() {
 
   const minutes = duration === 'custom' ? Number(custom) : Number(duration)
   const validMinutes = isValidMinutes(minutes)
-  const preview = PREVIEW[level]
+  const end = validMinutes && now ? timeFormat.format(new Date(now.getTime() + minutes * 60_000)) : null
+  const chooseLevel = (key: InterventionLevel) => { touched.current.level = true; setLevel(key); setFeedback(null) }
+  const saveProfile = (goalId: string, next: GoalProfile) => setProfiles((current) => { const all = { ...current, [goalId]: next }; writePickedProfiles(all); return all })
 
   const moveSegment = <T extends string>(event: React.KeyboardEvent, keys: readonly T[], current: T, choose: (key: T) => void) => {
     if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
@@ -159,83 +174,86 @@ export function SessionSetup() {
     void sessionApi.openNotificationSettings()
   }
 
-  return <main className="app-window onboarding-window setup-window">
-    <div className="layout">
-      <section className="sheet" aria-labelledby="setup-title"><div className="sheet-inner">
-        <Link className="back-link" href="/"><span aria-hidden="true">←</span>홈으로</Link>
-        <h1 id="setup-title">집중을 준비할게요</h1>
-        {selectedGoals.length > 0 && <div className="goals-box">
-          <ol className="setup-goal-list" aria-label="이번에 할 일">
-            {selectedGoals.map((goal, index) => <li key={goal.goalId}><span className="num" aria-hidden="true">{index + 1}</span><span>{goal.goalText}</span></li>)}
-          </ol>
-          <Link href="/todo/">바꾸기</Link>
-        </div>}
-
-        <div className="group" role="radiogroup" aria-labelledby="duration-title">
-          <div className="group-head"><h2 id="duration-title">집중 시간</h2></div>
-          <div className="segmented" onKeyDown={(event) => moveSegment(event, DURATIONS.map(({ key }) => key), duration as typeof DURATIONS[number]['key'], chooseDuration)}>
-            {DURATIONS.map(({ key, label }) => <button type="button" role="radio" aria-checked={duration === key} tabIndex={duration === key ? 0 : -1} key={key} onClick={() => chooseDuration(key)}>{label}</button>)}
-          </div>
-          <div className="duration-row">
-            <div className="duration-readout" aria-live="polite">
-              <strong>{validMinutes ? formatMinutes(minutes) : '—'}</strong>
-              {validMinutes && now && <span>{timeFormat.format(new Date(now.getTime() + minutes * 60_000))}까지</span>}
+  const scopeGoal = scopeOf === null ? null : selectedGoals[scopeOf]
+  return <main className="app-window onboarding-window d-flow d-setup">
+    <div className="flowbar">
+      <Link className="btn-text" href="/todo/">← 할 일 다시 고르기</Link>
+      <ol className="steps"><li className="done"><b>1</b>할 일 고르기</li><li className="bar" aria-hidden="true" /><li className="on"><b>2</b>집중 준비</li></ol>
+      <span />
+    </div>
+    <div className="p2">
+      <div className="p2-main">
+        <section role="radiogroup" aria-labelledby="dur-t">
+          <div className="grp-head"><h2 id="dur-t">집중 시간</h2></div>
+          <div className="dur">
+            <div className="readout" aria-live="polite">
+              <strong className="num">{validMinutes ? formatMinutes(minutes) : '—'}</strong>
+              {validMinutes ? end && <span className="num">{end}까지</span> : <span className="err" id="custom-hint">{MIN_MINUTES}~{MAX_MINUTES}분 사이로 입력해 주세요</span>}
             </div>
-            {duration === 'custom' && <div className="custom-row">
-              <button className="stepper" type="button" onClick={() => step(-5)} aria-label="5분 줄이기">−</button>
-              <input className={`minutes-input${validMinutes ? '' : ' is-error'}`} ref={customRef} type="number" inputMode="numeric" min={MIN_MINUTES} max={MAX_MINUTES} step={5}
-                value={custom} onChange={(event) => { setCustom(event.target.value); setFeedback(null) }} aria-label="직접 입력한 집중 시간(분)" aria-describedby="custom-hint" aria-invalid={!validMinutes} />
-              <button className="stepper" type="button" onClick={() => step(5)} aria-label="5분 늘리기">+</button>
-              <span className={`custom-hint${validMinutes ? '' : ' is-error'}`} id="custom-hint">{validMinutes ? '5~300분' : '5~300분(5시간) 사이로 입력해 주세요'}</span>
-            </div>}
-          </div>
-        </div>
-
-        <div className="group" role="radiogroup" aria-labelledby="intensity-title">
-          <div className="group-head"><h2 id="intensity-title">포키가 알려주는 정도</h2></div>
-          <div className="segmented" onKeyDown={(event) => moveSegment(event, LEVELS.map(({ key }) => key), level, (key) => { touched.current.level = true; setLevel(key); setFeedback(null) })}>
-            {LEVELS.map(({ key, label }) => <button type="button" role="radio" aria-checked={level === key} tabIndex={level === key ? 0 : -1} key={key} onClick={() => { touched.current.level = true; setLevel(key); setFeedback(null) }}>{label}</button>)}
-          </div>
-        </div>
-
-        <div className="group">
-          <div className="group-head"><h2 id="notify-title">알림 방식</h2></div>
-          <div className="checks" role="group" aria-labelledby="notify-title">
-            {CHANNELS.map(({ key, label }) => <button className="check-chip" type="button" role="checkbox" aria-checked={channels.includes(key)} key={key} onClick={() => toggleChannel(key)}>{label}</button>)}
-          </div>
-          {channelError && <p className="group-error" role="alert"><span className="icon-error" aria-hidden="true">!</span>알림 방식을 하나 이상 골라 주세요.</p>}
-        </div>
-
-        <div className="start-row">
-          {feedback && <div className={`start-feedback${feedback.info ? ' is-info' : ''}`} role={feedback.info ? 'status' : 'alert'}>
-            {!feedback.info && <span className="icon-error" aria-hidden="true">!</span>}
-            <div>
-              <strong>{feedback.title}</strong><span>{feedback.body}</span>
-              {feedback.action === 'session' && <span className="notify-actions"><Link className="btn btn-ghost" href="/session/">진행 중인 집중 보기</Link></span>}
-              {feedback.action === 'todo' && <span className="notify-actions"><Link className="btn btn-ghost" href="/todo/">할 일 다시 고르기</Link></span>}
-              {feedback.action === 'screen' && <span className="notify-actions"><button className="btn btn-ghost" type="button" onClick={() => { void fixScreen() }}>{screenOpened ? '앱 다시 열기' : '시스템 설정 열기'}</button></span>}
-              {notifyCheck && <span className="notify-actions">
-                {notifyCheck === 'sent'
-                  ? <><button className="btn btn-ghost" type="button" onClick={() => { void answerTest(false) }}>안 보였어요</button><button className="btn btn-primary" type="button" onClick={() => { void answerTest(true) }}>보였어요</button></>
-                  : <button className="btn btn-ghost" type="button" onClick={() => { void sendTest() }}>{notifyCheck === 'denied' ? '다시 보내기' : '시험 알림 보내기'}</button>}
-              </span>}
+            <div className="dur-ctl">
+              <div className="pills" onKeyDown={(event) => moveSegment(event, DURATIONS.map(({ key }) => key), duration as typeof DURATIONS[number]['key'], chooseDuration)}>
+                {DURATIONS.map(({ key, label }) => <button className="pill" type="button" role="radio" aria-checked={duration === key} tabIndex={duration === key ? 0 : -1} key={key} onClick={() => chooseDuration(key)}>{label}</button>)}
+              </div>
+              {duration === 'custom' && <div className="custom">
+                <button className="stepper" type="button" onClick={() => step(-5)} aria-label="5분 줄이기">−</button>
+                <input className="num" ref={customRef} type="number" inputMode="numeric" min={MIN_MINUTES} max={MAX_MINUTES} step={5} title={`${MIN_MINUTES}~${MAX_MINUTES}분`}
+                  value={custom} onChange={(event) => { setCustom(event.target.value); setFeedback(null) }} aria-label={`직접 입력한 집중 시간(분), ${MIN_MINUTES}~${MAX_MINUTES}분`} aria-describedby={validMinutes ? undefined : 'custom-hint'} aria-invalid={!validMinutes} />
+                <button className="stepper" type="button" onClick={() => step(5)} aria-label="5분 늘리기">+</button>
+              </div>}
             </div>
-          </div>}
-          <p>카메라 <strong>{camera === null ? '확인하지 못했어요' : camera ? '사용 중' : '사용 안 함'}</strong></p>
-          <button className="btn btn-primary" type="button" onClick={() => { void start() }} disabled={busy || started || selectedGoals.length === 0}>
-            {busy ? '시작하는 중…' : started ? '시작했어요' : <>집중 시작하기 <span aria-hidden="true">→</span></>}
-          </button>
-        </div>
-      </div></section>
+          </div>
+        </section>
+        <section>
+          <div className="grp-head"><h2 id="level-t">포키가 알려주는 정도</h2></div>
+          <div className="tiles" role="radiogroup" aria-labelledby="level-t" onKeyDown={(event) => moveSegment(event, LEVELS.map(({ key }) => key), level, chooseLevel)}>
+            {LEVELS.map(({ key, label }) => <button className="tile" type="button" role="radio" aria-checked={level === key} tabIndex={level === key ? 0 : -1} key={key} onClick={() => chooseLevel(key)}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={TILES[key].poki} alt="" />
+              <b>{label}</b><span>{TILES[key].lines[0]}<br />{TILES[key].lines[1]}</span>
+            </button>)}
+          </div>
+        </section>
+        <section>
+          <div className="grp-head"><h2 id="notify-t">알림 방식</h2></div>
+          <div className="checks" role="group" aria-labelledby="notify-t">
+            {CHANNELS.map(({ key, label }) => <button className="chip" type="button" role="checkbox" aria-checked={channels.includes(key)} key={key} onClick={() => toggleChannel(key)}>{TICK}{label}</button>)}
+          </div>
+          {channelError && <p className="group-error" role="alert">알림 방식을 하나 이상 골라 주세요.</p>}
+        </section>
+      </div>
 
-      <aside className="preview" aria-label="이탈 알림 미리보기">
-        <span className="preview-label">딴짓이 이어지면</span>
+      <aside className="p2-side" aria-label="이번 집중">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <div className="poki-stage"><img className="poki" key={preview.poki} src={preview.poki} alt="" /></div>
-        <p className="preview-scene" key={level} aria-live="polite">{preview.scene}</p>
-        {/* [디자인] 기준이 길어 넘쳐 떨어지지 않게, "이어지거나" 뒤에서 일부러 줄을 바꾼다. */}
-        <p className="preview-meta">{preview.meta[0]}<strong>{preview.meta[1]}</strong>{preview.meta[2]}<br />{preview.meta[3].trim()}</p>
+        <img className="poki" src="/design/poki-main-planning.png" alt="" />
+        <h2>이번에 할 일 <Link href="/todo/">바꾸기</Link></h2>
+        <ol className="order">
+          {selectedGoals.map((goal, index) => <li key={goal.goalId}>
+            <button type="button" title={goal.goalText} onClick={() => setScopeOf(index)} aria-haspopup="dialog">
+              <span className={`k k${index + 1}`} aria-hidden="true">{index + 1}</span><span className="txt">{goal.goalText}</span><span className="go">범위</span>
+            </button>
+          </li>)}
+        </ol>
+        {feedback && <div className={`feedback${feedback.info ? ' info' : ''}`} role={feedback.info ? 'status' : 'alert'}>
+          <strong>{feedback.title}</strong><span>{feedback.body}</span>
+          {(feedback.action || notifyCheck) && <div className="acts">
+            {feedback.action === 'session' && <Link className="btn-text" href="/session/">진행 중인 집중 보기</Link>}
+            {feedback.action === 'todo' && <Link className="btn-text" href="/todo/">할 일 다시 고르기</Link>}
+            {feedback.action === 'screen' && <button className="btn-text" type="button" onClick={() => { void fixScreen() }}>{screenOpened ? '앱 다시 열기' : '시스템 설정 열기'}</button>}
+            {notifyCheck === 'sent'
+              ? <><button className="btn-text" type="button" onClick={() => { void answerTest(true) }}>보였어요</button><button className="btn-text" type="button" onClick={() => { void answerTest(false) }}>안 보였어요</button></>
+              : notifyCheck && <button className="btn-text" type="button" onClick={() => { void sendTest() }}>{notifyCheck === 'denied' ? '다시 보내기' : '시험 알림 보내기'}</button>}
+          </div>}
+        </div>}
+        <dl className="side-meta">
+          <div><dt>끝나는 시각</dt><dd className="num">{end ?? '—'}</dd></div>
+          <div><dt>카메라</dt><dd>{camera === null ? '확인하지 못했어요' : camera ? '사용 중' : '사용 안 함'}</dd></div>
+        </dl>
+        <button className="btn btn-primary" type="button" onClick={() => { void start() }} disabled={busy || started || selectedGoals.length === 0}>
+          {busy ? '시작하는 중…' : started ? '시작했어요' : <>집중 시작하기 <span aria-hidden="true">→</span></>}
+        </button>
       </aside>
     </div>
+    {scopeGoal && <ScopeDialog key={scopeGoal.goalId} goal={scopeGoal} order={(scopeOf ?? 0) + 1} profile={profiles[scopeGoal.goalId]}
+      onSaved={(next) => saveProfile(scopeGoal.goalId, next)} onClose={() => setScopeOf(null)} />}
   </main>
 }

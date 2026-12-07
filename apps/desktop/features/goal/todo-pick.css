@@ -34,9 +34,9 @@
 .add-card { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; height: 100%; min-height: 88px; border: 1.5px dashed var(--dim); border-radius: 18px; color: var(--muted); font-size: 16px; font-weight: 700; text-decoration: none; transition: border-color .15s ease, color .15s ease; }
 .add-card:hover { border-color: var(--ink); color: var(--ink); }
 .add-card b { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--field); font-size: 18px; }
-.todo-more { display: flex; align-items: center; justify-content: center; gap: 12px; margin: 24px 0 0; color: var(--muted); font-size: 14px; }
+.todo-more, .onboarding-window .todo-more { display: flex; align-items: center; justify-content: center; gap: 12px; margin: 24px 0 0; color: var(--muted); font-size: 14px; }
 /* 불러오는 중·실패 문구는 목록과 같은 왼쪽 선에 둔다. 카드가 하나뿐일 때 가운데에 두면 어긋나 보인다. */
-.todo-more[role] { justify-content: flex-start; margin-top: 16px; }
+.onboarding-window .todo-more[role] { justify-content: flex-start; margin-top: 16px; }
 .todo-retry { padding: 0; border: 0; background: none; color: var(--ink); font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 
 /* 아래 줄: 고른 할 일 */
@@ -171,3 +171,25 @@
 .todo-window .scope-error strong { color: var(--danger); }
 .todo-window .missing .btn { flex-shrink: 0; }
 .todo-window .slide[aria-busy="true"] { opacity: .7; transition: opacity .2s ease; }
+
+/* 끝낸 할 일 (FocusOn-design/todo-goals.html 할 일 고르기 → 끝낸 할 일 보기) */
+.goal-window button.close { padding: 0; border: 0; background: none; font-family: inherit; cursor: pointer; }
+.goal-window button.close:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.onboarding-window .finished-link { margin: 24px 0 0; text-align: center; }
+.text-link { display: inline-flex; align-items: center; gap: 6px; padding: 8px 10px; border: 0; border-radius: 10px; background: none; color: var(--muted); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
+.text-link:hover { background: var(--field); color: var(--ink); }
+.text-link:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.finished-wrap { width: min(680px, calc(100% - 64px)); }
+.finished-list { display: grid; gap: 10px; margin: 28px 0 0; padding: 0; list-style: none; }
+.finished-row { display: flex; align-items: center; gap: 16px; min-height: 72px; padding: 14px 12px 14px 18px; border: 1.5px solid var(--line); border-radius: 18px; animation: onboarding-rise-in .45s var(--ease) both; }
+.finished-row .check { display: grid; place-items: center; width: 26px; height: 26px; flex: 0 0 26px; border-radius: 50%; background: var(--gold); color: #2a1d14; }
+.finished-row .check svg { width: 14px; height: 14px; }
+.finished-row strong { flex: 1; min-width: 0; font-size: 17px; font-weight: 700; line-height: 1.45; word-break: keep-all; overflow-wrap: anywhere; }
+.onboarding-window .finished-row .reopen { min-width: 0; height: 40px; padding: 0 16px; font-size: 14px; white-space: nowrap; }
+.finished-remove { width: 36px; height: 36px; flex: 0 0 36px; border: 0; border-radius: 10px; background: none; color: var(--faint); font-size: 15px; cursor: pointer; }
+.finished-remove:hover { background: var(--field); color: var(--ink); }
+.finished-remove:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.finished-row.is-skeleton { border-style: dashed; animation: none; }
+.finished-row.is-skeleton .check { background: var(--track); }
+.finished-row.is-skeleton i { display: block; flex: 1; height: 14px; border-radius: 99px; background: var(--track); }
+@media (prefers-reduced-motion: reduce) { .finished-row { animation: none; } }
