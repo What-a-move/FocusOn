@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
@@ -8,8 +8,7 @@ import { sessionResultApi, type LearningNote, type LearningSummary, type Session
 import { LoadError, SettingsShell } from '../../shared/ui/SettingsShell'
 import './notes.css'
 
-// 디자인 원본: FocusOn-design/notes.html · fo-notes.js.
-// `이어서 집중하기`는 세션 요약에 goalId가 없어 같은 목표로 바로 시작할 수 없으므로 넣지 않는다.
+// 디자인 원본: FocusOn-design/redesign/d-rich.html의 notes, note.
 const POLL_MS = 5000
 type View =
   | { kind: 'loading' }
@@ -20,32 +19,21 @@ type View =
 
 // 정리 전·실패 상태. 시스템 안내라 존댓말이며, 정리 실패는 요청 오류가 아니므로 빨간색을 쓰지 않는다(결정 031).
 const STATUS = {
-  QUEUED: { title: '학습 정리를 준비하고 있어요', copy: '곧 정리를 시작해요. 이 화면을 열어 두면 다 되는 대로 보여 드려요.', poki: 'poki-writing.png', waiting: true },
-  GENERATING: { title: '학습 내용을 정리하고 있어요', copy: '다 되면 이 화면에 바로 보여 드려요.', poki: 'poki-writing.png', waiting: true },
-  INSUFFICIENT_DATA: { title: '이번에는 학습 기록만 남겼어요', copy: '노트로 정리할 만큼 확인된 학습 내용이 부족했어요. 목표와 집중 시간은 기록됐어요.', poki: 'poki-empty-note.png', waiting: false },
-  FAILED: { title: '학습 정리를 만들지 못했어요', copy: '집중 기록과 흐름은 집중 리포트에서 그대로 볼 수 있어요.', poki: 'poki-worried.png', waiting: false },
+  QUEUED: { title: '학습 정리를 준비하고 있어요', poki: 'poki-writing.png', waiting: true },
+  GENERATING: { title: '학습 내용을 정리하고 있어요', poki: 'poki-writing.png', waiting: true },
+  INSUFFICIENT_DATA: { title: '이번에는 학습 기록만 남겼어요', poki: 'poki-empty-note.png', waiting: false },
+  FAILED: { title: '학습 정리를 만들지 못했어요', poki: 'poki-worried.png', waiting: false },
 } as const
 
 const dateFormat = new Intl.DateTimeFormat('ko-KR', { month: 'long', day: 'numeric' })
 const timeFormat = new Intl.DateTimeFormat('ko-KR', { hour: 'numeric', minute: '2-digit' })
 
 function metaOf(summary: SessionSummary): string {
-  const minutes = `${Math.floor(summary.accumulatedActiveMs / 60000)}분`
+  const minutes = noteMinutes(summary.accumulatedActiveMs)
   if (!summary.startedAt) return minutes
   const start = new Date(summary.startedAt)
   const range = summary.endedAt ? ` · ${timeFormat.format(start)} – ${timeFormat.format(new Date(summary.endedAt))}` : ''
   return `${dateFormat.format(start)}${range} · ${minutes}`
-}
-
-/** 복사용 글. 화면과 같은 순서로 쓴다. */
-function asText(summary: SessionSummary, learning: LearningSummary): string {
-  return [
-    summary.goalText, metaOf(summary), '',
-    ...(learning.overview ? ['학습 내용 한눈에 보기', learning.overview, ''] : []),
-    ...(learning.keyConcepts.length ? ['핵심 개념', ...learning.keyConcepts.flatMap((item) =>
-      [`• ${item.name}`, `  ${item.briefExplanation}`, ...(item.sessionEvidence ? [`  세션에서 확인한 내용: ${item.sessionEvidence}`] : [])])] : []),
-    ...(learning.nextStartPrompt ? ['', '다음 시작 지점', learning.nextStartPrompt] : []),
-  ].join('\n')
 }
 
 export function StudyNote() {
@@ -98,69 +86,74 @@ function NoteDetail({ sessionId, fromList }: { sessionId: string; fromList: bool
   const back = fromList ? '/notes/' : `/session-result/?session=${encodeURIComponent(sessionId)}`
   return <>
     <Link className="fo-back-link" href={back}>← {fromList ? '학습 노트' : '집중 리포트'}</Link>
-    {view.kind === 'loading' && <div className="fo-notebook fo-note-status" aria-busy="true" />}
+    {view.kind === 'loading' && <NoteSkeleton detail />}
     {view.kind === 'error' && <LoadError code={view.code} what="학습 노트를" onRetry={() => { setView({ kind: 'loading' }); void load() }} />}
     {view.kind === 'missing' && <section className="fo-notebook fo-note-status">
       <Image src="/design/poki-looking.png" alt="두리번거리는 포키" width={240} height={240} />
       <h2>노트를 찾을 수 없어요</h2>
       <p>집중 기록에서 회차를 다시 열어 주세요.</p>
-      <Link className="fo-button fo-button-ghost" href="/records/">집중 기록으로</Link>
+      <Link className="fo-text-button" href="/records/">집중 기록으로</Link>
     </section>}
     {view.kind === 'none' && <section className="fo-notebook fo-note-status">
       <Image src="/design/poki-empty-note.png" alt="" width={240} height={240} />
       <h2>이번 회차는 학습 정리가 없어요</h2>
-      <p>집중 기록과 흐름은 집중 리포트에서 그대로 볼 수 있어요.</p>
     </section>}
     {view.kind === 'ready' && (view.learning.status === 'READY'
       ? <Notebook summary={view.summary} learning={view.learning} />
       : <section className="fo-notebook fo-note-status" aria-live="polite">
-        <Image className={view.learning.status === 'GENERATING' ? 'is-turning' : undefined} src={`/design/${STATUS[view.learning.status].poki}`} alt="" width={240} height={240} />
+        <Image src={`/design/${STATUS[view.learning.status].poki}`} alt="" width={240} height={240} />
         <h2>{STATUS[view.learning.status].title}</h2>
-        <p>{STATUS[view.learning.status].copy}</p>
         {STATUS[view.learning.status].waiting && <span className="fo-dots" aria-hidden="true"><i /><i /><i /></span>}
       </section>)}
   </>
 }
 
 function Notebook({ summary, learning }: { summary: SessionSummary; learning: LearningSummary }) {
-  const [tip, setTip] = useState<'복사' | '복사했어요' | '복사하지 못했어요'>('복사')
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  useEffect(() => () => clearTimeout(timer.current), [])
+  const { overview, keyConcepts: concepts } = learning
+  const active = summary.accumulatedActiveMs
+  const duration = summary.startedAt && summary.endedAt
+    ? Math.max(active, Date.parse(summary.endedAt) - Date.parse(summary.startedAt))
+    : null
 
-  async function copy() {
-    try { await navigator.clipboard.writeText(asText(summary, learning)); setTip('복사했어요') }
-    catch { setTip('복사하지 못했어요') }
-    clearTimeout(timer.current)
-    timer.current = setTimeout(() => setTip('복사'), 1800)
-  }
-
-  // 줄마다 차례로 써 내려가는 모션 순서
-  let order = 0
-  const write = (className = '') => ({ className: `${className} fo-nb-write`.trim(), style: { '--i': order++ } as CSSProperties })
   return <article className="fo-notebook">
     <header className="fo-nb-head">
-      <div><p className="fo-nb-meta">{metaOf(summary)}</p><h1 {...write('fo-nb-title')}>{summary.goalText}</h1></div>
-      <button className={`fo-nb-copy${tip !== '복사' ? ' is-done' : ''}`} type="button" data-tip={tip} aria-label="노트 복사" onClick={() => { void copy() }}>
-        {tip !== '복사했어요'
-          ? <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15V6a2 2 0 0 1 2-2h9" /></svg>
-          : <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>}
-      </button>
-      <span className="fo-nb-copy-status" role="status">{tip !== '복사' ? tip : ''}</span>
+      <div><p className="fo-nb-meta">{metaOf(summary)}</p><h1>{summary.goalText}</h1></div>
+      <div className="fo-note-hero">
+        <Image src="/design/poki-writing.png" alt="" width={112} height={112} />
+        {concepts.length > 0 && <p className="fo-note-bubble">개념 {concepts.length}개 정리했어!</p>}
+      </div>
     </header>
-    {learning.overview && <><h2 {...write('fo-nb-label')}>학습 내용 한눈에 보기</h2><p {...write('fo-nb-text')}>{learning.overview}</p></>}
-    {learning.keyConcepts.length > 0 && <><h2 {...write('fo-nb-label')}>핵심 개념</h2>
-      <ol className="fo-nb-concepts">{learning.keyConcepts.map((item) => <li key={item.name} {...write()}>
-        <b>{item.name}</b>
-        <span className="fo-nb-def">{item.briefExplanation}</span>
-        {item.sessionEvidence && <span className="fo-nb-seen"><em>세션에서 확인</em>{item.sessionEvidence}</span>}
-      </li>)}</ol></>}
-    {learning.nextStartPrompt && <><h2 {...write('fo-nb-label')}>다음 시작 지점</h2><p {...write('fo-nb-next')}><mark>{learning.nextStartPrompt}</mark></p></>}
+    {(overview || (duration && duration > 0)) ? <section className="fo-nb-summary">
+      {duration && duration > 0 ? <figure className="fo-nb-ring" aria-label={`${noteMinutes(duration)} 중 ${noteMinutes(active)} 집중`} role="img">
+        <svg viewBox="0 0 100 100" aria-hidden="true">
+          <circle cx="50" cy="50" r="42" /><circle cx="50" cy="50" r="42" pathLength="100" strokeDasharray={`${100 * active / duration} 100`} />
+        </svg>
+        <figcaption aria-hidden="true"><b>{noteMinutes(active)}</b><small>{noteMinutes(duration)} 중</small></figcaption>
+      </figure> : null}
+      {overview && <div className="fo-nb-overview" tabIndex={0} role="region" aria-label="한눈에 보기"><h2>한눈에 보기</h2><p>{overview}</p></div>}
+    </section> : null}
+    {concepts.length > 0 && <section className="fo-nb-topics">
+      <h2>핵심 개념 <small>{concepts.length}</small></h2>
+      <ol className="fo-nb-concepts" tabIndex={0} aria-label="핵심 개념">{concepts.map((item, index) => <li key={`${index}/${item.name}`}>
+        <b><span aria-hidden="true">{index + 1}</span>{item.name}</b>
+        <p>{item.briefExplanation}</p>
+        {item.sessionEvidence && <small><strong>세션에서 확인</strong> {item.sessionEvidence}</small>}
+      </li>)}</ol>
+    </section>}
   </article>
 }
 
+function NoteSkeleton({ detail = false }: { detail?: boolean }) {
+  return <div className={`fo-note-loading ${detail ? 'is-detail' : ''}`} role="status" aria-label="학습 노트를 불러오고 있어요">
+    <div aria-hidden="true"><i /><i /></div>
+    <ul className="fo-shelf" aria-hidden="true">{Array.from({ length: detail ? 4 : 6 }, (_, index) => <li className="fo-sheet" key={index}><i /><i /><i /></li>)}</ul>
+  </div>
+}
+
+const noteMinutes = (ms: number) => `${Math.round(ms / 60_000)}분`
+
 const noteDate = (key: string) => { const [, m, d] = key.split('-').map(Number); return `${m}월 ${d}일` }
 
-/** 학습 노트 모아 보기 (FocusOn-design/notes.html). 정리가 끝난 회차만 최신순으로, 더 보기로 이어 받는다. */
 function NoteShelf() {
   const [notes, setNotes] = useState<LearningNote[]>([])
   const [next, setNext] = useState<string | null>(null)
@@ -173,32 +166,41 @@ function NoteShelf() {
     setNext(result.data.nextCursor)
     setState('ready')
   }, [])
-  useEffect(() => { queueMicrotask(() => { void load(null) }) }, [load])
+  useEffect(() => {
+    let active = true
+    queueMicrotask(() => { if (active) void load(null) })
+    return () => { active = false }
+  }, [load])
 
-  if (state === 'loading') return <div className="fo-note-status" aria-busy="true" />
+  if (state === 'loading') return <NoteSkeleton />
   if (typeof state === 'object' && !notes.length) return <LoadError code={state.error} what="학습 노트를" onRetry={() => { void load(null) }} />
-  if (!notes.length) return <section className="fo-note-empty">
+  if (!notes.length) return <section className="fo-note-status">
     <Image src="/design/poki-floating-sleepy-v7.png" alt="" width={240} height={240} />
-    <strong>아직 학습 노트가 없어요</strong>
+    <h2>아직 학습 노트가 없어요</h2>
     <Link className="fo-button fo-button-primary" href="/todo/">집중 시작하기</Link>
   </section>
   return <>
-    <h1 className="fo-note-title">학습 노트</h1>
-    <ul className="fo-shelf">
+    <header className="fo-note-hero">
+      <Image src="/design/poki-writing.png" alt="" width={128} height={128} />
+      <div>
+        <p className="fo-note-bubble">핵심 개념 {notes.reduce((total, note) => total + note.keyConcepts.length, 0)}개 모았어!</p>
+        <p className="fo-nb-meta">{next ? '불러온 ' : ''}노트 {notes.length}개</p>
+      </div>
+    </header>
+    <ul className="fo-shelf" aria-label="학습 노트">
       {notes.map((note) => <li key={note.sessionId}>
         <Link className="fo-sheet" href={`/notes/?session=${encodeURIComponent(note.sessionId)}&from=notes`}>
-          <span className="fo-sheet-date">{noteDate(note.studyDate)}</span>
-          <p className="fo-sheet-goal">
-            <span title={note.goalText}>{note.goalText}</span>
-            {note.goalCount && note.goalCount > 1 ? <small>외 {note.goalCount - 1}개</small> : null}
-          </p>
-          <ul className="fo-sheet-concepts">{note.keyConcepts.slice(0, 3).map((concept) => <li key={concept.name}>{concept.name}</li>)}</ul>
-          <span className="fo-sheet-foot">핵심 개념 {note.keyConcepts.length}개 · {Math.round(note.accumulatedActiveMs / 60_000)}분</span>
+          <span className="fo-sheet-date">{noteDate(note.studyDate)} · {noteMinutes(note.accumulatedActiveMs)}</span>
+          <p className="fo-sheet-goal" title={note.goalText}>{note.goalText}</p>
+          {note.keyConcepts.length > 0 && <ul className="fo-sheet-concepts">
+            {note.keyConcepts.slice(0, 3).map((concept, index) => <li title={concept.name} key={`${index}/${concept.name}`}>{concept.name}</li>)}
+            {note.keyConcepts.length > 3 && <li className="fo-sheet-extra" aria-label={`개념 ${note.keyConcepts.length - 3}개 더 있음`}>+{note.keyConcepts.length - 3}</li>}
+          </ul>}
         </Link>
       </li>)}
     </ul>
-    {typeof state === 'object' && <p className="fo-shelf-more" role="alert">더 불러오지 못했어요. <button className="fo-button fo-button-ghost" type="button" onClick={() => { void load(next) }}>다시 시도</button></p>}
-    {state !== 'more' && typeof state !== 'object' && next && <p className="fo-shelf-more"><button className="fo-button fo-button-ghost" type="button" onClick={() => { void load(next) }}>노트 더 보기</button></p>}
+    {typeof state === 'object' && <p className="fo-shelf-more"><span role="alert">더 불러오지 못했어요.</span> <button className="fo-text-button" type="button" onClick={() => { void load(next) }}>다시 시도</button></p>}
+    {state !== 'more' && typeof state !== 'object' && next && <p className="fo-shelf-more"><button className="fo-text-button" type="button" onClick={() => { void load(next) }}>노트 더 보기</button></p>}
     {state === 'more' && <p className="fo-shelf-more" role="status">노트를 불러오고 있어요.</p>}
   </>
 }
