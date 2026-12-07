@@ -9,7 +9,7 @@ const TICK = <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWi
 
 type Note = { kind: 'reopened' | 'deleted'; goal: CreatedGoal; index: number } | { kind: 'failed'; what: string } | null
 
-/** 할 일 고르기 → 끝낸 할 일 보기 (FocusOn-design/todo-goals.html?view=finished). 다시 하기·지우기 모두 되돌릴 수 있다. */
+/** 할 일 고르기 → 끝낸 할 일 (D안 할 일 고르기 위쪽 줄 오른쪽 '끝낸 할 일'에서 연다). 다시 하기·지우기 모두 되돌릴 수 있다. */
 export function TodoFinished({ onBack, onChanged }: { onBack: () => void; onChanged: () => void }) {
   const [items, setItems] = useState<CreatedGoal[]>([])
   const [cursor, setCursor] = useState<string | null>(null)
@@ -87,50 +87,40 @@ export function TodoFinished({ onBack, onChanged }: { onBack: () => void; onChan
     onChanged()
   }
 
-  const head = <div className="todo-speaker">
+  const state = (image: string, title: React.ReactNode, body: React.ReactNode, action: React.ReactNode, alert = false) => <div className="p1-state" role={alert ? 'alert' : undefined}>
     {/* eslint-disable-next-line @next/next/no-img-element */}
-    <img className="poki" src="/design/poki-celebrate.png" alt="축하하는 포키" />
-    <h1>끝낸 할 일</h1>
+    <img src={image} alt="" />
+    {title}{body}{action}
   </div>
-
-  if (status === 'error') return <div className="todo-state" role="alert">
-    {/* eslint-disable-next-line @next/next/no-img-element */}
-    <img src="/design/poki-celebrate.png" alt="" />
-    <strong className="is-error">끝낸 할 일을 불러오지 못했어요.</strong>
-    <span>인터넷 연결을 확인한 뒤 다시 시도해 주세요.</span>
-    <button className="btn btn-ghost" type="button" onClick={() => { void load() }}>다시 시도</button>
-  </div>
-  if (status === 'ready' && !items.length && !note) return <div className="todo-state">
-    {/* eslint-disable-next-line @next/next/no-img-element */}
-    <img src="/design/poki-empty-note.png" alt="" />
-    <strong>아직 끝낸 할 일이 없어요</strong>
-    <button className="btn btn-ghost" type="button" onClick={onBack}>할 일 고르기로</button>
-  </div>
+  if (status === 'error') return state('/design/poki-celebrate.png', <strong className="err">끝낸 할 일을 불러오지 못했어요.</strong>,
+    <span>인터넷 연결을 확인한 뒤 다시 시도해 주세요.</span>, <button className="btn btn-ghost" type="button" onClick={() => { void load() }}>다시 시도</button>, true)
+  if (status === 'ready' && !items.length && !note) return state('/design/poki-empty-note.png', <strong>아직 끝낸 할 일이 없어요</strong>,
+    null, <button className="btn btn-ghost" type="button" onClick={onBack}>할 일 고르기로</button>)
 
   const first = status === 'loading' && !items.length
-  return <div className="todo-wrap finished-wrap" aria-busy={first}>
-    {head}
-    {note && <div className={`todo-note${note.kind === 'failed' ? ' is-error' : ''}`} role={note.kind === 'failed' ? 'alert' : 'status'}>
-      <div>
-        <strong>{note.kind === 'failed' ? `할 일을 ${note.what} 못했어요.`
-          : note.kind === 'reopened' ? `‘${note.goal.goalText}’을(를) 할 일 목록으로 옮겼어요.` : `‘${note.goal.goalText}’ 할 일을 지웠어요.`}</strong>
-        {note.kind === 'failed' && <span>인터넷 연결을 확인한 뒤 다시 시도해 주세요.</span>}
-      </div>
-      {note.kind === 'failed'
-        ? <button className="btn btn-ghost" type="button" onClick={() => setNote(null)}>닫기</button>
-        : <button className="btn btn-ghost" type="button" disabled={busy} onClick={() => { void undo() }}>되돌리기</button>}
-    </div>}
-    <ul className="finished-list" aria-label="끝낸 할 일 목록">
-      {first ? [0, 1, 2].map((key) => <li className="finished-row is-skeleton" key={key} aria-hidden="true"><span className="check" /><i /></li>)
-        : items.map((goal, index) => <li className="finished-row" key={goal.goalId} style={{ animationDelay: `${Math.min(index, 8) * .04}s` }}>
-          <span className="check" aria-hidden="true">{TICK}</span>
-          <strong>{goal.goalText}</strong>
-          <button className="btn btn-ghost reopen" type="button" disabled={busy} onClick={() => { void reopen(goal, index) }}>다시 하기</button>
-          <button className="finished-remove" type="button" aria-label={`${goal.goalText} 지우기`} onClick={() => drop(goal, index)}>✕</button>
+  const short = (text: string) => text.length > 24 ? `${text.slice(0, 24)}…` : text
+  return <div className="p1 p1-done" aria-busy={first}>
+    <div className="p1-hero">
+      <p className="say">{first ? '끝낸 할 일 찾는 중이야' : '다 끝낸 할 일이야'}</p>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/design/poki-celebrate.png" alt="축하하는 포키" />
+    </div>
+    <ul className="done-list" aria-label="끝낸 할 일 목록">
+      {first ? [0, 1, 2].map((key) => <li className="sk" key={key} aria-hidden="true" />)
+        : items.map((goal, index) => <li key={goal.goalId}>
+          <span className="tick" aria-hidden="true">{TICK}</span>
+          <strong title={goal.goalText}>{goal.goalText}</strong>
+          <button className="btn-text" type="button" disabled={busy} onClick={() => { void reopen(goal, index) }}>다시 하기</button>
+          <button className="rm" type="button" aria-label={`${goal.goalText} 지우기`} onClick={() => drop(goal, index)}>✕</button>
         </li>)}
+      {status === 'ready' && cursor && <li className="more"><button className="btn-text" type="button" onClick={() => { void load(cursor) }}>더 보기</button></li>}
     </ul>
-    {status === 'more-error' && <p className="todo-more" role="alert">더 불러오지 못했어요. <button className="todo-retry" type="button" onClick={() => { void load(cursor ?? undefined) }}>다시 시도</button></p>}
-    {status === 'loading' && !first && <p className="todo-more" role="status">불러오고 있어요.</p>}
-    {status === 'ready' && cursor && <p className="todo-more"><button className="btn btn-ghost" type="button" onClick={() => { void load(cursor) }}>더 보기</button></p>}
+    {note ? <div className={`note${note.kind === 'failed' ? ' err' : ''}`} role={note.kind === 'failed' ? 'alert' : 'status'}>
+      {note.kind === 'failed'
+        ? <><span><b>할 일을 {note.what} 못했어요.</b> 잠시 뒤 다시 눌러 주세요.</span><button className="btn-text" type="button" onClick={() => setNote(null)}>닫기</button></>
+        : <><span><b>‘{short(note.goal.goalText)}’</b> {note.kind === 'reopened' ? '할 일을 다시 꺼냈어요.' : '할 일을 지웠어요.'}</span><button className="btn-text" type="button" disabled={busy} onClick={() => { void undo() }}>되돌리기</button></>}
+    </div>
+      : status === 'more-error' ? <div className="note err" role="alert"><span><b>더 불러오지 못했어요.</b></span><button className="btn-text" type="button" onClick={() => { void load(cursor ?? undefined) }}>다시 시도</button></div>
+      : <div className="note" role="status">{status === 'loading' && !first ? '불러오고 있어요.' : ''}</div>}
   </div>
 }

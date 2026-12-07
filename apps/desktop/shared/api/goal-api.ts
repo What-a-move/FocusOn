@@ -66,3 +66,20 @@ export function readPicked(): SessionGoal[] {
     return []
   }
 }
+
+// 할 일 고르기에서 받은 범위를 집중 준비로 넘긴다(집중 준비에서 범위를 보고 고친다). { [goalId]: GoalProfile }
+const PICKED_PROFILES_KEY = 'focuson.pickedProfiles'
+export function writePickedProfiles(profiles: Record<string, GoalProfile>): void {
+  try { sessionStorage.setItem(PICKED_PROFILES_KEY, JSON.stringify(profiles)) } catch { /* 범위 없이 할 일 이름만 보인다. */ }
+}
+export function readPickedProfiles(): Record<string, GoalProfile> {
+  try {
+    const saved: unknown = JSON.parse(sessionStorage.getItem(PICKED_PROFILES_KEY) ?? 'null')
+    if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return {}
+    const lists = (value: unknown): value is GoalProfile => !!value && typeof value === 'object'
+      && (['coreTopics', 'supportingTopics', 'expectedActivities'] as const).every((key) => Array.isArray((value as GoalProfile)[key]))
+    return Object.fromEntries(Object.entries(saved).filter(([, value]) => lists(value)))
+  } catch {
+    return {}
+  }
+}
