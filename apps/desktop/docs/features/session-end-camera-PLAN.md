@@ -3,7 +3,7 @@
 ## 기본 정보
 
 - 기능명: 집중 중 안내 — 종료 실패·카메라 멈춤
-- 기능 ID: session-notices
+- 기능 ID: session-end-camera
 - 담당 영역: Frontend(`apps`)
 - 대상 앱: Desktop
 - 작성일: 2026-12-07
