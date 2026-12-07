@@ -185,7 +185,7 @@ export function TodoPick() {
           <strong className="is-error">할 일 목록을 불러오지 못했어요.</strong>
           <span>인터넷 연결을 확인한 뒤 다시 시도해 주세요.</span>
           <button className="btn btn-ghost" type="button" onClick={() => { void load() }}>다시 시도</button>
-        </div> : none ? null : empty ? <div className="todo-state">
+        </div> : empty ? <div className="todo-state">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/design/poki-empty-note.png" alt="" />
           <strong>아직 적어 둔 할 일이 없어요</strong>
