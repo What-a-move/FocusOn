@@ -113,9 +113,6 @@ export function TodoPick() {
   const first = loading && goals.length === 0
   const loadFailed = failed && goals.length === 0
   const empty = !loading && !failed && shown.length === 0
-  // 처음부터 할 일이 없으면 빈 화면 대신 바로 할 일 적기로 간다. 방금 지워서 빈 경우는 되돌리기를 위해 남는다.
-  const none = empty && hidden.length === 0
-  useEffect(() => { if (none) router.replace('/goal/?first=1') }, [none, router])
 
   const noteLine = note ? <div className={`note${note.kind === 'deleted' ? '' : ' err'}`} role={note.kind === 'deleted' ? 'status' : 'alert'}>
     {note.kind === 'deleted'
@@ -143,7 +140,6 @@ export function TodoPick() {
         <span>인터넷 연결을 확인한 뒤 다시 시도해 주세요.</span>
         <button className="btn btn-ghost" type="button" onClick={() => { void load() }}>다시 시도</button>
       </div>
-      : none ? null
       : empty ? <div className="p1-state">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/design/poki-empty-note.png" alt="" />

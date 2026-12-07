@@ -1,5 +1,9 @@
 # Desktop 작업 컨텍스트
 
+- 2026-12-07 집중 화면과 그 안의 창에 D안을 적용했다(#542). 상태·전환 규칙은 그대로다. [결과](features/session-screen-d-REPORT.md)
+
+- 집중 중 끝내기 실패 안내(제목·타이머 아래 문구)와 카메라 멈춤 `설정에서 확인`을 넣었다(#535). [결과](features/session-end-camera-REPORT.md)
+
 - 2026-12-07 할 일 고르기·집중 준비에 D안을 적용했다(#541). 공부로 볼 범위는 집중 준비의 `이번에 할 일`에서 보고 고친다(결정 048). [결과](features/pick-setup-d-REPORT.md)
 
 - 할 일 고르기에서 끝낸 할 일을 볼 수 있다(#533). 다시 하기는 `goal:reopen`(PATCH OPEN), 지우기는 5초 뒤 DELETE이며 둘 다 되돌릴 수 있다. [결과](features/finished-todos-REPORT.md)
