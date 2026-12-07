@@ -1,5 +1,7 @@
 # Desktop 작업 컨텍스트
 
+- 2026-12-07 [#538](https://github.com/What-a-move/FocusOn/issues/538) 학습 노트 목록·상세와 패턴에 D안을 적용했다. 패턴은 7개 시간대와 첫 이탈 표본으로 그리며 화면에서 미리 알림을 저장할 수 있다. [결과](features/notes-pattern-d-REPORT.md)
+
 - 2026-12-05 배포용 전환: 소프트웨이브 시연 기능(시연 시작·시연 코드·Chrome 자동 연결·10초 포키·⌘⇧D)을 지웠다(결정 046).
 
 - 포키가 macOS 알림 배너를 가리는 문제를 줄이도록 일반 포키 창을 낮은 높이로 표시한다. 일반 세션과 전체 화면 앱에서는 실기기 확인이 필요하다. [#520](https://github.com/What-a-move/FocusOn/issues/520)

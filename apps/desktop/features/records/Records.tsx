@@ -125,7 +125,7 @@ export function Records() {
   }
 
   return <SettingsShell active="records">
-    <div className="fo-records">
+    <div className={`fo-records${tab === 'pattern' ? ' is-pattern' : ''}`}>
       <header className="fo-records-head">
         <div className="fo-records-title">
           <h1>집중 기록</h1>
