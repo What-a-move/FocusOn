@@ -161,6 +161,35 @@ def test_match_goal_async_runs_e5_and_jev_in_parallel_and_skips_short_body():
     assert len(classifier.encoder.calls) > 0
 
 
+@pytest.mark.parametrize(("title", "body", "jev_score", "different_topic", "expected"), [
+    (
+        "React Hooks: useState", "Use the React useState hook to declare a state variable. "
+        "Calling the setter schedules a render with the new state for the component.",
+        0.95, 0.08, ("g1", "MATCHED"),
+    ),
+    (
+        "Database indexes", "A B-tree index speeds up lookups by narrowing the search range. "
+        "A database query planner decides whether the index is useful for the filter.",
+        0.09, 0.92, (None, "FAR"),
+    ),
+])
+def test_english_goal_and_english_screen_go_through_the_match_pipeline(
+    title, body, jev_score, different_topic, expected
+):
+    goal = _goal("g1", "Practice React hooks", main_topic="React hooks", core_topics=("useState",))
+    classifier = FakeClassifier({"Practice React hooks": 0.88, "React hooks": 0.90})
+    jev = FakeJevJudge(JevGoalMatchResult({"g1": jev_score}, different_topic, 0.98))
+    payload = {
+        "contentSource": "CHROME_DOM", "metadata": {"pageTitle": title},
+        "contentPayload": {"text": body},
+    }
+    content = _content(text=body, page_title=title)
+    result = asyncio.run(match_goal_async(classifier, content, payload, [goal], jev_matcher=jev))
+    assert result == expected
+    assert jev.calls[0]["goals"][0].text == "Practice React hooks"
+    assert jev.calls[0]["body"] == body
+
+
 def test_match_goal_async_falls_back_to_not_enough_when_jev_fails():
     goals = [_goal("g1", "JWT 인증 구현")]
     classifier = FakeClassifier({"JWT 인증 구현": 0.95})

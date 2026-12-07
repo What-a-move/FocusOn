@@ -1,5 +1,12 @@
 # AI 작업 컨텍스트
 
+## 2026-12-08 JEV 검증 통과 사용자 목표 원문 보존 및 한·영 목표 보완 (#547, `fix/547-ai-jev-verified-goal`)
+
+- **원문 보존 및 프로필 실패 Fallback (`AI/src/prompts/goal_prompt.py`, `AI/src/models/llm_client.py`, `AI/src/workflow/goal_assistance.py`)**: 직접 입력·수정 입력·후보 선택으로 JEV `CLEAR`를 통과한 목표는 `interpretedGoal`을 입력 원문 그대로 고정하고, Claude 프로필 생성 실패 시에도 `DIRECT_INPUT` 최소 프로필 초안으로 `CLEAR` 응답을 유지한다.
+- **PR #527 영어 목표 지원 통합 + 한·영 혼합 목표·JEV 기준 보완 (`AI/src/analysis/goal_assessment_contract.py`, `AI/src/analysis/goal_analyzer.py`, `AI/src/config.py`, `AI/src/models/llm_client.py`, `AI/src/prompts/goal_prompt.py`)**: 활성 목표에 한글이 1자라도 있으면 `Korean`, 한글 없이 라틴 알파벳이 있으면 `English`로 판정하고, 2~40자 제목 길이 검증·영어 fallback 질문·`POST /internal/v1/goals/profile` 영어 출력 유지, `has_unclear_term` 일반 영단어 `false` 기준 및 `usable>=0.85 & spec>=2.00` 구간의 `clear_ordinal_confidence_min=0.40` 경계 보정을 반영했다.
+- **검증**: Live JEV 30건 실측 및 재검증(`PostgreSQL B-Tree 인덱스 실행계획 실습` → `CLEAR`, `Solve 5 quadratic graph problems` → `CLEAR`, `수학 공부` → `NEEDS_SUGGESTION`, `Study math` → `NEEDS_SUGGESTION`, `ds 힙 정리하기` → `UNRECOGNIZED_TERM`)과 `AI/tests` 전체 pytest 통과.
+- 계획: [jev-verified-goal-start.md](plans/jev-verified-goal-start.md). 상세 결정: [DECISION_RECORD.md](DECISION_RECORD.md).
+
 ## 2026-12-01 학습 정리 2,400자 안전 선별 및 목표 보조 질문 즉시 Fallback (`fix/ai-summary-trim-and-question-fallback`)
 
 - **학습 정리 2,400자 예산 선별 (`AI/src/learning_summary_openai.py`)**: `eligible_evidence`(중복·민감정보 제거, 최대 20건) 직렬화 길이가 2,400자를 초과할 때 HTTP 422 `INVALID_INPUT`으로 영구 실패시키지 않고, `_fit_evidence_to_budget`으로 2,400자 안에 들어오는 최대 접두 근거 집합(최소 2건)을 선별해 모델 호출·인용 검증(`e1..eN`)·`acceptedCount`를 일치시켰다.

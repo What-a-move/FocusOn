@@ -4,6 +4,7 @@ import asyncio
 from typing import Any, Callable, Literal, TypedDict
 
 from langgraph.graph import END, START, StateGraph
+from pydantic import ValidationError
 
 from src.analysis.goal_analyzer import GoalAssessment, route_goal_assessment
 from src.api.schemas import (
@@ -12,18 +13,61 @@ from src.api.schemas import (
     GoalClarifyData,
     GoalClarifyRequest,
     GoalProfileDraft,
+    GoalPurpose,
+    ProfileSource,
     RecommendedGoal,
     RecommendedGoalBatch,
     RecommendedGoalDrafts,
 )
 from src.config import Settings
-from src.models.errors import InputValidationError
+from src.models.errors import (
+    InputValidationError,
+    InvalidModelResponseError,
+    ModelConfigurationError,
+    ModelUnavailableError,
+)
 from src.models.jev_client import GoalJudgmentClient
 from src.models.llm_client import GoalGenerationClient
+from src.prompts.goal_prompt import (
+    confirmed_user_goal_text,
+    goal_language,
+    is_direct_user_goal,
+)
 
 
 # GoalClarifyRequest allows at most two answered questions (conversationTurn <= 2).
 MAX_QUESTION_TURNS = 2
+_AFFIRMATION_ANSWERS = frozenset(
+    {"맞아요", "네", "예", "응", "맞습니다", "yes", "correct", "yep", "yeah"}
+)
+
+
+def _fallback_profile(request: GoalClarifyRequest) -> GoalProfileDraft:
+    """Build a deterministic GoalProfileDraft when JEV CLEAR succeeded but LLM failed."""
+    base = confirmed_user_goal_text(request)
+    final_goal = base
+    if not is_direct_user_goal(request) and request.clarification_answers:
+        answer = request.clarification_answers[-1].answer.strip()
+        if answer and answer.casefold() not in _AFFIRMATION_ANSWERS:
+            combined = f"{base} - {answer}"
+            if len(combined) <= 40:
+                final_goal = combined
+            elif sum(not char.isspace() for char in answer) >= 2 and len(answer) <= 40 and len(base) > 40:
+                final_goal = answer
+    if len(final_goal) > 40:
+        final_goal = final_goal[:40].rstrip()
+    if sum(not char.isspace() for char in final_goal) < 2:
+        raise InvalidModelResponseError("확정할 목표 문장 길이가 올바르지 않습니다.")
+    return GoalProfileDraft(
+        original_text=request.original_text,
+        interpreted_goal=final_goal,
+        main_topic=final_goal,
+        purpose=GoalPurpose.OTHER,
+        core_topics=[final_goal],
+        supporting_topics=[],
+        expected_activities=[],
+        profile_source=ProfileSource.DIRECT_INPUT,
+    )
 
 
 def _normalize_title(title: str) -> str:
@@ -238,7 +282,26 @@ class GoalAssistanceWorkflow:
         return {"clarity_status": ClarityStatus.CLEAR, "candidates": None}
 
     async def _generate_profile(self, state: GoalAssistanceState) -> dict[str, Any]:
-        return {"profile": await self._generator.generate_profile(state["request"])}
+        request = state["request"]
+        try:
+            profile = await self._generator.generate_profile(request)
+        except (
+            ModelUnavailableError,
+            ModelConfigurationError,
+            InvalidModelResponseError,
+            ValidationError,
+        ):
+            return {"profile": _fallback_profile(request)}
+
+        updates: dict[str, Any] = {"original_text": request.original_text}
+        confirmed = confirmed_user_goal_text(request)
+        if (
+            is_direct_user_goal(request)
+            and len(confirmed) <= 40
+            and sum(not char.isspace() for char in confirmed) >= 2
+        ):
+            updates["interpreted_goal"] = confirmed
+        return {"profile": profile.model_copy(update=updates)}
 
     async def _generate_candidates(self, state: GoalAssistanceState) -> dict[str, Any]:
         return {
@@ -328,7 +391,11 @@ class GoalAssistanceWorkflow:
         return {
             "response": GoalClarifyData(
                 clarity_status=ClarityStatus.INVALID,
-                invalid_reason="학습 목표로 해석하기 어려워 내용을 수정해 주세요.",
+                invalid_reason=(
+                    "Please revise this so it describes a learning goal."
+                    if goal_language(state["request"]) == "English"
+                    else "학습 목표로 해석하기 어려워 내용을 수정해 주세요."
+                ),
                 requires_user_confirmation=True,
                 fallback_allowed=False,
             )
