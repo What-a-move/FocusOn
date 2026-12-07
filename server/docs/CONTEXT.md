@@ -1,5 +1,9 @@
 # Backend 작업 컨텍스트
 
+## Issue #545 Desktop 시안용 응답 필드 (2026-12-07)
+
+- 할 일 응답 `createdAt`, 회차 요약 `privacyBlockedDurationMs`, 누적 패턴 `firstOffTaskHistogram`을 더했다. DB 변경 없음.
+
 ## Issue #528 배포용 전환 (2026-12-06)
 
 - 시연 로그인·티켓·스크립트를 지우고 V43으로 테이블을 지웠다. `server.forward-headers-strategy=native`로 사용자별 IP 한도가 동작한다. 집중 시작·연장 최대 시간은 12시간이다.

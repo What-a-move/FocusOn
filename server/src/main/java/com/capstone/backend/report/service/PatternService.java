@@ -20,6 +20,7 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -70,7 +71,20 @@ public class PatternService {
       }
     }
     return new PatternResponse(current.size(), aggregator.timeSlots(), goalTypes(types),
-        latest(samples), latest(previousSamples(previous)));
+        latest(samples), latest(previousSamples(previous)), histogram(samples));
+  }
+
+  /** 이탈이 없던 회차(null)는 빼고 분 단위로 센다. */
+  private static List<PatternResponse.FirstOffTaskBucket> histogram(List<Long> samples) {
+    var counts = new TreeMap<Long, Integer>();
+    for (Long sample : samples) {
+      if (sample != null) {
+        counts.merge(Math.round(sample / 60_000.0), 1, Integer::sum);
+      }
+    }
+    return counts.entrySet().stream()
+        .map(entry -> new PatternResponse.FirstOffTaskBucket(entry.getKey(), entry.getValue()))
+        .toList();
   }
 
   /** 회차의 판정 시간을 첫 번째 할 일의 종류에 더한다(#478). 할 일 기록이 없으면 넣지 않는다. */

@@ -1743,6 +1743,7 @@ class AnalysisApiTests {
             .header("Authorization", "Bearer " + f.login().accessToken()))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data.excludedDurationMs").value(30_000))
+        .andExpect(jsonPath("$.data.privacyBlockedDurationMs").value(20_000))
         .andExpect(jsonPath("$.data.relatedDurationMs").value(0))
         .andExpect(jsonPath("$.data.unrelatedDurationMs").value(0))
         .andExpect(jsonPath("$.data.uncertainDurationMs").value(0))

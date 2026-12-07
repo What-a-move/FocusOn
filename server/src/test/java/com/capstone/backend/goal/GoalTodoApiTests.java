@@ -80,6 +80,9 @@ class GoalTodoApiTests {
     JsonNode firstGoal = json.readTree(first.getResponse().getContentAsString()).path("data");
     JsonNode replayedGoal = json.readTree(replay.getResponse().getContentAsString()).path("data");
     assertEquals(firstGoal.path("goalId"), replayedGoal.path("goalId"));
+    Instant.parse(firstGoal.path("createdAt").asString());
+    assertEquals(firstGoal.path("createdAt"), replayedGoal.path("createdAt"));
+    Instant.parse(list(owner, "").path("items").path(0).path("createdAt").asString());
     mvc.perform(post("/api/v1/goals").header("Authorization", token(owner))
             .header("Idempotency-Key", key).contentType(MediaType.APPLICATION_JSON)
             .content(body.replace("테스트 로그 분석", "서버 테스트 실행")))

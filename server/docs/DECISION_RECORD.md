@@ -1,5 +1,10 @@
 # Backend 결정 기록
 
+## 2026-12-07 #545 보호한 시간은 합계로만 알린다
+
+- Desktop 리포트 안내용 `privacyBlockedDurationMs`를 더한다. `activityTimeline`에 `PRIVACY_BLOCKED` 구간을 넣지 않는다. 타임라인에 새 값을 넣으면 배포된 앱과 누적 패턴·복귀 계산이 함께 바뀌기 때문이다.
+- 첫 이탈 분포는 새 필드로 준다. 기존 `firstOffTaskMs`는 배포된 앱이 10개를 넘으면 화면을 읽지 못해 그대로 둔다.
+
 ## 2026-12-06 #528 배포용 전환
 
 - 소프트웨이브가 끝나 시연 로그인(`POST /auth/demo/exchange`)·티켓 코드·시연 스크립트·`FOCUSON_DEMO_LOGIN_ENABLED`를 지운다. 이미 적용된 V42는 두고 V43으로 `demo_login_tickets`를 지운다. 아래 2026-12-01 #508 기록은 당시 결정이며 현재는 폐기됐다.
