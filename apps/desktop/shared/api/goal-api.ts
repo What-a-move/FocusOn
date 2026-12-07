@@ -24,6 +24,8 @@ export const goalApi = {
   clarify: (input: ClarifyInput) => viaGoals<ClarifyResult>((api) => api.clarify(input)),
   create: (input: CreateGoalInput) => viaGoals<CreatedGoal>((api) => api.create(input)),
   listOpen: (cursor?: string) => viaGoals<OpenGoalList>((api) => api.listOpen(cursor)),
+  listDone: (cursor?: string) => viaGoals<OpenGoalList>((api) => api.listDone(cursor)),
+  reopen: (goalId: string) => viaGoals<Record<string, never>>((api) => api.reopen(goalId)),
   remove: (goalId: string) => viaGoals<Record<string, never>>((api) => api.remove(goalId)),
   complete: (goalId: string) => viaGoals<Record<string, never>>((api) => api.complete(goalId)),
   updateProfile: (goalId: string, goalProfile: GoalProfile) => viaGoals<CreatedGoal>((api) => api.updateProfile({ goalId, goalProfile })),

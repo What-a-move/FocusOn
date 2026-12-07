@@ -8,6 +8,7 @@ import type { SessionGoal } from '../../electron/shared/session-contract.cjs'
 import { CONFIRMED_GOAL_KEY, goalApi, MAX_TODO_PICK, readPicked, reconcilePicked, TODO_SAVED_KEY, writePicked } from '../../shared/api/goal-api'
 import { errorText } from '../../shared/lib/error-text'
 import { useOpenGoals } from '../../shared/api/useOpenGoals'
+import { TodoFinished } from './TodoFinished'
 import '../../shared/styles/onboarding-window.css'
 import './goal.css'
 import './todo-pick.css'
@@ -20,7 +21,7 @@ export function TodoPick() {
   const router = useRouter()
   const { goals, nextCursor, loading, failed, load } = useOpenGoals()
   const [picked, setPicked] = useState<SessionGoal[] | null>(null)
-  const [view, setView] = useState<'pick' | 'review'>('pick')
+  const [view, setView] = useState<'pick' | 'review' | 'finished'>('pick')
   const [slide, setSlide] = useState(0)
   // 지우기: 서버에 되살리기 API가 없어 먼저 숨기고 UNDO_MS 뒤에 DELETE를 보낸다. 그 사이 되돌리기를 누르면 보내지 않는다.
   const [hidden, setHidden] = useState<string[]>([])
@@ -140,20 +141,21 @@ export function TodoPick() {
   }, [view, last])
 
   const empty = !loading && !failed && shown.length === 0
-  // 처음부터 할 일이 없으면 빈 화면 대신 바로 할 일 적기로 간다. 방금 지워서 빈 경우는 되돌리기를 위해 남는다.
-  const none = empty && hidden.length === 0
-  useEffect(() => { if (none) router.replace('/goal/?first=1') }, [none, router])
+  const finishedLink = <p className="finished-link"><button className="text-link" type="button" onClick={() => setView('finished')}>끝낸 할 일 보기<span aria-hidden="true">→</span></button></p>
 
   return <main className="app-window onboarding-window goal-window todo-window">
     <div className="flow">
       <div className="top">
-        <Link className="close" href="/" aria-label="닫고 홈으로">✕</Link>
-        <div className="progress" aria-hidden="true"><i className={view === 'pick' ? 'active' : 'done'} /><i className={view === 'review' ? 'active' : ''} /><i /></div>
-        <span className="step-count">{view === 'pick' ? '고르기' : '확인'}</span>
+        {view === 'finished'
+          ? <button className="close" type="button" aria-label="닫고 할 일 고르기로" onClick={() => setView('pick')}>✕</button>
+          : <Link className="close" href="/" aria-label="닫고 홈으로">✕</Link>}
+        <div className="progress" aria-hidden="true"><i className={view === 'review' ? 'done' : 'active'} /><i className={view === 'review' ? 'active' : ''} /><i /></div>
+        <span className="step-count">{view === 'pick' ? '고르기' : view === 'finished' ? '끝낸 할 일' : '확인'}</span>
       </div>
 
       <div className="body">
-        {view === 'review' ? <div className="review-wrap">
+        {view === 'finished' ? <TodoFinished onBack={() => setView('pick')} onChanged={() => { void load() }} />
+          : view === 'review' ? <div className="review-wrap">
           <div className="review-head">
             <div className="todo-speaker">
               {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -183,11 +185,12 @@ export function TodoPick() {
           <strong className="is-error">할 일 목록을 불러오지 못했어요.</strong>
           <span>인터넷 연결을 확인한 뒤 다시 시도해 주세요.</span>
           <button className="btn btn-ghost" type="button" onClick={() => { void load() }}>다시 시도</button>
-        </div> : none ? null : empty ? <div className="todo-state">
+        </div> : empty ? <div className="todo-state">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/design/poki-empty-note.png" alt="" />
           <strong>아직 적어 둔 할 일이 없어요</strong>
           <Link className="btn btn-primary" href="/goal/">할 일 적기</Link>
+          {finishedLink}
         </div> : <div className="todo-wrap">
           <div className="todo-speaker">
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -226,6 +229,7 @@ export function TodoPick() {
           {loading && <p className="todo-more" role="status">할 일을 불러오고 있어요.</p>}
           {failed && <p className="todo-more" role="alert">{shown.length ? '더 불러오지 못했어요.' : '할 일을 불러오지 못했어요.'} <button className="todo-retry" type="button" onClick={() => { void load(nextCursor ?? undefined) }}>다시 시도</button></p>}
           {!loading && !failed && nextCursor && <p className="todo-more"><button className="btn btn-ghost" type="button" onClick={() => { void load(nextCursor) }}>할 일 더 보기</button></p>}
+          {finishedLink}
         </div>}
       </div>
 
