@@ -58,6 +58,8 @@ export function FocusSession() {
   const [customError, setCustomError] = useState(false)
   const dialogRef = useRef<HTMLDialogElement>(null)
   const [toast, setToast] = useState<string | null>(null)
+  // 끝내기가 실패한 뒤의 안내(session-states.html `종료 실패`). 다시 누르거나 대화상자를 바꾸면 지운다.
+  const [endFailed, setEndFailed] = useState(false)
   useEffect(() => {
     if (!toast) return
     const timer = window.setTimeout(() => setToast(null), 2000)
@@ -163,10 +165,12 @@ export function FocusSession() {
             : { title: '자동으로 멈췄어요' })
         : status === 'PAUSED' ? { title: '잠깐 쉬는 중이야' }
           : snapshot.notice ? NOTICE[snapshot.notice] : null
-  const caption = status === 'AUTO_PAUSED' ? '자동으로 멈춤 · 마지막 확정 시간' : awaiting ? '설정한 시간이 끝났어요' : paused ? '잠시 멈췄어요' : `${formatMinutes(Math.round(snapshot.targetDurationMs / 60000))} 중${snapshot.notice && NOTICE[snapshot.notice].caption ? ` · ${NOTICE[snapshot.notice].caption}` : ''}`
+  // 대화상자를 닫으면 안내도 숨긴다. 끝내기를 다시 누르면 새로 정한다.
+  const endFailedShown = endFailed && !!snapshot.error && (activeDialog === 'finish' || activeDialog === 'timeup')
+  const caption = endFailedShown ? '종료하지 못함 · 마지막 확정 시간' : status === 'AUTO_PAUSED' ? '자동으로 멈춤 · 마지막 확정 시간' : awaiting ? '설정한 시간이 끝났어요' : paused ? '잠시 멈췄어요' : `${formatMinutes(Math.round(snapshot.targetDurationMs / 60000))} 중${snapshot.notice && NOTICE[snapshot.notice].caption ? ` · ${NOTICE[snapshot.notice].caption}` : ''}`
 
   const togglePause = () => { void (running ? sessionApi.pause() : sessionApi.resume()) }
-  const end = async () => { const result = await sessionApi.end(); if (result.success) setDialog(null) }
+  const end = async () => { setEndFailed(false); const result = await sessionApi.end(); if (result.success) setDialog(null); else setEndFailed(true) }
   const extend = async (minutes: number) => {
     const result = await sessionApi.extend(minutes)
     if (result.success) { setDialog(null); setCustom(''); setCustomError(false) }
@@ -211,6 +215,7 @@ export function FocusSession() {
           {permissionLost && <button className="btn btn-danger" type="button" onClick={() => { void fixScreenPermission() }}>{screenOpened ? '다시 열기' : '설정 열기'}</button>}
           {status === 'AUTO_PAUSED' && !permissionLost && snapshot.pauseReason === 'EXTENSION_UNLINKED' && <Link className="btn btn-danger" href="/settings/#devices">다시 연결</Link>}
           {running && (snapshot.notice === 'EXCLUDED_APP' || excludesCurrentPage) && <Link className="btn btn-ghost" href="/settings/exclusions/">제외 목록</Link>}
+          {running && snapshot.notice === 'CAMERA_OFF' && <Link className="btn btn-ghost" href="/settings/#analysis">설정에서 확인</Link>}
         </div>}
         {goals.length > 1
           ? <ul className="session-goals" id="goal-text" aria-label="이번 할 일">
@@ -251,7 +256,7 @@ export function FocusSession() {
       <h2 id="dialog-title">{activeDialog === 'finish' ? '집중을 끝낼까요?' : '목표한 시간이 지났어요'}</h2>
       {activeDialog === 'extend' && <p>얼마나 더 할까요?</p>}
       {activeDialog === 'timeup' && <div className="time-facts"><div><span>집중한 시간</span> <b>{Math.floor(elapsed / 60000)}분</b></div></div>}
-      {snapshot.error && activeDialog && <p className="dialog-error" role="alert">{sessionErrorText(snapshot.error)}</p>}
+      {snapshot.error && activeDialog && <p className="dialog-error" role="alert">{endFailedShown && <strong>집중을 끝내지 못했어요.</strong>}{sessionErrorText(snapshot.error)}</p>}
       {activeDialog === 'finish' && <div className="dialog-actions"><div className="row">
         <button className="btn btn-ghost" type="button" onClick={() => setDialog(null)}>계속하기</button>
         <button className="btn btn-primary" type="button" onClick={() => { void end() }} disabled={snapshot.busy}>{snapshot.busy ? '끝내는 중…' : '끝내기'}</button>
