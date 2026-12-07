@@ -1,5 +1,7 @@
 # Desktop 다음 작업
 
+- [#537](https://github.com/What-a-move/FocusOn/issues/537) 리포트·회고 D안 화면을 확인하고, 집중 화면 D안과 합칠 때 `FocusSession.tsx`의 직접 리포트 진입에 `from=session`이 남는지 확인한다. [결과](features/report-layout-d-REPORT.md)
+
 - [#520](https://github.com/What-a-move/FocusOn/issues/520) 일반 세션의 강도별 포키와 전체 화면 앱 위 표시, macOS 알림과 소리를 실제 Mac에서 확인한다.
 
 - #503: 서명된 패키지 앱에서 목표 시간 도달·연장·알림 클릭과 실제 소리를 확인한다.
