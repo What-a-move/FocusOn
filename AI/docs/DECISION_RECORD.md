@@ -1448,3 +1448,29 @@ OCR 전달은 개인정보 검사를 통과한 `text`와 `ocr` 메타데이터�
 2. `goal_match_async`에서 로컬 E5 코사인 유사도·`STUDY` 분류와 TypeSafe JEV(`제목 + 본문 최대 2,000자 + 세션 전체 할 일 목록 + is_different_study_topic`)를 병렬 실행한다.
 3. 결합은 **가중합(`w_jev=0.65`) + JEV 비토(`jev_veto_threshold=0.35`)** 방식을 사용한다.
 4. JEV 정상 타임아웃은 3.0초로 두고 타임아웃·일시 오류 시 1회 재실행하며, 재실행까지 실패하면 오매칭 방지를 위해 `NOT_ENOUGH`로 fallback한다.
+
+## 결정 SA-002 - 화면 활동 분류기 `multilingual-e5-base` + `combined_v10`(41,571건) 업그레이드 (#548)
+
+- 결정일: 2026-12-08
+- 담당 영역: AI
+- 상태: 확정 (`chore/548-ai-e5-base-v10-classifier`)
+- 관련 Issue: [#548](https://github.com/What-a-move/FocusOn/issues/548)
+
+### 결정 내용
+
+1. 1단계 화면 활동 분류기 인코더를 `intfloat/multilingual-e5-small`(384차원)에서 `intfloat/multilingual-e5-base`(768차원, pinned revision `d128750597153bb5987e10b1c3493a34e5a4502a`)로, 선형 분류 헤드를 `combined_v10`(41,571건, `8,758 × 3`, head `f4ec423c`, `MODEL_VERSION = "e5-base-activity-41571"`)으로 업그레이드한다.
+2. 학습셋에서 VS Code 단축 정책 비대상 3,177건을 제외하고, 실제 크롤링 웹·균형 한/영 위키백과(`FocusOn_real_wiki_v1`)·평가셋과 분리 수집한 실제 macOS 18종 앱 OCR(`FocusOn_real_macos_desktop_train_v1`, 61건, `alpha_desk=0.015`)을 합쳐 실제 데이터 비중을 50.7%(21,082건)로 높였다.
+3. `setup_encoder.py`는 `save_pretrained` 재직렬화 대신 검증된 HuggingFace 스냅샷 6개 파일을 직접 복사·SHA-256 검증하고 이전 `e5-small` 인코더 잔여 파일을 교체하도록 고정한다.
+
+### 결정 이유
+
+- 기존 10,168건 `e5-small` 분류기는 실제 위키백과(`73.6%`), 실제 맥북 데스크톱 OCR(`83.1%`, 터미널 `-zsh` 제목줄 본문 편향 및 OS 유틸리티 보류 이탈), 실제 웹(`브라우저 시험셋 A`, `프론트·백엔드`)에서 정확도가 떨어졌다.
+- `combined_v10`은 실제 맥북 데스크톱 OCR `90.3%`(공부 `96.8%` · 딴짓 `97.1%` · 공부→딴짓 `0건`), 343 데스크톱 OCR `93.2%`, 위키 시험셋 `80.9%`(오알림 `1건`), AI 410 `84.1%`, 딴짓 67 `95.5%`를 기록했으며 Apple Silicon MPS 기준 단건 추론 `35~55 ms`를 유지한다.
+
+### 영향 범위
+
+- `AI/src/models/screen_activity/model/{activity-head.pt,manifest.json}`
+- `AI/src/models/screen_activity/setup_encoder.py`
+- `AI/src/api/routes.py`
+- `AI/tests/{test_fastapi_analysis.py,test_screen_activity_model.py}`
+- `AI/README.md`, `AI/docs/{CONTEXT.md,NEXT_TASK.md,DECISION_RECORD.md,api_spec.md}`
