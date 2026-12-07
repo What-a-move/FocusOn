@@ -141,10 +141,6 @@ export function TodoPick() {
   }, [view, last])
 
   const empty = !loading && !failed && shown.length === 0
-  // 처음부터 할 일이 없으면 빈 화면 대신 바로 할 일 적기로 간다. 방금 지워서 빈 경우는 되돌리기를 위해 남는다.
-  const none = empty && hidden.length === 0
-  useEffect(() => { if (none) router.replace('/goal/?first=1') }, [none, router])
-
   const finishedLink = <p className="finished-link"><button className="text-link" type="button" onClick={() => setView('finished')}>끝낸 할 일 보기<span aria-hidden="true">→</span></button></p>
 
   return <main className="app-window onboarding-window goal-window todo-window">
