@@ -44,9 +44,9 @@
 
 ## 제한사항 및 다음 작업
 
-- `/private/tmp/fo-sess`의 D안 집중 화면과 합칠 때 `features/session/FocusSession.tsx`의 종료 분기를 확인한다. 리포트로 직접 보내는 가지에서만 `from=session`을 붙인다.
+- D안 집중 화면(#542)과 합칠 때 `features/session/FocusSession.tsx`의 종료 분기를 확인한다. 리포트로 직접 보내는 가지에서만 `from=session`을 붙인다.
 - 실제 계정의 서버 응답과 macOS 패키지 앱에서의 연결 흐름은 별도 확인이 남아 있다.
-- 화면 디자인 확인이 남아 있다(PR은 draft).
+- 디자인 확정(2026-12-07).
 
 ## 문서 갱신 확인
 
