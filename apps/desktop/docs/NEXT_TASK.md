@@ -1,5 +1,7 @@
 # Desktop 다음 작업
 
+- [#531](https://github.com/What-a-move/FocusOn/issues/531) 패키지 앱에서 새 설정 화면과 기록 달력 팝업을 실계정으로 확인한다. 설정 새 행(이 Mac·메뉴 막대 남은 시간·자동 실행·언어)은 별도 기능 Issue로 진행한다.
+
 - [#520](https://github.com/What-a-move/FocusOn/issues/520) 일반 세션의 강도별 포키와 전체 화면 앱 위 표시, macOS 알림과 소리를 실제 Mac에서 확인한다.
 
 - #503: 서명된 패키지 앱에서 목표 시간 도달·연장·알림 클릭과 실제 소리를 확인한다.

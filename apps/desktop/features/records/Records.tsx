@@ -143,10 +143,7 @@ export function Records() {
           <button className="fo-icon-tool" type="button" aria-label="이전 주" onClick={() => shift(-7)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button>
           <span className="fo-week-range" aria-live="polite">{shortDate(start)} – {start.getMonth() === end.getMonth() ? `${end.getDate()}일` : shortDate(end)}</span>
           <button className="fo-icon-tool" type="button" aria-label="다음 주" onClick={() => shift(7)} disabled={dayKey(addDays(start, 7)) > today}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg></button>
-          <label className="fo-icon-tool fo-date-picker" title="날짜 선택">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="3" /><path d="M3.5 10h17M8 3v4M16 3v4" /></svg>
-            <input type="date" aria-label="날짜 선택" max={today} value={selected} onChange={(event) => { if (isDayKey(event.target.value)) pick(event.target.value) }} />
-          </label>
+          <DatePicker selected={selected} today={today} onPick={pick} />
           <button className="fo-text-tool" type="button" onClick={() => pick(today)} disabled={selected === today}>오늘</button>
         </div>}
       </header>
@@ -244,4 +241,63 @@ function DayFlow({ flow }: { flow: DailyFlow }) {
       <i data-part={key} aria-hidden="true" />{label} <b>{formatFlowDuration(flow[key])}</b>
     </li>)}</ul>
   </section>
+}
+
+/** 날짜 고르기 팝업(시안 records.html). 월요일 시작, 기록 있는 날 점, 미래 날짜 막음, 바깥 클릭·Esc로 닫힘. */
+function DatePicker({ selected, today, onPick }: { selected: string; today: string; onPick: (key: string) => void }) {
+  const [month, setMonth] = useState<Date | null>(null)
+  const [studied, setStudied] = useState<Set<string>>(new Set())
+  const root = useRef<HTMLSpanElement>(null)
+  const button = useRef<HTMLButtonElement>(null)
+  const open = month !== null
+  const close = useCallback((focus: boolean) => { setMonth(null); if (focus) button.current?.focus() }, [])
+
+  useEffect(() => {
+    if (!open) return
+    const onClick = (event: MouseEvent) => { if (!root.current?.contains(event.target as Node)) close(false) }
+    const onKey = (event: globalThis.KeyboardEvent) => { if (event.key === 'Escape') close(true) }
+    document.addEventListener('click', onClick)
+    document.addEventListener('keydown', onKey)
+    root.current?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus()
+    return () => { document.removeEventListener('click', onClick); document.removeEventListener('keydown', onKey) }
+  }, [open, close])
+
+  useEffect(() => {
+    if (!month) return
+    let live = true
+    // 기록 점은 꾸밈이라 불러오지 못하면 점 없이 둔다.
+    void dashboardApi.getCalendar(monthKey(month)).then((result) => {
+      if (live) setStudied(new Set(result.success ? result.data.days.filter((item) => item.hasStudyActivity).map((item) => item.date) : []))
+    })
+    return () => { live = false }
+  }, [month])
+
+  const now = fromKey(today)
+  const y = month?.getFullYear() ?? 0
+  const m = month?.getMonth() ?? 0
+  return <span className="fo-date-picker" ref={root}>
+    <button className="fo-icon-tool" type="button" ref={button} aria-label="날짜 고르기" aria-haspopup="dialog" aria-expanded={open}
+      onClick={() => { const date = fromKey(selected); setMonth(open ? null : new Date(date.getFullYear(), date.getMonth(), 1, 12)) }}>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="3" /><path d="M3.5 10h17M8 3v4M16 3v4" /></svg>
+    </button>
+    {month && <div className="fo-dp" role="dialog" aria-label="날짜 고르기">
+      <div className="fo-dp-head">
+        <b>{y}년 {m + 1}월</b>
+        <div>
+          <button className="fo-icon-tool" type="button" aria-label="이전 달" onClick={() => setMonth(new Date(y, m - 1, 1, 12))}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button>
+          <button className="fo-icon-tool" type="button" aria-label="다음 달" disabled={y === now.getFullYear() && m === now.getMonth()} onClick={() => setMonth(new Date(y, m + 1, 1, 12))}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg></button>
+        </div>
+      </div>
+      <div className="fo-dp-grid">
+        {[...WEEKDAYS].map((name) => <span className="fo-dp-wd" key={name}>{name}</span>)}
+        {Array.from({ length: (new Date(y, m, 1).getDay() + 6) % 7 }, (_, index) => <span key={`blank-${index}`} />)}
+        {Array.from({ length: new Date(y, m + 1, 0).getDate() }, (_, index) => {
+          const key = dayKey(new Date(y, m, index + 1, 12))
+          return <button key={key} type="button" className={`fo-dp-day${key === today ? ' is-today' : ''}${studied.has(key) ? ' has-record' : ''}`}
+            aria-pressed={key === selected} disabled={key > today} aria-label={`${m + 1}월 ${index + 1}일${studied.has(key) ? ', 기록 있음' : ''}`}
+            onClick={() => { onPick(key); close(true) }}>{index + 1}</button>
+        })}
+      </div>
+    </div>}
+  </span>
 }
