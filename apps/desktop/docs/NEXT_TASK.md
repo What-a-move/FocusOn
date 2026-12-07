@@ -1,6 +1,6 @@
 # Desktop 다음 작업
 
-- [#538](https://github.com/What-a-move/FocusOn/issues/538) 학습 노트·패턴 D안 캡처를 확인하고 PR을 병합한다. 첫 이탈 전체 집계는 후속 계약으로 검토한다. [결과](features/notes-pattern-d-REPORT.md)
+- [#538](https://github.com/What-a-move/FocusOn/issues/538) 학습 노트·패턴 D안을 실제 앱에서 확인하고 병합한다. 첫 이탈 전체 집계는 후속 계약으로 검토한다. [결과](features/notes-pattern-d-REPORT.md)
 
 - [#520](https://github.com/What-a-move/FocusOn/issues/520) 일반 세션의 강도별 포키와 전체 화면 앱 위 표시, macOS 알림과 소리를 실제 Mac에서 확인한다.
 
