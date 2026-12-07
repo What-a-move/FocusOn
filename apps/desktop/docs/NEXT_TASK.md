@@ -1,6 +1,6 @@
 # Desktop 다음 작업
 
-- [#541](https://github.com/What-a-move/FocusOn/issues/541) D안 고르기·집중 준비의 디자인 확인과 실제 앱 확인 뒤 병합한다(#534 먼저). [결과](features/pick-setup-d-REPORT.md)
+- [#541](https://github.com/What-a-move/FocusOn/issues/541) D안 고르기·집중 준비의 실제 앱 확인 뒤 병합한다(#534 먼저). [결과](features/pick-setup-d-REPORT.md)
 
 - [#533](https://github.com/What-a-move/FocusOn/issues/533) 실제 계정에서 끝낸 할 일 목록·다시 하기·지우기를 확인한다. 다음은 집중 준비·집중 중 상태와 문구(B), 회고·리포트 재배치(C)다.
 
