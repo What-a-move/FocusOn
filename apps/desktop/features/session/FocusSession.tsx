@@ -132,7 +132,7 @@ export function FocusSession() {
       }
     } catch { /* 저장소를 사용할 수 없으면 할 일 완료 단계를 건너뛴다. */ }
     const next = retrospectiveEnabled.current ? '/session-retrospective/' : hasGoals ? '/todo-done/' : '/session-result/'
-    router.replace(next + query)
+    router.replace(next + query + (next === '/session-result/' ? '&from=session' : ''))
   }, [endedSessionId, router])
 
   if (snapshot === undefined && !loadError) return <main className="app-window onboarding-window d-flow focus-window" aria-busy="true" />
