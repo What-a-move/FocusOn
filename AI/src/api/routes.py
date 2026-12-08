@@ -38,7 +38,7 @@ from ..models.screen_activity.goal_match import (
 from ..utils.logger import log_event
 
 logger = logging.getLogger(__name__)
-MODEL_VERSION = "e5-base-activity-41571"
+MODEL_VERSION = "e5-base-activity-39019"
 DECISION_VERSION = "e5-activity-v1-uncalibrated"
 MAX_REQUEST_BYTES = 65_536
 DEFAULT_ANALYSIS_TOTAL_BUDGET_SECONDS = 4.2

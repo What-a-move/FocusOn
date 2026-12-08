@@ -1,3 +1,8 @@
+## 2026-12-08 `e5-base` `combined_v12` EC2 배포 및 실측 후속 (#556)
+
+- 본 브랜치(`chore/556-ai-e5-base-v12-classifier`)가 `dev`에 병합되면 `deploy_ec2.sh`가 `focuson-ai`를 재시작한다. 배포 후 `/health`, `ai.call.ok`의 `modelVersion: e5-base-activity-39019` 응답과 CPU `stage1Ms` 지연을 확인한다.
+- 실제 데스크톱 OCR(`284`건)·`APP_META`(`52`건) 표본을 다양한 앱/레이아웃으로 1,000건 이상 추가 확보한 뒤 합성 데스크톱 비중 추가 축소 및 5-시드 분산 축소를 재검토한다.
+
 ## 2026-12-08 목표 보조 Desktop 전달 사항 (#547, `AI/` 외 경로)
 
 - **Desktop `문장 수정` 후 질문 횟수 미초기화 (`apps/desktop/features/goal/GoalSetting.tsx` 84~87줄)**: `resetClarification()`이 `clarificationSessionId`와 `answers`만 비우고 `asked`를 `0`으로 초기화하지 않아, 질문 화면에서 `문장 수정`으로 돌아가 새 문장을 입력해도 이전 `asked`가 유지되어 2회 미만 질문에서 조기 `"질문을 모두 썼어요"` 분기로 빠질 수 있다. Desktop 담당자가 `resetClarification()` 내 `setAsked(0)` 추가 여부를 확인한다.

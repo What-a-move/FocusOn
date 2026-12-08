@@ -1482,3 +1482,29 @@ OCR 전달은 개인정보 검사를 통과한 `text`와 `ocr` 메타데이터�
 - `AI/src/api/routes.py`
 - `AI/tests/{test_fastapi_analysis.py,test_screen_activity_model.py}`
 - `AI/README.md`, `AI/docs/{CONTEXT.md,NEXT_TASK.md,DECISION_RECORD.md,api_spec.md}`
+
+## 결정 SA-003 - 화면 활동 분류기 `e5-base` `combined_v12`(실데이터 79.0%·실제 데스크톱 336건·39,019건) 업그레이드 (#556)
+
+- 결정일: 2026-12-08
+- 담당 영역: AI
+- 상태: 확정 (`chore/556-ai-e5-base-v12-classifier`)
+- 관련 Issue: [#556](https://github.com/What-a-move/FocusOn/issues/556) (미병합 `combined_v11` #552·PR #554 대체)
+
+### 결정 내용
+
+1. 1단계 화면 활동 분류기 선형 헤드를 `combined_v10`(41,571건, 실데이터 50.7%, head `f4ec423c`, `e5-base-activity-41571`)에서 **`combined_v12`(39,019건, 실데이터 30,812건 78.97% / 합성 8,207건 21.03%, head `b370a345`, `MODEL_VERSION = "e5-base-activity-39019"`)** 로 업그레이드한다. 인코더는 기존 고정 `intfloat/multilingual-e5-base`(SHA-256 `a18a44fa...`)를 유지한다.
+2. 실제 데이터 비중을 약 79%까지 확대하고, 평가셋과 분리 수집한 `STUDY`·`UNCERTAIN` 보강 258건(`#secondary` 유튜브 사이드바 제외)과 실제 macOS 데스크톱 캡처 **336건**(실제 `DESKTOP_APP_OCR` 284건 + 최초 실제 `APP_META` 52건, 124건 평가셋 대비 최대 5-gram Jaccard `0.3281 < 0.45`)을 반영한다.
+3. 합성 데스크톱 100% 제거(`D1`, 합성 0건) 대신 제한된 가중치(`alpha_desk=0.08`, `max_w_cap=4.0`, `maxSampleWeight=3.717`)로 비-VS Code 합성 데스크톱(`5,785`건)과 `APP_META`(`592`건)·보호 앵커를 병행해 교차 앱 일반화와 오알림 억제를 함께 확보한다.
+
+### 결정 이유
+
+- 합성 데스크톱을 전부 제거한 `D1`은 맥 데스크톱 오알림 0건을 달성했으나, `284`건의 단일 macOS 캡처만으로는 다양한 앱 레이아웃 커버리지가 부족해 `343 데스크톱(88)`이 `93.2% → 80.7%`(5-시드 `79.32%`)로 크게 하락했다.
+- `combined_v12(D8)`는 13개 평가셋 평균 `88.74%`(역대 최고, `v10` 대비 +2.07%p)를 기록하면서 실제 맥 데스크톱(124) **오알림 0건**(`91.1%`, `UNCERTAIN 77.8%`), `343 데스크톱(88)` **94.3%**, 위키(288) **공부→딴짓 0건**, `AI 410` **87.8%**, `프백 신규(246)` **87.0%**(공부 재현율 **89.9%**, 오알림 0건), `유튜브(49)` **100.0%**, `교과 외(161)` **79.5%**를 달성했다.
+- 남은 트레이드오프(90% 표본 5-시드 맥 데스크톱 분산 `87.10±2.16%`, 100% 학습 `딴짓(67)` `97.0 → 94.0%`)는 `CONTEXT.md`와 `NEXT_TASK.md`에 기록하고 추가 실기기 데스크톱 데이터 확보 시 재검토한다.
+
+### 영향 범위
+
+- `AI/src/models/screen_activity/model/{activity-head.pt,manifest.json}`
+- `AI/src/api/routes.py`
+- `AI/tests/{test_fastapi_analysis.py,test_screen_activity_model.py}`
+- `AI/README.md`, `AI/docs/{CONTEXT.md,NEXT_TASK.md,DECISION_RECORD.md,api_spec.md}`
