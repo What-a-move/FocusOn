@@ -1,32 +1,49 @@
 {
   "baseEncoder": "intfloat/multilingual-e5-base",
-  "rows": 39019,
+  "rows": 39384,
   "labels": {
-    "STUDY": 22115,
-    "OFF_TASK": 11553,
-    "UNCERTAIN": 5351
+    "STUDY": 22092,
+    "OFF_TASK": 11603,
+    "UNCERTAIN": 5689
   },
-  "realRows": 30812,
-  "synRows": 8207,
-  "realRatio": 0.7897,
+  "realRows": 30656,
+  "synRows": 8728,
+  "realRatio": 0.7784,
   "realMacosDesktopOcrRows": 284,
   "realMacosAppMetaRows": 52,
-  "synDesktopOcrRows": 5785,
+  "synDesktopOcrRows": 5857,
   "maxEvalJaccardDesktop": 0.3281,
   "maxSampleWeight": 3.717,
-  "realWeightShare": 0.6613,
-  "candidateTag": "D8_syn5800_a08_real80",
-  "training": "combined_v12: 78.97% real (30,812) / 21.03% synthetic (8,207) screen-activity dataset combining cleaned real browser/wiki/YouTube/tab/algo pools, leakage-filtered real tool/home/search captures (cap 160 YT study searches), 258 disjoint STUDY+UNCERTAIN reinforcement pages (zero #secondary YouTube sidebar leakage), and 336 strictly disjoint real macOS desktop captures (284 DESKTOP_APP_OCR + 52 APP_META across v1+v2, max 5-gram Jaccard 0.3281 vs 124-item eval set), with bounded synthetic desktop/anchor support (5,785 non-VS-Code DESKTOP_APP_OCR + 592 APP_META + protected SNS/tool/timer anchors); LogisticRegression(C=20.0, alpha_desk=0.08, max_w_cap=4.0)",
-  "headSHA256": "b370a345bbb653411480ecb276b0d9771ec0a02d333d604b4c9f22ee4947dafb",
+  "realWeightShare": 0.6408,
+  "candidateTag": "v13_TwoBranch_s42_disambig_midbody_clean",
+  "headType": "two_branch_mlp",
+  "featureDim": 9530,
+  "headSHA256": "c6572c40fa7fd82220df256bc25529039b22ba0d95cbbd7bd62f6168749460d5",
   "encoderSHA256": "a18a44fad1d0b46ded15928144138cff1135d5cc8233bdd90be5f18822de09a7",
   "usesGoal": false,
   "marginPp": 1.0,
+  "eval600OverlapRows": 0,
+  "removedNoiseRows": {
+    "foreign_latin_diacritics": 16,
+    "phaseA_url_overlap": 92,
+    "non_ko_en_wiki:simple.wikipedia.org": 40,
+    "eval600_title": 1,
+    "eval600_payload": 2,
+    "eval600_url": 1,
+    "lorem_latin": 6
+  },
   "recipe": {
-    "optimizer": "LogisticRegression",
-    "C_val": 20.0,
+    "optimizer": "AdamW",
+    "headType": "TwoBranchHead(3386->256->128->3 + 6144->3)",
+    "lr": 0.0012,
+    "weightDecayDense": 0.03,
+    "weightDecaySparse": 0.1,
+    "labelSmoothing": 0.03,
+    "epochs": 20,
+    "batchSize": 512,
+    "seed": 42,
     "alpha_desk": 0.08,
     "max_w_cap": 4.0,
-    "maxIter": 500,
     "featureScales": [
       1.0,
       0.35,
@@ -35,11 +52,10 @@
       0.4,
       1.0,
       0.35,
-      1.0
+      1.0,
+      0.35
     ],
     "maxTokens": 192,
-    "nIter": [
-      120
-    ]
+    "middleWindowMinChars": 1100
   }
 }

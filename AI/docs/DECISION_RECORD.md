@@ -1549,3 +1549,31 @@ OCR 전달은 개인정보 검사를 통과한 `text`와 `ocr` 메타데이터�
 - `AI/src/main.py`, `AI/src/api/routes.py`
 - `AI/tests/{test_deadline_lock.py,test_goal_match_jev_e5.py,test_goal_evidence_semantics.py}`
 - `AI/docs/{CONTEXT.md,NEXT_TASK.md,DECISION_RECORD.md}`
+
+## 결정 SA-005 - 동음이의어·긴 본문 중간 윈도우 보강 Two-Branch MLP(`combined_v13`) 및 E5 마감순 마이크로 배칭 (#564)
+
+- 결정일: 2026-12-08
+- 담당 영역: AI
+- 상태: 확정 (`fix/564-ai-disambig-midbody-batch-lock`)
+- 관련 Issue: [#564](https://github.com/What-a-move/FocusOn/issues/564)
+
+### 결정 내용
+
+1. 1단계 화면 활동 분류기를 `combined_v12`(`e5-base-activity-39019`, 선형 `8,758 × 3`)에서 **`combined_v13`(`e5-base-activity-39384`, Two-Branch MLP 헤드 `c6572c40`, `9,530`차원)** 로 업그레이드한다(고정 `intfloat/multilingual-e5-base` 인코더 유지).
+   - 특징 확장: `evidence.py`에 호스트 중립 한·영 동음이의·다의 색인 신호 및 긴 본문(`>=750자`) 중앙 절반 여가·쇼핑 이탈/외곽 학습 충돌 신호 4차원을 추가하고(`28 → 32`차원), `activity.py`에 `len(text) > 1100` 화면의 중앙 650자 E5 임베딩 블록(`middles`, scale `0.35`, `768`차원)을 단일 배치 인코딩으로 추가한다.
+   - 헤드 구조: Dense 특징(`3,386`차원)은 `LayerNorm → Linear(256) → GELU → Dropout(0.35) → Linear(128) → GELU → Dropout(0.20) → Linear(3)`, Sparse n-gram 특징(`6,144`차원)은 `Linear(6144, 3, bias=False)`로 분리 정규화해 합산한다(CPU `float32` 학습).
+   - 학습 데이터 정제: 라틴(`Lorem Ipsum`) 6건·비한영 외국어 표기 16건·`simple.wikipedia.org` 40건 및 시험셋 중복(`phaseA` 92건, 독립 600건 중복 4건)을 제거하고 평가셋과 완전히 분리된 다분야 동음이의어(360건)·긴 본문 중간 구간(240건) 표본을 반영해 독립 600건 평가셋 중복 `0/600`을 보장한다.
+2. `DeadlineLock`에 마감순 동적 마이크로 배칭(`run_batched`, 기본 `max_batch_size=4`)을 추가해 동시 Stage 1 / Stage 2 E5 추론을 단일 스레드풀 배치로 병합하고, `ScreenEncoder.embed`에 원문을 저장하지 않는 SHA-256 키 기반 LRU 임베딩 캐시(최대 1,024건)와 다중 서브배치(`>16`개) 길이 정렬을 적용한다.
+
+### 결정 이유
+
+- 독립 600건 평가에서 `combined_v12`는 동음이의어 문서 내 스포츠·영화·음악·화폐 단어에 끌려 `UNCERTAIN → OFF_TASK` 오판이 `39/150건(26.0%)`(0.95 이상 13건) 발생했고, 긴 본문 중간에 딴짓 근거를 둔 케이스에서 `max_length=192` + `[-650:]` 구조상 중앙 구간을 E5가 읽지 못해 `STUDY`로 오판했다.
+- 동일 `v13` 데이터·특징에서 선형 헤드(`13셋 88.35%, STUDY_344 오알림 2건`)와 Two-Branch MLP(`13셋 91.06%, STUDY_344 오알림 0건`)를 비교한 결과 Two-Branch MLP가 13셋 평균 `+2.71%p` 우세하면서 오알림 0건을 유지했고, 독립 600건에서도 `91.83% → 98.83%`(`UNCERTAIN → OFF_TASK` `39 → 3건`, 0.95 이상 `13 → 0건`, `STUDY → OFF_TASK` `0/300`) 및 중간 딴짓 스트레스 `12/12` 감지를 달성했다.
+- 동시 20건 긴 `CHROME_DOM` 공부 요청(CPU 4스레드 + JEV 250ms) 비교에서 단건 직렬 락(`p95 4.18초, 락 대기 p95 3.75초, 락 획득 41회, Stage 2 스킵 2건`) 대비 `max_batch_size=4` 마이크로 배칭이 JEV 네트워크 파이프라이닝과 E5 배치 효율의 균형이 가장 좋아 `전체 p95 3.55초, 락 대기 p95 2.26초(혼합 트래픽 1.30초), 락 획득 13회, Stage 2 스킵 0건`을 달성했다(`batch=6, 8`보다 `p50`·`p95` 모두 우수).
+
+### 영향 범위
+
+- `AI/src/models/screen_activity/{evidence.py,activity.py,deadline_lock.py,goal_match.py,model/*}`
+- `AI/src/api/routes.py`, `AI/README.md`
+- `AI/tests/{test_deadline_lock.py,test_fastapi_analysis.py,test_screen_activity_model.py}`
+- `AI/docs/{CONTEXT.md,NEXT_TASK.md,DECISION_RECORD.md,api_spec.md}`

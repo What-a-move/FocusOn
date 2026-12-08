@@ -455,14 +455,74 @@ def _can_compute_e5_without_lock(
     prepared: PreparedMatchInput,
     precomputed_views: dict[str, Any] | None,
 ) -> bool:
-    """True when all view embeddings and goal query embeddings are already in memory."""
-    if not precomputed_views:
-        return False
+    """True when all view embeddings and goal query embeddings are already cached in memory."""
+    encoder = classifier.encoder
     view_texts = _prepare_view_texts(prepared)
-    if any(text not in precomputed_views for text in view_texts):
-        return False
+    missing_from_pre = [
+        text for text in view_texts if not (precomputed_views and text in precomputed_views)
+    ]
+    if missing_from_pre:
+        if not (hasattr(encoder, "all_cached") and encoder.all_cached(missing_from_pre, role="passage")):
+            return False
     all_terms = tuple(dict.fromkeys(term for terms in prepared.terms_by_goal.values() for term in terms))
-    return _all_queries_cached(classifier.encoder, all_terms)
+    return _all_queries_cached(encoder, all_terms) or (
+        hasattr(encoder, "all_cached") and encoder.all_cached(all_terms, role="query")
+    )
+
+
+def compute_e5_scores_batch(
+    classifier,
+    items: Sequence[tuple[PreparedMatchInput, dict[str, Any] | None]],
+) -> list[dict[str, float]]:
+    """Coalesce query and passage E5 embeddings across concurrent Stage-2 requests."""
+    if not items:
+        return []
+    encoder = classifier.encoder
+    union_terms = tuple(
+        dict.fromkeys(
+            term
+            for prepared, _ in items
+            for terms in prepared.terms_by_goal.values()
+            for term in terms
+        )
+    )
+    queries = _embed_queries_cached(encoder, union_terms)
+
+    per_item_views: list[list[str]] = []
+    missing_views: list[str] = []
+    seen_missing: set[str] = set()
+    for prepared, precomputed_views in items:
+        vtexts = _prepare_view_texts(prepared)
+        per_item_views.append(vtexts)
+        for text in vtexts:
+            if precomputed_views and text in precomputed_views:
+                continue
+            if text not in seen_missing:
+                seen_missing.add(text)
+                missing_views.append(text)
+
+    embedded_views = encoder.embed(missing_views) if missing_views else {}
+
+    results: list[dict[str, float]] = []
+    for (prepared, precomputed_views), vtexts in zip(items, per_item_views, strict=True):
+        views: dict[str, Any] = {}
+        for text in vtexts:
+            if precomputed_views and text in precomputed_views:
+                views[text] = precomputed_views[text]
+            else:
+                views[text] = embedded_views[text]
+        e5_scores: dict[str, float] = {}
+        for goal_id, terms in prepared.terms_by_goal.items():
+            best_cosine = -math.inf
+            for term in terms:
+                q_vec = queries[term]
+                for view_vec in views.values():
+                    score = float(q_vec @ view_vec)
+                    if math.isfinite(score) and score > best_cosine:
+                        best_cosine = score
+            e5_scores[goal_id] = best_cosine if math.isfinite(best_cosine) else -math.inf
+        results.append(e5_scores)
+    return results
 
 
 def compute_e5_scores(
@@ -472,31 +532,31 @@ def compute_e5_scores(
     precomputed_views: dict[str, Any] | None = None,
 ) -> dict[str, float]:
     """Compute per-goal max E5 cosine across views with cached query and Stage-1 view embeddings."""
-    encoder = classifier.encoder
-    all_terms = tuple(dict.fromkeys(term for terms in prepared.terms_by_goal.values() for term in terms))
-    queries = _embed_queries_cached(encoder, all_terms)
-    view_texts = _prepare_view_texts(prepared)
-    views: dict[str, Any] = {}
-    missing_views: list[str] = []
-    for item in view_texts:
-        if precomputed_views and item in precomputed_views:
-            views[item] = precomputed_views[item]
-        elif item not in views:
-            missing_views.append(item)
-    if missing_views:
-        views.update(encoder.embed(missing_views))
+    return compute_e5_scores_batch(classifier, [(prepared, precomputed_views)])[0]
 
-    e5_scores: dict[str, float] = {}
-    for goal_id, terms in prepared.terms_by_goal.items():
-        best_cosine = -math.inf
-        for term in terms:
-            q_vec = queries[term]
-            for view_vec in views.values():
-                score = float(q_vec @ view_vec)
-                if math.isfinite(score) and score > best_cosine:
-                    best_cosine = score
-        e5_scores[goal_id] = best_cosine if math.isfinite(best_cosine) else -math.inf
-    return e5_scores
+
+def _check_body_is_study_batch(
+    classifier,
+    items: Sequence[tuple[PreparedMatchInput, ExtractionStatus]],
+) -> list[bool]:
+    results: list[bool] = [False] * len(items)
+    payloads: list[dict[str, Any]] = []
+    positions: list[int] = []
+    for idx, (prepared, extraction_status) in enumerate(items):
+        if prepared.metadata_only or extraction_status is not ExtractionStatus.SUCCESS:
+            continue
+        positions.append(idx)
+        payloads.append(
+            {
+                "contentSource": prepared.payload["contentSource"],
+                "contentPayload": {"text": prepared.body},
+            }
+        )
+    if payloads:
+        predictions = classifier.predict(payloads)
+        for pos, body_payload, prediction in zip(positions, payloads, predictions, strict=True):
+            results[pos] = beta_decision(body_payload, prediction, "SUCCESS")["label"] == "STUDY"
+    return results
 
 
 def _check_body_is_study(
@@ -504,14 +564,7 @@ def _check_body_is_study(
     prepared: PreparedMatchInput,
     extraction_status: ExtractionStatus,
 ) -> bool:
-    if prepared.metadata_only or extraction_status is not ExtractionStatus.SUCCESS:
-        return False
-    body_payload = {
-        "contentSource": prepared.payload["contentSource"],
-        "contentPayload": {"text": prepared.body},
-    }
-    prediction = classifier.predict([body_payload])[0]
-    return beta_decision(body_payload, prediction, "SUCCESS")["label"] == "STUDY"
+    return _check_body_is_study_batch(classifier, [(prepared, extraction_status)])[0]
 
 
 def compute_e5_signals(
@@ -682,6 +735,13 @@ async def evaluate_goal_match_async(
         try:
             if _can_compute_e5_without_lock(classifier, prepared, precomputed_views):
                 return compute_e5_scores(classifier, prepared, precomputed_views=precomputed_views)
+            if activity_lock is not None and hasattr(activity_lock, "run_batched"):
+                return await activity_lock.run_batched(
+                    deadline,
+                    ("stage2_e5", id(classifier)),
+                    lambda items: compute_e5_scores_batch(classifier, items),
+                    (prepared, precomputed_views),
+                )
             return await _run_locked_budgeted(
                 activity_lock,
                 deadline,
@@ -759,14 +819,22 @@ async def evaluate_goal_match_async(
         config=config,
     ):
         try:
-            is_study = await _run_locked_budgeted(
-                activity_lock,
-                deadline,
-                _check_body_is_study,
-                classifier,
-                prepared,
-                content.extraction_status,
-            )
+            if activity_lock is not None and hasattr(activity_lock, "run_batched"):
+                is_study = await activity_lock.run_batched(
+                    deadline,
+                    ("stage2_far_body", id(classifier)),
+                    lambda items: _check_body_is_study_batch(classifier, items),
+                    (prepared, content.extraction_status),
+                )
+            else:
+                is_study = await _run_locked_budgeted(
+                    activity_lock,
+                    deadline,
+                    _check_body_is_study,
+                    classifier,
+                    prepared,
+                    content.extraction_status,
+                )
         except (TimeoutError, asyncio.TimeoutError):
             if timings is not None:
                 timings["timedOut"] = True

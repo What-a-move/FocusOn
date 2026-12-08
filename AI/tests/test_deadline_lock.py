@@ -145,3 +145,79 @@ def test_deadline_lock_fast_fail_only_when_saturated_and_allowed():
         await asyncio.gather(t1, t2)
 
     asyncio.run(scenario())
+
+
+def test_run_batched_coalesces_burst_in_deadline_order_and_bounds_batch_size():
+    import time
+
+    async def scenario():
+        lock = DeadlineLock()
+        observed_batches: list[list[str]] = []
+
+        def batch_fn(items: list[str]) -> list[str]:
+            observed_batches.append(list(items))
+            time.sleep(0.02)
+            return [f"ok:{item}" for item in items]
+
+        now = time.monotonic()
+        # Launch 10 concurrent items with staggered deadlines and max_batch_size=4 -> batches of [4, 4, 2]
+        names_and_dls = [
+            ("r9", now + 2.9),
+            ("r1", now + 2.1),
+            ("r5", now + 2.5),
+            ("r3", now + 2.3),
+            ("r7", now + 2.7),
+            ("r2", now + 2.2),
+            ("r8", now + 2.8),
+            ("r4", now + 2.4),
+            ("r10", now + 3.0),
+            ("r6", now + 2.6),
+        ]
+        tasks = [
+            asyncio.create_task(
+                lock.run_batched(dl, "stage1", batch_fn, name, max_batch_size=4)
+            )
+            for name, dl in names_and_dls
+        ]
+        results = await asyncio.gather(*tasks)
+        return results, observed_batches, lock.locked()
+
+    results, batches, still_locked = asyncio.run(scenario())
+    assert results == [f"ok:{n}" for n in ("r9", "r1", "r5", "r3", "r7", "r2", "r8", "r4", "r10", "r6")]
+    assert [len(b) for b in batches] == [4, 4, 2]
+    # Flattened execution order must strictly follow earliest-deadline-first.
+    assert [item for b in batches for item in b] == [f"r{i}" for i in range(1, 11)]
+    assert still_locked is False
+
+
+def test_run_batched_skips_expired_waiter_and_keeps_lock_on_in_flight_timeout():
+    import time
+
+    async def scenario():
+        lock = DeadlineLock()
+        executed: list[str] = []
+
+        def slow_batch_fn(items: list[str]) -> list[str]:
+            executed.append(",".join(items))
+            time.sleep(0.18)
+            return [f"done:{x}" for x in items]
+
+        now = time.monotonic()
+        # First batch holds lock for ~180ms; second item has 70ms budget so it expires while queued.
+        t_first = asyncio.create_task(lock.run_batched(now + 1.5, "k1", slow_batch_fn, "first", max_batch_size=1))
+        await asyncio.sleep(0.01)
+        t_expired = asyncio.create_task(lock.run_batched(time.monotonic() + 0.07, "k1", slow_batch_fn, "expired", max_batch_size=1))
+        t_survivor = asyncio.create_task(lock.run_batched(now + 1.6, "k1", slow_batch_fn, "survivor", max_batch_size=1))
+
+        with pytest.raises((TimeoutError, asyncio.TimeoutError)):
+            await t_expired
+        # First worker is still running so lock must remain held right after t_expired times out.
+        locked_mid_flight = lock.locked()
+        res_first, res_survivor = await asyncio.gather(t_first, t_survivor)
+        return res_first, res_survivor, executed, locked_mid_flight, lock.locked()
+
+    r1, r2, executed, locked_mid, locked_end = asyncio.run(scenario())
+    assert (r1, r2) == ("done:first", "done:survivor")
+    assert executed == ["first", "survivor"]
+    assert locked_mid is True
+    assert locked_end is False

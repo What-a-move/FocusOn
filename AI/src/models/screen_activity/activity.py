@@ -1,13 +1,16 @@
 """Three-class screen-activity predictor for a single, prevalidated foreground target."""
 
+from collections import OrderedDict
 import hashlib
 import json
 import os
+import threading
 import unicodedata
 from pathlib import Path
 
 import numpy as np
 import torch
+from torch import nn
 from torch.nn import functional as F
 from transformers import AutoModel, AutoTokenizer
 
@@ -18,6 +21,8 @@ ROOT = Path(__file__).resolve().parent
 MODEL_DIR = ROOT / "model"
 LABELS = ("STUDY", "OFF_TASK", "UNCERTAIN")
 MARGIN_PP = 1.0
+EMBED_CACHE_MAX = 1024
+EMBED_SUBBATCH_SIZE = 16
 NATIVE = {"APP_META", "DESKTOP_APP_OCR"}
 SOURCES = NATIVE | {"TAB_META", "CHROME_DOM"}
 CODE_NAMES = {"code", "visual studio code", "code - insiders", "visual studio code - insiders"}
@@ -75,6 +80,32 @@ def _configure_cpu_threads():
         pass
 
 
+def _embed_cache_key(role: str, text: str) -> bytes:
+    """Hash role + text into a 32-byte digest so raw screen/goal text is never stored in cache."""
+    return hashlib.sha256(f"{role}:{text}".encode("utf-8")).digest()
+
+
+class TwoBranchHead(nn.Module):
+    """Lightweight dense-MLP + sparse-linear head over frozen E5 and n-gram features."""
+
+    def __init__(self, dense_dim: int, sparse_dim: int = 6144, h1: int = 256, h2: int = 128):
+        super().__init__()
+        self.norm = nn.LayerNorm(dense_dim)
+        self.fc1 = nn.Linear(dense_dim, h1)
+        self.drop1 = nn.Dropout(0.35)
+        self.fc2 = nn.Linear(h1, h2)
+        self.drop2 = nn.Dropout(0.20)
+        self.fc_out = nn.Linear(h2, 3)
+        self.sparse_linear = nn.Linear(sparse_dim, 3, bias=False)
+
+    def forward(self, x_dense: torch.Tensor, x_sparse: torch.Tensor) -> torch.Tensor:
+        h = F.gelu(self.fc1(self.norm(x_dense)))
+        h = self.drop1(h)
+        h = F.gelu(self.fc2(h))
+        h = self.drop2(h)
+        return self.fc_out(h) + self.sparse_linear(x_sparse)
+
+
 class ScreenEncoder:
     def __init__(self, directory):
         from sklearn.feature_extraction import FeatureHasher
@@ -98,15 +129,47 @@ class ScreenEncoder:
         self.sources = FeatureHasher(
             n_features=256, input_type="string", alternate_sign=False, dtype=np.float32
         )
+        self._embed_cache: OrderedDict[bytes, np.ndarray] = OrderedDict()
+        self._cache_lock = threading.Lock()
+
+    def all_cached(self, texts, *, role="passage") -> bool:
+        unique = [text for text in dict.fromkeys(texts) if text]
+        if not unique:
+            return True
+        keys = [_embed_cache_key(role, text) for text in unique]
+        with self._cache_lock:
+            return all(key in self._embed_cache for key in keys)
 
     @torch.inference_mode()
     def embed(self, texts, *, role="passage"):
         unique = list(dict.fromkeys(text for text in texts if text))
         vectors = {"": np.zeros(self.model.config.hidden_size, dtype=np.float32)}
-        for start in range(0, len(unique), 12):
-            batch = unique[start : start + 12]
+        if not unique:
+            return vectors
+
+        missing: list[tuple[str, bytes]] = []
+        with self._cache_lock:
+            for text in unique:
+                key = _embed_cache_key(role, text)
+                cached = self._embed_cache.get(key)
+                if cached is not None:
+                    self._embed_cache.move_to_end(key)
+                    vectors[text] = cached
+                else:
+                    missing.append((text, key))
+
+        if not missing:
+            return vectors
+
+        # Sort by character length when splitting into multiple sub-batches so short titles/queries
+        # are not padded to 192 tokens alongside long DOM/OCR bodies.
+        ordered = sorted(missing, key=lambda pair: len(pair[0])) if len(missing) > EMBED_SUBBATCH_SIZE else missing
+        computed: list[tuple[bytes, np.ndarray]] = []
+        for start in range(0, len(ordered), EMBED_SUBBATCH_SIZE):
+            chunk = ordered[start : start + EMBED_SUBBATCH_SIZE]
+            batch_texts = [pair[0] for pair in chunk]
             tokens = self.tokenizer(
-                [f"{role}: {text}" for text in batch],
+                [f"{role}: {text}" for text in batch_texts],
                 padding=True,
                 truncation=True,
                 max_length=192,
@@ -115,34 +178,56 @@ class ScreenEncoder:
             hidden = self.model(**tokens).last_hidden_state.cpu()
             mask = tokens.attention_mask.cpu().unsqueeze(-1)
             embeddings = F.normalize((hidden * mask).sum(1) / mask.sum(1), dim=1).numpy()
-            vectors.update(zip(batch, embeddings, strict=True))
+            for (text, key), vec in zip(chunk, embeddings, strict=True):
+                vectors[text] = vec
+                computed.append((key, vec))
+
+        with self._cache_lock:
+            for key, vec in computed:
+                self._embed_cache[key] = vec
+                self._embed_cache.move_to_end(key)
+            while len(self._embed_cache) > EMBED_CACHE_MAX:
+                self._embed_cache.popitem(last=False)
         return vectors
 
-    def features(self, payloads, scales, *, return_vectors=False):
+    def features(self, payloads, scales, *, return_vectors=False, extended_evidence=None):
         screens = [parts(payload) for payload in payloads]
         titles, texts = zip(*screens)
         long_indices = [i for i, text in enumerate(texts) if len(text) > 720]
         endings = [parts({"text": texts[i][-650:]})[1] for i in long_indices]
-        # Encode title, full text, and long-screen endings in a single batched forward pass.
+        use_middles = len(scales) >= 9 and bool(scales[8])
+        mid_indices = [i for i, text in enumerate(texts) if len(text) > 1100] if use_middles else []
+        mid_slices = [
+            parts({"text": texts[i][(len(texts[i]) - 650) // 2 : (len(texts[i]) + 650) // 2]})[1]
+            for i in mid_indices
+        ]
+        # Encode title, full text, middle window (>1,100 chars), and ending (>720 chars) in one pass.
         to_embed = [text for screen in screens for text in screen]
         if endings:
             to_embed.extend(endings)
+        if mid_slices:
+            to_embed.extend(mid_slices)
         vectors = self.embed(to_embed)
         full = np.stack([vectors[text] for text in texts])
         tails = np.zeros_like(full)
-        # The fitted head includes a separate E5 feature for the end of long screens.
         if long_indices:
             tails[long_indices] = np.stack([vectors[text] for text in endings])
-        blocks = (
+        inc_ext = (len(scales) >= 9) if extended_evidence is None else bool(extended_evidence)
+        blocks = [
             full,
             np.stack([vectors[text] for text in titles]),
             self.words.transform(texts).toarray(),
             self.chars.transform(texts).toarray(),
             self.sources.transform([["source=" + p["contentSource"]] for p in payloads]).toarray(),
-            evidence_features(screens),
+            evidence_features(screens, include_extended=inc_ext),
             tails,
             discovery_features(screens),
-        )
+        ]
+        if len(scales) >= 9:
+            middles = np.zeros_like(full)
+            if mid_indices:
+                middles[mid_indices] = np.stack([vectors[text] for text in mid_slices])
+            blocks.append(middles)
         matrix = np.concatenate(
             [block * scale for block, scale in zip(blocks, scales, strict=True) if scale], axis=1
         )
@@ -186,6 +271,29 @@ class ActivityClassifier:
         self.encoder = ScreenEncoder(directory / "encoder")
         self.head = torch.load(directory / "activity-head.pt", weights_only=True, map_location="cpu")
         self.temperature = _resolve_temperature(temperature)
+        self._mlp_head: TwoBranchHead | None = None
+        if self.head.get("headType") == "two_branch_mlp":
+            d0, d1, d2, d3 = self.head["denseIdx"]
+            s0, s1 = self.head["sparseIdx"]
+            self._dense_idx = np.r_[d0:d1, d2:d3]
+            self._sparse_idx = np.r_[s0:s1]
+            mlp = TwoBranchHead(
+                dense_dim=len(self._dense_idx),
+                sparse_dim=len(self._sparse_idx),
+                h1=int(self.head.get("h1", 256)),
+                h2=int(self.head.get("h2", 128)),
+            )
+            mlp.load_state_dict(self.head["stateDict"])
+            mlp.eval()
+            self._mlp_head = mlp
+
+    @torch.inference_mode()
+    def _forward_head(self, matrix: np.ndarray) -> torch.Tensor:
+        if self._mlp_head is not None:
+            xd = torch.from_numpy(matrix[:, self._dense_idx])
+            xs = torch.from_numpy(matrix[:, self._sparse_idx])
+            return self._mlp_head(xd, xs)
+        return torch.from_numpy(matrix) @ self.head["weights"].T + self.head["bias"]
 
     def predict_with_embeddings(self, payloads):
         # Validate every observation, including policy shortcuts, before running inference.
@@ -220,9 +328,12 @@ class ActivityClassifier:
         vectors = {}
         if positions:
             matrix, vectors = self.encoder.features(
-                [payloads[i] for i in positions], self.head["scales"], return_vectors=True
+                [payloads[i] for i in positions],
+                self.head["scales"],
+                return_vectors=True,
+                extended_evidence=self.head.get("extendedEvidence"),
             )
-            logits = torch.from_numpy(matrix) @ self.head["weights"].T + self.head["bias"]
+            logits = self._forward_head(matrix)
             if self.temperature != 1.0:
                 logits = logits / self.temperature
             for i, values in zip(positions, logits.softmax(dim=1).numpy(), strict=True):
