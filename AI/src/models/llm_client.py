@@ -130,18 +130,18 @@ def _has_only_latin_letters(value: str) -> bool:
 def _validate_language(
     language: GoalLanguage, prose: tuple[str, ...], terms: tuple[str, ...] = ()
 ) -> None:
+    if language == "English":
+        if any(not _has_only_latin_letters(value) for value in (*prose, *terms)):
+            raise ValueError("Generated text must be in English")
+        return
+
     if any(not _HAS_SUPPORTED_LETTER.search(value) for value in (*prose, *terms)):
         raise ValueError("Generated text must contain Korean or English letters")
-    if language == "English" and any(
-        not _has_only_latin_letters(value) for value in (*prose, *terms)
-    ):
-        raise ValueError("Generated text must be in English")
-    if language == "Korean":
-        if any(not HANGUL.search(value) for value in prose):
-            raise ValueError("Korean output must write explanations and sentences in Korean")
-        for value in terms:
-            if not HANGUL.search(value) and not _ASCII_TECH_TERM.fullmatch(value.strip()):
-                raise ValueError("Korean profile topics must localize long descriptions into Korean")
+    if any(not HANGUL.search(value) for value in prose):
+        raise ValueError("Korean output must write explanations and sentences in Korean")
+    for value in terms:
+        if not HANGUL.search(value) and not _ASCII_TECH_TERM.fullmatch(value.strip()):
+            raise ValueError("Korean profile topics must localize long descriptions into Korean")
 
 
 def _validate_candidate(candidate: RecommendedGoal, language: GoalLanguage) -> RecommendedGoal:

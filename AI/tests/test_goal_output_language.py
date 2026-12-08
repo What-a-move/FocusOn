@@ -260,7 +260,7 @@ async def test_english_profile_retries_non_latin_topics_and_preserves_original(f
         "mainTopic": "React hooks",
         "purpose": "IMPLEMENTATION",
         "coreTopics": ["React state"],
-        "supportingTopics": ["Café app"],
+        "supportingTopics": ["Café app", "Éà"],
         "expectedActivities": ["Build a demo"],
     }
     invalid_profile = {**profile, field: invalid_value}
@@ -270,5 +270,37 @@ async def test_english_profile_retries_non_latin_topics_and_preserves_original(f
 
     assert result.original_text == goal
     assert result.interpreted_goal == goal
-    assert result.supporting_topics == ["Café app"]
+    assert result.supporting_topics == ["Café app", "Éà"]
     assert client._client.messages.parse.await_count == 2
+
+
+@pytest.mark.asyncio
+async def test_english_stream_and_final_output_accept_the_same_latin_letters():
+    question = "Éà?"
+
+    class Stream:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return None
+
+        async def __aiter__(self):
+            yield SimpleNamespace(
+                type="content_block_delta",
+                delta=SimpleNamespace(type="text_delta", text='{"text":"' + question + '"}'),
+            )
+
+        async def get_final_message(self):
+            return response({
+                "id": "scope", "text": question,
+                "options": [{"id": "scope", "label": "Scope"}, {"id": "result", "label": "Result"}],
+            })
+
+    client = client_for()
+    client._client.messages.stream = lambda **_kwargs: Stream()
+    previews = []
+    result = await client._stream_question("prompt", previews.append, "English")
+
+    assert result.text == question
+    assert previews == [question]
