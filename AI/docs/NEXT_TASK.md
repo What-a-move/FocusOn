@@ -7,6 +7,12 @@
 
 - 본 브랜치(`chore/548-ai-e5-base-v10-classifier`)가 `dev`에 병합되면 `deploy_ec2.sh`가 `setup_encoder`로 `intfloat/multilingual-e5-base`(약 1.11 GB)를 설치하고 `focuson-ai`를 재시작한다. 배포 전후 EC2 루트 디스크 여유 공간(8 GB 환경)과 `/health`, `ai.call.ok`의 `modelVersion: e5-base-activity-41571` 응답 및 CPU `stage1Ms` 지연을 확인한다.
 
+## 2026-12-08 학습 정리 Desktop·Backend 전달 사항 (#551, `AI/` 외 경로)
+
+- **Desktop `StudyNote.tsx` `nextStartPrompt` 미표시 (`apps/desktop/features/notes/StudyNote.tsx` 112줄)**: 현재 `Notebook` 컴포넌트가 `{ overview, keyConcepts: concepts }`만 구조 분해해 렌더링하고 API로 내려주는 `nextStartPrompt`를 화면에 표시하지 않는다. 노트 상세 화면과 집중 리포트에 `nextStartPrompt` 표시 영역을 추가해야 한다.
+- **Desktop `INSUFFICIENT_DATA` 안내 문구 (`apps/desktop/features/notes/StudyNote.tsx` 24줄)**: 현재 `INSUFFICIENT_DATA` 제목이 `'이번에는 학습 기록만 남겼어요'`로 되어 있어 정리에 필요한 학습 기록/근거가 부족하다는 안내가 분명히 드러나도록 문구 조정이 필요하다.
+- **Backend / 배포 확인 (`server/.../LearningSummaryWorker.java`, EC2 환경)**: Backend(`MIN_EVIDENCE = 2`, `LearningSummaryOutputGuard` 총합 1,200자 제한)와 AI 계약은 변경 없이 정렬되어 있다. PR `#550`·`#551` 반영 후 EC2 AI 재배포 및 운영/스테이징 `ANTHROPIC_API_KEY` 잔액을 확인한다(로컬 `.env` 키는 2026-12-08 기준 HTTP 400 `credit_balance_too_low` 확인).
+
 ## 2026-12-01 학습 정리 2,400자 선별·목표 보조 즉시 Fallback 배포 후속 (`fix/ai-summary-trim-and-question-fallback`)
 
 - 본 브랜치(`fix/ai-summary-trim-and-question-fallback`)를 `dev`에 병합해 EC2 AI 서비스에 반영한다. Backend·Frontend 계약 변경은 없다.

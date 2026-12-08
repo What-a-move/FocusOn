@@ -108,7 +108,8 @@ def test_learning_summary_trims_long_observations_to_2400_and_succeeds():
     sent_items = json.loads(sent_raw)["reviewEvidence"]
     assert 2 <= len(sent_items) < 20
     assert body["acceptedCount"] == len(sent_items)
-    assert f"관련 근거 {len(sent_items)}개" in body["summary"]["overview"]
+    assert "개념01" in body["summary"]["overview"]
+    assert "살펴봤어요" in body["summary"]["overview"]
 
 
 def test_learning_summary_trims_long_concepts_and_deduplicates():

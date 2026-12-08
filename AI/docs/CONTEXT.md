@@ -1,5 +1,11 @@
 # AI 작업 컨텍스트
 
+## 2026-12-08 학습 정리 핵심 개념 요약·다음 할 일 개선 (#551, `fix/551-ai-learning-summary-copy`)
+
+- **단일 호출 자연어 요약 및 다음 할 일 생성 (`AI/src/learning_summary_demo.py`, `AI/src/learning_summary_openai.py`, `AI/src/utils/bilingual_terms.py`)**: `learning-summary-mvp-v6`에서 Claude 단일 호출(`SummaryDraft`/`RepairDraft`)로 `keyConcepts`와 함께 `overview`·`nextStartPrompt`를 생성하고, 누락·검증 실패 시 자연스러운 한국어 해요체(조사 받침 반영) 및 영어 목표용 결정적 문장으로 폴백한다. 최소 유효 근거 2건(`INSUFFICIENT_DATA`), 전체 1,200자 제한(렌더·Backend OutputGuard 양쪽 확인)은 유지하며, 한·영 혼합 근거 개념명 검증과 원문 복사 방지(패러프레이즈) 프롬프트를 보강했다.
+- **세부 개념(`coreTopics`) 우선 추출 및 복합 목표 분리 (`AI/src/models/screen_activity/goal_match.py`)**: `_concept_candidate_tiers`에서 `core_topics` → 복합 접속사 절 → `main_topic`·전체 목표 순서로 매칭해 다중 페이지 세션에서 서로 다른 하위 개념이 `main_topic` 하나로 합쳐지는 `INSUFFICIENT_DATA` 문제를 해소했다.
+- 계획: [learning-summary-concise-next-step.md](plans/learning-summary-concise-next-step.md). 상세 결정: [DECISION_RECORD.md](DECISION_RECORD.md).
+
 ## 2026-12-08 JEV 검증 통과 사용자 목표 원문 보존 및 한·영 목표 보완 (#547, `fix/547-ai-jev-verified-goal`)
 
 - **원문 보존 및 프로필 실패 Fallback (`AI/src/prompts/goal_prompt.py`, `AI/src/models/llm_client.py`, `AI/src/workflow/goal_assistance.py`)**: 직접 입력·수정 입력·후보 선택으로 JEV `CLEAR`를 통과한 목표는 `interpretedGoal`을 입력 원문 그대로 고정하고, Claude 프로필 생성 실패 시에도 `DIRECT_INPUT` 최소 프로필 초안으로 `CLEAR` 응답을 유지한다.

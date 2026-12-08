@@ -349,7 +349,7 @@ def test_confirmed_korean_and_english_goals_match_relevant_study_screens():
         )
     )
     assert res_math == ("g-math", "MATCHED")
-    assert review_concept(FakeClassifier({}), content_math, payload_math, goal_ko) == "이차함수 그래프"
+    assert review_concept(FakeClassifier({}), content_math, payload_math, goal_ko) == "꼭짓점 좌표"
 
 
 @pytest.mark.asyncio
