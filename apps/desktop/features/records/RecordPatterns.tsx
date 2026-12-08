@@ -1,134 +1,178 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type CSSProperties } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
 import type { PatternRange, PatternReport } from '../../electron/shared/report-patterns.cjs'
 import { dashboardApi, type ApiResult } from '../../shared/api/dashboard-api'
+import { sessionApi } from '../../shared/api/session-api'
+import { coreFocusSettings, settingsApi } from '../../shared/api/settings-api'
 import { LoadError } from '../../shared/ui/SettingsShell'
 import './record-patterns.css'
 
 const RANGES = [7, 30] as const
 const WEEKDAYS = ['월', '화', '수', '목', '금', '토', '일']
-// 파서가 서버 7개 시간대를 합친 4칸(report-patterns.cts `BAND_OF_SLOT`)
-const SLOTS = [['새벽', '0–6시'], ['오전', '6–12시'], ['오후', '12–18시'], ['저녁', '18–24시']]
-const tone = (rate: number) => rate < 60 ? 1 : rate < 75 ? 2 : rate < 85 ? 3 : 4
+const SLOTS = [['새벽', '0–6시'], ['아침', '6–9시'], ['오전', '9–12시'], ['점심', '12–15시'], ['오후', '15–18시'], ['저녁', '18–21시'], ['밤', '21–24시']]
 const minutes = (ms: number) => Math.round(ms / 60_000)
 
 export function RecordPatterns({ range, onRange }: { range: PatternRange; onRange: (range: PatternRange) => void }) {
-  return <div className="fo-patterns">
-    <div className="fo-pattern-range" role="group" aria-label="패턴 기간">
-      {RANGES.map((days) => <button type="button" key={days} aria-pressed={range === days} onClick={() => onRange(days)}>최근 {days}일</button>)}
-    </div>
-    <PatternContent key={range} range={range} onRange={onRange} />
-  </div>
-}
-
-function PatternContent({ range, onRange }: { range: PatternRange; onRange: (range: PatternRange) => void }) {
-  const [result, setResult] = useState<ApiResult<PatternReport> | null>(null)
+  const [response, setResponse] = useState<{ range: PatternRange; result: ApiResult<PatternReport> } | null>(null)
   const [attempt, setAttempt] = useState(0)
+  const [saving, setSaving] = useState(false)
+  const [saveFailed, setSaveFailed] = useState(false)
+  const result = response?.range === range ? response.result : null
+  const data = result?.success ? result.data : null
+  const best = data?.slots.reduce<PatternReport['slots'][number] | undefined>(
+    (top, slot) => !top || slot.rate > top.rate ? slot : top, undefined)
 
   useEffect(() => {
-    let cancelled = false
-    void dashboardApi.getPatterns(range).then((next) => { if (!cancelled) setResult(next) })
-    return () => { cancelled = true }
+    let active = true
+    queueMicrotask(() => {
+      if (!active) return
+      void dashboardApi.getPatterns(range).then((next) => {
+        if (active) setResponse({ range, result: next })
+      })
+    })
+    return () => { active = false }
   }, [range, attempt])
 
-  if (!result) return <div className="fo-pattern-message" role="status">패턴을 불러오는 중이에요.</div>
-  if (!result.success) {
-    if (result.error.code === 'NOT_FOUND') return <div className="fo-pattern-message" role="status">이 환경에서는 아직 패턴을 볼 수 없어요.</div>
-    return <LoadError code={result.error.code} what="패턴을" onRetry={() => { setResult(null); setAttempt((value) => value + 1) }} />
+  async function saveReminder(enabled: boolean) {
+    if (!data?.reminder || saving) return
+    setSaving(true)
+    setSaveFailed(false)
+    // 설정 읽기가 실패하면 기본값으로 저장하지 않는다.
+    const current = await sessionApi.getFocusSettings()
+    if (current.success) {
+      const saved = await settingsApi.saveFocusSettings({ ...coreFocusSettings(current.data), preDistractionReminderEnabled: enabled })
+      if (saved.success) {
+        const confirmed = saved.data.preDistractionReminderEnabled ?? enabled
+        const refreshed = await dashboardApi.getPatterns(range)
+        const reminder = refreshed.success ? refreshed.data.reminder : null
+        setResponse({ range, result: { success: true, data: {
+          ...data,
+          reminder: { enabled: confirmed, nextAtActiveMs: confirmed ? reminder?.nextAtActiveMs ?? null : null },
+        } } })
+        setSaving(false)
+        return
+      }
+    }
+    setSaving(false)
+    setSaveFailed(true)
   }
-  const data = result.data
-  if (data.sessionCount < 3) return <div className="fo-pattern-message">
-    <Image src="/design/poki-floating-sleepy-v7.png" alt="" width={112} height={112} />
-    <h2>{range === 7 && data.sessionCount === 0 ? '최근 7일 동안 집중한 기록이 없어요' : '몇 번 더 집중하면 알려 드릴게요'}</h2>
-    <p>이 기간에 집중 {data.sessionCount}번 · 3번부터 패턴이 보여요</p>
-    {range === 7
-      ? <button className="fo-small-btn" type="button" onClick={() => onRange(30)}>최근 30일 보기</button>
-      : <Link className="fo-button fo-button-primary" href="/todo/">집중 시작하기</Link>}
-  </div>
 
-  return <>
-    <PatternHeatmap slots={data.slots} />
-    <div className={data.goalTypes.length ? 'fo-pattern-columns' : 'fo-pattern-columns fo-pattern-columns-single'}>
-      {data.goalTypes.length > 0 && <section aria-labelledby="pattern-goals-heading">
-        <h2 id="pattern-goals-heading">할 일 종류별 집중률</h2>
-        <ul className="fo-pattern-goals">
-          {data.goalTypes.slice(0, 5).map(({ label, rate, judgedMs }) => <li key={label}>
-            <div><strong>{label}</strong><small>분석 {minutes(judgedMs)}분</small><b>{rate}%</b></div>
-            <span className="fo-topic-track" aria-hidden="true"><i style={{ width: `${rate}%` }} /></span>
-          </li>)}
-        </ul>
-        {data.goalTypes.length > 5 && <p>그 밖 {data.goalTypes.length - 5}개</p>}
-      </section>}
-      <FirstOffTask data={data} />
+  function select(days: PatternRange) {
+    if (days === range) return
+    setResponse(null)
+    setSaveFailed(false)
+    onRange(days)
+  }
+
+  return <div className="fo-patterns">
+    <div className="fo-pattern-top">
+      {data && data.sessionCount >= 3 && <div className="fo-pattern-hero">
+        <Image src="/design/poki-writing.png" alt="" width={112} height={112} />
+        <div>
+          {best && <p className="fo-pattern-bubble">{WEEKDAYS[best.weekday - 1]}요일 {SLOTS[best.slot][0]}에 제일 잘 집중해!</p>}
+          <p className="fo-pattern-meta">최근 {range}일 · {data.sessionCount}번 집중</p>
+        </div>
+      </div>}
+      <div className="fo-pattern-range" role="group" aria-label="패턴 기간">
+        {RANGES.map((days) => <button type="button" key={days} aria-pressed={range === days} disabled={saving}
+          onClick={() => select(days)}>{days}일</button>)}
+      </div>
     </div>
-  </>
+    {!result ? <div className="fo-pattern-skeleton" role="status" aria-label="패턴을 불러오고 있어요"><i /><i /><i /></div>
+      : !result.success ? result.error.code === 'NOT_FOUND'
+        ? <div className="fo-pattern-message" role="status">이 환경에서는 아직 패턴을 볼 수 없어요.</div>
+        : <LoadError code={result.error.code} what="패턴을" onRetry={() => { setResponse(null); setAttempt((value) => value + 1) }} />
+      : result.data.sessionCount < 3 ? <div className="fo-pattern-message">
+        <Image src="/design/poki-floating-sleepy-v7.png" alt="" width={160} height={160} />
+        <h2>{result.data.sessionCount === 0 ? `최근 ${range}일 동안 집중한 기록이 없어요` : '몇 번 더 집중하면 알려 드릴게요'}</h2>
+        <p>이 기간에 집중 {result.data.sessionCount}번 · 3번부터 패턴이 보여요</p>
+        {range === 7
+          ? <button className="fo-text-button" type="button" onClick={() => select(30)}>최근 30일 보기</button>
+          : <Link className="fo-button fo-button-primary" href="/todo/">집중 시작하기</Link>}
+      </div> : <>
+        <div className="fo-pattern-columns" data-single={!result.data.goalTypes.length}>
+          <PatternHeatmap slots={result.data.slots} best={best} />
+          {result.data.goalTypes.length > 0 && <section className="fo-pattern-card" aria-labelledby="pattern-goals">
+            <h2 id="pattern-goals">무엇이 잘될까</h2>
+            <ul className="fo-pattern-goals" aria-label="할 일 종류별 집중률">
+              {result.data.goalTypes.slice(0, 5).map(({ label, rate }) => <li key={label}>
+                <span title={label}>{label}</span><b>{rate}%</b>
+                <span className="fo-pattern-track" aria-hidden="true"><i style={{ width: `${rate}%` }} /></span>
+              </li>)}
+            </ul>
+          </section>}
+        </div>
+        <FirstOffTask data={result.data} saving={saving} saveFailed={saveFailed} onReminder={saveReminder} />
+      </>}
+  </div>
 }
 
-function PatternHeatmap({ slots }: { slots: PatternReport['slots'] }) {
-  const cells = new Map(slots.map(({ weekday, slot, rate }) => [`${weekday}/${slot}`, rate]))
-  const ranked = [...slots].sort((a, b) => b.rate - a.rate || a.weekday - b.weekday || a.slot - b.slot)
-  const best = ranked[0]
-  const lowest = ranked.at(-1)
-  const insights = best ? [{ label: '가장 잘 집중하는 때', item: best }] : []
-  if (lowest && best && lowest.rate < best.rate) insights.push({ label: '가장 많이 흐트러지는 때', item: lowest })
+function PatternHeatmap({ slots, best }: { slots: PatternReport['slots']; best: PatternReport['slots'][number] | undefined }) {
+  const cells = new Map(slots.map((cell) => [`${cell.weekday}/${cell.slot}`, cell]))
 
-  return <section aria-labelledby="pattern-heat-heading">
-    <h2 id="pattern-heat-heading">요일·시간대별 집중률</h2>
-    {insights.length > 0 && <ul className="fo-pattern-insights">
-      {insights.map(({ label, item }) => <li key={label}>
-        <b className="fo-pattern-cell" data-tone={tone(item.rate)}>{item.rate}%</b>
-        <div><span>{label}</span><strong>{WEEKDAYS[item.weekday - 1]}요일 {SLOTS[item.slot][0]}</strong></div>
-      </li>)}
-    </ul>}
-    <div className="fo-pattern-heat-scroll" role="region" aria-labelledby="pattern-heat-heading" tabIndex={0}>
-      <table className="fo-pattern-heat">
-        <thead><tr><th scope="col">요일</th>{SLOTS.map(([name, time]) => <th key={name} scope="col">{name}<small>{time}</small></th>)}</tr></thead>
-        <tbody>{WEEKDAYS.map((day, row) => <tr key={day}>
-          <th scope="row" aria-label={`${day}요일`}>{day}</th>
-          {SLOTS.map(([name], slot) => {
-            const rate = cells.get(`${row + 1}/${slot}`)
-            return <td key={name}><span className="fo-pattern-cell" data-tone={rate === undefined ? undefined : tone(rate)}>
-              {rate === undefined ? <><span aria-hidden="true">–</span><span className="fo-pattern-sr">기록 부족</span></> : `${rate}%`}
-            </span></td>
-          })}
-        </tr>)}</tbody>
-      </table>
-    </div>
-    <p className="fo-pattern-caption">– 분석 30분 미만</p>
+  return <section className="fo-pattern-card" aria-labelledby="pattern-heat">
+    <h2 id="pattern-heat">언제 잘될까</h2>
+    <table className="fo-pattern-heat" aria-label="요일과 시간대별 집중률">
+      <thead><tr><td />{SLOTS.map(([name, time]) => <th key={name} scope="col" title={time}>{name}</th>)}</tr></thead>
+      <tbody>{WEEKDAYS.map((day, row) => <tr key={day}>
+        <th scope="row" aria-label={`${day}요일`}>{day}</th>
+        {SLOTS.map(([name], slot) => {
+          const cell = cells.get(`${row + 1}/${slot}`)
+          const label = `${day}요일 ${name} · ${cell ? `집중 ${cell.rate}%` : '기록 없음'}`
+          const strength = cell ? 8 + 88 * Math.min(1, Math.max(0, (cell.rate - 40) / 55)) : 0
+          return <td key={name}><span className="fo-pattern-cell" role="img" tabIndex={0} aria-label={label}
+            data-best={Boolean(cell && cell === best)} data-empty={!cell} style={{ '--strength': `${strength}%` } as CSSProperties}>
+            <span aria-hidden="true">{label}</span>
+          </span></td>
+        })}
+      </tr>)}</tbody>
+    </table>
+    <div className="fo-pattern-scale"><span>흐트러짐</span><i /><i /><i /><i /><span>잘 집중함</span><i className="fo-pattern-none" /><span>기록 없음</span></div>
   </section>
 }
 
-function FirstOffTask({ data }: { data: PatternReport }) {
-  const { firstOffTaskMs: samples, firstOffTaskMedianMs: median, previousFirstOffTaskMedianMs: previous, reminder } = data
+function FirstOffTask({ data, saving, saveFailed, onReminder }: {
+  data: PatternReport; saving: boolean; saveFailed: boolean; onReminder: (enabled: boolean) => Promise<void>
+}) {
+  const { firstOffTaskMs, firstOffTaskMedianMs: median, previousFirstOffTaskMedianMs: previous, reminder } = data
   const difference = median === null || previous === null ? null : minutes(median) - minutes(previous)
-  const max = Math.max(35 * 60_000, ...samples.map((sample) => sample ?? 0))
-  // 아주 짧은 값도 4%는 보이게 한다. 중간값 선은 막대 끝에 닿게 같은 식을 쓰고, 바닥에 가까우면(8% 이하) 바닥선에 붙여 막대 아래끝과 맞춘다.
-  const height = (ms: number) => Math.max((ms / max) * 100, 4)
-  const lineBottom = median !== null && (median / max) * 100 > 8 ? `calc(${height(median)}% - 1px)` : '0px'
-  const chartLabel = samples.map((sample) => sample === null ? '이탈 없음' : `${minutes(sample)}분`).join(', ')
+  const counts = new Map<number, number>()
+  for (const sample of firstOffTaskMs) {
+    if (sample === null) continue
+    const minute = minutes(sample)
+    counts.set(minute, (counts.get(minute) ?? 0) + 1)
+  }
+  const alertMinute = reminder?.enabled && reminder.nextAtActiveMs !== null ? minutes(reminder.nextAtActiveMs) : null
+  const end = Math.max(40, Math.ceil(Math.max(alertMinute ?? 0, ...counts.keys()) / 20) * 20)
+  const peak = Math.max(1, ...counts.values())
+  const bins = [...counts].sort(([a], [b]) => a - b)
+  const chartLabel = `첫 이탈 시점. ${bins.map(([minute, count]) => `${minute}분째 ${count}번`).join(', ')}`
 
-  return <section aria-labelledby="pattern-first-heading">
-    <h2 id="pattern-first-heading">처음 흐트러지는 시점</h2>
-    {median === null ? <p>아직 첫 이탈 시점을 계산할 기록이 없어요.</p> : <>
-      <div className="fo-pattern-first">
-        <strong>{minutes(median)}<small>분째</small></strong>
-        {difference !== null && <span>{difference === 0 ? '이전 기간과 같아요'
-          : `이전 기간보다 ${Math.abs(difference)}분 ${difference > 0 ? '늦어졌어요' : '빨라졌어요'}`}</span>}
+  return <section className="fo-pattern-card fo-pattern-first" aria-labelledby="pattern-first">
+    <div className="fo-pattern-first-top">
+      <div>
+        <h2 id="pattern-first">집중 시작 후 처음 딴짓한 때</h2>
+        {median === null ? <p>아직 첫 이탈 시점을 계산할 기록이 없어요.</p> : <p>보통 <b>{minutes(median)}분째</b>
+          {difference !== null && (difference === 0 ? ' · 이전 기간과 같아요'
+            : ` · 이전 기간보다 ${Math.abs(difference)}분 ${difference > 0 ? '늦어졌어요' : '빨라졌어요'}`)}</p>}
       </div>
-      <div className="fo-pattern-first-chart" role="img" aria-label={`오래된 순서부터 첫 이탈까지 ${chartLabel}, 중간값 ${minutes(median)}분`}>
-        {samples.map((sample, index) => <span key={index} data-held={sample === null}
-          style={{ height: `${height(sample ?? max)}%` }} />)}
-        <i style={{ bottom: lineBottom }} />
+      {reminder && <div className="fo-pattern-reminder">
+        <label><input type="checkbox" role="switch" checked={reminder.enabled} disabled={saving}
+          onChange={(event) => { void onReminder(event.currentTarget.checked) }} />그 전에 미리 알림</label>
+        {saveFailed && <small role="alert">설정을 저장하지 못했어요.</small>}
+      </div>}
+    </div>
+    {bins.length > 0 && <>
+      <div className="fo-pattern-chart" role="img" aria-label={chartLabel}>
+        {bins.map(([minute, count]) => <i key={minute} data-peak={count === peak} title={`${minute}분째 · ${count}번`}
+          style={{ left: `${minute / end * 100}%`, height: `${count / peak * 100}%`, width: `${Math.min(2, 85 / end)}%` }} />)}
+        {alertMinute !== null && <span className="fo-pattern-marker" style={{ left: `${alertMinute / end * 100}%` }} title={`${alertMinute}분째에 포키가 미리 알려줘`} />}
       </div>
-      <p className="fo-pattern-caption">최근 {samples.length}번 · 테두리만 있는 막대는 이탈 없음 · 점선은 중간값</p>
+      <div className="fo-pattern-axis" aria-hidden="true"><span>시작</span><span>{end / 4}분</span><span>{end / 2}분</span><span>{end * .75}분</span><span>{end}분째</span></div>
+      {alertMinute !== null && <p className="fo-pattern-alert-time">다음 집중 {alertMinute}분째 알림</p>}
     </>}
-    {reminder && <div className="fo-pattern-reminder">
-      <span>{!reminder.enabled ? '미리 알림 꺼짐' : reminder.nextAtActiveMs === null ? '미리 알림 켜짐'
-        : <>미리 알림 · 다음 집중 <b>{minutes(reminder.nextAtActiveMs)}분째</b></>}</span>
-      <Link href="/settings/#focus">설정</Link>
-    </div>}
   </section>
 }

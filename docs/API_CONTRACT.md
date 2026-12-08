@@ -79,7 +79,6 @@ Heartbeat에는 `Authorization`, `X-Device-Id`, `X-Trace-Id`만 사용한다. `I
 
 ```text
 POST   /api/v1/auth/google/exchange
-POST   /api/v1/auth/demo/exchange
 POST   /api/v1/auth/refresh
 POST   /api/v1/auth/logout
 GET    /api/v1/auth/me
@@ -93,12 +92,6 @@ DELETE /api/v1/extension-pairings/{extensionDeviceId}
 `POST /api/v1/pairing-codes`(Desktop) 201 응답은 `{ pairingCodeId, codeDisplay, expiresAt, maxAttempts, expiresInSeconds }`다. `expiresInSeconds`(#437)는 서버 시각 기준 남은 초(발급 시 300)다. Desktop은 Mac 시계와 서버 시계가 달라도 **요청을 보낸 시점의 단조 시계(monotonic) + expiresInSeconds**로 만료를 계산한다. 응답 지연만큼 서버보다 먼저 만료로 보이므로 만료된 코드를 유효로 표시하지 않는다. `expiresAt`은 유지한다.
 
 `POST /api/v1/auth/google/exchange` 요청에는 `authorizationCode`, `codeVerifier`, `state`, `redirectUri`, `device`를 포함한다. `redirectUri`는 Desktop Main이 Google 인증 요청에 사용한 `http://127.0.0.1:<임시 포트>` 주소 그대로다. Main이 callback의 `state` 일치를 먼저 확인한다. Backend는 `redirectUri`의 scheme·host·port·경로를 엄격히 검증한 뒤 서버 설정의 Desktop Google Client ID, code, verifier, 동일한 `redirectUri`로 Google token endpoint에 요청하고 Google ID token을 검증한다. Backend가 사전에 `state`를 저장하지 않았다면 요청에 포함된 값만으로 일치 여부를 검증했다고 간주하지 않는다. [Notion API 정본](https://app.notion.com/p/00f3391cae454614bf51bffbe995f0dc)
-
-### 행사 시연 로그인 (2026-12-01, #508)
-
-- `POST /auth/demo/exchange`(Bearer 없음)의 요청은 `{ ticket, device: { installationId, deviceName, platform: "MACOS" } }`다. 성공은 201이며 응답은 Google 교환과 같다(`accessToken`, `refreshToken`, `accessTokenExpiresAt`, `user`, `device`, `onboardingStatus`). 이후 갱신·로그아웃·페어링은 기존 API를 그대로 쓴다.
-- `ticket`은 서버 운영자가 행사 계정에 발급한 32~128자(`A-Z a-z 0-9 _ -`) 값이고 **한 번만** 쓸 수 있으며 만료가 있다. 틀림·만료·사용됨·삭제 계정·서버에서 꺼짐은 모두 401 `AUTH_RELOGIN_REQUIRED`다. 형식 오류는 400, IP당 10분 20회를 넘으면 429다. 기기 한도 초과(409)처럼 발급에 실패하면 티켓은 남는다. 응답을 받지 못했으면 새 티켓을 쓴다.
-- 서버 설정 `FOCUSON_DEMO_LOGIN_ENABLED`(기본 `false`)가 켜진 동안에만 동작한다. 동의·온보딩은 계정에 미리 넣지 않으므로 부스에서 기존 흐름으로 진행한다. 티켓은 파일·로그에 남기지 않고 행사 뒤 기능을 끈다.
 
 ### 기기 해제 (2026-11-18, #274)
 
@@ -427,8 +420,8 @@ GET /api/v1/learning-summaries?cursor=&limit=
 - `ENDED`와 `ABANDONED`는 최종 상태다.
 - 한 사용자에게 `RUNNING`, `PAUSED`, `AUTO_PAUSED`, `AWAITING_END_CONFIRMATION`, `ENDING` 중인 활성 세션은 하나만 허용한다.
 - 시간은 `targetDurationMs`와 `accumulatedActiveMs`를 기준으로 계산한다.
-- MVP 세션 생성의 `targetDurationMs`는 필수 정수이며 `300000~18000000ms`(5~300분), `60000ms`(1분) 단위다. null·누락·범위 밖·분 단위가 아닌 값은 거절한다. 이전 무기한 세션 계약은 현재 MVP에 적용하지 않는다.
-- MVP 대시보드의 첫 세션 설정은 `30분`, `1시간`, `2시간`, `직접 입력(5~300분)`이다.
+- MVP 세션 생성의 `targetDurationMs`는 필수 정수이며 `300000~43200000ms`(5~720분), `60000ms`(1분) 단위다. null·누락·범위 밖·분 단위가 아닌 값은 거절한다. 이전 무기한 세션 계약은 현재 MVP에 적용하지 않는다.
+- MVP 대시보드의 첫 세션 설정은 `30분`, `1시간`, `2시간`, `직접 입력(5~720분)`이다.
 - Heartbeat는 10초 간격으로 보낸다. 과거 `clientObservedAt`은 무시하고, 감소한 `accumulatedActiveMs`는 거절한다.
 - 현재 RUNNING 구간의 첫 유효 heartbeat를 받기 전에는 `lastResumedAt`을 무신호 시간 계산 기준으로 사용한다. 최초 시작에서는 `lastResumedAt = startedAt`이다.
 - 생존 기준은 현재 `RUNNING` 구간의 `lastResumedAt`과 마지막 유효 `lastHeartbeatAt` 중 최신 시각이다. 이전 실행 구간의 heartbeat 때문에 재개 직후 시간 초과로 판정하지 않는다.
@@ -528,7 +521,6 @@ GET /api/v1/learning-summaries?cursor=&limit=
 | 대상 | 기준 | 제한 |
 | --- | --- | --- |
 | Google 로그인 교환 | IP + installationId | 10분당 5회 |
-| 시연 티켓 교환 | IP | 10분당 20회 |
 | Refresh Token 갱신 | IP 보호 + 유효 token의 userId/deviceId | IP 10분당 300회 + 갱신 전용 분당 60회 |
 | 연결 코드 발급 | userId + Desktop deviceId | 10분당 3회 |
 | 연결 코드 입력 | IP + Extension installationId | 10분당 10회 |

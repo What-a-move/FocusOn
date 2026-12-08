@@ -5,6 +5,8 @@ export const GOAL_CHANNELS = {
   clarify: 'goal:clarify',
   create: 'goal:create',
   listOpen: 'goal:listOpen',
+  listDone: 'goal:listDone',
+  reopen: 'goal:reopen',
   remove: 'goal:remove',
   complete: 'goal:complete',
   updateProfile: 'goal:updateProfile',
@@ -43,6 +45,10 @@ export type GoalsApi = {
   clarify(input: ClarifyInput): Promise<IpcResult<ClarifyResult>>
   create(input: CreateGoalInput): Promise<IpcResult<CreatedGoal>>
   listOpen(cursor?: string): Promise<IpcResult<OpenGoalList>>
+  /** 끝낸 할 일 목록(todoStatus=DONE). 형식은 열린 목록과 같다. */
+  listDone(cursor?: string): Promise<IpcResult<OpenGoalList>>
+  /** 끝낸 할 일을 다시 열린 할 일로 바꾼다. */
+  reopen(goalId: string): Promise<IpcResult<Record<string, never>>>
   remove(goalId: string): Promise<IpcResult<Record<string, never>>>
   complete(goalId: string): Promise<IpcResult<Record<string, never>>>
   /** 범위를 통째로 바꾼다. 응답은 저장된 할 일(범위 포함)이다. */

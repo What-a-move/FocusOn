@@ -1,10 +1,25 @@
 # AI 결정 기록
 
-## 2026-12-06 목표 구체화 출력 언어와 제품 제목 길이 (#526)
+## 2026-12-08 #526 영어 목표 문구 검증 기준
 
-- 마지막 한글/라틴 문자로 목표 구체화 출력 언어를 결정한다. 후속 답변 언어는 판정에 쓰지 않으며, 명시적으로 목표를 고친 경우 최종 입력을 기준으로 한다. 기술 이름과 코드 식별자를 보존하고 한국어 안내 문장은 해요체를 유지한다.
-- 공백을 빼고 2자 이상인 목표 제목만 허용한다. Backend 검증과 일치하도록 양 끝 공백 정리 후 내부 공백 포함 최대 40자로 검증한다. 의미 보존을 위해 넘치는 제목을 임의로 자르지 않고 기존 생성 검증과 재시도 경로에 맡긴다.
-- 목표 언어는 목표 보조에 적용한다. 학습 정리 언어는 별도 제품 정책으로 [후속 항목](NEXT_TASK.md)에 남긴다.
+- 영어 자연어·주제에는 라틴 문자가 필요하며 다른 문자 체계가 혼재하면 기존 생성 검증과 한 차례 교정 경로를 사용한다. 질문 미리보기에도 동일한 문자 기준을 적용한다.
+- #547의 언어 선택과 JEV 확정 원문 보존을 적용한다. OpenAI 비교 테스트도 원본 요청을 운영 검증기에 전달한다.
+
+## 2026-12-08 학습 정리 핵심 개념 요약(overview) 및 다음 할 일(nextStartPrompt) 개선 (#551, `fix/551-ai-learning-summary-copy`)
+
+- **단일 호출 생성 + 근거 기반 폴백 (`learning-summary-mvp-v6`, `learning_summary_demo.py`, `learning_summary_openai.py`)**: 기존 고정 문구(`"관련 근거 N개를 확인했습니다..."`, `"다음에는 X에서 확인한 내용을 이어서 살펴보세요."`)를 대체하기 위해, 기존 `SummaryDraft`·`RepairDraft` 단일 Claude 호출에서 `keyConcepts`와 함께 `overview`·`nextStartPrompt`를 생성한다. 두 문장은 모두 민감정보·원문 복사·성취/완료 단정·질문·코드·하십시오체(`~습니다`)·메타 문구·근거 밖 숫자/식별자·언어 불일치·개념 용어 미포함 여부를 검사한다.
+- **부분 폴백 예산 보존**: `keyConcepts`가 유효한 상태에서 `overview` 또는 `nextStartPrompt`가 생략되거나 검증에 실패하면 추가 모델 호출(Repair) 없이 해당 문장만 자연스러운 한국어 해요체(예: `"이차함수 그래프의 꼭짓점과 대칭축을 살펴봤어요."`, `"다음에는 대칭축 관련 문제부터 이어가세요."`) 또는 영어 목표용 영어 문장으로 대체해 16초/1,200자 예산을 유지한다.
+- **최소 근거 개수 기준(`MIN_EVIDENCE = 2`) 유지**: 서로 다른 유효 `RELATED` 근거가 0~1건이거나 기록 동의가 없으면 모델을 호출하지 않고 `INSUFFICIENT_DATA`를 유지한다.
+- **세부 개념(`coreTopics`) 우선 추출 및 복합 목표 절 분리 (`AI/src/models/screen_activity/goal_match.py`)**: 다중 목표·페이지 통합 테스트에서 `_concept_candidates`가 글자 수 내림차순으로 정렬돼 각 페이지의 `coreTopics`(예: `"대동법"`, `"균역법"`, `"우선순위 큐"`, `"최단 경로"`) 대신 더 긴 `mainTopic` 하나로 합쳐져 `INSUFFICIENT_DATA`가 되는 문제를 확인했다. `_concept_candidate_tiers`에서 `core_topics` → 접속사(`과`/`와`/`및`/`,`) 분리 절 → `main_topic`·전체 목표 문구 계층 순서로 매칭하도록 변경해 페이지별 하위 개념 보존과 프로필 미포함 복합 목표(`"데드락 조건과 은행원 알고리즘"`) 대응을 확보했다.
+- **한·영 혼합 문서 개념명 근거 검증 및 패러프레이즈 지시 (`AI/src/utils/bilingual_terms.py`, `AI/src/learning_summary_openai.py`)**: 영문 공식 문서를 한국어 목표로 학습할 때 모델이 반환하는 한국어 개념명(예: `"의존성 배열"`, `"클린업 함수 반환"`)이 인용된 영문 근거와 경량 별칭 매칭으로 모두 대응되면 `UNGROUNDED_NAME` 오거절을 방지하고, 미근거·혼합 환각 개념명은 계속 거부한다. 아울러 프롬프트에 12자 이상 원문 문장 직접 복사 금지(패러프레이즈)와 인용 ID 범위 준수 지시를 보강했다.
+
+## 2026-12-08 JEV 검증 통과 목표 원문 보존·프로필 실패 내성 및 영어/혼합 목표 지원 (#547, `fix/547-ai-jev-verified-goal`)
+
+- **직접·수정·선택 목표의 JEV `CLEAR` 원문 고정 (`goal_prompt.py`, `llm_client.py`, `goal_assistance.py`)**: 1차 JEV 판단(`CLEAR`) 또는 추천 후보 선택(`selectedGoalText`)으로 확정된 목표는 추가 Q&A 답변 합성(`clarificationAnswers` 존재 + `selectedGoalText=None`)이 아닌 한 `interpretedGoal`과 `goalProfileDraft.interpretedGoal`을 사용자 입력 원문 `(selectedGoalText or originalText).strip()` 그대로 고정한다. 기존에는 Claude가 `CLEAR` 문장을 임의로 다시 쓰거나 40자를 넘겨 Desktop·Backend의 40자·일치 검증과 충돌해 `MANUAL_CONFIRMED`로 빠지는 문제가 있었다.
+- **JEV `CLEAR` 이후 Claude 프로필 생성 실패 시 결정적 Fallback (`goal_assistance._fallback_profile`)**: 이미 JEV에서 `CLEAR`가 확정된 상태에서 `ClaudeGoalGenerationClient.generate_profile()`이 `ModelUnavailableError`·`ModelConfigurationError`·`InvalidModelResponseError`·`ValidationError`로 실패하더라도 `/internal/v1/goals/clarify`가 HTTP 502/503을 내지 않고, 확정 목표 문장 기반의 최소 `GoalProfileDraft`(`mainTopic=확정 문장`, `purpose=OTHER`, `coreTopics=[확정 문장]`, `profileSource=DIRECT_INPUT`)로 `CLEAR` 응답을 보장한다.
+- **한·영 혼합 목표 언어 판정 보완 (`goal_prompt.goal_language`, PR #527 통합)**: 문장 끝 문자가 아닌 활성 목표 내 **한글 포함 여부**로 언어를 판별해 `"스프링 시큐리티 JWT"`, `"리액트 useEffect"`, `"자료구조 B-Tree"`처럼 영문 기술명으로 끝나는 한국어 목표가 `English`로 오분류되지 않게 했다. 한국어 프로필의 `mainTopic`·`coreTopics`·`supportingTopics`에는 1~4단어 ASCII 기술 명칭을 허용하고 긴 설명 문장은 한국어를 유지하도록 검증한다.
+- **JEV `has_unclear_term` 일반 영단어 기준 보강 (`goal_assessment_contract.py`)**: `math`, `code`, `tree`, `heap`, `sort`, `graph`, `study` 등 일반 2~4자 영어 단어가 미인식 약어(`ds`, `dp`, `fe`)로 오분류되지 않도록 `false` 기준에 일반 영단어를 명시했다.
+- **JEV `CLEAR` 서열 신뢰도 경계 보정 (`config.py`, `goal_analyzer.py`)**: 30건 Live JEV 검증에서 `#9 PostgreSQL B-Tree 인덱스 실행계획 실습`이 `usable=0.96`, `specificity_level=2.43(>=2.00)`인데도 2점·3점 확률 분산으로 단일 구간 `specificity_confidence=0.44`가 나와 `0.45` 기준에서 `NEEDS_QUESTION`으로 강등되는 현상을 확인했다. `is_usable_goal >= 0.85` 및 `specificity_level >= 2.00`을 만족하는 명확한 목표에만 `clear_ordinal_confidence_min=0.40`을 적용하고, 그 외(모호하거나 사용성 낮은 목표)에는 `0.45`를 유지한다.
 
 ## 2026-12-01 학습 정리 2,400자 초과 안전 선별 및 목표 보조 FastAPI 즉시 Fallback
 
@@ -1454,3 +1469,83 @@ OCR 전달은 개인정보 검사를 통과한 `text`와 `ocr` 메타데이터�
 2. `goal_match_async`에서 로컬 E5 코사인 유사도·`STUDY` 분류와 TypeSafe JEV(`제목 + 본문 최대 2,000자 + 세션 전체 할 일 목록 + is_different_study_topic`)를 병렬 실행한다.
 3. 결합은 **가중합(`w_jev=0.65`) + JEV 비토(`jev_veto_threshold=0.35`)** 방식을 사용한다.
 4. JEV 정상 타임아웃은 3.0초로 두고 타임아웃·일시 오류 시 1회 재실행하며, 재실행까지 실패하면 오매칭 방지를 위해 `NOT_ENOUGH`로 fallback한다.
+
+## 결정 SA-002 - 화면 활동 분류기 `multilingual-e5-base` + `combined_v10`(41,571건) 업그레이드 (#548)
+
+- 결정일: 2026-12-08
+- 담당 영역: AI
+- 상태: 확정 (`chore/548-ai-e5-base-v10-classifier`)
+- 관련 Issue: [#548](https://github.com/What-a-move/FocusOn/issues/548)
+
+### 결정 내용
+
+1. 1단계 화면 활동 분류기 인코더를 `intfloat/multilingual-e5-small`(384차원)에서 `intfloat/multilingual-e5-base`(768차원, pinned revision `d128750597153bb5987e10b1c3493a34e5a4502a`)로, 선형 분류 헤드를 `combined_v10`(41,571건, `8,758 × 3`, head `f4ec423c`, `MODEL_VERSION = "e5-base-activity-41571"`)으로 업그레이드한다.
+2. 학습셋에서 VS Code 단축 정책 비대상 3,177건을 제외하고, 실제 크롤링 웹·균형 한/영 위키백과(`FocusOn_real_wiki_v1`)·평가셋과 분리 수집한 실제 macOS 18종 앱 OCR(`FocusOn_real_macos_desktop_train_v1`, 61건, `alpha_desk=0.015`)을 합쳐 실제 데이터 비중을 50.7%(21,082건)로 높였다.
+3. `setup_encoder.py`는 `save_pretrained` 재직렬화 대신 검증된 HuggingFace 스냅샷 6개 파일을 직접 복사·SHA-256 검증하고 이전 `e5-small` 인코더 잔여 파일을 교체하도록 고정한다.
+
+### 결정 이유
+
+- 기존 10,168건 `e5-small` 분류기는 실제 위키백과(`73.6%`), 실제 맥북 데스크톱 OCR(`83.1%`, 터미널 `-zsh` 제목줄 본문 편향 및 OS 유틸리티 보류 이탈), 실제 웹(`브라우저 시험셋 A`, `프론트·백엔드`)에서 정확도가 떨어졌다.
+- `combined_v10`은 실제 맥북 데스크톱 OCR `90.3%`(공부 `96.8%` · 딴짓 `97.1%` · 공부→딴짓 `0건`), 343 데스크톱 OCR `93.2%`, 위키 시험셋 `80.9%`(오알림 `1건`), AI 410 `84.1%`, 딴짓 67 `95.5%`를 기록했으며 Apple Silicon MPS 기준 단건 추론 `35~55 ms`를 유지한다.
+
+### 영향 범위
+
+- `AI/src/models/screen_activity/model/{activity-head.pt,manifest.json}`
+- `AI/src/models/screen_activity/setup_encoder.py`
+- `AI/src/api/routes.py`
+- `AI/tests/{test_fastapi_analysis.py,test_screen_activity_model.py}`
+- `AI/README.md`, `AI/docs/{CONTEXT.md,NEXT_TASK.md,DECISION_RECORD.md,api_spec.md}`
+
+## 결정 SA-003 - 화면 활동 분류기 `e5-base` `combined_v12`(실데이터 79.0%·실제 데스크톱 336건·39,019건) 업그레이드 (#556)
+
+- 결정일: 2026-12-08
+- 담당 영역: AI
+- 상태: 확정 (`chore/556-ai-e5-base-v12-classifier`)
+- 관련 Issue: [#556](https://github.com/What-a-move/FocusOn/issues/556) (미병합 `combined_v11` #552·PR #554 대체)
+
+### 결정 내용
+
+1. 1단계 화면 활동 분류기 선형 헤드를 `combined_v10`(41,571건, 실데이터 50.7%, head `f4ec423c`, `e5-base-activity-41571`)에서 **`combined_v12`(39,019건, 실데이터 30,812건 78.97% / 합성 8,207건 21.03%, head `b370a345`, `MODEL_VERSION = "e5-base-activity-39019"`)** 로 업그레이드한다. 인코더는 기존 고정 `intfloat/multilingual-e5-base`(SHA-256 `a18a44fa...`)를 유지한다.
+2. 실제 데이터 비중을 약 79%까지 확대하고, 평가셋과 분리 수집한 `STUDY`·`UNCERTAIN` 보강 258건(`#secondary` 유튜브 사이드바 제외)과 실제 macOS 데스크톱 캡처 **336건**(실제 `DESKTOP_APP_OCR` 284건 + 최초 실제 `APP_META` 52건, 124건 평가셋 대비 최대 5-gram Jaccard `0.3281 < 0.45`)을 반영한다.
+3. 합성 데스크톱 100% 제거(`D1`, 합성 0건) 대신 제한된 가중치(`alpha_desk=0.08`, `max_w_cap=4.0`, `maxSampleWeight=3.717`)로 비-VS Code 합성 데스크톱(`5,785`건)과 `APP_META`(`592`건)·보호 앵커를 병행해 교차 앱 일반화와 오알림 억제를 함께 확보한다.
+
+### 결정 이유
+
+- 합성 데스크톱을 전부 제거한 `D1`은 맥 데스크톱 오알림 0건을 달성했으나, `284`건의 단일 macOS 캡처만으로는 다양한 앱 레이아웃 커버리지가 부족해 `343 데스크톱(88)`이 `93.2% → 80.7%`(5-시드 `79.32%`)로 크게 하락했다.
+- `combined_v12(D8)`는 13개 평가셋 평균 `88.74%`(역대 최고, `v10` 대비 +2.07%p)를 기록하면서 실제 맥 데스크톱(124) **오알림 0건**(`91.1%`, `UNCERTAIN 77.8%`), `343 데스크톱(88)` **94.3%**, 위키(288) **공부→딴짓 0건**, `AI 410` **87.8%**, `프백 신규(246)` **87.0%**(공부 재현율 **89.9%**, 오알림 0건), `유튜브(49)` **100.0%**, `교과 외(161)` **79.5%**를 달성했다.
+- 남은 트레이드오프(90% 표본 5-시드 맥 데스크톱 분산 `87.10±2.16%`, 100% 학습 `딴짓(67)` `97.0 → 94.0%`)는 `CONTEXT.md`와 `NEXT_TASK.md`에 기록하고 추가 실기기 데스크톱 데이터 확보 시 재검토한다.
+
+### 영향 범위
+
+- `AI/src/models/screen_activity/model/{activity-head.pt,manifest.json}`
+- `AI/src/api/routes.py`
+- `AI/tests/{test_fastapi_analysis.py,test_screen_activity_model.py}`
+- `AI/README.md`, `AI/docs/{CONTEXT.md,NEXT_TASK.md,DECISION_RECORD.md,api_spec.md}`
+
+## 결정 SA-004 - 다른 공부(FAR) 학습자료 확신도 가드 및 E5 마감순 락 (#558)
+
+- 결정일: 2026-12-08
+- 담당 영역: AI
+- 상태: 확정 (`fix/558-ai-far-guard-deadline-lock`)
+- 관련 Issue: [#558](https://github.com/What-a-move/FocusOn/issues/558)
+
+### 결정 내용
+
+1. FAR(다른 과목 공부)는 JEV `study_material >= 0.50`일 때만 인정한다(`MatchConfig.far_study_material_min`). JEV 응답 누락(NaN)은 기존처럼 FAR를 막지 않는다.
+2. 앱 E5 락을 요청 마감이 빠른 순으로 대기열을 처리하는 `DeadlineLock`(EMA 점유 시간 기반 Stage 1 진입 Fast-fail 포함)으로 바꾸고, `ScreenEncoder.features` 단일 배치 인코딩·Stage 1→2 임베딩 재사용(`TAB_META` 2단계 락 스킵)·CPU 스레드 고정(`AI_TORCH_NUM_THREADS`, `set_num_interop_threads(1)`)을 적용한다.
+3. `AI_ACTIVITY_TEMPERATURE`(기본 `1.0`)와 `AI_OFF_TASK_CONFIDENCE_MIN`(기본 `0.60`) 설정 훅은 코드에 열어두되, `combined_v12` 독립 검증에서 기본값 변경 시 13개 평균 정확도가 하락(`88.74% → 86.54% / 87.38%`)해 기본값은 기존 최적값(`1.0` / `0.60`)을 유지한다. 매칭 문턱(`combined_match_floor`) 하향과 3번째 락 획득 무조건 통합은 적용하지 않는다.
+
+### 결정 이유
+
+- `combined_v12` 1단계를 통과한 딴짓 화면(게임 공략, study_material 0.04)이 `RELATED/FAR`로 샜다. 가드 0.40·0.50·0.60 모두 진짜 다른 과목 공부 80건의 FAR 유지가 78/80으로 같아 0.50을 택했다. 0.50~0.61 대역의 스펙 비교글은 이 가드로 막히지 않는다.
+- 공부 화면은 E5 락을 최대 3번 다시 줄 서서 잡는다. FIFO에서는 요청이 몰리면 모두 함께 늦어진다. CPU 2스레드·가짜 JEV 250ms burst(3회 반복)에서 마감순 락은 동시 10건 성공 7.0 → 8.0건, 동시 20건 2.7 → 8.7건이었다. 3번째 락 획득만 합친 변형은 20건 3/20으로 효과가 거의 없었다.
+- OFF_TASK 문턱: `combined_v12`의 보류→딴짓 비율은 2.3%(25/1,074)이고 남은 오알림 40건 중 24건이 확신도 0.95 이상이다. 문턱 0.80은 오알림 40 → 36건이지만 딴짓 탐지 93.6 → 91.0%, 13개 평균 88.74 → 87.38%였고 절반 분할 점검에서도 0.60이 선택됐다. 온도 보정(T=1.5~3.0)은 모두 더 나빴다.
+- 매칭 문턱: 한글 목표 ↔ 영어 문서 24쌍의 미매칭 8건은 JEV 0.19~0.56이라 0.70·0.68에서도 0건 회복이었다. 원인은 본문 보일러플레이트와 JEV 판단이다(`NEXT_TASK.md`).
+- 측정 한계: 실제 EC2 사양은 확인하지 못해 Mac CPU 2스레드로 가정했다. 현재 사용자당 요청 주기(30초~2분)에서는 동시 요청이 드물어 운영 영향은 작다.
+
+### 영향 범위
+
+- `AI/src/models/screen_activity/{goal_match.py,deadline_lock.py}`
+- `AI/src/main.py`, `AI/src/api/routes.py`
+- `AI/tests/{test_deadline_lock.py,test_goal_match_jev_e5.py,test_goal_evidence_semantics.py}`
+- `AI/docs/{CONTEXT.md,NEXT_TASK.md,DECISION_RECORD.md}`

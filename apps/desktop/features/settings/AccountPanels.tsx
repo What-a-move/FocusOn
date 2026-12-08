@@ -7,15 +7,20 @@ import { errorText } from '../../shared/lib/error-text'
 import { requiredConsents, screenAnalysisSummary } from '../../shared/lib/consent-docs'
 import { ConsentDocument } from '../../shared/ui/ConsentDocument'
 import { onboardingApi } from '../../shared/api/onboarding-api'
-import { LoadError, failText, knownNickname } from '../../shared/ui/SettingsShell'
+import { LoadError, failText, knownNickname, type Toast } from '../../shared/ui/SettingsShell'
 import { settingsApi, type ConsentList, type DeviceStatus } from '../../shared/api/settings-api'
 
 // 디자인 원본: FocusOn-design/settings.html 계정(D25)·기기 연결(D24) 패널. 철회·해제·삭제는 오류가 아니므로 빨간색을 쓰지 않는다(결정 031).
 type Load<T> = { status: 'loading' } | { status: 'error'; code: string } | { status: 'ready'; data: T }
-type ShowToast = (toast: { text: string }) => void
+type ShowToast = (toast: Toast) => void
 const NICKNAME = /^[가-힣A-Za-z0-9]{2,12}$/u
 const dateText = (value: string) => new Intl.DateTimeFormat('ko-KR', { month: 'long', day: 'numeric' }).format(new Date(value))
-const timeText = (value: string) => new Intl.DateTimeFormat('ko-KR', { month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(value))
+// 연결 상태 한 줄이 좁은 창에서도 버튼과 겹치지 않게, 오늘이면 시각만 쓴다.
+const checkedText = (value: string) => {
+  const at = new Date(value)
+  const today = at.toDateString() === new Date().toDateString()
+  return new Intl.DateTimeFormat('ko-KR', today ? { hour: 'numeric', minute: '2-digit' } : { month: 'long', day: 'numeric' }).format(at)
+}
 
 /** 확인 창 하나를 여러 동작이 함께 쓴다. 고른 동작은 확인을 누를 때만 실행한다. */
 type Confirm = { title: string; body: string; action: string; run: () => Promise<void> }
@@ -77,7 +82,7 @@ export function AccountPanel({ showToast }: { showToast: ShowToast }) {
 
   async function setScreenConsent(granted: boolean) {
     const result = await settingsApi.setScreenConsent(granted)
-    if (!result.success) return showToast({ text: failText(result.error.code, granted ? '동의하지' : '철회하지') })
+    if (!result.success) return showToast({ error: true, text: failText(result.error.code, granted ? '동의하지' : '철회하지') })
     setConsents({ status: 'ready', data: result.data })
     showToast({ text: granted ? '화면 분석에 다시 동의했어요' : '화면 분석 동의를 철회했어요' })
   }
@@ -85,7 +90,7 @@ export function AccountPanel({ showToast }: { showToast: ShowToast }) {
   async function logout() {
     const result = await window.focusOn?.auth.logout()
     // 서버 로그아웃이 실패하면 로그인이 남아 있으므로 첫 화면으로 보내지 않는다.
-    if (!result?.success) return showToast({ text: failText(result?.error.code ?? 'LOCAL_APP_ERROR', '로그아웃하지') })
+    if (!result?.success) return showToast({ error: true, text: failText(result?.error.code ?? 'LOCAL_APP_ERROR', '로그아웃하지') })
     router.replace('/')
   }
 
@@ -107,31 +112,34 @@ export function AccountPanel({ showToast }: { showToast: ShowToast }) {
       </div> : <button className="fo-small-btn" type="button" onClick={() => { setDraft(nickname); setNameError(''); setEditing(true) }}>닉네임 변경</button>}
     </div>
 
-    {consents.status === 'error' ? <LoadError compact code={consents.code} what="동의 내역을" onRetry={() => { void load() }} /> : <div>
-      <div className="fo-row">
-        <div className="fo-row-copy"><strong>동의 내역</strong><small>{consents.status === 'loading' ? '불러오고 있어요' : `필수 3개 · ${screen?.granted ? '모두 동의함' : '화면 분석 철회함'}`}</small></div>
-        <button className="fo-small-btn" type="button" onClick={() => { docsRef.current?.showModal(); docsRef.current?.scrollTo(0, 0) }}>전문 보기</button>
-      </div>
-      <div className="fo-row">
-        {screen?.granted === false ? <>
-          <div className="fo-row-copy"><strong>화면 분석 동의</strong><small>{screen.withdrawnAt ? `${dateText(screen.withdrawnAt)}에 철회했어요 · ` : ''}다시 동의해야 새 집중을 시작할 수 있어요</small></div>
-          <button className="fo-small-btn" type="button" onClick={() => confirm({ title: '화면 분석에 다시 동의할까요?', body: screenAnalysisSummary, action: '동의하기', run: () => setScreenConsent(true) })}>다시 동의</button>
-        </> : <>
-          <div className="fo-row-copy"><strong>화면 분석 동의 철회</strong><small>철회하면 새 집중을 시작할 수 없어요</small></div>
-          <button className="fo-small-btn" type="button" disabled={consents.status !== 'ready'} onClick={() => confirm({ title: '화면 분석 동의를 철회할까요?', body: '다시 동의할 때까지 새 집중을 시작할 수 없고, 홈 대신 동의 화면이 열려요. 이미 남은 집중 기록은 그대로예요.', action: '철회하기', run: () => setScreenConsent(false) })}>철회</button>
-        </>}
-      </div>
-      <div className="fo-row">
-        <div className="fo-row-copy"><strong>로그아웃</strong><small>이 Mac에서 로그인 정보를 지워요</small></div>
-        <button className="fo-small-btn" type="button" onClick={() => confirm({ title: '로그아웃할까요?', body: '다시 쓰려면 Google로 로그인해야 해요.', action: '로그아웃', run: logout })}>로그아웃</button>
+    {consents.status === 'error' ? <LoadError compact code={consents.code} what="동의 내역을" onRetry={() => { void load() }} /> : <div className="fo-group">
+      <h2 className="fo-group-title">동의</h2>
+      <div className="fo-card">
+        <div className="fo-row">
+          <div className="fo-row-copy"><strong>동의 내역</strong></div>
+          <span className="fo-row-value">{consents.status === 'loading' ? '불러오고 있어요' : screen?.granted ? '필수 3개 모두 동의' : '화면 분석 철회함'}</span>
+          <button className="fo-small-btn" type="button" onClick={() => { docsRef.current?.showModal(); docsRef.current?.scrollTo(0, 0) }}>전문 보기</button>
+        </div>
+        <div className="fo-row">
+          {screen?.granted === false ? <>
+            <div className="fo-row-copy"><strong>화면 분석 동의</strong><span className="fo-error-line">{screen.withdrawnAt ? `${dateText(screen.withdrawnAt)}에 철회 · ` : ''}다시 동의해야 새 집중을 시작할 수 있어요</span></div>
+            <button className="fo-small-btn" type="button" onClick={() => confirm({ title: '화면 분석에 다시 동의할까요?', body: screenAnalysisSummary, action: '동의하기', run: () => setScreenConsent(true) })}>다시 동의</button>
+          </> : <>
+            <div className="fo-row-copy"><strong>화면 분석 동의</strong></div>
+            <button className="fo-small-btn" type="button" disabled={consents.status !== 'ready'} onClick={() => confirm({ title: '화면 분석 동의를 철회할까요?', body: '다시 동의할 때까지 새 집중을 시작할 수 없고, 홈 대신 동의 화면이 열려요. 이미 남은 집중 기록은 그대로예요.', action: '철회하기', run: () => setScreenConsent(false) })}>철회</button>
+          </>}
+        </div>
       </div>
     </div>}
 
-    <div className="fo-danger-zone">
-      <p className="fo-danger-label">되돌릴 수 없어요</p>
+    <div className="fo-card">
+      <div className="fo-row">
+        <div className="fo-row-copy"><strong>로그아웃</strong></div>
+        <button className="fo-small-btn" type="button" onClick={() => confirm({ title: '로그아웃할까요?', body: '다시 쓰려면 Google로 로그인해야 해요.', action: '로그아웃', run: logout })}>로그아웃</button>
+      </div>
       <div className="fo-row">
         {/* 서버에 계정 삭제 API가 아직 없어 버튼을 막아 둔다(PM 결정, 2026-11-02). */}
-        <div className="fo-row-copy"><strong>계정 삭제</strong><small>모든 기록과 동의 내역이 함께 삭제돼요 · 아직 준비 중이에요</small></div>
+        <div className="fo-row-copy"><strong>계정 삭제<span className="fo-tag">준비 중</span></strong></div>
         <button className="fo-small-btn" type="button" disabled>계정 삭제</button>
       </div>
     </div>
@@ -194,7 +202,7 @@ export function DevicesPanel({ showToast }: { showToast: ShowToast }) {
     setIssuing(true)
     const result = await onboardingApi.issuePairingCode()
     setIssuing(false)
-    if (!result.success) return showToast({ text: failText(result.error.code, '연결 코드를 받지') })
+    if (!result.success) return showToast({ error: true, text: failText(result.error.code, '연결 코드를 받지') })
     setNow(Date.now())
     setCode({ value: result.data.code, expiresAt: Date.parse(result.data.expiresAt) })
   }
@@ -212,7 +220,7 @@ export function DevicesPanel({ showToast }: { showToast: ShowToast }) {
 
   async function unlink(deviceId: string) {
     const result = await settingsApi.unlinkExtension(deviceId)
-    if (!result.success) return showToast({ text: failText(result.error.code, '연결을 해제하지') })
+    if (!result.success) return showToast({ error: true, text: failText(result.error.code, '연결을 해제하지') })
     setView({ status: 'ready', data: result.data })
     showToast({ text: 'Chrome 확장 연결을 해제했어요' })
   }
@@ -222,37 +230,34 @@ export function DevicesPanel({ showToast }: { showToast: ShowToast }) {
   const left = code ? Math.max(0, Math.ceil((code.expiresAt - now) / 1000)) : 0
 
   return <>
-    <div>
+    <div className="fo-card fo-device-card">
       <div className="fo-device">
-        <Image className="fo-device-icon is-app" src="/design/focuson-app-icon.png" alt="" width={44} height={44} />
+        <Image className="fo-device-icon is-app" src="/design/focuson-app-icon.png" alt="" width={56} height={56} />
         <div className="fo-row-copy">
           <strong>Chrome 확장 프로그램</strong>
-          <small>{view.status === 'loading' ? '확인하고 있어요' : extension ? (extension.lastUsedAt ? `마지막 확인 ${timeText(extension.lastUsedAt)}` : '이 Mac과 연결돼 있어요') : '연결된 확장이 없어요'}</small>
+          {view.status === 'loading' ? <small role="status">확인하고 있어요</small>
+            : <span className={`fo-badge ${extension ? 'ok' : 'bad'}`}>{extension ? (extension.lastUsedAt ? `연결됨 · ${checkedText(extension.lastUsedAt)} 확인` : '연결됨') : '연결 안 됨'}</span>}
         </div>
-        {view.status === 'ready' && <span className={`fo-badge ${extension ? 'ok' : 'bad'}`}>{extension ? '연결됨' : '연결 안 됨'}</span>}
+        <button className="fo-button fo-button-primary" type="button" onClick={() => { void issue() }} disabled={issuing || view.status !== 'ready'}>{issuing ? '받는 중…' : code ? '새 코드 받기' : '코드 받기'}</button>
       </div>
       {code && <div className="fo-link-code" role="status">
         {/* 온보딩 연결 코드와 같은 글자 칸(#257). */}
         <div className="fo-code-tiles" aria-label={`연결 코드 ${code.value}`}>
           {[...code.value].map((character, index) => <span key={index} className={character === '-' ? 'dash' : undefined} aria-hidden="true">{character}</span>)}
         </div>
-        <div className="fo-row-copy"><small>Chrome 툴바의 FocusOn 아이콘을 눌러 입력해 주세요</small><small>{Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')} 남음 · 한 번만 쓸 수 있어요</small></div>
+        <div className="fo-code-copy"><span>Chrome 툴바의 FocusOn 아이콘을 눌러 입력해 주세요</span><span>{Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')} 남음 · 한 번만 쓸 수 있어요</span></div>
         <div className="fo-link-actions">
           <button className="fo-small-btn" type="button" onClick={() => { void copyCode(code.value) }} aria-live="polite">{copied ? '복사했어요' : '복사'}</button>
           <button className="fo-small-btn" type="button" onClick={() => setCode(null)}>닫기</button>
         </div>
       </div>}
     </div>
-    <div>
+    {extension && <div className="fo-card">
       <div className="fo-row">
-        <div className="fo-row-copy"><strong>새 연결 코드</strong><small>5분 동안 한 번 쓸 수 있어요</small></div>
-        <button className="fo-small-btn" type="button" onClick={() => { void issue() }} disabled={issuing || view.status !== 'ready'}>{issuing ? '받는 중…' : code ? '새 코드 받기' : '코드 받기'}</button>
-      </div>
-      {extension && <div className="fo-row">
-        <div className="fo-row-copy"><strong>연결 해제</strong><small>다시 연결할 때까지 새 집중을 시작할 수 없어요</small></div>
+        <div className="fo-row-copy"><strong>연결 해제</strong></div>
         <button className="fo-small-btn" type="button" onClick={() => confirm({ title: 'Chrome 확장 연결을 해제할까요?', body: '해제하면 다시 연결할 때까지 새 집중을 시작할 수 없어요. 새 연결 코드로 언제든 다시 연결할 수 있어요.', action: '해제하기', run: () => unlink(extension.deviceId) })}>해제</button>
-      </div>}
-    </div>
+      </div>
+    </div>}
     {confirmDialog}
   </>
 }

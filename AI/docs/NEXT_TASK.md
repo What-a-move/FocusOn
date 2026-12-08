@@ -1,7 +1,33 @@
-## #526 목표 언어 배포 확인과 학습 정리 검토
+## #526 영어 학습 목표 배포 확인
 
-- 3차 독립 검증에서 영어 스트리밍·프로필 주제가 한글 외의 다른 문자 체계를 통과하고 모델이 내부 `originalText`를 바꿀 수 있음을 확인했다. 출력 언어 검사와 원본 목표 보존을 보완해야 한다. 배포 후 Desktop의 영어 목표 입력부터 질문·추천과 저장까지 확인한다.
-- 학습 정리는 현재 한국어 흐름을 사용한다. 영어 학습 정리가 필요하면 한국어 UI 안에서 영문 목표만으로 요약 언어가 바뀌어도 되는지 먼저 확인한다. 요약 언어를 선택할 수 있게 하거나 앱 언어를 기본값으로 삼는 방법을 검토한다. 영어 개념·근거 검증과 고정 개요·다음 시작 문구도 함께 확인해야 한다.
+- 배포 후 Desktop에서 영어 목표 입력부터 질문·추천·목표 저장까지 사용 흐름을 확인한다.
+
+## 2026-12-08 화면 판정 남은 핵심 문제 (#558 측정 중 확인)
+
+- **목표와 무관하게 1단계가 공부를 딴짓으로 확정하는 문제 (P0)**: 1단계 분류기는 목표를 보지 않고, `OFF_TASK`면 2단계(할 일 매칭) 없이 바로 `UNRELATED`가 된다. `combined_v12` 평가셋 공부 화면 3,635건 중 15건이 딴짓으로 판정됐고, 그중 8건이 비-IT 공부(임진왜란 위키·설민석 한국사·세계사 특강·중국어·토익 LC·히라가나·미생물학)였다(교과 외 공부 116건 중 6.9%). 확신도가 0.80~1.00이라 문턱으로는 막을 수 없다. 목표가 한국사·어학인 사용자는 실제 공부 중에 딴짓 알림을 받는다. 로컬 E5 목표 유사도로 `OFF_TASK → UNCERTAIN` 완화가 가능한지 측정하고, 외부 JEV 확인이 필요하면 `docs/DATA_PRIVACY.md`의 전송 범위(공부 판정 화면만) 변경을 팀과 먼저 합의한다.
+- **목표와 정확히 맞는 공부도 3건 중 1건은 보류 (P1)**: 한글 목표 ↔ 영어 공식 문서 24쌍 중 16건만 `MATCHED`였다. 놓친 8건은 JEV 점수 0.19~0.56으로 매칭 문턱을 낮춰도 회복되지 않았고, 목표를 영어로 바꿔도 비슷했다. 확인된 원인은 본문 앞 보일러플레이트다(tutorialspoint BFS 페이지 본문 2,000자가 전부 사이드 메뉴, arXiv는 초록 없음). Extension `inspectPage`의 본문 추출에서 내비게이션·메뉴를 걷어내는 작업을 Extension 담당자와 협의한다.
+- **문서 홈 화면의 FAR 정책 (P2)**: Bokeh·Helm·pytest 문서 홈처럼 평가셋에서 보류로 둔 화면 68건이 JEV 학습자료 확신도 0.9 이상으로 `RELATED/FAR`가 된다. 알림이 아닌 할 일 추가 제안(GOAL_ADD_PROMPT)이라 피해는 작지만, 문서 홈을 "다른 공부"로 볼지 정책을 정한다.
+- **동시요청 한계**: 마감순 락으로도 CPU 2스레드 기준 4.2초 안에 약 8건이 상한이다. 운영 로그에 `ANALYSIS_TIMEOUT`이 늘면 인스턴스 CPU 확장 또는 대기열 상한(빠른 거절)을 검토한다.
+
+## 2026-12-08 `e5-base` `combined_v12` EC2 배포 및 실측 후속 (#556)
+
+- 본 브랜치(`chore/556-ai-e5-base-v12-classifier`)가 `dev`에 병합되면 `deploy_ec2.sh`가 `focuson-ai`를 재시작한다. 배포 후 `/health`, `ai.call.ok`의 `modelVersion: e5-base-activity-39019` 응답과 CPU `stage1Ms` 지연을 확인한다.
+- 실제 데스크톱 OCR(`284`건)·`APP_META`(`52`건) 표본을 다양한 앱/레이아웃으로 1,000건 이상 추가 확보한 뒤 합성 데스크톱 비중 추가 축소 및 5-시드 분산 축소를 재검토한다.
+
+## 2026-12-08 목표 보조 Desktop 전달 사항 (#547, `AI/` 외 경로)
+
+- **Desktop `문장 수정` 후 질문 횟수 미초기화 (`apps/desktop/features/goal/GoalSetting.tsx` 84~87줄)**: `resetClarification()`이 `clarificationSessionId`와 `answers`만 비우고 `asked`를 `0`으로 초기화하지 않아, 질문 화면에서 `문장 수정`으로 돌아가 새 문장을 입력해도 이전 `asked`가 유지되어 2회 미만 질문에서 조기 `"질문을 모두 썼어요"` 분기로 빠질 수 있다. Desktop 담당자가 `resetClarification()` 내 `setAsked(0)` 추가 여부를 확인한다.
+- **Desktop·Backend 목표 40자 제한과 영어 목표 UX (`apps/desktop/features/goal/GoalSetting.tsx` 338줄, `server/.../GoalService.java` 403~406줄)**: 입력창·DB는 `2~40자`로 제한되어 있으며 영어 문장도 40자 이내 입력은 정상 통과한다. 40자를 넘는 긴 영어 문장 허용이 필요하면 Product/Backend/Desktop 합의 후 길이를 상향한다.
+
+## 2026-12-08 `e5-base` `combined_v10` EC2 배포 및 실측 후속 (#548)
+
+- 본 브랜치(`chore/548-ai-e5-base-v10-classifier`)가 `dev`에 병합되면 `deploy_ec2.sh`가 `setup_encoder`로 `intfloat/multilingual-e5-base`(약 1.11 GB)를 설치하고 `focuson-ai`를 재시작한다. 배포 전후 EC2 루트 디스크 여유 공간(8 GB 환경)과 `/health`, `ai.call.ok`의 `modelVersion: e5-base-activity-41571` 응답 및 CPU `stage1Ms` 지연을 확인한다.
+
+## 2026-12-08 학습 정리 Desktop·Backend 전달 사항 (#551, `AI/` 외 경로)
+
+- **Desktop `StudyNote.tsx` `nextStartPrompt` 미표시 (`apps/desktop/features/notes/StudyNote.tsx` 112줄)**: 현재 `Notebook` 컴포넌트가 `{ overview, keyConcepts: concepts }`만 구조 분해해 렌더링하고 API로 내려주는 `nextStartPrompt`를 화면에 표시하지 않는다. 노트 상세 화면과 집중 리포트에 `nextStartPrompt` 표시 영역을 추가해야 한다.
+- **Desktop `INSUFFICIENT_DATA` 안내 문구 (`apps/desktop/features/notes/StudyNote.tsx` 24줄)**: 현재 `INSUFFICIENT_DATA` 제목이 `'이번에는 학습 기록만 남겼어요'`로 되어 있어 정리에 필요한 학습 기록/근거가 부족하다는 안내가 분명히 드러나도록 문구 조정이 필요하다.
+- **Backend / 배포 확인 (`server/.../LearningSummaryWorker.java`, EC2 환경)**: Backend(`MIN_EVIDENCE = 2`, `LearningSummaryOutputGuard` 총합 1,200자 제한)와 AI 계약은 변경 없이 정렬되어 있다. PR `#550`·`#551` 반영 후 EC2 AI 재배포 및 운영/스테이징 `ANTHROPIC_API_KEY` 잔액을 확인한다(로컬 `.env` 키는 2026-12-08 기준 HTTP 400 `credit_balance_too_low` 확인).
 
 ## 2026-12-01 학습 정리 2,400자 선별·목표 보조 즉시 Fallback 배포 후속 (`fix/ai-summary-trim-and-question-fallback`)
 

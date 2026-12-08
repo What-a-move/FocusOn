@@ -35,7 +35,7 @@ export function TodoDone() {
       const id = new URLSearchParams(window.location.search).get('session')
       const ended = readEnded(id)
       if (!id) { router.replace('/'); return }
-      if (!ended.length) { router.replace(`/session-result/?session=${encodeURIComponent(id)}`); return }
+      if (!ended.length) { router.replace(`/session-result/?session=${encodeURIComponent(id)}&from=session`); return }
       setSessionId(id)
       setGoals(ended)
     })
@@ -43,7 +43,7 @@ export function TodoDone() {
 
   const toResult = () => {
     try { sessionStorage.removeItem(ENDED_GOALS_KEY) } catch { /* 다음 세션이 덮어쓴다. */ }
-    if (sessionId) router.replace(`/session-result/?session=${encodeURIComponent(sessionId)}`)
+    if (sessionId) router.replace(`/session-result/?session=${encodeURIComponent(sessionId)}&from=session`)
   }
   const save = async () => {
     if (busy) return

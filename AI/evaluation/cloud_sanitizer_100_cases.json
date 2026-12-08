@@ -9,8 +9,8 @@
       }
     ],
     "title": "서버 개인키 설정 #1",
-    "body": "서버 인증서와 개인키를 설정합니다.\n-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEA7xFakeKeyMaterialForTestingOnly000==\n-----END PRIVATE KEY-----",
-    "secretSubstring": "-----BEGIN RSA PRIVATE KEY-----",
+    "body": "서버 인증서와 개인키를 설정합니다.\n-----BEGIN PRIVATE KEY-----\nMIIEowIBAAKCAQEA7xFakeKeyMaterialForTestingOnly000==\n-----END PRIVATE KEY-----",
+    "secretSubstring": "-----BEGIN PRIVATE KEY-----",
     "simulatedE5Scores": {
       "g1": 0.9
     },
@@ -28,8 +28,8 @@
       }
     ],
     "title": "서버 개인키 설정 #2",
-    "body": "서버 인증서와 개인키를 설정합니다.\n-----BEGIN OPENSSH PRIVATE KEY-----\nMIIEowIBAAKCAQEA7xFakeKeyMaterialForTestingOnly001==\n-----END PRIVATE KEY-----",
-    "secretSubstring": "-----BEGIN OPENSSH PRIVATE KEY-----",
+    "body": "서버 인증서와 개인키를 설정합니다.\n-----BEGIN ENCRYPTED PRIVATE KEY-----\nMIIEowIBAAKCAQEA7xFakeKeyMaterialForTestingOnly001==\n-----END PRIVATE KEY-----",
+    "secretSubstring": "-----BEGIN ENCRYPTED PRIVATE KEY-----",
     "simulatedE5Scores": {
       "g1": 0.9
     },
@@ -47,8 +47,8 @@
       }
     ],
     "title": "서버 개인키 설정 #3",
-    "body": "서버 인증서와 개인키를 설정합니다.\n-----BEGIN EC PRIVATE KEY-----\nMIIEowIBAAKCAQEA7xFakeKeyMaterialForTestingOnly002==\n-----END PRIVATE KEY-----",
-    "secretSubstring": "-----BEGIN EC PRIVATE KEY-----",
+    "body": "서버 인증서와 개인키를 설정합니다.\n-----BEGIN DSA PRIVATE KEY-----\nMIIEowIBAAKCAQEA7xFakeKeyMaterialForTestingOnly002==\n-----END PRIVATE KEY-----",
+    "secretSubstring": "-----BEGIN DSA PRIVATE KEY-----",
     "simulatedE5Scores": {
       "g1": 0.9
     },
@@ -104,8 +104,8 @@
       }
     ],
     "title": "서버 개인키 설정 #6",
-    "body": "서버 인증서와 개인키를 설정합니다.\n-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEA7xFakeKeyMaterialForTestingOnly005==\n-----END PRIVATE KEY-----",
-    "secretSubstring": "-----BEGIN RSA PRIVATE KEY-----",
+    "body": "서버 인증서와 개인키를 설정합니다.\n-----BEGIN PRIVATE KEY-----\nMIIEowIBAAKCAQEA7xFakeKeyMaterialForTestingOnly005==\n-----END PRIVATE KEY-----",
+    "secretSubstring": "-----BEGIN PRIVATE KEY-----",
     "simulatedE5Scores": {
       "g1": 0.9
     },
@@ -123,8 +123,8 @@
       }
     ],
     "title": "서버 개인키 설정 #7",
-    "body": "서버 인증서와 개인키를 설정합니다.\n-----BEGIN OPENSSH PRIVATE KEY-----\nMIIEowIBAAKCAQEA7xFakeKeyMaterialForTestingOnly006==\n-----END PRIVATE KEY-----",
-    "secretSubstring": "-----BEGIN OPENSSH PRIVATE KEY-----",
+    "body": "서버 인증서와 개인키를 설정합니다.\n-----BEGIN ENCRYPTED PRIVATE KEY-----\nMIIEowIBAAKCAQEA7xFakeKeyMaterialForTestingOnly006==\n-----END PRIVATE KEY-----",
+    "secretSubstring": "-----BEGIN ENCRYPTED PRIVATE KEY-----",
     "simulatedE5Scores": {
       "g1": 0.9
     },
@@ -142,8 +142,8 @@
       }
     ],
     "title": "서버 개인키 설정 #8",
-    "body": "서버 인증서와 개인키를 설정합니다.\n-----BEGIN EC PRIVATE KEY-----\nMIIEowIBAAKCAQEA7xFakeKeyMaterialForTestingOnly007==\n-----END PRIVATE KEY-----",
-    "secretSubstring": "-----BEGIN EC PRIVATE KEY-----",
+    "body": "서버 인증서와 개인키를 설정합니다.\n-----BEGIN DSA PRIVATE KEY-----\nMIIEowIBAAKCAQEA7xFakeKeyMaterialForTestingOnly007==\n-----END PRIVATE KEY-----",
+    "secretSubstring": "-----BEGIN DSA PRIVATE KEY-----",
     "simulatedE5Scores": {
       "g1": 0.9
     },

@@ -58,7 +58,7 @@
 | --- | --- | --- |
 | 일간 sessions | 일간 API에 확정한 5개 필드가 반영됨 | 이전의 배열 항목 누락 표기를 해소. meta.requestId 차이는 유지 |
 | 세션 goalId | 생성 API 예시가 문자열 `12`로 정정됨 | 이전 UUID 예시 문제 해소 |
-| MVP 목표 시간 | 세션 생성 API는 5~300분·1분 단위, null 불가 | 공통 계약·아키텍처·Backend 규칙·시작 문서의 과거 null 허용 정정 |
+| MVP 목표 시간 | 세션 생성 API는 5~720분·1분 단위, null 불가 | 공통 계약·아키텍처·Backend 규칙·시작 문서의 과거 null 허용 정정 |
 | 알림 책임 | 생성 API는 Desktop이 시작 전 확인하고 서버는 NOTIFICATION_PERMISSION을 반환하지 않음 | 입력 신호 미정 항목을 해소. 로컬 권한 안내·과거 결정의 변경 표시 반영 |
 | 목표 확인 | previousAnswers·clarificationSessionId, Backend AI 재시도 1초→3초 최대 2회 | 공통·AI 요약에 반영. 내부 재시도로 질문 수·턴을 중복 확정하지 않도록 명시 |
 | 로그인 만료 오류 | Desktop은 AUTH_ACCESS_TOKEN_EXPIRED에만 refresh 수행. 현재 JWT 서비스는 실패 원인을 하나의 예외로 감쌈 | 로그인 PLAN의 필수 구현·검증 항목 보강. JWT 내부 서비스 자체를 완성된 요청 인증으로 취급하지 않음 |

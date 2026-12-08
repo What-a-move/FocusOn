@@ -7,7 +7,8 @@ import { ExcludedAppsField } from './ExcludedAppsField'
 import { analysisApi, describeError, onboardingApi, type ExcludedApp, type Notice } from '../../shared/api/onboarding-api'
 import { sessionApi } from '../../shared/api/session-api'
 import { coreFocusSettings, settingsApi } from '../../shared/api/settings-api'
-import { getInstalledLearningMessengers, MESSENGER_SUPPORT_NOTE, supportedLearningMessengers, type InstalledLearningMessenger } from '../../shared/api/learning-messengers'
+import { getInstalledLearningMessengers, MESSENGER_PRIVACY_NOTE, supportedLearningMessengers, type InstalledLearningMessenger } from '../../shared/api/learning-messengers'
+import { MessengerEffect } from '../../shared/ui/MessengerEffect'
 import type { LearningMessenger } from '../../electron/shared/session-contract.cjs'
 import { DOMAIN, MAX_SITES, normalizeDomain } from '../../shared/lib/domain'
 
@@ -149,8 +150,8 @@ export function ExcludedSitesStep() {
       <ExcludedAppsField apps={apps} onChange={(next) => { setApps(next); setFeedback(null) }} />
       </>}
       <fieldset className="messenger-field" disabled={saving}>
-        <legend className="field-label">학습에 쓰는 메신저 <span className="tag">선택</span></legend>
-        <p className="hint">{MESSENGER_SUPPORT_NOTE}</p>
+        {/* 늘 맞는 사실은 제목 옆, 고른 결과는 칩 아래 (FocusOn-design/onboarding.html 메신저 단계) */}
+        <legend className="field-label messenger-head"><span>학습에 쓰는 메신저 <span className="tag">선택</span></span><span className="messenger-aside">{MESSENGER_PRIVACY_NOTE}</span></legend>
         {savedMessengers === null ? messengerLoadFailed
           ? <div className="messenger-load-failed"><p role="status">학습용 메신저를 불러오지 못했어요.</p>
             <button className="link-button" type="button" onClick={() => { void loadMessengers() }}>다시 시도</button></div>
@@ -166,6 +167,7 @@ export function ExcludedSitesStep() {
               {label}
             </label>)}
           </div>}
+        {savedMessengers !== null && installedMessengers.length > 0 && <MessengerEffect labels={installedMessengers.filter(({ id }) => messengers.includes(id)).map(({ label }) => label)} />}
       </fieldset>
     </OnboardingShell>
   )

@@ -122,6 +122,20 @@ test('다 했어요는 PATCH /goals/{id}에 todoStatus DONE만 보낸다', async
   assert.deepEqual([requests[0].path, requests[0].method, requests[0].body, requests[0].expectedStatus], ['/api/v1/goals/g_12', 'PATCH', { todoStatus: 'DONE' }, 200])
 })
 
+test('끝낸 할 일은 todoStatus=DONE으로 읽고, 다시 하기는 PATCH todoStatus OPEN만 보낸다', async () => {
+  const requests = []
+  const service = new GoalService({ authorizedRequest: async (request) => { requests.push(request); return { success: true, data: {} } } })
+  await service.listDone(null)
+  await service.listDone('page+2')
+  await service.reopen('g_12')
+  assert.deepEqual(requests.map(({ path, method }) => `${method} ${path}`), [
+    'GET /api/v1/goals?todoStatus=DONE',
+    'GET /api/v1/goals?todoStatus=DONE&cursor=page%2B2',
+    'PATCH /api/v1/goals/g_12',
+  ])
+  assert.deepEqual([requests[2].body, requests[2].expectedStatus], [{ todoStatus: 'OPEN' }, 200])
+})
+
 test('범위 수정은 PATCH로 goalProfile만, 다시 만들기는 POST /goals/{id}/profile로 보내고 형식이 다른 범위는 IPC에서 막는다', async () => {
   const { isProfileUpdate } = require('../../dist-electron/shared/goal-contract.cjs')
   const profile = { mainTopic: '미적분', purpose: 'PRACTICE', coreTopics: ['극한'], supportingTopics: [], expectedActivities: ['문제 풀이'] }

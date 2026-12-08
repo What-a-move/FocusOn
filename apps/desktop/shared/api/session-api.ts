@@ -6,7 +6,7 @@ export type { FocusSettings, InterventionLevel, NotificationChannel, SessionSnap
 
 // [주의] Renderer는 electron/shared에서 타입만 가져온다(goal-setting-shared-runtime-import-ERROR.md). Main의 값과 같다.
 export const MIN_MINUTES = 5
-export const MAX_MINUTES = 300
+export const MAX_MINUTES = 720
 
 const UNAVAILABLE = { success: false, error: { code: 'LOCAL_APP_ERROR', retryable: true } } as const
 
@@ -49,7 +49,7 @@ export const sessionApi = {
   onChanged: (callback: (snapshot: SessionSnapshot | null) => void) => (typeof window === 'undefined' ? undefined : window.focusOn?.sessions?.onChanged(callback)) ?? (() => {}),
 }
 
-/** 5~300분, 정수만 허용한다 (로그인 설계서 7.1). */
+/** 5~720분(12시간), 정수만 허용한다. */
 export const isValidMinutes = (value: number) => Number.isInteger(value) && value >= MIN_MINUTES && value <= MAX_MINUTES
 
 export function formatMinutes(minutes: number): string {

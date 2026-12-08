@@ -174,6 +174,7 @@ class OpenAIGoalGenerator:
                     SimpleNamespace(stop_reason="end_turn", parsed_output=result.output_parsed),
                     schema,
                     language,
+                    request=request,
                 )
             except TimeoutError:
                 raise pytest.fail.Exception("OpenAI generation exceeded 30 seconds.", pytrace=False) from None

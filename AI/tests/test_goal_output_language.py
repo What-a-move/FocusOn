@@ -11,9 +11,15 @@ from src.prompts.goal_prompt import candidate_prompt, profile_prompt, question_p
 from src.workflow.goal_assistance import GoalAssistanceWorkflow
 
 
-def request_for(goal, selected=None):
+def request_for(goal, selected=None, answers=()):
     return GoalClarifyRequest(
-        requestId="language-test", goalText=goal, selectedGoalText=selected, conversationTurn=0
+        requestId="language-test",
+        goalText=goal,
+        selectedGoalText=selected,
+        previousAnswers=[
+            {"question": q, "answer": a} for q, a in answers
+        ],
+        conversationTurn=len(answers),
     )
 
 
@@ -36,7 +42,10 @@ def client_for(*results):
     ("Learn React hooks", None, "English"),
     ("Build a login API with Spring", None, "English"),
     ("useEffect cleanup 공부 3!", None, "Korean"),
-    ("리액트 개념 review (2)", None, "English"),
+    ("리액트 개념 review (2)", None, "Korean"),
+    ("스프링 시큐리티 JWT", None, "Korean"),
+    ("리액트 useEffect", None, "Korean"),
+    ("자료구조 B-Tree", None, "Korean"),
     ("리액트 공부", "Practice React hooks", "English"),
     ("React hooks", "React hooks 익히기", "Korean"),
 ])
@@ -88,7 +97,7 @@ async def test_generated_title_whitespace_is_normalized_before_length_check():
 async def test_english_profile_retries_when_an_activity_is_korean():
     profile = {
         "originalText": "Build a login API with Spring",
-        "interpretedGoal": "Build a Spring login API",
+        "interpretedGoal": "Build a login API with Spring",
         "mainTopic": "Spring authentication",
         "purpose": "IMPLEMENTATION",
         "coreTopics": ["Login endpoints"],
@@ -105,16 +114,20 @@ async def test_english_profile_retries_when_an_activity_is_korean():
 
 
 @pytest.mark.asyncio
-async def test_overlong_final_goal_is_not_returned_after_retry():
+async def test_overlong_synthesized_final_goal_is_not_returned_after_retry():
+    qa_request = request_for(
+        "Study React",
+        answers=[("What do you want to focus on?", "Practice React hooks with sample app")],
+    )
     invalid_profile = {
-        "originalText": "Learn React hooks",
+        "originalText": "Study React",
         "interpretedGoal": "Practice React hooks with a sample app and notes",
         "mainTopic": "React hooks",
         "purpose": "IMPLEMENTATION",
     }
     client = client_for(response(invalid_profile), response(invalid_profile))
     with pytest.raises(InvalidModelResponseError):
-        await client.generate_profile(request_for(invalid_profile["originalText"]))
+        await client.generate_profile(qa_request)
     assert client._client.messages.parse.await_count == 2
 
 
@@ -133,7 +146,7 @@ async def test_english_question_and_local_fallback_keep_question_and_options_in_
     assert [option.label for option in result.options] == ["State", "Effects"]
     fallback = await client.generate_question(request, ClarityStatus.UNRECOGNIZED_TERM)
     assert fallback.text == "What does the term in your goal mean?"
-    assert [option.label for option in fallback.options] == ["Tool or technology", "Learning activity"]
+    assert [option.label for option in fallback.options] == ["Technology or tool", "Learning activity"]
 
 
 @pytest.mark.asyncio
@@ -155,19 +168,24 @@ async def test_korean_question_retries_english_option_labels():
 @pytest.mark.asyncio
 @pytest.mark.parametrize(("field", "invalid_value"), [
     ("expectedActivities", ["Build a demo"]),
-    ("mainTopic", "Ways to keep track of what went wrong"),
-    ("coreTopics", ["Keep track of errors"]),
-    ("supportingTopics", ["Learn the recovery methods"]),
+    ("mainTopic", "Ways to keep track of what went wrong in detail"),
+    ("coreTopics", ["Keep track of errors across multiple layers"]),
+    ("supportingTopics", ["Learn the recovery methods in detail now"]),
 ])
-async def test_korean_profile_localizes_descriptions_and_keeps_identifiers(field, invalid_value):
+async def test_korean_profile_localizes_long_descriptions_and_keeps_tech_names(field, invalid_value):
     profile = {
-        "originalText": "React hooks 공부", "interpretedGoal": "React hooks 예제 만들기",
-        "mainTopic": "React hooks 개념", "purpose": "IMPLEMENTATION",
-        "coreTopics": ["useState", "useEffect"], "expectedActivities": ["useState 예제 만들기"],
+        "originalText": "스프링 시큐리티 JWT",
+        "interpretedGoal": "스프링 시큐리티 JWT",
+        "mainTopic": "Spring Security JWT",
+        "purpose": "IMPLEMENTATION",
+        "coreTopics": ["Spring Security", "JWT 토큰 검증"],
+        "supportingTopics": ["OncePerRequestFilter"],
+        "expectedActivities": ["JWT 필터 구현하기"],
     }
     bad_profile = {**profile, field: invalid_value}
     client = client_for(response(bad_profile), response(profile))
     result = await client.generate_profile(request_for(profile["originalText"]))
+    assert result.main_topic == "Spring Security JWT"
     assert result.core_topics == profile["coreTopics"]
     assert result.expected_activities == profile["expectedActivities"]
     assert client._client.messages.parse.await_count == 2
@@ -176,6 +194,8 @@ async def test_korean_profile_localizes_descriptions_and_keeps_identifiers(field
 @pytest.mark.asyncio
 @pytest.mark.parametrize(("language", "wrong_language"), [
     ("English", "어떤 범위를 다룰까요?"),
+    ("English", "What part of React フック do you want to practice?"),
+    ("English", "Какой раздел вы хотите изучить?"),
     ("Korean", "What would you like to learn?"),
 ])
 async def test_stream_does_not_emit_wrong_language_preview(language, wrong_language):
@@ -212,3 +232,43 @@ async def test_english_invalid_goal_guidance_is_localized():
         None, {"request": request_for("not a learning goal")}
     )
     assert result["response"].invalid_reason == "Please revise this so it describes a learning goal."
+
+
+def test_question_text_allows_ordinary_sql_select_from_and_rejects_choice_lists():
+    from src.models.llm_client import _validate_question_text
+
+    _validate_question_text("What data do you want to select from the table?")
+    for bad in (
+        "Which option do you want to select from the list?",
+        "Choose from the following options to focus on.",
+    ):
+        with pytest.raises(ValueError):
+            _validate_question_text(bad)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("field", "invalid_value"), [
+    ("mainTopic", "React フック"),
+    ("coreTopics", ["React состояние"]),
+    ("supportingTopics", ["React 狀態"]),
+])
+async def test_english_profile_retries_non_latin_topics_and_preserves_original(field, invalid_value):
+    goal = "Learn React hooks"
+    profile = {
+        "originalText": "Rewritten by the provider",
+        "interpretedGoal": goal,
+        "mainTopic": "React hooks",
+        "purpose": "IMPLEMENTATION",
+        "coreTopics": ["React state"],
+        "supportingTopics": ["Café app"],
+        "expectedActivities": ["Build a demo"],
+    }
+    invalid_profile = {**profile, field: invalid_value}
+    client = client_for(response(invalid_profile), response(profile))
+
+    result = await client.generate_profile(request_for(goal))
+
+    assert result.original_text == goal
+    assert result.interpreted_goal == goal
+    assert result.supporting_topics == ["Café app"]
+    assert client._client.messages.parse.await_count == 2

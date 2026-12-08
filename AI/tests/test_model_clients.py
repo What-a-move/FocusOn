@@ -424,7 +424,7 @@ async def test_parallel_question_generation_returns_first_valid_result():
     calls = 0
     cancelled = []
 
-    async def generate(_schema, _prompt, _language):
+    async def generate(_schema, _prompt, _language="Korean"):
         nonlocal calls
         calls += 1
         call_number = calls
@@ -455,7 +455,7 @@ async def test_parallel_question_generation_skips_previously_answered_question()
     client._question_deadline_seconds = 10.0
     calls = 0
 
-    async def generate(_schema, _prompt, _language):
+    async def generate(_schema, _prompt, _language="Korean"):
         nonlocal calls
         calls += 1
         call_number = calls
@@ -491,7 +491,7 @@ async def test_parallel_question_generation_falls_back_if_both_repeat_prior_ques
     client._question_parallelism = 2
     client._question_deadline_seconds = 0.03
 
-    async def generate(_schema, _prompt, _language):
+    async def generate(_schema, _prompt, _language="Korean"):
         return question("무엇을 만들까요?")
 
     client._generate = generate
@@ -564,7 +564,7 @@ async def test_question_returns_local_fallback_after_deadline():
     client._question_parallelism = 2
     client._question_deadline_seconds = 0.02
 
-    async def slow_generate(_schema, _prompt, _language):
+    async def slow_generate(_schema, _prompt, _language="Korean"):
         await asyncio.sleep(1)
         return question("늦은 질문")
 
@@ -586,7 +586,7 @@ async def test_question_returns_local_fallback_when_provider_is_unavailable():
     client._question_parallelism = 2
     client._question_deadline_seconds = 0.03
 
-    async def unavailable_generate(_schema, _prompt, _language):
+    async def unavailable_generate(_schema, _prompt, _language="Korean"):
         raise ModelUnavailableError("테스트 연결 실패")
 
     client._generate = unavailable_generate
