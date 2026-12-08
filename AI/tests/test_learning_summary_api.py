@@ -160,3 +160,92 @@ def test_learning_summary_accepts_concept_only_without_observation():
     assert body["status"] == "READY"
     assert body["acceptedCount"] == 2
     assert len(body["summary"]["keyConcepts"]) == 2
+
+
+def test_learning_summary_api_returns_natural_overview_and_next_step_and_falls_back_on_ungrounded():
+    app = create_app(api_key=KEY, classifier_factory=lambda: None)
+    math_req = {
+        "sessionId": "session-math",
+        "goalSnapshot": "이차함수 그래프 문제 5개 풀기",
+        "recordConsent": True,
+        "reviewEvidence": [
+            {"concept": "이차함수 그래프의 꼭짓점", "label": "RELATED", "pageType": "DOCUMENTATION"},
+            {"concept": "대칭축", "label": "RELATED", "pageType": "DOCUMENTATION"},
+        ],
+    }
+    good_draft = {
+        "overview": "이차함수 그래프의 꼭짓점과 대칭축을 살펴봤어요.",
+        "keyConcepts": [
+            {
+                "name": "이차함수 그래프의 꼭짓점",
+                "briefExplanation": "포물선의 중심이 되는 기준점이에요.",
+                "sessionEvidence": "세션에서 꼭짓점 개념을 확인했어요.",
+                "evidenceIds": ["e1"],
+                "evidenceQuotes": ["이차함수 그래프의 꼭짓점"],
+            },
+            {
+                "name": "대칭축",
+                "briefExplanation": "그래프를 좌우 대칭으로 나누는 선이에요.",
+                "sessionEvidence": "세션에서 대칭축 개념을 확인했어요.",
+                "evidenceIds": ["e2"],
+                "evidenceQuotes": ["대칭축"],
+            },
+        ],
+        "nextStartPrompt": "다음에는 그래프에서 대칭축을 찾는 문제부터 이어가세요.",
+    }
+    en_req = {
+        "sessionId": "session-en",
+        "goalSnapshot": "Solve 5 quadratic graph problems",
+        "recordConsent": True,
+        "reviewEvidence": [
+            {"concept": "Quadratic vertex", "label": "RELATED", "pageType": "DOCUMENTATION"},
+            {"concept": "Axis of symmetry", "label": "RELATED", "pageType": "DOCUMENTATION"},
+        ],
+    }
+    en_draft = {
+        "overview": "Reviewed Quadratic vertex and Axis of symmetry.",
+        "keyConcepts": [
+            {
+                "name": "Quadratic vertex",
+                "briefExplanation": "Turning point of a parabola.",
+                "sessionEvidence": "Reviewed Quadratic vertex in this session.",
+                "evidenceIds": ["e1"],
+                "evidenceQuotes": ["Quadratic vertex"],
+            },
+            {
+                "name": "Axis of symmetry",
+                "briefExplanation": "Line dividing the parabola symmetrically.",
+                "sessionEvidence": "Reviewed Axis of symmetry in this session.",
+                "evidenceIds": ["e2"],
+                "evidenceQuotes": ["Axis of symmetry"],
+            },
+        ],
+        "nextStartPrompt": "Next, continue solving problems on Axis of symmetry.",
+    }
+    with TestClient(app) as client:
+        app.state.learning_summary_client_factory = lambda: _fake_claude_client(good_draft)
+        ok_res = client.post(PATH, json=math_req, headers=HEADERS)
+
+        app.state.learning_summary_client_factory = lambda: _fake_claude_client({
+            **good_draft,
+            "overview": "꼭짓점과 대칭축을 모두 마스터했습니다.",
+            "nextStartPrompt": "새로운 주제를 공부하세요.",
+        })
+        fb_res = client.post(PATH, json=math_req, headers=HEADERS)
+
+        app.state.learning_summary_client_factory = lambda: _fake_claude_client(en_draft)
+        en_res = client.post(PATH, json=en_req, headers=HEADERS)
+
+    assert ok_res.status_code == 200
+    assert ok_res.json()["summary"]["overview"] == "이차함수 그래프의 꼭짓점과 대칭축을 살펴봤어요."
+    assert ok_res.json()["summary"]["nextStartPrompt"] == "다음에는 그래프에서 대칭축을 찾는 문제부터 이어가세요."
+
+    assert fb_res.status_code == 200
+    assert fb_res.json()["status"] == "READY"
+    assert fb_res.json()["summary"]["overview"] == "이차함수 그래프의 꼭짓점과 대칭축을 살펴봤어요."
+    assert fb_res.json()["summary"]["nextStartPrompt"] == "다음에는 대칭축 관련 문제부터 이어가세요."
+
+    assert en_res.status_code == 200
+    assert en_res.json()["status"] == "READY"
+    assert en_res.json()["summary"]["overview"] == "Reviewed Quadratic vertex and Axis of symmetry."
+    assert en_res.json()["summary"]["nextStartPrompt"] == "Next, continue solving problems on Axis of symmetry."

@@ -1,5 +1,13 @@
 # AI 결정 기록
 
+## 2026-12-08 학습 정리 핵심 개념 요약(overview) 및 다음 할 일(nextStartPrompt) 개선 (#551, `fix/551-ai-learning-summary-copy`)
+
+- **단일 호출 생성 + 근거 기반 폴백 (`learning-summary-mvp-v6`, `learning_summary_demo.py`, `learning_summary_openai.py`)**: 기존 고정 문구(`"관련 근거 N개를 확인했습니다..."`, `"다음에는 X에서 확인한 내용을 이어서 살펴보세요."`)를 대체하기 위해, 기존 `SummaryDraft`·`RepairDraft` 단일 Claude 호출에서 `keyConcepts`와 함께 `overview`·`nextStartPrompt`를 생성한다. 두 문장은 모두 민감정보·원문 복사·성취/완료 단정·질문·코드·하십시오체(`~습니다`)·메타 문구·근거 밖 숫자/식별자·언어 불일치·개념 용어 미포함 여부를 검사한다.
+- **부분 폴백 예산 보존**: `keyConcepts`가 유효한 상태에서 `overview` 또는 `nextStartPrompt`가 생략되거나 검증에 실패하면 추가 모델 호출(Repair) 없이 해당 문장만 자연스러운 한국어 해요체(예: `"이차함수 그래프의 꼭짓점과 대칭축을 살펴봤어요."`, `"다음에는 대칭축 관련 문제부터 이어가세요."`) 또는 영어 목표용 영어 문장으로 대체해 16초/1,200자 예산을 유지한다.
+- **최소 근거 개수 기준(`MIN_EVIDENCE = 2`) 유지**: 서로 다른 유효 `RELATED` 근거가 0~1건이거나 기록 동의가 없으면 모델을 호출하지 않고 `INSUFFICIENT_DATA`를 유지한다.
+- **세부 개념(`coreTopics`) 우선 추출 및 복합 목표 절 분리 (`AI/src/models/screen_activity/goal_match.py`)**: 다중 목표·페이지 통합 테스트에서 `_concept_candidates`가 글자 수 내림차순으로 정렬돼 각 페이지의 `coreTopics`(예: `"대동법"`, `"균역법"`, `"우선순위 큐"`, `"최단 경로"`) 대신 더 긴 `mainTopic` 하나로 합쳐져 `INSUFFICIENT_DATA`가 되는 문제를 확인했다. `_concept_candidate_tiers`에서 `core_topics` → 접속사(`과`/`와`/`및`/`,`) 분리 절 → `main_topic`·전체 목표 문구 계층 순서로 매칭하도록 변경해 페이지별 하위 개념 보존과 프로필 미포함 복합 목표(`"데드락 조건과 은행원 알고리즘"`) 대응을 확보했다.
+- **한·영 혼합 문서 개념명 근거 검증 및 패러프레이즈 지시 (`AI/src/utils/bilingual_terms.py`, `AI/src/learning_summary_openai.py`)**: 영문 공식 문서를 한국어 목표로 학습할 때 모델이 반환하는 한국어 개념명(예: `"의존성 배열"`, `"클린업 함수 반환"`)이 인용된 영문 근거와 경량 별칭 매칭으로 모두 대응되면 `UNGROUNDED_NAME` 오거절을 방지하고, 미근거·혼합 환각 개념명은 계속 거부한다. 아울러 프롬프트에 12자 이상 원문 문장 직접 복사 금지(패러프레이즈)와 인용 ID 범위 준수 지시를 보강했다.
+
 ## 2026-12-08 JEV 검증 통과 목표 원문 보존·프로필 실패 내성 및 영어/혼합 목표 지원 (#547, `fix/547-ai-jev-verified-goal`)
 
 - **직접·수정·선택 목표의 JEV `CLEAR` 원문 고정 (`goal_prompt.py`, `llm_client.py`, `goal_assistance.py`)**: 1차 JEV 판단(`CLEAR`) 또는 추천 후보 선택(`selectedGoalText`)으로 확정된 목표는 추가 Q&A 답변 합성(`clarificationAnswers` 존재 + `selectedGoalText=None`)이 아닌 한 `interpretedGoal`과 `goalProfileDraft.interpretedGoal`을 사용자 입력 원문 `(selectedGoalText or originalText).strip()` 그대로 고정한다. 기존에는 Claude가 `CLEAR` 문장을 임의로 다시 쓰거나 40자를 넘겨 Desktop·Backend의 40자·일치 검증과 충돌해 `MANUAL_CONFIRMED`로 빠지는 문제가 있었다.
@@ -1482,3 +1490,57 @@ OCR 전달은 개인정보 검사를 통과한 `text`와 `ocr` 메타데이터�
 - `AI/src/api/routes.py`
 - `AI/tests/{test_fastapi_analysis.py,test_screen_activity_model.py}`
 - `AI/README.md`, `AI/docs/{CONTEXT.md,NEXT_TASK.md,DECISION_RECORD.md,api_spec.md}`
+
+## 결정 SA-003 - 화면 활동 분류기 `e5-base` `combined_v12`(실데이터 79.0%·실제 데스크톱 336건·39,019건) 업그레이드 (#556)
+
+- 결정일: 2026-12-08
+- 담당 영역: AI
+- 상태: 확정 (`chore/556-ai-e5-base-v12-classifier`)
+- 관련 Issue: [#556](https://github.com/What-a-move/FocusOn/issues/556) (미병합 `combined_v11` #552·PR #554 대체)
+
+### 결정 내용
+
+1. 1단계 화면 활동 분류기 선형 헤드를 `combined_v10`(41,571건, 실데이터 50.7%, head `f4ec423c`, `e5-base-activity-41571`)에서 **`combined_v12`(39,019건, 실데이터 30,812건 78.97% / 합성 8,207건 21.03%, head `b370a345`, `MODEL_VERSION = "e5-base-activity-39019"`)** 로 업그레이드한다. 인코더는 기존 고정 `intfloat/multilingual-e5-base`(SHA-256 `a18a44fa...`)를 유지한다.
+2. 실제 데이터 비중을 약 79%까지 확대하고, 평가셋과 분리 수집한 `STUDY`·`UNCERTAIN` 보강 258건(`#secondary` 유튜브 사이드바 제외)과 실제 macOS 데스크톱 캡처 **336건**(실제 `DESKTOP_APP_OCR` 284건 + 최초 실제 `APP_META` 52건, 124건 평가셋 대비 최대 5-gram Jaccard `0.3281 < 0.45`)을 반영한다.
+3. 합성 데스크톱 100% 제거(`D1`, 합성 0건) 대신 제한된 가중치(`alpha_desk=0.08`, `max_w_cap=4.0`, `maxSampleWeight=3.717`)로 비-VS Code 합성 데스크톱(`5,785`건)과 `APP_META`(`592`건)·보호 앵커를 병행해 교차 앱 일반화와 오알림 억제를 함께 확보한다.
+
+### 결정 이유
+
+- 합성 데스크톱을 전부 제거한 `D1`은 맥 데스크톱 오알림 0건을 달성했으나, `284`건의 단일 macOS 캡처만으로는 다양한 앱 레이아웃 커버리지가 부족해 `343 데스크톱(88)`이 `93.2% → 80.7%`(5-시드 `79.32%`)로 크게 하락했다.
+- `combined_v12(D8)`는 13개 평가셋 평균 `88.74%`(역대 최고, `v10` 대비 +2.07%p)를 기록하면서 실제 맥 데스크톱(124) **오알림 0건**(`91.1%`, `UNCERTAIN 77.8%`), `343 데스크톱(88)` **94.3%**, 위키(288) **공부→딴짓 0건**, `AI 410` **87.8%**, `프백 신규(246)` **87.0%**(공부 재현율 **89.9%**, 오알림 0건), `유튜브(49)` **100.0%**, `교과 외(161)` **79.5%**를 달성했다.
+- 남은 트레이드오프(90% 표본 5-시드 맥 데스크톱 분산 `87.10±2.16%`, 100% 학습 `딴짓(67)` `97.0 → 94.0%`)는 `CONTEXT.md`와 `NEXT_TASK.md`에 기록하고 추가 실기기 데스크톱 데이터 확보 시 재검토한다.
+
+### 영향 범위
+
+- `AI/src/models/screen_activity/model/{activity-head.pt,manifest.json}`
+- `AI/src/api/routes.py`
+- `AI/tests/{test_fastapi_analysis.py,test_screen_activity_model.py}`
+- `AI/README.md`, `AI/docs/{CONTEXT.md,NEXT_TASK.md,DECISION_RECORD.md,api_spec.md}`
+
+## 결정 SA-004 - 다른 공부(FAR) 학습자료 확신도 가드 및 E5 마감순 락 (#558)
+
+- 결정일: 2026-12-08
+- 담당 영역: AI
+- 상태: 확정 (`fix/558-ai-far-guard-deadline-lock`)
+- 관련 Issue: [#558](https://github.com/What-a-move/FocusOn/issues/558)
+
+### 결정 내용
+
+1. FAR(다른 과목 공부)는 JEV `study_material >= 0.50`일 때만 인정한다(`MatchConfig.far_study_material_min`). JEV 응답 누락(NaN)은 기존처럼 FAR를 막지 않는다.
+2. 앱 E5 락을 요청 마감이 빠른 순으로 대기열을 처리하는 `DeadlineLock`(EMA 점유 시간 기반 Stage 1 진입 Fast-fail 포함)으로 바꾸고, `ScreenEncoder.features` 단일 배치 인코딩·Stage 1→2 임베딩 재사용(`TAB_META` 2단계 락 스킵)·CPU 스레드 고정(`AI_TORCH_NUM_THREADS`, `set_num_interop_threads(1)`)을 적용한다.
+3. `AI_ACTIVITY_TEMPERATURE`(기본 `1.0`)와 `AI_OFF_TASK_CONFIDENCE_MIN`(기본 `0.60`) 설정 훅은 코드에 열어두되, `combined_v12` 독립 검증에서 기본값 변경 시 13개 평균 정확도가 하락(`88.74% → 86.54% / 87.38%`)해 기본값은 기존 최적값(`1.0` / `0.60`)을 유지한다. 매칭 문턱(`combined_match_floor`) 하향과 3번째 락 획득 무조건 통합은 적용하지 않는다.
+
+### 결정 이유
+
+- `combined_v12` 1단계를 통과한 딴짓 화면(게임 공략, study_material 0.04)이 `RELATED/FAR`로 샜다. 가드 0.40·0.50·0.60 모두 진짜 다른 과목 공부 80건의 FAR 유지가 78/80으로 같아 0.50을 택했다. 0.50~0.61 대역의 스펙 비교글은 이 가드로 막히지 않는다.
+- 공부 화면은 E5 락을 최대 3번 다시 줄 서서 잡는다. FIFO에서는 요청이 몰리면 모두 함께 늦어진다. CPU 2스레드·가짜 JEV 250ms burst(3회 반복)에서 마감순 락은 동시 10건 성공 7.0 → 8.0건, 동시 20건 2.7 → 8.7건이었다. 3번째 락 획득만 합친 변형은 20건 3/20으로 효과가 거의 없었다.
+- OFF_TASK 문턱: `combined_v12`의 보류→딴짓 비율은 2.3%(25/1,074)이고 남은 오알림 40건 중 24건이 확신도 0.95 이상이다. 문턱 0.80은 오알림 40 → 36건이지만 딴짓 탐지 93.6 → 91.0%, 13개 평균 88.74 → 87.38%였고 절반 분할 점검에서도 0.60이 선택됐다. 온도 보정(T=1.5~3.0)은 모두 더 나빴다.
+- 매칭 문턱: 한글 목표 ↔ 영어 문서 24쌍의 미매칭 8건은 JEV 0.19~0.56이라 0.70·0.68에서도 0건 회복이었다. 원인은 본문 보일러플레이트와 JEV 판단이다(`NEXT_TASK.md`).
+- 측정 한계: 실제 EC2 사양은 확인하지 못해 Mac CPU 2스레드로 가정했다. 현재 사용자당 요청 주기(30초~2분)에서는 동시 요청이 드물어 운영 영향은 작다.
+
+### 영향 범위
+
+- `AI/src/models/screen_activity/{goal_match.py,deadline_lock.py}`
+- `AI/src/main.py`, `AI/src/api/routes.py`
+- `AI/tests/{test_deadline_lock.py,test_goal_match_jev_e5.py,test_goal_evidence_semantics.py}`
+- `AI/docs/{CONTEXT.md,NEXT_TASK.md,DECISION_RECORD.md}`

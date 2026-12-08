@@ -123,6 +123,27 @@ def test_decide_goal_match_veto_blocks_high_e5_domain_false_positive():
     assert (goal_id, status) == (None, "FAR")
 
 
+@pytest.mark.parametrize("study_material,expected", [
+    (0.04, "NOT_ENOUGH"),  # #558: game guide passed Stage 1 as STUDY; JEV says it is not study material
+    (0.49, "NOT_ENOUGH"),
+    (0.50, "FAR"),
+    (0.99, "FAR"),         # real different-subject study keeps GOAL_ADD_PROMPT (DR-030)
+    (float("nan"), "FAR"),  # a missing answer keeps the previous behaviour
+])
+def test_far_requires_jev_study_material(study_material, expected):
+    goals = [_goal("g1", "PostgreSQL B-Tree 인덱스 실행계획 실습")]
+    jev_result = JevGoalMatchResult(goal_scores={"g1": 0.01}, different_study_topic=0.90, study_material=study_material)
+    goal_id, status = decide_goal_match(
+        {"g1": 0.77},
+        jev_result,
+        goals,
+        metadata_only=False,
+        extraction_status=ExtractionStatus.SUCCESS,
+        is_study=True,
+    )
+    assert (goal_id, status) == (None, expected)
+
+
 def test_decide_goal_match_weighted_sum_selects_best_goal():
     goals = [_goal("g1", "JWT 인증 구현"), _goal("g2", "OAuth2 토큰 갱신")]
     e5_scores = {"g1": 0.85, "g2": 0.86}
@@ -137,6 +158,71 @@ def test_decide_goal_match_weighted_sum_selects_best_goal():
         config=DEFAULT_MATCH_CONFIG,
     )
     assert (goal_id, status) == ("g1", "MATCHED")
+
+
+def test_compute_e5_scores_reuses_stage1_precomputed_views_and_skips_lock_for_tab_meta():
+    from AI.src.models.screen_activity.goal_match import compute_e5_scores, evaluate_goal_match_async, prepare_match_input
+
+    class CountingEncoder:
+        def __init__(self):
+            self.passage_calls: list[list[str]] = []
+            self.query_calls: list[tuple[str, ...]] = []
+
+        def embed(self, texts, *, role="passage"):
+            items = list(texts)
+            if role == "query":
+                self.query_calls.append(tuple(items))
+            else:
+                self.passage_calls.append(items)
+            return {t: np.array([1.0, 0.0, 0.0], dtype=np.float32) for t in items}
+
+    class CountingLock:
+        def __init__(self):
+            self.acquires = 0
+
+        async def acquire(self):
+            self.acquires += 1
+            return True
+
+        def release(self):
+            pass
+
+    class StubJev:
+        async def judge(self, **kwargs):
+            return JevGoalMatchResult(goal_scores={"g1": 0.90}, different_study_topic=0.02, study_material=0.95)
+
+        async def aclose(self):
+            pass
+
+    encoder = CountingEncoder()
+    classifier = SimpleNamespace(encoder=encoder)
+    goals = [_goal("g1", "PostgreSQL B-Tree 인덱스")]
+    content = _content(source=ContentSource.TAB_META, text="", page_title="PostgreSQL B-Tree 인덱스 정리")
+    payload = {"contentSource": "TAB_META", "metadata": {"pageTitle": content.page_title}, "contentPayload": {"text": ""}}
+    precomputed = {content.page_title: np.array([1.0, 0.0, 0.0], dtype=np.float32)}
+
+    # Prime query cache once, then Stage 2 TAB_META must perform 0 passage embeds and 0 lock acquires.
+    prep = prepare_match_input(content, payload, goals)
+    scores = compute_e5_scores(classifier, prep, precomputed_views=precomputed)
+    assert scores["g1"] == pytest.approx(1.0)
+    assert encoder.passage_calls == []
+
+    lock = CountingLock()
+    outcome = asyncio.run(
+        evaluate_goal_match_async(
+            classifier,
+            content,
+            payload,
+            goals,
+            jev_matcher=StubJev(),
+            activity_lock=lock,
+            precomputed_views=precomputed,
+        )
+    )
+    assert outcome.status == "MATCHED"
+    assert outcome.goal_id == "g1"
+    assert lock.acquires == 0
+    assert encoder.passage_calls == []
 
 
 def test_match_goal_async_runs_e5_and_jev_in_parallel_and_skips_short_body():
@@ -644,3 +730,125 @@ def test_long_sensitive_looking_names_are_not_evidence(name):
         "할 일에 없는 이름은 형식과 관계없이 근거를 만들지 않으며, 본문에서 잘라 내지 않습니다."
     )
     assert _concept(ContentSource.CHROME_DOM, body, goal) is None
+
+
+def test_review_concept_prioritizes_core_topics_over_umbrella_main_topic():
+    """Multi-page sessions must extract distinct core_topics before collapsing into main_topic."""
+    history_goal = _goal(
+        "g-hist",
+        "한국사 조선 후기 수취 체제 개혁 정리",
+        main_topic="조선 후기 수취 체제 개혁",
+        core_topics=("대동법", "균역법", "영정법"),
+    )
+    page_daedong = (
+        "조선 후기 수취 체제 개혁의 핵심인 대동법은 가호마다 부과하던 공물을 토지 결수에 따라 "
+        "쌀이나 베, 동전으로 납부하게 하여 농민의 부담을 줄인 제도입니다."
+    )
+    page_gyunyeok = (
+        "조선 후기 수취 체제 개혁의 일환으로 영조는 1750년 균역법을 실시하여 양인의 군포 부담을 2필에서 "
+        "1필로 줄이고 결작 부과와 어장세·염세 징수로 부족한 재정을 보충하였습니다."
+    )
+    assert _concept(ContentSource.CHROME_DOM, page_daedong, history_goal) == "대동법"
+    assert _concept(ContentSource.CHROME_DOM, page_gyunyeok, history_goal) == "균역법"
+
+    algo_goal = _goal(
+        "g-algo",
+        "백준 다익스트라 알고리즘 문제 2개 풀기",
+        main_topic="다익스트라 알고리즘",
+        core_topics=("우선순위 큐", "최단 경로", "인접 리스트"),
+    )
+    page_pq = (
+        "다익스트라 알고리즘에서 우선순위 큐를 사용하면 매 단계에서 거리가 가장 짧은 정점을 "
+        "로그 시간에 꺼내어 인접한 그래프 간선을 효율적으로 완화할 수 있습니다."
+    )
+    page_shortest = (
+        "다익스트라 알고리즘을 적용해 시작 정점에서 다른 모든 정점까지의 최단 경로 거리를 구하고 "
+        "간선 가중치를 누적해 도달할 수 없는 정점은 INF를 출력합니다."
+    )
+    assert _concept(ContentSource.CHROME_DOM, page_pq, algo_goal) == "우선순위 큐"
+    assert _concept(ContentSource.CHROME_DOM, page_shortest, algo_goal) == "최단 경로"
+
+    math_goal = _goal(
+        "g-math",
+        "Solve 5 quadratic graph problems",
+        main_topic="Quadratic graph",
+        core_topics=("vertex form", "axis of symmetry", "y-intercept"),
+    )
+    page_vertex = (
+        "In vertex form y = a(x - h)^2 + k, the point (h, k) shows the vertex of the quadratic graph "
+        "directly from the equation without expanding."
+    )
+    page_axis = (
+        "Every quadratic graph is symmetric across a vertical line called the axis of symmetry passing "
+        "through x = -b / (2a)."
+    )
+    assert _concept(ContentSource.CHROME_DOM, page_vertex, math_goal) == "vertex form"
+    assert _concept(ContentSource.CHROME_DOM, page_axis, math_goal) == "axis of symmetry"
+
+
+def test_review_concept_prioritizes_korean_core_topics_on_english_docs():
+    goal_react = _goal(
+        "g-react",
+        "리액트 useEffect 의존성 배열 정리하기",
+        main_topic="React useEffect",
+        core_topics=("의존성 배열", "클린업 함수", "재실행 조건"),
+    )
+    en_deps = (
+        "Every reactive value used by your Effect code must appear in the dependency array passed "
+        "as the second argument to React useEffect."
+    )
+    en_cleanup = (
+        "Return a cleanup function from your React useEffect callback so React clears timers or "
+        "subscriptions before running again or unmounting."
+    )
+    assert _concept(ContentSource.CHROME_DOM, en_deps, goal_react) == "의존성 배열"
+    assert _concept(ContentSource.CHROME_DOM, en_cleanup, goal_react) == "클린업 함수"
+
+
+def test_review_concept_splits_compound_conjunction_goals_and_preserves_non_conjunctions():
+    os_goal = _goal("g-os", "운영체제 데드락 조건과 은행원 알고리즘 정리")
+    deadlock_contiguous = (
+        "운영체제 데드락 조건을 충족하는지 확인하려면 상호 배제, 점유와 대기, 비선점, 순환 대기 네 가지가 "
+        "모두 성립하여 교착 상태가 발생하는지 점검해야 합니다."
+    )
+    deadlock_split_domain = (
+        "운영체제에서 두 프로세스가 자원을 점유한 채 서로의 자원을 기다리면 데드락 조건을 충족해 "
+        "상호 배제, 점유와 대기, 비선점, 순환 대기로 인한 교착 상태가 발생합니다."
+    )
+    banker_body = (
+        "운영체제의 교착 상태를 회피하기 위해 은행원 알고리즘은 프로세스가 자원을 요청할 때 할당 후에도 "
+        "안전 순서열이 존재하는지 미리 시뮬레이션하여 안전 상태를 판별하는 기법입니다."
+    )
+    assert _concept(ContentSource.CHROME_DOM, deadlock_contiguous, os_goal) == "운영체제 데드락 조건"
+    assert _concept(ContentSource.CHROME_DOM, deadlock_split_domain, os_goal) == "데드락 조건"
+    assert _concept(ContentSource.CHROME_DOM, banker_body, os_goal) == "은행원 알고리즘"
+
+    hist_goal = _goal("g-hist-plain", "대동법과 균역법 정리")
+    daedong_body = (
+        "조선 후기 광해군 때 처음 실시된 대동법은 가호마다 부과하던 공물을 토지 결수 기준으로 쌀, 무명, "
+        "동전으로 납부하게 하여 농민의 공납 부담을 크게 덜어 준 수취 제도 개혁입니다."
+    )
+    gyunyeok_body = (
+        "영조 때 시행된 균역법은 양인의 군포 부담을 1년 2필에서 1필로 줄여 주고 줄어든 세수는 "
+        "지주의 결작 2두와 선무군관포, 어장세·염세로 보충하도록 규정한 수취 제도 개혁입니다."
+    )
+    assert _concept(ContentSource.CHROME_DOM, daedong_body, hist_goal) == "대동법"
+    assert _concept(ContentSource.CHROME_DOM, gyunyeok_body, hist_goal) == "균역법"
+
+    # Two-character nouns ending in 과/와 (e.g., 효과, 결과) must not be falsely split as conjunctions.
+    from AI.src.models.screen_activity.goal_match import _split_compound_goal_clauses
+    assert _split_compound_goal_clauses("수면 효과와 집중 결과 분석") == ["수면 효과", "집중 결과"]
+    assert _split_compound_goal_clauses("수면 효과 정리하기") == []
+
+    # Conjunction-cleaned tokens ending with 도 (e.g., 정확도와 -> 정확도) must not be double-stripped to 정확.
+    metrics_goal = _goal("g-metrics", "모델 정확도와 재현율 정리")
+    accuracy_body = (
+        "분류 모델 성능을 평가할 때 모델 정확도 및 정밀도를 함께 확인하려면 전체 예측 중 맞힌 비율과 "
+        "양성 예측의 오탐 비율을 혼동 행렬 지표로 꼼꼼히 비교해야 합니다."
+    )
+    recall_body = (
+        "불균형 분류 데이터셋에서는 재현율 지표를 따로 확인하여 실제 양성 샘플을 놓치지 않고 "
+        "얼마나 안정적으로 탐지해 내는지 F1 점수와 함께 평가해야 합니다."
+    )
+    assert _concept(ContentSource.CHROME_DOM, accuracy_body, metrics_goal) == "모델 정확도"
+    assert _concept(ContentSource.CHROME_DOM, recall_body, metrics_goal) == "재현율"
