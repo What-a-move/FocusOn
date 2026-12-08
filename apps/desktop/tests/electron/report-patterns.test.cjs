@@ -61,3 +61,20 @@ test('기간과 기기 시간대를 붙인 인증 GET으로 집계를 조회한�
   } })
   assert.deepEqual(await service.getPatterns(30), { success: true, data: parsePatternReport(valid) })
 })
+
+test('선택 기간의 전체 분포는 최근 10회 표본과 별도로 읽고 0분과 빈 배열을 유지한다', () => {
+  const firstOffTaskHistogram = [{ minute: 0, count: 11 }, { minute: 45, count: 1 }]
+  const result = parsePatternReport({ ...valid, sessionCount: 12, firstOffTaskHistogram })
+  assert.deepEqual(result.firstOffTaskHistogram, firstOffTaskHistogram)
+  assert.deepEqual(result.firstOffTaskMs, valid.firstOffTaskMs)
+  assert.deepEqual(parsePatternReport({ ...valid, firstOffTaskHistogram: [] }).firstOffTaskHistogram, [])
+})
+
+test('잘못된 첫 이탈 분포만 버리고 기존 패턴·표본을 그대로 반환한다', () => {
+  const fallback = parsePatternReport(valid)
+  for (const firstOffTaskHistogram of [
+    null, {}, [null], [{ minute: -1, count: 1 }], [{ minute: 1.5, count: 1 }], [{ minute: 0, count: 0 }],
+    [{ minute: 0, count: 5 }], [{ minute: 0, count: 3 }, { minute: 1, count: 2 }],
+    [{ minute: 1, count: 1 }, { minute: 1, count: 1 }], [{ minute: 2, count: 1 }, { minute: 1, count: 1 }],
+  ]) assert.deepEqual(parsePatternReport({ ...valid, firstOffTaskHistogram }), fallback)
+})

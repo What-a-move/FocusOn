@@ -5,6 +5,7 @@ export type PatternReport = {
   slots: { weekday: number; slot: number; rate: number }[]
   goalTypes: { label: string; rate: number; judgedMs: number }[]
   firstOffTaskMs: (number | null)[]
+  firstOffTaskHistogram?: { minute: number; count: number }[]
   firstOffTaskMedianMs: number | null
   previousFirstOffTaskMedianMs: number | null
   reminder: { enabled: boolean; nextAtActiveMs: number | null } | null
@@ -33,6 +34,20 @@ function parseRate(row: Record<string, unknown>) {
 
 function isSample(value: unknown): value is (number | null)[] {
   return Array.isArray(value) && value.length <= 10 && value.every((item) => item === null || isCount(item))
+}
+
+function parseFirstOffTaskHistogram(value: unknown, sessionCount: number) {
+  if (!Array.isArray(value) || value.length > sessionCount) return undefined
+  const bins: NonNullable<PatternReport['firstOffTaskHistogram']> = []
+  let remaining = sessionCount
+  for (const row of value) {
+    if (!isRecord(row)) return undefined
+    const { minute, count } = row
+    if (!isCount(minute) || minute <= (bins.at(-1)?.minute ?? -1) || !isCount(count) || count === 0 || count > remaining) return undefined
+    bins.push({ minute, count })
+    remaining -= count
+  }
+  return bins
 }
 
 /** Proposed aggregate-only report. Input rows never carry individual session IDs or screen/goal text. */
@@ -70,7 +85,9 @@ export function parsePatternReport(value: unknown): PatternReport | null {
   }
 
   const reminder = value.reminder
+  const histogram = parseFirstOffTaskHistogram(value.firstOffTaskHistogram, sessionCount)
   return {
+    ...(histogram === undefined ? {} : { firstOffTaskHistogram: histogram }),
     sessionCount, slots, goalTypes: types.sort((a, b) => b.rate - a.rate || b.judgedMs - a.judgedMs),
     firstOffTaskMs, firstOffTaskMedianMs: patternMedian(firstOffTaskMs), previousFirstOffTaskMedianMs: patternMedian(previousFirstOffTaskMs),
     reminder: isRecord(reminder) && typeof reminder.enabled === 'boolean'

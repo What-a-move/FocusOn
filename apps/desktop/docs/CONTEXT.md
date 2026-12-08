@@ -1,5 +1,7 @@
 # Desktop 작업 컨텍스트
 
+- [#561](https://github.com/What-a-move/FocusOn/issues/561) 패턴 첫 이탈 막대는 선택 기간 전체 집계를 사용하고, 누락·오형식이면 최근 10회 표본을 사용한다. [결과](features/first-off-task-histogram-REPORT.md)
+
 - 2026-12-07 확정 시안을 반영했다(#531): 설정 카드 레이아웃·포키 제거·빨간 저장 실패 토스트, 메신저 안내 두 줄(설정·온보딩 공용 `MessengerEffect`), 기록 달력 팝업. 동작·API는 그대로다. [결과](features/design-comp-apply-REPORT.md)
 
 - 2026-12-07 집중 화면과 그 안의 창에 D안을 적용했다(#542). 상태·전환 규칙은 그대로다. [결과](features/session-screen-d-REPORT.md)
