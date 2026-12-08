@@ -27,7 +27,12 @@ from .learning_summary_demo import (
     next_start_prompt,
     summary_language,
 )
-from .utils.bilingual_terms import strip_trailing_particle, token_matches_body
+from .utils.bilingual_terms import (
+    BILINGUAL_TERM_ALIASES,
+    PARTICLE_MATCH_SUFFIX,
+    strip_trailing_particle,
+    token_matches_body,
+)
 from .utils.logger import log_event
 
 logger = logging.getLogger(__name__)
@@ -238,6 +243,13 @@ def _has_formal_hapsyoche(text: str) -> bool:
     )
 
 
+_ENGLISH_SENTENCE_STARTERS = frozenset({
+    "reviewed", "review", "this", "next", "start", "continue", "focus", "practice", "try",
+    "check", "work", "complete", "solve", "build", "write", "read", "use", "using",
+    "in", "on", "from", "with", "the", "every", "each", "keep", "revisit",
+})
+
+
 def _validate_summary_sentence(
     text: str | None,
     *,
@@ -265,7 +277,7 @@ def _validate_summary_sentence(
     if language == "English":
         if re.search(r"[\u1100-\u11ff\u3130-\u318f\uac00-\ud7a3]", cleaned) or not re.search(r"[A-Za-z]", cleaned):
             return None
-    elif not re.search(r"[\uac00-\ud7a3]", cleaned) or _has_formal_hapsyoche(cleaned):
+    elif not re.search(r"[\uac00-\ud7a3]", cleaned) or _has_formal_hapsyoche(cleaned) or not re.search(r"요[.!]?$", cleaned):
         return None
     concept_terms = [
         term
@@ -282,12 +294,28 @@ def _validate_summary_sentence(
     corpus = " ".join([*allowed.values(), goal, *(item.name for item in concepts)]).casefold()
     allowed_numbers = set(_NUMBER.findall(corpus))
     allowed_words = set(re.findall(r"[a-z0-9_]+", corpus))
-    if set(_NUMBER.findall(cleaned)) - allowed_numbers or any(
-        token.casefold() not in allowed_words
-        for token in _IDENTIFIER.findall(cleaned)
-        if not (token.isalpha() and token.isupper() and len(token) <= 6)
-    ):
+    if set(_NUMBER.findall(cleaned)) - allowed_numbers:
         return None
+    if language != "English":
+        if any(tok.casefold() not in allowed_words for tok in re.findall(r"[A-Za-z][A-Za-z0-9_]*", cleaned)):
+            return None
+    else:
+        if any(
+            token.casefold() not in allowed_words
+            for token in _IDENTIFIER.findall(cleaned)
+            if not (token.isalpha() and token.isupper() and len(token) <= 6)
+        ):
+            return None
+        if any(
+            tok.casefold() not in allowed_words and tok.casefold() not in _ENGLISH_SENTENCE_STARTERS
+            for tok in re.findall(r"\b[A-Z][A-Za-z0-9_]+\b", cleaned)
+        ):
+            return None
+    cleaned_lower = cleaned.casefold()
+    for ko_term, en_pattern in BILINGUAL_TERM_ALIASES.items():
+        if re.search(rf"(?<!\w){re.escape(ko_term)}{PARTICLE_MATCH_SUFFIX}(?!\w)", cleaned_lower) or en_pattern.search(cleaned_lower):
+            if ko_term not in corpus and not en_pattern.search(corpus):
+                return None
     return cleaned
 
 
@@ -296,7 +324,7 @@ def _has_source_copy(text: str, source_sentences: set[str]) -> bool:
 
 
 def _check_concept(
-    item: GroundedConcept, allowed: dict[str, str], source_sentences: set[str]
+    item: GroundedConcept, allowed: dict[str, str], source_sentences: set[str], *, language: str = "Korean",
 ) -> str | None:
     fields = (item.name, item.briefExplanation, item.sessionEvidence)
     if (
@@ -304,6 +332,8 @@ def _check_concept(
         or _normalized(item.briefExplanation) == _normalized(item.sessionEvidence)
         or re.search(r"[\r\n]", item.name)
     ):
+        return "INVALID_CONCEPT"
+    if language == "English" and any(re.search(r"[\u1100-\u11ff\u3130-\u318f\uac00-\ud7a3]", field) for field in fields):
         return "INVALID_CONCEPT"
     if any(_UNSUPPORTED_ACHIEVEMENT.search(field) for field in fields):
         return "UNSUPPORTED_ACHIEVEMENT"
@@ -399,17 +429,17 @@ def _check_draft(
         or _has_source_copy(explanation, source_sentences)
     ):
         return DraftCheck(previous, [], [ValidationIssue("INVALID_FORMAT")])
+    language = summary_language(goal)
     concepts: list[KeyConcept] = []
     names: set[str] = set()
     for index, item in candidates:
         name = _compact(item.name)
-        code = _check_concept(item, allowed, source_sentences)
+        code = _check_concept(item, allowed, source_sentences, language=language)
         if code or not name or name in names:
             issues.append(ValidationIssue(code or "INVALID_CONCEPT", index))
             continue
         names.add(name)
         concepts.append(_public_concept(item))
-    language = summary_language(goal)
     validated_ov = (
         _validate_summary_sentence(
             raw_overview,
@@ -445,20 +475,24 @@ def _check_draft(
     return DraftCheck(previous, concepts, issues, explanation, validated_ov, validated_next)
 
 
+def _utf16_len(value: str) -> int:
+    return len(value.encode("utf-16-le")) // 2
+
+
 def _within_summary_limits(summary: dict[str, object]) -> bool:
     if len(_render_summary(summary)) > MAX_SUMMARY_CHARS:
         return False
     concepts = summary.get("keyConcepts")
     if not isinstance(concepts, list):
         return False
-    guard_total = len(str(summary.get("overview", ""))) + len(str(summary.get("nextStartPrompt", "")))
+    guard_total = _utf16_len(str(summary.get("overview", ""))) + _utf16_len(str(summary.get("nextStartPrompt", "")))
     for item in concepts:
         if not isinstance(item, dict):
             return False
         guard_total += (
-            len(str(item.get("name", "")))
-            + len(str(item.get("briefExplanation", "")))
-            + len(str(item.get("sessionEvidence", "")))
+            _utf16_len(str(item.get("name", "")))
+            + _utf16_len(str(item.get("briefExplanation", "")))
+            + _utf16_len(str(item.get("sessionEvidence", "")))
         )
     return guard_total <= MAX_SUMMARY_CHARS
 

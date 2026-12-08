@@ -522,3 +522,109 @@ class BilingualConceptGroundingTests(unittest.TestCase):
                 )
                 self.assertEqual(result.status, "FAILED")
                 self.assertIn("UNGROUNDED_NAME", result.failure_codes)
+
+
+class SentenceGroundingAndLimitHardeningTests(unittest.TestCase):
+    """Ensure ungrounded foreign topics, plain endings, substring keyword bugs, Hangul leaks, and UTF-16 overflow are blocked."""
+
+    def test_mixed_ungrounded_topics_and_plain_korean_endings_fall_back(self):
+        from src.learning_summary_openai import generate_synthetic_evidence_summary
+
+        rq_evidence = [DemoEvidence("queryKey"), DemoEvidence("staleTime")]
+        bad_cases = [
+            ("queryKey와 Redis 트랜잭션을 살펴봤어요.", "다음에는 queryKey와 JWT 인증 구현부터 이어가세요."),
+            ("queryKey를 살펴봤다.", "다음에는 staleTime 개념을 이어서 보자."),
+            ("queryKey와 캐시 무효화를 살펴봤어요.", "다음에는 queryKey로 인증을 구현하세요."),
+        ]
+        for bad_ov, bad_next in bad_cases:
+            with self.subTest(bad_ov=bad_ov, bad_next=bad_next):
+                client = Mock()
+                client.messages.create.return_value = claude_response({
+                    "overview": bad_ov,
+                    "keyConcepts": [
+                        {
+                            "name": "queryKey",
+                            "briefExplanation": "캐시 항목을 구분하는 키",
+                            "sessionEvidence": "queryKey 개념을 확인했어요.",
+                            "evidenceIds": ["e1"],
+                            "evidenceQuotes": ["queryKey"],
+                        }
+                    ],
+                    "nextStartPrompt": bad_next,
+                })
+                res = generate_synthetic_evidence_summary("React Query 공부", rq_evidence, client=client)
+                self.assertEqual(res.status, "READY")
+                self.assertEqual(client.messages.create.call_count, 1)
+                self.assertEqual(res.summary["overview"], "queryKey 개념을 살펴봤어요.")
+                self.assertEqual(res.summary["nextStartPrompt"], "다음에는 queryKey에서 살펴본 내용부터 이어가세요.")
+
+    def test_english_goal_blocks_korean_concept_names_and_ungrounded_english_topics(self):
+        from src.learning_summary_demo import build_fallback_overview, next_start_prompt
+        from src.learning_summary_openai import generate_synthetic_evidence_summary
+
+        # "prefix" contains substring "fix" — must NOT trigger "implementing and testing".
+        self.assertEqual(
+            next_start_prompt("Reverse Polish notation", goal="Learn prefix notation", language="English"),
+            "Next, continue from what you reviewed on Reverse Polish notation.",
+        )
+        self.assertEqual(
+            build_fallback_overview(["의존성 배열", "Vertex form"], goal="Solve quadratic", language="English"),
+            "Reviewed Vertex form in this session.",
+        )
+
+        en_evidence = [DemoEvidence("Vertex form"), DemoEvidence("Axis of symmetry")]
+        # Hangul in English concept name must fail INVALID_CONCEPT
+        bad_ko_client = Mock()
+        bad_ko_client.messages.create.return_value = claude_response({
+            "overview": "Reviewed Vertex form and Axis of symmetry.",
+            "keyConcepts": [
+                {
+                    "name": "의존성 배열",
+                    "briefExplanation": "Parabola form",
+                    "sessionEvidence": "Reviewed in session",
+                    "evidenceIds": ["e1"],
+                    "evidenceQuotes": ["Vertex form"],
+                }
+            ],
+            "nextStartPrompt": "Next, continue with practice problems on Vertex form.",
+        })
+        res_ko = generate_synthetic_evidence_summary("Solve 5 quadratic graph problems", en_evidence, client=bad_ko_client)
+        self.assertEqual(res_ko.status, "FAILED")
+        self.assertIn("INVALID_CONCEPT", res_ko.failure_codes)
+
+        # English sentence mixing an ungrounded topic ("Redis" or "cache") falls back
+        mixed_en = Mock()
+        mixed_en.messages.create.return_value = claude_response({
+            "overview": "Reviewed Vertex form and Redis in this session.",
+            "keyConcepts": [
+                {
+                    "name": "Vertex form",
+                    "briefExplanation": "Parabola form",
+                    "sessionEvidence": "Reviewed in session",
+                    "evidenceIds": ["e1"],
+                    "evidenceQuotes": ["Vertex form"],
+                }
+            ],
+            "nextStartPrompt": "Next, continue with cache invalidation on Vertex form.",
+        })
+        res_en = generate_synthetic_evidence_summary("Solve 5 quadratic graph problems", en_evidence, client=mixed_en)
+        self.assertEqual(res_en.status, "READY")
+        self.assertEqual(res_en.summary["overview"], "Reviewed Vertex form in this session.")
+        self.assertEqual(res_en.summary["nextStartPrompt"], "Next, continue with practice problems on Vertex form.")
+
+    def test_utf16_non_bmp_characters_are_counted_for_backend_limit(self):
+        from src.learning_summary_openai import _within_summary_limits
+
+        # 500 emoji = 500 Python chars, but 1000 UTF-16 code units; plus 300 ASCII chars = 1300 UTF-16 (> 1200)
+        summary = {
+            "overview": "😀" * 500,
+            "keyConcepts": [
+                {
+                    "name": "ConceptA",
+                    "briefExplanation": "a" * 150,
+                    "sessionEvidence": "b" * 142,
+                }
+            ],
+            "nextStartPrompt": "Next.",
+        }
+        self.assertFalse(_within_summary_limits(summary))

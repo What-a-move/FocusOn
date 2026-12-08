@@ -44,6 +44,9 @@ def build_fallback_overview(
     if not names:
         return "Reviewed key session concepts." if lang == "English" else "세션에서 핵심 개념을 살펴봤어요."
     if lang == "English":
+        names = [item for item in names if not _HANGUL_CHAR_RE.search(item)]
+        if not names:
+            return "Reviewed key session concepts."
         if len(names) == 1:
             return f"Reviewed {names[0]} in this session."
         if len(names) == 2:
@@ -76,10 +79,12 @@ def next_start_prompt(
     lang = language or summary_language(goal)
     target = concept.strip()
     if lang == "English":
+        if _HANGUL_CHAR_RE.search(target):
+            return "Next, continue from the concepts reviewed in this session."
         lowered = goal.casefold()
-        if any(word in lowered for word in ("problem", "solve", "exercise", "quiz")):
+        if re.search(r"\b(?:problems?|solve|exercises?|quiz(?:zes)?)\b", lowered):
             return f"Next, continue with practice problems on {target}."
-        if any(word in lowered for word in ("implement", "build", "write", "code", "fix")):
+        if re.search(r"\b(?:implement(?:ing)?|build(?:ing)?|writ(?:e|ing)|cod(?:e|ing)|fix(?:ing)?)\b", lowered):
             return f"Next, continue implementing and testing {target}."
         return f"Next, continue from what you reviewed on {target}."
     if any(word in goal for word in ("문제", "풀기", "풀이", "예제", "기출")):

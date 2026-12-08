@@ -209,7 +209,7 @@ def _matches_bilingual_concept(label: str, normalized_body: str) -> bool:
 
 def _split_compound_goal_clauses(goal_text: str) -> list[str]:
     """Split explicit conjunction goals (e.g. 'A과 B 정리') into per-subtopic concept clauses."""
-    raw_segments: list[list[str]] = [[]]
+    raw_segments: list[list[tuple[str, bool]]] = [[]]
     for raw_token in unicodedata.normalize("NFC", goal_text).split():
         token = raw_token.strip()
         if not token:
@@ -222,14 +222,14 @@ def _split_compound_goal_clauses(goal_text: str) -> list[str]:
             parts_slash = [part.strip(",") for part in token.split("/") if part.strip(",")]
             if len(parts_slash) >= 2:
                 for idx, part in enumerate(parts_slash):
-                    raw_segments[-1].append(part)
+                    raw_segments[-1].append((part, False))
                     if idx + 1 < len(parts_slash):
                         raw_segments.append([])
                 continue
         if token.endswith(",") and not token[:-1].isdigit():
             stem = token[:-1].strip()
             if stem:
-                raw_segments[-1].append(stem)
+                raw_segments[-1].append((stem, False))
                 raw_segments.append([])
             continue
         if (
@@ -238,17 +238,18 @@ def _split_compound_goal_clauses(goal_text: str) -> list[str]:
             and token not in _NON_CONJUNCTION_GWA_WA
             and re.search(r"[가-힣A-Za-z0-9]$", token[:-1])
         ):
-            raw_segments[-1].append(token[:-1])
+            raw_segments[-1].append((token[:-1], True))
             raw_segments.append([])
             continue
-        raw_segments[-1].append(token)
+        raw_segments[-1].append((token, False))
 
     cleaned_segments: list[list[str]] = []
     for seg in raw_segments:
         cleaned = [
             tok
-            for raw in seg
-            if (tok := _strip_trailing_particle(raw)) and tok.casefold() not in _CONCEPT_STOPWORDS
+            for raw, already_stripped in seg
+            if (tok := (raw.strip() if already_stripped else _strip_trailing_particle(raw)))
+            and tok.casefold() not in _CONCEPT_STOPWORDS
         ]
         if cleaned:
             cleaned_segments.append(cleaned)

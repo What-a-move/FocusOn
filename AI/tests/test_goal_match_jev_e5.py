@@ -724,3 +724,16 @@ def test_review_concept_splits_compound_conjunction_goals_and_preserves_non_conj
     from AI.src.models.screen_activity.goal_match import _split_compound_goal_clauses
     assert _split_compound_goal_clauses("수면 효과와 집중 결과 분석") == ["수면 효과", "집중 결과"]
     assert _split_compound_goal_clauses("수면 효과 정리하기") == []
+
+    # Conjunction-cleaned tokens ending with 도 (e.g., 정확도와 -> 정확도) must not be double-stripped to 정확.
+    metrics_goal = _goal("g-metrics", "모델 정확도와 재현율 정리")
+    accuracy_body = (
+        "분류 모델 성능을 평가할 때 모델 정확도 및 정밀도를 함께 확인하려면 전체 예측 중 맞힌 비율과 "
+        "양성 예측의 오탐 비율을 혼동 행렬 지표로 꼼꼼히 비교해야 합니다."
+    )
+    recall_body = (
+        "불균형 분류 데이터셋에서는 재현율 지표를 따로 확인하여 실제 양성 샘플을 놓치지 않고 "
+        "얼마나 안정적으로 탐지해 내는지 F1 점수와 함께 평가해야 합니다."
+    )
+    assert _concept(ContentSource.CHROME_DOM, accuracy_body, metrics_goal) == "모델 정확도"
+    assert _concept(ContentSource.CHROME_DOM, recall_body, metrics_goal) == "재현율"
