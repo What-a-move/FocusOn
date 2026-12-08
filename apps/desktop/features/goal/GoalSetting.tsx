@@ -297,12 +297,14 @@ export function GoalSetting() {
   }
 
   const onDraft = (value: string) => {
+    if (value === draft) return
     request.current += 1 // 진행 중인 확인 응답은 버린다.
     setBusy(false)
     setDraft(value)
+    setAsked(0)
     if (clarificationSessionId || answers.length) resetClarification()
     setHint({ text: goalLength(value) >= 40 ? '40자까지 입력할 수 있어요.' : '2~40자', error: false })
-    if (manual === 'error') setManual(null)
+    setManual(null)
     setFeedback(null)
   }
   const onEnter = (event: React.KeyboardEvent<HTMLInputElement>) => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) primary() }
