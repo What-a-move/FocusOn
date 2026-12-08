@@ -858,3 +858,10 @@ Notion에 조회 응답 필드와 목표 도달 전이 방법이 없어 앱 재�
 - 서버 `SessionService.MAX_DURATION_MS`·`SessionCommandService.MAX_EXTENSION_MS`는 #528에서 `43_200_000`으로 변경됐다.
 - 남은 시간이 10시간 이상이면 D안 링 너비와 창 높이에 맞춰 시계 글자 크기를 줄인다.
 - 영향받는 파일: `electron/shared/session-contract.cts`, `shared/api/session-api.ts`, `features/session/SessionSetup.tsx`, `features/session/FocusSession.tsx`, `features/session/focus-session.css`, `tests/electron/session-service.test.cjs`
+
+## 결정 050 - 학습 노트 상세에 다음에 할 일을 표시한다
+
+- 상태: 확정 (2026-12-08, [#555](https://github.com/What-a-move/FocusOn/issues/555))
+- D안에서 생략했던 `nextStartPrompt`를 상세 화면에만 되살린다. 값이 있으면 원 그래프 옆 ‘한눈에 보기’ 아래에 제목과 문단으로 표시한다.
+- 긴 문단은 키보드로 접근할 수 있는 영역에서 읽는다. 문서 전체 스크롤과 줄 수 말줄임은 사용하지 않는다.
+- 목록, 서버 응답, 데이터 저장은 바뀌지 않는다.
