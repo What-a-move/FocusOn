@@ -70,3 +70,20 @@ test('일반 갱신은 중복되지 않고 날짜 변경·종료 확정은 즉�
     '오늘 1시간 12분 / 1시간 · 100%', '이번 주 3시간 20분 · 주간 목표 미설정', '3일 연속 집중',
   ])
 })
+
+test('자정 뒤 조회에 실패해도 같은 계정의 마지막 기록 날짜를 유지한다', async () => {
+  let now = new Date(2026, 10, 28, 23, 59)
+  const published = []
+  const surface = new ProgressSurfaces({ getProgress: async (date) => date === '2026-11-28'
+    ? { success: true, data: dated(date) } : { success: false, error: { code: 'OFFLINE' } } },
+  () => {}, (value) => published.push(value), () => now)
+  surface.setAuth(signedIn('a'))
+  await turn()
+  now = new Date(2026, 10, 29)
+  await surface.refresh()
+  assert.deepEqual(published.at(-1), dated('2026-11-28'))
+  surface.setAuth(signedIn('b'))
+  assert.equal(published.at(-1), null)
+  await turn()
+  assert.equal(published.at(-1), null)
+})

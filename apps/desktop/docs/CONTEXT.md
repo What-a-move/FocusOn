@@ -1,5 +1,7 @@
 # Desktop 작업 컨텍스트
 
+- [#560](https://github.com/What-a-move/FocusOn/issues/560) 자정 이후 조회에 실패하면 같은 계정의 전날 위젯 기록을 마지막 날짜 표시용으로 유지한다. 계정 전환과 로그아웃은 기존처럼 비운다.
+
 - 2026-12-07 확정 시안을 반영했다(#531): 설정 카드 레이아웃·포키 제거·빨간 저장 실패 토스트, 메신저 안내 두 줄(설정·온보딩 공용 `MessengerEffect`), 기록 달력 팝업. 동작·API는 그대로다. [결과](features/design-comp-apply-REPORT.md)
 
 - 2026-12-07 집중 화면과 그 안의 창에 D안을 적용했다(#542). 상태·전환 규칙은 그대로다. [결과](features/session-screen-d-REPORT.md)
