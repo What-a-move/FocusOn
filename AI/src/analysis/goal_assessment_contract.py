@@ -63,11 +63,13 @@ def build_goal_assessment_question_specs() -> dict[str, dict[str, Any]]:
                     "(even if guessable from surrounding words)."
                 ),
                 "false": (
-                    "All terms are full words or universally established standard technology, "
-                    "tool, or language names (such as Docker, React, SQL, FastAPI, PyTorch, JWT), "
-                    "standard uppercase computing acronyms used as names (such as DB, OS, UI, API, "
-                    "CSS, HTML, HTTP, TCP, AWS, CI/CD, ORM, JPA), or already clarified in "
-                    "clarification_answers."
+                    "All terms are ordinary full Korean or English words (including short common "
+                    "English words such as math, code, test, read, book, quiz, tree, heap, sort, "
+                    "list, loop, node, graph, solve, study), universally established standard "
+                    "technology, tool, or language names (such as Docker, React, SQL, FastAPI, "
+                    "PyTorch, JWT, Java, Rust, Go, C, C++), standard uppercase computing acronyms "
+                    "used as names (such as DB, OS, UI, API, CSS, HTML, HTTP, TCP, AWS, CI/CD, "
+                    "ORM, JPA), or already clarified in clarification_answers."
                 ),
             },
         },

@@ -6,6 +6,13 @@
 - **세부 개념(`coreTopics`) 우선 추출 및 복합 목표 분리 (`AI/src/models/screen_activity/goal_match.py`)**: `_concept_candidate_tiers`에서 `core_topics` → 복합 접속사 절 → `main_topic`·전체 목표 순서로 매칭해 다중 페이지 세션에서 서로 다른 하위 개념이 `main_topic` 하나로 합쳐지는 `INSUFFICIENT_DATA` 문제를 해소했다.
 - 계획: [learning-summary-concise-next-step.md](plans/learning-summary-concise-next-step.md). 상세 결정: [DECISION_RECORD.md](DECISION_RECORD.md).
 
+## 2026-12-08 JEV 검증 통과 사용자 목표 원문 보존 및 한·영 목표 보완 (#547, `fix/547-ai-jev-verified-goal`)
+
+- **원문 보존 및 프로필 실패 Fallback (`AI/src/prompts/goal_prompt.py`, `AI/src/models/llm_client.py`, `AI/src/workflow/goal_assistance.py`)**: 직접 입력·수정 입력·후보 선택으로 JEV `CLEAR`를 통과한 목표는 `interpretedGoal`을 입력 원문 그대로 고정하고, Claude 프로필 생성 실패 시에도 `DIRECT_INPUT` 최소 프로필 초안으로 `CLEAR` 응답을 유지한다.
+- **PR #527 영어 목표 지원 통합 + 한·영 혼합 목표·JEV 기준 보완 (`AI/src/analysis/goal_assessment_contract.py`, `AI/src/analysis/goal_analyzer.py`, `AI/src/config.py`, `AI/src/models/llm_client.py`, `AI/src/prompts/goal_prompt.py`)**: 활성 목표에 한글이 1자라도 있으면 `Korean`, 한글 없이 라틴 알파벳이 있으면 `English`로 판정하고, 2~40자 제목 길이 검증·영어 fallback 질문·`POST /internal/v1/goals/profile` 영어 출력 유지, `has_unclear_term` 일반 영단어 `false` 기준 및 `usable>=0.85 & spec>=2.00` 구간의 `clear_ordinal_confidence_min=0.40` 경계 보정을 반영했다.
+- **검증**: Live JEV 30건 실측 및 재검증(`PostgreSQL B-Tree 인덱스 실행계획 실습` → `CLEAR`, `Solve 5 quadratic graph problems` → `CLEAR`, `수학 공부` → `NEEDS_SUGGESTION`, `Study math` → `NEEDS_SUGGESTION`, `ds 힙 정리하기` → `UNRECOGNIZED_TERM`)과 `AI/tests` 전체 pytest 통과.
+- 계획: [jev-verified-goal-start.md](plans/jev-verified-goal-start.md). 상세 결정: [DECISION_RECORD.md](DECISION_RECORD.md).
+
 ## 2026-12-08 화면 활동 분류기 `e5-base` `combined_v10`(41,571건) 적용 (#548)
 
 - **모델·인코더 업그레이드 (`AI/src/models/screen_activity/model/`, `setup_encoder.py`, `routes.py`)**: 기존 `intfloat/multilingual-e5-small` + 10,168건 분류기(`e5-activity-10168`)를 **`intfloat/multilingual-e5-base` + 41,571건 `combined_v10`**(`e5-base-activity-41571`, head `f4ec423c`)으로 교체했다.
