@@ -95,6 +95,8 @@ a.fo-sheet::after { position: absolute; top: -1px; right: 20px; width: 14px; hei
 .fo-dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--fo-gold); animation: fo-notes-pulse .5s var(--fo-pop) infinite alternate; }
 .fo-dots i:nth-child(2) { animation-delay: .12s; }
 .fo-dots i:nth-child(3) { animation-delay: .24s; }
+.fo-nb-next { flex: none; }
+.fo-nb-next p { max-block-size: 4lh; max-width: 66ch; overflow-y: auto; margin: 8px 0 0; padding: 3px; line-height: 1.7; text-wrap: pretty; scrollbar-width: thin; }
 .fo-note-loading { display: flex; flex: 1; flex-direction: column; gap: 22px; min-height: 0; }
 .fo-note-loading > div { display: grid; align-content: center; gap: 12px; height: 116px; }
 .fo-note-loading i { display: block; width: min(72%, 205px); height: 16px; border-radius: 6px; background: var(--fo-track); animation: fo-notes-pulse .5s var(--fo-pop) infinite alternate; }

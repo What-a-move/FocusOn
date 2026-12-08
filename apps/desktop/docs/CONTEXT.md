@@ -1,5 +1,7 @@
 # Desktop 작업 컨텍스트
 
+- 2026-12-08 [#555](https://github.com/What-a-move/FocusOn/issues/555): 학습 노트 상세에 ‘다음에 할 일’을 표시하고 근거 부족 제목을 수정했다. 목표 입력을 바꿀 때 확인 질문 횟수와 소진 상태를 초기화한다(결정 050). [결과](features/team-feedback-notes-goal-REPORT.md)
+
 - 2026-12-07 집중 화면과 그 안의 창에 D안을 적용했다(#542). 상태·전환 규칙은 그대로다. [결과](features/session-screen-d-REPORT.md)
 
 - 집중 중 끝내기 실패 안내(제목·타이머 아래 문구)와 카메라 멈춤 `설정에서 확인`을 넣었다(#535). [결과](features/session-end-camera-REPORT.md)

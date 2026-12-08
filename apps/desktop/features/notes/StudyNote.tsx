@@ -21,7 +21,7 @@ type View =
 const STATUS = {
   QUEUED: { title: '학습 정리를 준비하고 있어요', poki: 'poki-writing.png', waiting: true },
   GENERATING: { title: '학습 내용을 정리하고 있어요', poki: 'poki-writing.png', waiting: true },
-  INSUFFICIENT_DATA: { title: '이번에는 학습 기록만 남겼어요', poki: 'poki-empty-note.png', waiting: false },
+  INSUFFICIENT_DATA: { title: '정리할 학습 내용이 부족했어요', poki: 'poki-empty-note.png', waiting: false },
   FAILED: { title: '학습 정리를 만들지 못했어요', poki: 'poki-worried.png', waiting: false },
 } as const
 
@@ -110,6 +110,7 @@ function NoteDetail({ sessionId, fromList }: { sessionId: string; fromList: bool
 
 function Notebook({ summary, learning }: { summary: SessionSummary; learning: LearningSummary }) {
   const { overview, keyConcepts: concepts } = learning
+  const nextStartPrompt = learning.nextStartPrompt?.trim()
   const active = summary.accumulatedActiveMs
   const duration = summary.startedAt && summary.endedAt
     ? Math.max(active, Date.parse(summary.endedAt) - Date.parse(summary.startedAt))
@@ -139,6 +140,10 @@ function Notebook({ summary, learning }: { summary: SessionSummary; learning: Le
         <p>{item.briefExplanation}</p>
         {item.sessionEvidence && <small><strong>세션에서 확인</strong> {item.sessionEvidence}</small>}
       </li>)}</ol>
+    </section>}
+    {nextStartPrompt && <section className="fo-nb-next" aria-labelledby="fo-nb-next-heading">
+      <h2 id="fo-nb-next-heading">다음에 할 일</h2>
+      <p tabIndex={0} role="region" aria-labelledby="fo-nb-next-heading">{nextStartPrompt}</p>
     </section>}
   </article>
 }
