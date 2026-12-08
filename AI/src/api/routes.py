@@ -153,7 +153,12 @@ def _build_payload(content) -> dict:
 
 def _predict_activity(classifier, payload: dict, extraction_status: ExtractionStatus) -> dict:
     """Classifier output plus the gate that decided it (scores stay internal, never confidence)."""
-    prediction = classifier.predict([payload])[0]
+    precomputed_views = None
+    if hasattr(classifier, "predict_with_embeddings"):
+        predictions, precomputed_views = classifier.predict_with_embeddings([payload])
+        prediction = predictions[0]
+    else:
+        prediction = classifier.predict([payload])[0]
     result = beta_decision(payload, prediction, extraction_status.value)
     ranked = sorted((prediction.get("scores") or {}).items(), key=lambda item: item[1], reverse=True)
     return {
@@ -162,6 +167,7 @@ def _predict_activity(classifier, payload: dict, extraction_status: ExtractionSt
         "rule": result["decisionSource"],
         "ranked": ranked[:2],
         "marginPp": prediction.get("marginPp"),
+        "precomputedViews": precomputed_views,
     }
 
 
@@ -268,6 +274,7 @@ async def run_analysis_async(
                 classifier,
                 payload,
                 content.extraction_status,
+                allow_fast_fail=True,
             )
         except (TimeoutError, asyncio.TimeoutError):
             timed_out = True
@@ -306,6 +313,7 @@ async def run_analysis_async(
                                 short_video=screen_type == "SHORT_VIDEO",
                                 budget_seconds=remaining,
                                 timings=stage2_meta,
+                                precomputed_views=activity.get("precomputedViews"),
                             ),
                             timeout=remaining,
                         )

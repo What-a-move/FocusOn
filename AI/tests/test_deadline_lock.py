@@ -106,3 +106,42 @@ def test_app_uses_deadline_lock():
                      jev_goal_matcher_factory=None)
     with TestClient(app):
         assert isinstance(app.state.activity_lock, DeadlineLock)
+
+
+def test_deadline_lock_fast_fail_only_when_saturated_and_allowed():
+    import time
+
+    from AI.src.models.screen_activity.goal_match import _run_locked_budgeted
+
+    async def scenario():
+        lock = DeadlineLock()
+        # Cold start (no hold observed yet): never estimates saturation.
+        await lock.acquire()
+        assert lock.estimated_wait_seconds(time.monotonic() + 1.0) == 0.0
+        await asyncio.sleep(0.06)
+        lock.release()
+        assert lock.avg_hold_seconds >= 0.04
+
+        # Hold lock and queue 2 earlier waiters so queue wait exceeds a tight budget.
+        await lock.acquire()
+        now = time.monotonic()
+
+        async def queued_waiter(dl: float):
+            REQUEST_DEADLINE.set(dl)
+            async with lock:
+                pass
+
+        t1 = asyncio.create_task(queued_waiter(now + 0.05))
+        t2 = asyncio.create_task(queued_waiter(now + 0.06))
+        await asyncio.sleep(0)
+
+        tight_deadline = now + 0.10
+        assert lock.estimated_wait_seconds(tight_deadline) > 0.10
+        with pytest.raises(asyncio.TimeoutError, match="LOCK_QUEUE_SATURATED"):
+            await _run_locked_budgeted(lock, tight_deadline, lambda: "never", allow_fast_fail=True)
+
+        # Clean up waiters.
+        lock.release()
+        await asyncio.gather(t1, t2)
+
+    asyncio.run(scenario())

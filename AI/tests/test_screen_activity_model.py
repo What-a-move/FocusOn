@@ -65,3 +65,44 @@ def test_setup_encoder_replaces_stale_files_from_verified_snapshot(tmp_path, mon
     assert not (encoder_dir / "stale_e5_small.txt").exists()
     for name in expected:
         assert (encoder_dir / name).read_bytes() == (snapshot_dir / name).read_bytes()
+
+
+def test_beta_decision_asymmetric_off_task_threshold():
+    from AI.src.models.screen_activity.beta_decision import beta_decision
+
+    payload = {
+        "contentSource": "CHROME_DOM",
+        "metadata": {"appName": "Google Chrome", "pageTitle": "테스트"},
+        "contentPayload": {"text": "본문"},
+    }
+    off_mid = {
+        "label": "OFF_TASK",
+        "rawLabel": "OFF_TASK",
+        "marginPp": 50.0,
+        "scores": {"STUDY": 0.15, "OFF_TASK": 0.75, "UNCERTAIN": 0.10},
+        "decisionSource": "model",
+    }
+    study_mid = {
+        "label": "STUDY",
+        "rawLabel": "STUDY",
+        "marginPp": 50.0,
+        "scores": {"STUDY": 0.75, "OFF_TASK": 0.15, "UNCERTAIN": 0.10},
+        "decisionSource": "model",
+    }
+    # Default 0.60 preserves v12 baseline; optional asymmetric override raises OFF_TASK only.
+    assert beta_decision(payload, off_mid)["label"] == "OFF_TASK"
+    assert beta_decision(payload, off_mid, off_task_threshold=0.80)["label"] == "UNCERTAIN"
+    assert beta_decision(payload, study_mid, off_task_threshold=0.80)["label"] == "STUDY"
+
+
+def test_activity_temperature_resolver_validation(monkeypatch):
+    import pytest
+
+    from AI.src.models.screen_activity.activity import _resolve_temperature
+
+    monkeypatch.delenv("AI_ACTIVITY_TEMPERATURE", raising=False)
+    assert _resolve_temperature(None) == 1.0
+    monkeypatch.setenv("AI_ACTIVITY_TEMPERATURE", "1.7")
+    assert _resolve_temperature(None) == 1.7
+    with pytest.raises(ValueError):
+        _resolve_temperature(0.0)

@@ -49,6 +49,7 @@ async def _run_locked_budgeted(
     deadline: float | None,
     fn,
     *args,
+    allow_fast_fail: bool = False,
 ):
     """Run synchronous E5/PyTorch work under `lock`, returning at `deadline` while
     keeping `lock` held until the threadpool worker actually finishes."""
@@ -67,6 +68,9 @@ async def _run_locked_budgeted(
     remaining = deadline - time.monotonic()
     if remaining <= MIN_STAGE_BUDGET_SECONDS:
         raise asyncio.TimeoutError("LOCK_BUDGET_EXHAUSTED")
+    if allow_fast_fail and hasattr(lock, "estimated_wait_seconds"):
+        if lock.estimated_wait_seconds(deadline) > remaining:
+            raise asyncio.TimeoutError("LOCK_QUEUE_SATURATED")
     acquired = False
     try:
         async with asyncio.timeout(remaining):
@@ -429,14 +433,58 @@ def prepare_match_input(
     )
 
 
-def compute_e5_scores(classifier, prepared: PreparedMatchInput) -> dict[str, float]:
-    """Compute per-goal max E5 cosine across views with cached query embeddings."""
+def _all_queries_cached(encoder: Any, terms: tuple[str, ...]) -> bool:
+    if not terms:
+        return True
+    with _QUERY_EMBED_CACHE_LOCK:
+        try:
+            cache = _QUERY_EMBED_CACHES.get(encoder)
+        except TypeError:
+            return False
+        return cache is not None and all(term in cache for term in terms)
+
+
+def _prepare_view_texts(prepared: PreparedMatchInput) -> list[str]:
+    body_chunks = () if prepared.metadata_only else split_text(prepared.body, CHUNK_CHARS, CHUNK_OVERLAP, False)
+    view_texts = [prepared.title] if prepared.metadata_only else [prepared.text, *body_chunks]
+    return [item for item in view_texts if item]
+
+
+def _can_compute_e5_without_lock(
+    classifier,
+    prepared: PreparedMatchInput,
+    precomputed_views: dict[str, Any] | None,
+) -> bool:
+    """True when all view embeddings and goal query embeddings are already in memory."""
+    if not precomputed_views:
+        return False
+    view_texts = _prepare_view_texts(prepared)
+    if any(text not in precomputed_views for text in view_texts):
+        return False
+    all_terms = tuple(dict.fromkeys(term for terms in prepared.terms_by_goal.values() for term in terms))
+    return _all_queries_cached(classifier.encoder, all_terms)
+
+
+def compute_e5_scores(
+    classifier,
+    prepared: PreparedMatchInput,
+    *,
+    precomputed_views: dict[str, Any] | None = None,
+) -> dict[str, float]:
+    """Compute per-goal max E5 cosine across views with cached query and Stage-1 view embeddings."""
     encoder = classifier.encoder
     all_terms = tuple(dict.fromkeys(term for terms in prepared.terms_by_goal.values() for term in terms))
     queries = _embed_queries_cached(encoder, all_terms)
-    body_chunks = () if prepared.metadata_only else split_text(prepared.body, CHUNK_CHARS, CHUNK_OVERLAP, False)
-    view_texts = [prepared.title] if prepared.metadata_only else [prepared.text, *body_chunks]
-    views = encoder.embed([item for item in view_texts if item])
+    view_texts = _prepare_view_texts(prepared)
+    views: dict[str, Any] = {}
+    missing_views: list[str] = []
+    for item in view_texts:
+        if precomputed_views and item in precomputed_views:
+            views[item] = precomputed_views[item]
+        elif item not in views:
+            missing_views.append(item)
+    if missing_views:
+        views.update(encoder.embed(missing_views))
 
     e5_scores: dict[str, float] = {}
     for goal_id, terms in prepared.terms_by_goal.items():
@@ -611,6 +659,7 @@ async def evaluate_goal_match_async(
     short_video: bool = False,
     budget_seconds: float | None = None,
     timings: dict[str, Any] | None = None,
+    precomputed_views: dict[str, Any] | None = None,
 ) -> GoalMatchOutcome:
     """Run local E5 scoring and external JEV judgment in parallel within an optional budget."""
     # A short video page is mostly its title, so its body may be shorter than a document's.
@@ -631,7 +680,13 @@ async def evaluate_goal_match_async(
 
     async def _run_e5() -> dict[str, float] | None:
         try:
-            return await _run_locked_budgeted(activity_lock, deadline, compute_e5_scores, classifier, prepared)
+            if _can_compute_e5_without_lock(classifier, prepared, precomputed_views):
+                return compute_e5_scores(classifier, prepared, precomputed_views=precomputed_views)
+            return await _run_locked_budgeted(
+                activity_lock,
+                deadline,
+                lambda: compute_e5_scores(classifier, prepared, precomputed_views=precomputed_views),
+            )
         except (TimeoutError, asyncio.TimeoutError):
             if timings is not None:
                 timings["timedOut"] = True

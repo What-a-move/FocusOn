@@ -1527,8 +1527,8 @@ OCR 전달은 개인정보 검사를 통과한 `text`와 `ocr` 메타데이터�
 ### 결정 내용
 
 1. FAR(다른 과목 공부)는 JEV `study_material >= 0.50`일 때만 인정한다(`MatchConfig.far_study_material_min`). JEV 응답 누락(NaN)은 기존처럼 FAR를 막지 않는다.
-2. 앱 E5 락을 요청 마감이 빠른 순으로 대기열을 처리하는 `DeadlineLock`으로 바꾼다. 요청 마감은 `run_analysis_async`가 `REQUEST_DEADLINE`에 등록한다.
-3. 같은 실험에서 측정한 OFF_TASK 전용 확신도 문턱, 온도 보정, 매칭 문턱(`combined_match_floor`) 하향, 3번째 락 획득 통합은 적용하지 않는다.
+2. 앱 E5 락을 요청 마감이 빠른 순으로 대기열을 처리하는 `DeadlineLock`(EMA 점유 시간 기반 Stage 1 진입 Fast-fail 포함)으로 바꾸고, `ScreenEncoder.features` 단일 배치 인코딩·Stage 1→2 임베딩 재사용(`TAB_META` 2단계 락 스킵)·CPU 스레드 고정(`AI_TORCH_NUM_THREADS`, `set_num_interop_threads(1)`)을 적용한다.
+3. `AI_ACTIVITY_TEMPERATURE`(기본 `1.0`)와 `AI_OFF_TASK_CONFIDENCE_MIN`(기본 `0.60`) 설정 훅은 코드에 열어두되, `combined_v12` 독립 검증에서 기본값 변경 시 13개 평균 정확도가 하락(`88.74% → 86.54% / 87.38%`)해 기본값은 기존 최적값(`1.0` / `0.60`)을 유지한다. 매칭 문턱(`combined_match_floor`) 하향과 3번째 락 획득 무조건 통합은 적용하지 않는다.
 
 ### 결정 이유
 
