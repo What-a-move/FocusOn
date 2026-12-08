@@ -1,5 +1,10 @@
 # AI 결정 기록
 
+## 2026-12-08 #526 영어 목표 문구 검증 기준
+
+- 영어 자연어·주제에는 라틴 문자가 필요하며 다른 문자 체계가 혼재하면 기존 생성 검증과 한 차례 교정 경로를 사용한다. 질문 미리보기에도 동일한 문자 기준을 적용한다.
+- #547의 언어 선택과 JEV 확정 원문 보존을 적용한다. OpenAI 비교 테스트도 원본 요청을 운영 검증기에 전달한다.
+
 ## 2026-12-08 학습 정리 핵심 개념 요약(overview) 및 다음 할 일(nextStartPrompt) 개선 (#551, `fix/551-ai-learning-summary-copy`)
 
 - **단일 호출 생성 + 근거 기반 폴백 (`learning-summary-mvp-v6`, `learning_summary_demo.py`, `learning_summary_openai.py`)**: 기존 고정 문구(`"관련 근거 N개를 확인했습니다..."`, `"다음에는 X에서 확인한 내용을 이어서 살펴보세요."`)를 대체하기 위해, 기존 `SummaryDraft`·`RepairDraft` 단일 Claude 호출에서 `keyConcepts`와 함께 `overview`·`nextStartPrompt`를 생성한다. 두 문장은 모두 민감정보·원문 복사·성취/완료 단정·질문·코드·하십시오체(`~습니다`)·메타 문구·근거 밖 숫자/식별자·언어 불일치·개념 용어 미포함 여부를 검사한다.

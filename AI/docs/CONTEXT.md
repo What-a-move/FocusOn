@@ -1,5 +1,10 @@
 # AI 작업 컨텍스트
 
+## 2026-12-08 #527 목표 구체화 영어 출력 검증
+
+- 최신 dev의 #547 목표 원문 보존, 한영 혼합 언어 판정 및 질문·프로필 폴백을 사용한다. 영어 질문 미리보기와 프로필 주제에 비라틴 알파벳이 섞인 경우를 검증한다.
+- [작업 계획](plans/english-goal-output.md) · [PR #527](https://github.com/What-a-move/FocusOn/pull/527)
+
 ## 2026-12-08 다른 공부(FAR) 학습자료 확신도 가드 및 CPU 동시요청 마감순 락 (#558)
 
 - **FAR 누수 차단 (`AI/src/models/screen_activity/goal_match.py`)**: `MatchConfig.far_study_material_min = 0.50`을 추가했다. JEV가 다른 주제(`different_study_topic >= 0.65`)라고 답해도 학습자료 확신도(`study_material`)가 0.50 미만이면 FAR로 보지 않는다. 그 경우 기존 `not_study_max = 0.20` 규칙에 따라 `UNRELATED` 또는 `UNCERTAIN`이 된다. JEV 응답 누락(NaN)은 기존 동작을 유지한다. 본문 재분류(`_needs_body_study_check`)도 같은 조건일 때만 실행한다.

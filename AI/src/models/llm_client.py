@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import re
 from typing import Any, Callable, Protocol, TypeVar
+from unicodedata import name
 
 from anthropic import (
     APIConnectionError,
@@ -121,22 +122,26 @@ def _validate_goal_title(title: str) -> str:
     return normalized
 
 
+def _has_only_latin_letters(value: str) -> bool:
+    letters = [char for char in value if char.isalpha()]
+    return bool(letters) and all("LATIN" in name(char, "") for char in letters)
+
+
 def _validate_language(
     language: GoalLanguage, prose: tuple[str, ...], terms: tuple[str, ...] = ()
 ) -> None:
+    if language == "English":
+        if any(not _has_only_latin_letters(value) for value in (*prose, *terms)):
+            raise ValueError("Generated text must be in English")
+        return
+
     if any(not _HAS_SUPPORTED_LETTER.search(value) for value in (*prose, *terms)):
         raise ValueError("Generated text must contain Korean or English letters")
-    if language == "English" and (
-        any(HANGUL.search(value) for value in (*prose, *terms))
-        or any(not re.search(r"[A-Za-z]", value) for value in prose)
-    ):
-        raise ValueError("Generated text must be in English")
-    if language == "Korean":
-        if any(not HANGUL.search(value) for value in prose):
-            raise ValueError("Korean output must write explanations and sentences in Korean")
-        for value in terms:
-            if not HANGUL.search(value) and not _ASCII_TECH_TERM.fullmatch(value.strip()):
-                raise ValueError("Korean profile topics must localize long descriptions into Korean")
+    if any(not HANGUL.search(value) for value in prose):
+        raise ValueError("Korean output must write explanations and sentences in Korean")
+    for value in terms:
+        if not HANGUL.search(value) and not _ASCII_TECH_TERM.fullmatch(value.strip()):
+            raise ValueError("Korean profile topics must localize long descriptions into Korean")
 
 
 def _validate_candidate(candidate: RecommendedGoal, language: GoalLanguage) -> RecommendedGoal:
@@ -356,8 +361,7 @@ class ClaudeGoalGenerationClient:
                             (language == "Korean" and bool(HANGUL.search(preview)))
                             or (
                                 language == "English"
-                                and not HANGUL.search(preview)
-                                and bool(re.search(r"[A-Za-z]", preview))
+                                and _has_only_latin_letters(preview)
                             )
                         )
                     ):

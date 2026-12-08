@@ -194,6 +194,8 @@ async def test_korean_profile_localizes_long_descriptions_and_keeps_tech_names(f
 @pytest.mark.asyncio
 @pytest.mark.parametrize(("language", "wrong_language"), [
     ("English", "어떤 범위를 다룰까요?"),
+    ("English", "What part of React フック do you want to practice?"),
+    ("English", "Какой раздел вы хотите изучить?"),
     ("Korean", "What would you like to learn?"),
 ])
 async def test_stream_does_not_emit_wrong_language_preview(language, wrong_language):
@@ -242,3 +244,63 @@ def test_question_text_allows_ordinary_sql_select_from_and_rejects_choice_lists(
     ):
         with pytest.raises(ValueError):
             _validate_question_text(bad)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("field", "invalid_value"), [
+    ("mainTopic", "React フック"),
+    ("coreTopics", ["React состояние"]),
+    ("supportingTopics", ["React 狀態"]),
+])
+async def test_english_profile_retries_non_latin_topics_and_preserves_original(field, invalid_value):
+    goal = "Learn React hooks"
+    profile = {
+        "originalText": "Rewritten by the provider",
+        "interpretedGoal": goal,
+        "mainTopic": "React hooks",
+        "purpose": "IMPLEMENTATION",
+        "coreTopics": ["React state"],
+        "supportingTopics": ["Café app", "Éà"],
+        "expectedActivities": ["Build a demo"],
+    }
+    invalid_profile = {**profile, field: invalid_value}
+    client = client_for(response(invalid_profile), response(profile))
+
+    result = await client.generate_profile(request_for(goal))
+
+    assert result.original_text == goal
+    assert result.interpreted_goal == goal
+    assert result.supporting_topics == ["Café app", "Éà"]
+    assert client._client.messages.parse.await_count == 2
+
+
+@pytest.mark.asyncio
+async def test_english_stream_and_final_output_accept_the_same_latin_letters():
+    question = "Éà?"
+
+    class Stream:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return None
+
+        async def __aiter__(self):
+            yield SimpleNamespace(
+                type="content_block_delta",
+                delta=SimpleNamespace(type="text_delta", text='{"text":"' + question + '"}'),
+            )
+
+        async def get_final_message(self):
+            return response({
+                "id": "scope", "text": question,
+                "options": [{"id": "scope", "label": "Scope"}, {"id": "result", "label": "Result"}],
+            })
+
+    client = client_for()
+    client._client.messages.stream = lambda **_kwargs: Stream()
+    previews = []
+    result = await client._stream_question("prompt", previews.append, "English")
+
+    assert result.text == question
+    assert previews == [question]
