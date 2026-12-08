@@ -75,7 +75,7 @@ export type SessionsApi = {
 const LEVELS: readonly InterventionLevel[] = ['GENTLE', 'NORMAL', 'ACTIVE']
 const CHANNELS: readonly NotificationChannel[] = ['MOLE_UI', 'MACOS_NOTIFICATION', 'SOUND']
 export const MIN_MINUTES = 5
-export const MAX_MINUTES = 300
+export const MAX_MINUTES = 720
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 const isId = (value: unknown): value is string => typeof value === 'string' && /^[A-Za-z0-9_-]{1,64}$/u.test(value)
@@ -96,7 +96,7 @@ export function isValidTimeZone(value: unknown): value is string {
   try { new Intl.DateTimeFormat('en-US', { timeZone: value }); return true } catch { return false }
 }
 
-/** 집중 시간은 5~300분, 분 단위다 (로그인 설계서 7.1). MVP에는 종료 없는 세션이 없다. */
+/** 집중 시간은 5~720분(12시간), 분 단위다. MVP에는 종료 없는 세션이 없다. */
 export function isValidStartInput(value: unknown): value is StartSessionInput {
   if (!isRecord(value) || Object.keys(value).length !== 6 || !isUuid(value.idempotencyKey)) return false
   if (value.goalIds === undefined ? !isId(value.goalId) : value.goalId !== undefined
@@ -201,5 +201,5 @@ export function isSessionSnapshot(value: unknown): value is SessionSnapshot {
     && (value.pauseReason === null || typeof value.pauseReason === 'string') && optionalGoalState(value) !== null
 }
 
-/** 연장은 5~300분 (로그인 설계서 7.1과 같은 범위). */
+/** 연장도 5~720분(12시간)이다. */
 export const isValidExtendMinutes = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= MIN_MINUTES && (value as number) <= MAX_MINUTES

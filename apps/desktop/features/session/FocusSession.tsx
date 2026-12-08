@@ -151,7 +151,7 @@ export function FocusSession() {
 
   const running = status === 'RUNNING'
   const elapsed = Math.min(snapshot.targetDurationMs, snapshot.accumulatedActiveMs + (running ? Math.max(0, now - view.receivedAt) : 0))
-  const remaining = Math.max(0, snapshot.targetDurationMs - elapsed)
+  const remaining = Math.ceil(Math.max(0, snapshot.targetDurationMs - elapsed) / 1000) * 1000
   const paused = status === 'PAUSED' || status === 'AUTO_PAUSED' || awaiting
   const finished = status === 'ENDED' || status === 'ABANDONED'
   // 세션 중 화면 기록 권한이 꺼져 자동으로 멈춘 상태(session-states.html `권한 꺼짐`)
@@ -202,7 +202,7 @@ export function FocusSession() {
             <circle className="fill" cx="100" cy="100" r="90" style={{ strokeDasharray: CIRCUMFERENCE, strokeDashoffset: CIRCUMFERENCE * (1 - Math.min(1, elapsed / snapshot.targetDurationMs)) }} />
           </svg>
           <div className="ring-center">
-            <div className="clock" role="timer" aria-live="off">{formatClock(Math.ceil(remaining / 1000) * 1000)}</div>
+            <div className={`clock${remaining >= 10 * 60 * 60 * 1000 ? ' is-long' : ''}`} role="timer" aria-live="off">{formatClock(remaining)}</div>
             <div className={`clock-caption${status === 'AUTO_PAUSED' || endFailedShown ? ' is-error' : ''}`}>{caption}</div>
           </div>
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -270,7 +270,7 @@ export function FocusSession() {
           <input id="extend-input" type="number" inputMode="numeric" min={MIN_MINUTES} max={MAX_MINUTES} placeholder="직접 입력 (분)" value={custom} aria-invalid={customError} onChange={(event) => { setCustom(event.target.value); setCustomError(false) }} />
           <button className="btn btn-primary" type="submit" disabled={snapshot.busy}>연장</button>
         </form>
-        {customError && <p className="dialog-error" role="alert">5~300분(5시간) 사이로 입력해 주세요.</p>}
+        {customError && <p className="dialog-error" role="alert">5~720분(12시간) 사이로 입력해 주세요.</p>}
         <button className="btn-text" type="button" onClick={() => setDialog('timeup')}>뒤로</button>
       </div>}
       </>}
