@@ -7,23 +7,25 @@ import Link from 'next/link'
 import '../../shared/styles/onboarding-window.css'
 import { CHANNELS, LEVELS, PREVIEW } from '../../shared/lib/intervention-options'
 import type { LearningMessenger } from '../../electron/shared/session-contract.cjs'
-import { sessionApi, type NotificationChannel } from '../../shared/api/session-api'
-import { getInstalledLearningMessengers, MESSENGER_SUPPORT_NOTE, supportedLearningMessengers, type InstalledLearningMessenger } from '../../shared/api/learning-messengers'
+import { sessionApi, type InterventionLevel, type NotificationChannel } from '../../shared/api/session-api'
+import { getInstalledLearningMessengers, MESSENGER_PRIVACY_NOTE, supportedLearningMessengers, type InstalledLearningMessenger } from '../../shared/api/learning-messengers'
+import { MessengerEffect } from '../../shared/ui/MessengerEffect'
+import { errorText } from '../../shared/lib/error-text'
 import { sessionResultApi, type ReminderEstimate } from '../../shared/api/session-result-api'
 import { onboardingApi } from '../../shared/api/onboarding-api'
 import { dashboardApi, dayKey } from '../../shared/api/dashboard-api'
 import { AccountPanel, DevicesPanel } from './AccountPanels'
-import { LoadError, SettingsShell, ToastView, failText, useToast } from '../../shared/ui/SettingsShell'
+import { LoadError, SettingsShell, ToastView, failText, useToast, type Toast } from '../../shared/ui/SettingsShell'
 import './settings.css'
 import { coreFocusSettings, settingsApi, type FocusSettings, type ThemeSource } from '../../shared/api/settings-api'
 
 const TABS = [
-  { id: 'account', label: '계정', poki: 'poki-celebrate.png' },
-  { id: 'focus', label: '집중', poki: 'poki-floating-master-v3.png' },
-  { id: 'goals', label: '목표·기록', poki: 'poki-main-planning.png' },
-  { id: 'analysis', label: '분석·권한', poki: 'poki-key.png' },
-  { id: 'devices', label: '기기 연결', poki: 'poki-plug.png' },
-  { id: 'general', label: '화면', poki: 'poki-floating-sleepy-v7.png' },
+  { id: 'account', label: '계정' },
+  { id: 'focus', label: '집중' },
+  { id: 'goals', label: '목표·기록' },
+  { id: 'analysis', label: '분석·권한' },
+  { id: 'devices', label: '기기 연결' },
+  { id: 'general', label: '화면' },
 ] as const
 type TabId = (typeof TABS)[number]['id']
 const THEMES: { value: ThemeSource; label: string }[] = [{ value: 'light', label: '라이트' }, { value: 'dark', label: '다크' }, { value: 'system', label: 'macOS 설정 따르기' }]
@@ -42,21 +44,6 @@ export function Settings() {
   const tab = useSyncExternalStore(subscribeHash, readTab, () => 'focus' as const)
   const [toast, showToast, hideToast] = useToast()
   const tabRefs = useRef<Partial<Record<TabId, HTMLButtonElement | null>>>({})
-  const inkRef = useRef<HTMLSpanElement>(null)
-  const current = TABS.find((item) => item.id === tab) ?? TABS[0]
-
-  // 갈색 알약이 고른 탭으로 미끄러져 간다. 크기만 재서 바로 옮기므로 상태로 두지 않는다.
-  useEffect(() => {
-    const move = () => {
-      const button = tabRefs.current[tab]
-      if (!button || !inkRef.current) return
-      inkRef.current.style.width = `${button.offsetWidth}px`
-      inkRef.current.style.transform = `translateX(${button.offsetLeft}px)`
-    }
-    move()
-    addEventListener('resize', move)
-    return () => removeEventListener('resize', move)
-  }, [tab])
 
   function onTabKey(event: KeyboardEvent<HTMLButtonElement>, index: number) {
     const step = ({ ArrowRight: 1, ArrowLeft: -1 } as Record<string, number>)[event.key]
@@ -67,22 +54,15 @@ export function Settings() {
   }
 
   return <SettingsShell>
-    <div className="fo-settings-page">
-      <div className="fo-settings-head">
-        <div>
-          <h1>설정</h1>
-          <div className="fo-settings-tabs" role="tablist" aria-label="설정 묶음">
-            {TABS.map((item, index) => <button
-              type="button" role="tab" key={item.id} id={`tab-${item.id}`} aria-controls={item.id}
-              aria-selected={item.id === tab} tabIndex={item.id === tab ? 0 : -1}
-              ref={(element) => { tabRefs.current[item.id] = element }}
-              onClick={() => openTab(item.id)} onKeyDown={(event) => onTabKey(event, index)}
-            >{item.label}</button>)}
-            <span className="fo-tab-ink" ref={inkRef} aria-hidden="true" />
-          </div>
-        </div>
-        {/* 탭마다 포키 모습이 바뀐다. key로 다시 그려 등장 모션을 한 번 더 보여 준다. */}
-        <Image className="fo-settings-poki" key={current.poki} src={`/design/${current.poki}`} alt="" width={240} height={240} priority />
+    {/* 디자인 원본: FocusOn-design/settings.html. 제목·포키 없이 탭으로 바로 시작하고, 내용은 남은 높이 가운데에 둔다. */}
+    <div className="fo-settings-page is-tabbed">
+      <div className="fo-settings-tabs" role="tablist" aria-label="설정 묶음">
+        {TABS.map((item, index) => <button
+          type="button" role="tab" key={item.id} id={`tab-${item.id}`} aria-controls={item.id}
+          aria-selected={item.id === tab} tabIndex={item.id === tab ? 0 : -1}
+          ref={(element) => { tabRefs.current[item.id] = element }}
+          onClick={() => openTab(item.id)} onKeyDown={(event) => onTabKey(event, index)}
+        >{item.label}</button>)}
       </div>
       <section className="fo-settings-panel" id={tab} role="tabpanel" aria-labelledby={`tab-${tab}`} key={tab}>
         {tab === 'account' && <AccountPanel showToast={showToast} />}
@@ -97,7 +77,10 @@ export function Settings() {
   </SettingsShell>
 }
 
-type ShowToast = (toast: { text: string }) => void
+type ShowToast = (toast: Toast) => void
+
+// 알려주는 정도 타일 두 번째 줄. 기준 시간은 PREVIEW.meta[1]을 쓰고, 여기는 나타나는 모습만 짧게 둔다.
+const LEVEL_SCENE: Record<InterventionLevel, string> = { GENTLE: '구석에서 팻말만', NORMAL: '팻말 들고 고개 내밀기', ACTIVE: '화면을 흐리고 크게' }
 
 /** 집중 기본값 (focus-settings). 바꿀 때마다 전체 객체를 저장하고, 실패하면 이전 값으로 되돌린다. */
 function FocusPanel({ showToast, targets = false }: { showToast: ShowToast; targets?: boolean }) {
@@ -156,42 +139,48 @@ function FocusPanel({ showToast, targets = false }: { showToast: ShowToast; targ
       showToast({ text: '저장했어요' })
     } else {
       setView({ status: 'ready', data: settings })
-      showToast({ text: failText(result.error.code) })
+      showToast({ error: true, text: failText(result.error.code) })
     }
   }
 
   if (targets) {
     const daily = (settings.dailyTargetMs ?? 3_600_000) / 60_000
     const weekly = settings.weeklyTargetMs == null ? null : settings.weeklyTargetMs / 60_000
+    const insufficient = reminderEstimate?.status === 'insufficient'
     return <>
-      <TargetStepper key={`d${daily}`} label="하루 목표" value={daily} min={10} max={600} step={10}
-        onChange={(value) => { void save({ ...settings, dailyTargetMs: value * 60_000 }) }} />
-      {todayTargetMs !== null && todayTargetMs !== daily * 60_000 && <p className="fo-target-note" role="status">오늘은 {todayTargetMs / 60_000}분, 내일부터 {daily}분으로 적용돼요</p>}
-      <div className="fo-field">
-        <div className="fo-row-copy"><strong id="weekly-target-title">주간 목표</strong></div>
-        <div className="fo-segmented" role="group" aria-labelledby="weekly-target-title">
-          <button type="button" aria-pressed={weekly === null} disabled={saving} onClick={() => { if (weekly !== null) void save({ ...settings, weeklyTargetMs: null }) }}>정하지 않음</button>
-          <button type="button" aria-pressed={weekly !== null} disabled={saving} onClick={() => { if (weekly === null) void save({ ...settings, weeklyTargetMs: 18_000_000 }) }}>정하기</button>
+      <div className="fo-goal-cards" style={{ '--n': 0 } as CSSProperties}>
+        <div className="fo-card fo-goal">
+          <TargetStepper key={`d${daily}`} label="하루 목표" value={daily} min={10} max={600} step={10}
+            onChange={(value) => { void save({ ...settings, dailyTargetMs: value * 60_000 }) }} />
+          {todayTargetMs !== null && todayTargetMs !== daily * 60_000 && <p className="fo-target-note" role="status">오늘 {todayTargetMs / 60_000}분 · 내일부터 {daily}분</p>}
         </div>
-        {weekly !== null && <TargetStepper key={`w${weekly}`} label="주간 목표 시간" value={weekly} min={60} max={4200} step={60}
-          onChange={(value) => { void save({ ...settings, weeklyTargetMs: value * 60_000 }) }} />}
-      </div>
-      <div className="fo-row">
-        <div className="fo-row-copy"><strong id="retrospective-title">회고</strong></div>
-        <button className="fo-switch" type="button" role="switch" aria-labelledby="retrospective-title"
-          aria-checked={settings.retrospectiveEnabled ?? true} disabled={saving}
-          onClick={() => { void save({ ...settings, retrospectiveEnabled: !(settings.retrospectiveEnabled ?? true) }) }} />
-      </div>
-      <div className="fo-row">
-        <div className="fo-row-copy">
-          <strong id="pre-reminder-title">미리 알림</strong>
-          <small id="pre-reminder-description" role="status">{reminderEstimate?.status === 'insufficient'
-            ? '몇 번 더 집중하면 알려 드릴게요'
-            : '평소 흐트러지던 때 3분 전에 알려요'}</small>
+        <div className="fo-card fo-goal">
+          {weekly !== null
+            ? <TargetStepper key={`w${weekly}`} label="주간 목표" value={weekly} min={60} max={4200} step={60}
+              onChange={(value) => { void save({ ...settings, weeklyTargetMs: value * 60_000 }) }} />
+            : <><strong className="fo-goal-title">주간 목표</strong><div className="fo-dial is-off"><span>정하지 않음</span></div></>}
+          <div className="fo-segmented is-mini" role="group" aria-label="주간 목표">
+            <button type="button" aria-pressed={weekly === null} disabled={saving} onClick={() => { if (weekly !== null) void save({ ...settings, weeklyTargetMs: null }) }}>정하지 않음</button>
+            <button type="button" aria-pressed={weekly !== null} disabled={saving} onClick={() => { if (weekly === null) void save({ ...settings, weeklyTargetMs: 18_000_000 }) }}>정하기</button>
+          </div>
         </div>
-        <button className="fo-switch" type="button" role="switch" aria-labelledby="pre-reminder-title"
-          aria-describedby="pre-reminder-description" aria-checked={settings.preDistractionReminderEnabled ?? true} disabled={saving}
-          onClick={() => { void save({ ...settings, preDistractionReminderEnabled: !(settings.preDistractionReminderEnabled ?? true) }) }} />
+      </div>
+      <div className="fo-card" style={{ '--n': 1 } as CSSProperties}>
+        <div className="fo-row">
+          <div className="fo-row-copy"><strong id="retrospective-title">집중 뒤 회고</strong></div>
+          <button className="fo-switch" type="button" role="switch" aria-labelledby="retrospective-title"
+            aria-checked={settings.retrospectiveEnabled ?? true} disabled={saving}
+            onClick={() => { void save({ ...settings, retrospectiveEnabled: !(settings.retrospectiveEnabled ?? true) }) }} />
+        </div>
+        <div className="fo-row">
+          <div className="fo-row-copy">
+            <strong id="pre-reminder-title">흐트러지기 3분 전 미리 알림</strong>
+            {insufficient && <small id="pre-reminder-description" role="status">몇 번 더 집중하면 알려 드릴게요</small>}
+          </div>
+          <button className="fo-switch" type="button" role="switch" aria-labelledby="pre-reminder-title"
+            aria-describedby={insufficient ? 'pre-reminder-description' : undefined} aria-checked={settings.preDistractionReminderEnabled ?? true} disabled={saving}
+            onClick={() => { void save({ ...settings, preDistractionReminderEnabled: !(settings.preDistractionReminderEnabled ?? true) }) }} />
+        </div>
       </div>
     </>
   }
@@ -204,25 +193,30 @@ function FocusPanel({ showToast, targets = false }: { showToast: ShowToast; targ
   }
 
   return <>
-    <div className="fo-field" style={{ '--n': 0 } as CSSProperties}>
-      <strong className="fo-field-title" id="level-title">포키가 알려주는 정도</strong>
-      <small className="fo-field-desc">{PREVIEW[settings.interventionLevel].meta.join('')}</small>
-      <div className="fo-segmented" role="radiogroup" aria-labelledby="level-title">
-        {LEVELS.map(({ key, label }) => <button type="button" role="radio" key={key} aria-checked={settings.interventionLevel === key} disabled={saving}
-          onClick={() => { if (settings.interventionLevel !== key) void save({ ...settings, interventionLevel: key }) }}>{label}</button>)}
+    <div className="fo-group" style={{ '--n': 0 } as CSSProperties}>
+      <h2 className="fo-group-title" id="level-title">포키가 알려주는 정도</h2>
+      <div className="fo-level-tiles" role="radiogroup" aria-labelledby="level-title">
+        {LEVELS.map(({ key, label }) => <button className="fo-level-tile" type="button" role="radio" key={key} aria-checked={settings.interventionLevel === key} disabled={saving}
+          onClick={() => { if (settings.interventionLevel !== key) void save({ ...settings, interventionLevel: key }) }}>
+          <Image src={PREVIEW[key].poki} alt="" width={240} height={240} />
+          <b>{label}</b>
+          <span>{PREVIEW[key].meta[1]} 딴짓하면<br />{LEVEL_SCENE[key]}</span>
+        </button>)}
       </div>
     </div>
-    <div className="fo-field" style={{ '--n': 1 } as CSSProperties}>
-      <strong className="fo-field-title" id="channel-title">알림 방식</strong>
+    <div className="fo-group" style={{ '--n': 1 } as CSSProperties}>
+      <h2 className="fo-group-title" id="channel-title">알림 방식</h2>
       <div className="fo-chips" role="group" aria-labelledby="channel-title">
         {CHANNELS.map(({ key, label }) => <button className="fo-chip" type="button" role="checkbox" key={key} disabled={saving}
           aria-checked={settings.notificationChannels.includes(key)} onClick={() => toggleChannel(key)}>{label}</button>)}
       </div>
     </div>
-    <div className="fo-row" style={{ '--n': 2 } as CSSProperties}>
-      <div className="fo-row-copy"><strong id="break-title">휴식 제안</strong><small id="break-desc">딴짓이 반복되면 포키가 잠깐 쉬어 가자고 알려요</small></div>
-      <button className="fo-switch" type="button" role="switch" aria-labelledby="break-title" aria-describedby="break-desc" aria-checked={settings.breakSuggestionEnabled} disabled={saving}
-        onClick={() => { void save({ ...settings, breakSuggestionEnabled: !settings.breakSuggestionEnabled }) }} />
+    <div className="fo-card" style={{ '--n': 2 } as CSSProperties}>
+      <div className="fo-row">
+        <div className="fo-row-copy"><strong id="break-title">딴짓이 반복되면 휴식 제안</strong></div>
+        <button className="fo-switch" type="button" role="switch" aria-labelledby="break-title" aria-checked={settings.breakSuggestionEnabled} disabled={saving}
+          onClick={() => { void save({ ...settings, breakSuggestionEnabled: !settings.breakSuggestionEnabled }) }} />
+      </div>
     </div>
   </>
 }
@@ -243,12 +237,12 @@ function TargetStepper({ label, value, min, max, step, onChange }: {
     const flush = () => { pending.current = null; if (next !== value) onChange(next) }
     pending.current = { timer: setTimeout(flush, 600), flush }
   }
-  return <fieldset className="fo-field fo-target-stepper">
-    <legend className="fo-field-title">{label}</legend>
-    <div>
-      <button className="fo-small-btn" type="button" aria-label={`${label} 줄이기`} disabled={draft <= min} onClick={() => bump(Math.max(min, draft - step))}>−</button>
+  return <fieldset className="fo-target-stepper">
+    <legend className="fo-goal-title">{label}</legend>
+    <div className="fo-dial">
+      <button className="fo-step" type="button" aria-label={`${label} 줄이기`} disabled={draft <= min} onClick={() => bump(Math.max(min, draft - step))}>−</button>
       <output aria-live="polite">{draft}분</output>
-      <button className="fo-small-btn" type="button" aria-label={`${label} 늘리기`} disabled={draft >= max} onClick={() => bump(Math.min(max, draft + step))}>+</button>
+      <button className="fo-step" type="button" aria-label={`${label} 늘리기`} disabled={draft >= max} onClick={() => bump(Math.min(max, draft + step))}>+</button>
     </div>
   </fieldset>
 }
@@ -305,7 +299,7 @@ function AnalysisPanel({ showToast }: { showToast: ShowToast }) {
       return
     }
     const result = await sessionApi.confirmNotification(true)
-    if (!result.success) return showToast({ text: failText(result.error.code) })
+    if (!result.success) return showToast({ error: true, text: failText(result.error.code) })
     setNotification(result.data.confirmed)
     setNotificationSent(false)
     if (result.data.confirmed) showToast({ text: '알림을 확인했어요' })
@@ -314,25 +308,28 @@ function AnalysisPanel({ showToast }: { showToast: ShowToast }) {
   const off = [screen, notification].filter((value) => value === false).length
   const unknown = screen === null || notification === null
   return <>
-    <div style={{ '--n': 0 } as CSSProperties}>
-      <div className="fo-perm-head">
-        <strong>필수 권한</strong>
+    <div className="fo-group" style={{ '--n': 0 } as CSSProperties}>
+      <h2 className="fo-group-title">
+        필수 권한
         {!unknown && <span className={`fo-badge ${off ? 'bad' : 'ok'}`}>{off ? `${off}개 꺼져 있음` : '모두 허용됨'}</span>}
-      </div>
-      {off > 0 && <p className="fo-perm-alert" role="alert">필수 권한을 켜야 집중을 시작할 수 있어요.</p>}
-      <div className="fo-perm-list">
-        <PermissionRow name="화면 기록" desc="필요할 때만 화면 글자 읽기" granted={screen}
+      </h2>
+      <div className="fo-card">
+        <PermissionRow name="화면 기록" granted={screen}
           error={screenStep === 'opened' ? '켠 뒤 ‘다시 열기’를 눌러 주세요.' : null}
           action={screen === false ? { label: screenStep === 'idle' ? '시스템 설정 열기' : '다시 열기', run: screenAction } : null} />
-        <PermissionRow name="알림" desc="흐트러졌을 때 알려 주기" granted={notification}
+        <PermissionRow name="알림" granted={notification}
           error={notificationSent ? '알림이 보였다면 ‘보였어요’를 눌러 주세요.' : null}
           action={notification === false ? { label: notificationSent ? '보였어요' : '시험 알림 보내기', run: notificationAction } : null} />
       </div>
+      {off > 0 && <p className="fo-perm-alert" role="alert">필수 권한을 켜야 집중을 시작할 수 있어요.</p>}
     </div>
-    <CameraRow showToast={showToast} n={1} />
-    <div className="fo-row" style={{ '--n': 2 } as CSSProperties}>
-      <div className="fo-row-copy"><strong>분석 제외 목록</strong></div>
-      <Link className="fo-small-btn" href="/settings/exclusions/">관리</Link>
+    <div className="fo-card" style={{ '--n': 1 } as CSSProperties}>
+      <CameraRow showToast={showToast} />
+      {/* 다른 화면으로 가는 줄은 줄 전체가 링크이고 화살표로 표시한다(버튼과 구분). */}
+      <Link className="fo-row is-link" href="/settings/exclusions/">
+        <span className="fo-row-copy"><strong>분석 제외 목록</strong></span>
+        <span className="fo-chev" aria-hidden="true">›</span>
+      </Link>
     </div>
     <LearningMessengerSettings showToast={showToast} />
   </>
@@ -358,13 +355,13 @@ function LearningMessengerSettings({ showToast }: { showToast: ShowToast }) {
     setSaving(true)
     try {
       const latest = await sessionApi.getFocusSettings()
-      if (!latest.success) { showToast({ text: failText(latest.error.code) }); return }
+      if (!latest.success) { showToast({ error: true, text: failText(latest.error.code) }); return }
       const selected = supportedLearningMessengers(latest.data.learningMessengers)
       const changed = selected.includes(messenger) ? selected.filter((item) => item !== messenger) : [...selected, messenger]
       const other = latest.data.learningMessengers?.filter((id) => id === 'OTHER') ?? []
       const learningMessengers = [...changed, ...other]
       const result = await settingsApi.saveFocusSettings({ ...coreFocusSettings(latest.data), learningMessengers })
-      if (!result.success) { showToast({ text: failText(result.error.code) }); return }
+      if (!result.success) { showToast({ error: true, text: failText(result.error.code) }); return }
       setView((current) => current.status === 'ready'
         ? { status: 'ready', data: { ...current.data, selected: supportedLearningMessengers(result.data.learningMessengers) } } : current)
       showToast({ text: '저장했어요' })
@@ -374,20 +371,29 @@ function LearningMessengerSettings({ showToast }: { showToast: ShowToast }) {
     }
   }
 
-  return <div className="fo-field">
-    <div className="fo-row-copy">
-      <strong id="learning-messenger-title">학습용 메신저</strong>
-      <small>{MESSENGER_SUPPORT_NOTE}</small>
+  return <div className="fo-group" style={{ '--n': 2 } as CSSProperties}>
+    <h2 className="fo-group-title">
+      <span id="learning-messenger-title">학습용 메신저</span>
+      <span className="fo-group-aside">{MESSENGER_PRIVACY_NOTE}</span>
+    </h2>
+    {view.status === 'error' ? <div className="fo-card">
+      {/* 오류는 한 줄 행으로 둔다. 권한 안내와 겹쳐도 창 높이를 넘지 않는다. */}
+      <div className="fo-row" role="alert">
+        <div className="fo-row-copy"><strong>학습용 메신저를 불러오지 못했어요.</strong><span className="fo-error-line">{errorText({ code: view.code })}</span></div>
+        <button className="fo-small-btn" type="button" onClick={() => { void load() }}>다시 시도</button>
+      </div>
     </div>
-    {view.status === 'error' ? <LoadError compact code={view.code} what="학습용 메신저를" onRetry={() => { void load() }} />
-      : view.status === 'loading' ? <p role="status">학습용 메신저를 불러오고 있어요.</p>
-      : view.data.installed.length === 0 ? <p>이 Mac에서 지원하는 메신저 앱을 찾지 못했어요.</p>
-      : <div className="fo-chips" role="group" aria-labelledby="learning-messenger-title">
-        {view.data.installed.map(({ id: messenger, label }) => <button className="fo-chip" type="button" role="checkbox"
-          key={messenger} disabled={saving} aria-checked={view.data.selected.includes(messenger)} onClick={() => { void toggle(messenger) }}>
-          {label}
-        </button>)}
-      </div>}
+      : view.status === 'loading' ? <p className="fo-settings-status" role="status">학습용 메신저를 불러오고 있어요.</p>
+      : view.data.installed.length === 0 ? <p className="fo-settings-status">이 Mac에서 지원하는 메신저 앱을 찾지 못했어요.</p>
+      : <>
+        <div className="fo-chips" role="group" aria-labelledby="learning-messenger-title">
+          {view.data.installed.map(({ id: messenger, label }) => <button className="fo-chip" type="button" role="checkbox"
+            key={messenger} disabled={saving} aria-checked={view.data.selected.includes(messenger)} onClick={() => { void toggle(messenger) }}>
+            {label}
+          </button>)}
+        </div>
+        <MessengerEffect labels={view.data.installed.filter(({ id }) => view.data.selected.includes(id)).map(({ label }) => label)} />
+      </>}
   </div>
 }
 
@@ -402,7 +408,7 @@ type CameraProblem = keyof typeof CAMERA_PROBLEM
  * 카메라 분석 스위치 (선택, Notion 카메라 분석 2·7, #228). 켜면 macOS 권한 → 카메라 동의 → focus-settings 순서로 맞추고,
  * 끄면 focus-settings를 끈 뒤 카메라 동의도 철회한다. 실패 사유는 macOS 권한이나 집중 중 Main이 본 마지막 사유로 보여 준다.
  */
-function CameraRow({ showToast, n }: { showToast: ShowToast; n: number }) {
+function CameraRow({ showToast }: { showToast: ShowToast }) {
   const [settings, setSettings] = useState<FocusSettings | null>(null)
   const [problem, setProblem] = useState<CameraProblem | null>(null)
   const [busy, setBusy] = useState(false)
@@ -437,15 +443,15 @@ function CameraRow({ showToast, n }: { showToast: ShowToast; n: number }) {
       if (on) {
         // 처음이면 macOS 허용 창을 띄우고, 이미 거부했으면 다시 묻지 않고 안내만 한다.
         const permission = await onboardingApi.requestCamera()
-        if (!permission.success) return showToast({ text: failText(permission.error.code) })
+        if (!permission.success) return showToast({ error: true, text: failText(permission.error.code) })
         if (!permission.data.granted) { setProblem('denied'); return }
         const consent = await settingsApi.setCameraConsent(true)
-        if (!consent.success) return showToast({ text: failText(consent.error.code) })
+        if (!consent.success) return showToast({ error: true, text: failText(consent.error.code) })
       }
       const latest = await sessionApi.getFocusSettings()
-      if (!latest.success) return showToast({ text: failText(latest.error.code) })
+      if (!latest.success) return showToast({ error: true, text: failText(latest.error.code) })
       const saved = await settingsApi.saveFocusSettings({ ...coreFocusSettings(latest.data), cameraAnalysisEnabled: on })
-      if (!saved.success) return showToast({ text: failText(saved.error.code) })
+      if (!saved.success) return showToast({ error: true, text: failText(saved.error.code) })
       setSettings(saved.data)
       // 끄면 동의도 철회한다. 설정은 이미 꺼졌으니 철회만 실패하면 안내만 한다.
       if (!on) {
@@ -470,7 +476,7 @@ function CameraRow({ showToast, n }: { showToast: ShowToast; n: number }) {
   }
 
   const copy = problem ? CAMERA_PROBLEM[problem] : null
-  return <div className="fo-row" style={{ '--n': n } as CSSProperties}>
+  return <div className="fo-row">
     <div className="fo-row-copy">
       <strong id="camera-title">카메라 분석<span className="fo-tag">선택</span></strong>
       {copy && <span className="fo-error-line" role="alert">{copy.error}</span>}
@@ -485,18 +491,19 @@ function CameraRow({ showToast, n }: { showToast: ShowToast; n: number }) {
   </div>
 }
 
-function PermissionRow({ name, desc, granted, error, action }: {
-  name: string; desc: string; granted: boolean | null; error: string | null; action: { label: string; run: () => Promise<void> } | null
+function PermissionRow({ name, granted, error, action }: {
+  name: string; granted: boolean | null; error: string | null; action: { label: string; run: () => Promise<void> } | null
 }) {
   const [busy, setBusy] = useState(false)
-  const state = granted === null ? '확인하지 못했어요' : granted ? desc : '꺼져 있어요'
-  return <div className={`fo-perm${granted === false ? ' is-off' : ''}`}>
+  // 허용됐으면 이름만 둔다. 꺼졌거나 확인하지 못했을 때, 또는 다음 할 일이 있을 때만 아래 한 줄을 보여 준다.
+  const state = granted === null ? '확인하지 못했어요' : granted ? null : '꺼져 있어요'
+  return <div className={`fo-row fo-perm${granted === false ? ' is-off' : ''}`}>
     <span className="fo-perm-icon">{granted === false ? OFF : CHECK}</span>
-    <div aria-label={`${name}, ${granted === null ? '확인하지 못함' : granted ? '허용됨' : '꺼져 있음'}`}>
-      <b>{name}</b>
-      <small className={error ? 'fo-note-line' : undefined}>{error ?? state}</small>
+    <div className="fo-row-copy" aria-label={`${name}, ${granted === null ? '확인하지 못함' : granted ? '허용됨' : '꺼져 있음'}`}>
+      <strong>{name}</strong>
+      {(error ?? state) && <small className={error ? 'fo-note-line' : undefined}>{error ?? state}</small>}
     </div>
-    {action ? <button className="fo-small-btn" type="button" disabled={busy} onClick={async () => { setBusy(true); await action.run(); setBusy(false) }}>{action.label}</button> : <span />}
+    {action && <button className="fo-small-btn" type="button" disabled={busy} onClick={async () => { setBusy(true); await action.run(); setBusy(false) }}>{action.label}</button>}
   </div>
 }
 
@@ -510,14 +517,14 @@ function GeneralPanel({ showToast }: { showToast: ShowToast }) {
   async function choose(value: ThemeSource) {
     if (value === theme) return
     const result = await settingsApi.setTheme(value)
-    if (!result.success) return showToast({ text: failText(result.error.code) })
+    if (!result.success) return showToast({ error: true, text: failText(result.error.code) })
     setTheme(result.data.theme)
     showToast({ text: '저장했어요' })
   }
 
   const shot = (mode: 'light' | 'dark') => <span className={`fo-shot-half ${mode}`}><i className="side" /><i className="bar1" /><i className="bar2" /><i className="btn-mini" /></span>
-  return <div className="fo-field" style={{ '--n': 0 } as CSSProperties}>
-    <strong className="fo-field-title" id="theme-title">화면 모드</strong>
+  return <div className="fo-group" style={{ '--n': 0 } as CSSProperties}>
+    <h2 className="fo-group-title" id="theme-title">화면 모드</h2>
     <div className="fo-theme-tiles" role="radiogroup" aria-labelledby="theme-title">
       {THEMES.map(({ value, label }) => <button className="fo-theme-tile" type="button" role="radio" key={value} aria-checked={theme === value} onClick={() => { void choose(value) }}>
         <span className={`fo-shot ${value}`}>{value === 'system' ? <>{shot('light')}{shot('dark')}</> : shot(value)}</span>

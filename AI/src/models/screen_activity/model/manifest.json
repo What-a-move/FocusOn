@@ -1,48 +1,45 @@
 {
-  "rows": 10168,
+  "baseEncoder": "intfloat/multilingual-e5-base",
+  "rows": 39019,
   "labels": {
-    "STUDY": 3755,
-    "OFF_TASK": 2807,
-    "UNCERTAIN": 3606
+    "STUDY": 22115,
+    "OFF_TASK": 11553,
+    "UNCERTAIN": 5351
   },
-  "trainingDataSHA256": "132f2dbfb0ffc9a5095e9b02bd717ca81d07f1b2c0e2b503424e2f5907cdd870",
-  "encoderSHA256": "7a77d5da5ee721c7c740e4082447d3026b6521d3eac5edb93edb6aa88f03b7d7",
-  "baselineHeadSHA256": "afa56b74bcaefaccc6e878b0bd6fd68ea62f65bcbd48823746af353cec48d99c",
-  "marginPp": 1.0,
+  "realRows": 30812,
+  "synRows": 8207,
+  "realRatio": 0.7897,
+  "realMacosDesktopOcrRows": 284,
+  "realMacosAppMetaRows": 52,
+  "synDesktopOcrRows": 5785,
+  "maxEvalJaccardDesktop": 0.3281,
+  "maxSampleWeight": 3.717,
+  "realWeightShare": 0.6613,
+  "candidateTag": "D8_syn5800_a08_real80",
+  "training": "combined_v12: 78.97% real (30,812) / 21.03% synthetic (8,207) screen-activity dataset combining cleaned real browser/wiki/YouTube/tab/algo pools, leakage-filtered real tool/home/search captures (cap 160 YT study searches), 258 disjoint STUDY+UNCERTAIN reinforcement pages (zero #secondary YouTube sidebar leakage), and 336 strictly disjoint real macOS desktop captures (284 DESKTOP_APP_OCR + 52 APP_META across v1+v2, max 5-gram Jaccard 0.3281 vs 124-item eval set), with bounded synthetic desktop/anchor support (5,785 non-VS-Code DESKTOP_APP_OCR + 592 APP_META + protected SNS/tool/timer anchors); LogisticRegression(C=20.0, alpha_desk=0.08, max_w_cap=4.0)",
+  "headSHA256": "b370a345bbb653411480ecb276b0d9771ec0a02d333d604b4c9f22ee4947dafb",
+  "encoderSHA256": "a18a44fad1d0b46ded15928144138cff1135d5cc8233bdd90be5f18822de09a7",
   "usesGoal": false,
-  "policy": "native Code/Visual Studio Code = STUDY after privacy guard",
+  "marginPp": 1.0,
   "recipe": {
     "optimizer": "LogisticRegression",
-    "solver": "lbfgs",
-    "C": 20,
-    "classWeight": "balanced",
+    "C_val": 20.0,
+    "alpha_desk": 0.08,
+    "max_w_cap": 4.0,
     "maxIter": 500,
-    "retainedPreviousWeight": 0,
-    "additionalDataWeight": 2,
-    "rowWeightDistribution": {
-      "1": 4457,
-      "6": 191,
-      "2": 5520
-    },
-    "additionalFromRowOneBased": 4649,
-    "encoderFrozen": true,
-    "evaluationUsedForFitOrSelection": false,
     "featureScales": [
-      1,
+      1.0,
       0.35,
       0.25,
       0.65,
       0.4,
-      1,
+      1.0,
       0.35,
       1.0
     ],
-    "sklearn": "1.9.0",
-    "torch": "2.9.0"
-  },
-  "headSHA256": "b684d12c0e4af1d171b8244beb6bb0a78373e0c19ac3ee657b8d4678f58d35c9",
-  "nIter": [
-    72
-  ],
-  "elapsedSeconds": 36.2
+    "maxTokens": 192,
+    "nIter": [
+      120
+    ]
+  }
 }

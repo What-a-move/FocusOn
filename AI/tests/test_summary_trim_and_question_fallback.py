@@ -108,7 +108,8 @@ def test_learning_summary_trims_long_observations_to_2400_and_succeeds():
     sent_items = json.loads(sent_raw)["reviewEvidence"]
     assert 2 <= len(sent_items) < 20
     assert body["acceptedCount"] == len(sent_items)
-    assert f"관련 근거 {len(sent_items)}개" in body["summary"]["overview"]
+    assert "개념01" in body["summary"]["overview"]
+    assert "살펴봤어요" in body["summary"]["overview"]
 
 
 def test_learning_summary_trims_long_concepts_and_deduplicates():
@@ -168,7 +169,7 @@ async def test_question_immediate_fallback_when_wait_disabled_for_all_failure_mo
     # 1) ModelUnavailableError (429/5xx) -> immediate fallback without 10s sleep
     client_unavail = ClaudeGoalGenerationClient(settings, wait_for_fallback_deadline=False)
 
-    async def _fail_unavail(_schema, _prompt):
+    async def _fail_unavail(_schema, _prompt, _language="Korean"):
         await asyncio.sleep(0.02)
         raise ModelUnavailableError("429 rate limit")
 
@@ -183,7 +184,7 @@ async def test_question_immediate_fallback_when_wait_disabled_for_all_failure_mo
     # 2) InvalidModelResponseError (schema/tone error) -> immediate fallback without 10s sleep
     client_schema = ClaudeGoalGenerationClient(settings, wait_for_fallback_deadline=False)
 
-    async def _fail_schema(_schema, _prompt):
+    async def _fail_schema(_schema, _prompt, _language="Korean"):
         await asyncio.sleep(0.02)
         raise InvalidModelResponseError("invalid tone")
 
@@ -205,7 +206,7 @@ async def test_question_immediate_fallback_when_wait_disabled_for_all_failure_mo
     )
     client_repeat = ClaudeGoalGenerationClient(settings, wait_for_fallback_deadline=False)
 
-    async def _repeat_q(_schema, _prompt):
+    async def _repeat_q(_schema, _prompt, _language="Korean"):
         await asyncio.sleep(0.02)
         return ClarificationQuestion(
             id="q-dup",
@@ -229,7 +230,7 @@ async def test_question_immediate_fallback_when_wait_disabled_for_all_failure_mo
     # 4) ModelConfigurationError must still propagate immediately
     client_cfg = ClaudeGoalGenerationClient(settings, wait_for_fallback_deadline=False)
 
-    async def _fail_cfg(_schema, _prompt):
+    async def _fail_cfg(_schema, _prompt, _language="Korean"):
         raise ModelConfigurationError("invalid api key")
 
     client_cfg._generate = _fail_cfg
@@ -266,7 +267,7 @@ def test_fastapi_goal_clarify_route_returns_fallback_immediately_without_10s_sle
         async def aclose(self):
             return None
 
-    async def _fast_fail_generate(self, _schema, _prompt):
+    async def _fast_fail_generate(self, _schema, _prompt, _language="Korean"):
         await asyncio.sleep(0.02)
         raise ModelUnavailableError("provider 429")
 

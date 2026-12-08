@@ -6,20 +6,19 @@ from hashlib import file_digest
 from pathlib import Path
 
 from huggingface_hub import snapshot_download
-from transformers import AutoModel, AutoTokenizer
 
-REPO = "intfloat/multilingual-e5-small"
-REVISION = "614241f622f53c4eeff9890bdc4f31cfecc418b3"
+REPO = "intfloat/multilingual-e5-base"
+REVISION = "d128750597153bb5987e10b1c3493a34e5a4502a"
 ROOT = Path(__file__).resolve().parent
 ENCODER = ROOT / "model" / "encoder"
 TOKENIZER_FILES = {
-    "config.json": "3005566b52c4f854e4a2aa427ce85a0c03e8585342bafc776bf92157341bdbe5",
+    "config.json": "9dab198f24c8c0879e481cf7822005d5ecbceedbacb390ffafa594e28d31bac4",
     "sentencepiece.bpe.model": "cfc8146abe2a0488e9e2a0c56de7952f7c11ab059eca145a0a727afce0db2865",
-    "special_tokens_map.json": "38d989b0fdad0fec0c67c14b1f3c8b68184022cf6d4adc5444526ced8653f738",
-    "tokenizer.json": "7ef60e1b3e8f648ae4a9e1e39d3ade177352d78dbfacf217501461c2cce9af3b",
-    "tokenizer_config.json": "dbdcd9767f0481fd8fd8cd6bce3e73dae7f5c44ce22ae1fde00a66498e71b454",
+    "special_tokens_map.json": "06e405a36dfe4b9604f484f6a1e619af1a7f7d09e34a8555eb0b77b66318067f",
+    "tokenizer.json": "62c24cdc13d4c9952d63718d6c9fa4c287974249e16b7ade6d5a85e7bbb75626",
+    "tokenizer_config.json": "efb5c0d09722e5fe59a462cd2a9976ee216d55b037597d997cd3fe833216da15",
 }
-WEIGHTS_SHA256 = "1a55775f53449dac10a2bcbc312469fac40b96d53198c407081a831f81c98477"
+WEIGHTS_SHA256 = "a18a44fad1d0b46ded15928144138cff1135d5cc8233bdd90be5f18822de09a7"
 
 
 def verify_weights(path, expected):
@@ -29,8 +28,10 @@ def verify_weights(path, expected):
 
 
 def main():
-    manifest = json.loads((ENCODER.parent / "manifest.json").read_text())
+    manifest = json.loads((ENCODER.parent / "manifest.json").read_text(encoding="utf-8"))
     expected = {**TOKENIZER_FILES, "model.safetensors": manifest["encoderSHA256"]}
+    if expected["model.safetensors"] != WEIGHTS_SHA256:
+        raise ValueError("manifest.json encoderSHA256 does not match pinned WEIGHTS_SHA256")
     try:
         for name, sha in expected.items():
             verify_weights(ENCODER / name, sha)
@@ -39,15 +40,15 @@ def main():
     else:
         return
     snapshot = Path(snapshot_download(repo_id=REPO, revision=REVISION, allow_patterns=list(expected)))
-    verify_weights(snapshot / "model.safetensors", WEIGHTS_SHA256)
-    model = AutoModel.from_pretrained(snapshot, local_files_only=True)
-    tokenizer = AutoTokenizer.from_pretrained(snapshot, local_files_only=True)
-    # Match the tokenizer settings saved with the experiment.
-    tokenizer(["passage: setup"], padding=True, truncation=True, max_length=192)
-    model.save_pretrained(ENCODER)
-    tokenizer.save_pretrained(ENCODER)
-    # Fast tokenizers can omit the original SentencePiece vocabulary when saving.
-    shutil.copyfile(snapshot / "sentencepiece.bpe.model", ENCODER / "sentencepiece.bpe.model")
+    for name, sha in expected.items():
+        verify_weights(snapshot / name, sha)
+    if ENCODER.is_symlink():
+        ENCODER.unlink()
+    elif ENCODER.exists():
+        shutil.rmtree(ENCODER)
+    ENCODER.mkdir(parents=True, exist_ok=True)
+    for name in expected:
+        shutil.copyfile(snapshot / name, ENCODER / name)
     for name, sha in expected.items():
         verify_weights(ENCODER / name, sha)
 

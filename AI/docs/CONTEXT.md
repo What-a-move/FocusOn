@@ -1,5 +1,47 @@
 # AI 작업 컨텍스트
 
+## 2026-12-08 다른 공부(FAR) 학습자료 확신도 가드 및 CPU 동시요청 마감순 락 (#558)
+
+- **FAR 누수 차단 (`AI/src/models/screen_activity/goal_match.py`)**: `MatchConfig.far_study_material_min = 0.50`을 추가했다. JEV가 다른 주제(`different_study_topic >= 0.65`)라고 답해도 학습자료 확신도(`study_material`)가 0.50 미만이면 FAR로 보지 않는다. 그 경우 기존 `not_study_max = 0.20` 규칙에 따라 `UNRELATED` 또는 `UNCERTAIN`이 된다. JEV 응답 누락(NaN)은 기존 동작을 유지한다. 본문 재분류(`_needs_body_study_check`)도 같은 조건일 때만 실행한다.
+- **마감순 락 · Stage 1→2 임베딩 재사용 · Fast-fail · CPU 스레드 고정 (`AI/src/models/screen_activity/{deadline_lock.py,activity.py,goal_match.py}`, `main.py`, `routes.py`)**:
+  - 앱 E5 락을 `DeadlineLock`(마감순 대기열 + 락 점유 시간 EMA 추적)으로 교체하고, Stage 1 진입 시 대기열 예상 지연이 남은 예산을 초과하면 즉시 `ANALYSIS_TIMEOUT`으로 빠져 연쇄 타임아웃을 방지한다(이미 Stage 1을 마친 Stage 2 요청은 Fast-fail하지 않음).
+  - `ScreenEncoder.features`가 긴 화면(`>720자`)의 제목·본문·끝부분을 단일 배치로 인코딩하고 Stage 1 임베딩을 Stage 2 `compute_e5_scores`에 전달해 중복 연산을 제거한다(`TAB_META`는 쿼리 캐시 히트 시 Stage 2 락 획득 0회). CPU 환경에서는 `torch.set_num_threads`(기본 최대 4, `AI_TORCH_NUM_THREADS`) 및 `set_num_interop_threads(1)`로 스레드 경합을 제한한다.
+  - `activity.py`(`AI_ACTIVITY_TEMPERATURE`, 기본 `1.0`)와 `beta_decision.py`(`AI_OFF_TASK_CONFIDENCE_MIN`, 기본 `0.60`)에 보정·비대칭 문턱 설정 훅을 추가했으나, `v12` 독립 검증 3,050건 실측에서 `T=1.70`(ECE `0.0334 → 0.0191` 개선되나 13셋 평균 `88.74 → 86.54%`) 및 `off=0.80`(`88.74 → 87.38%`, 딴짓 탐지 `92.0 → 89.6%`)이 모두 정확도를 낮춰 기본값은 기존 최적값(`1.0` / `0.60`)을 유지했다.
+- **실측 (`combined_v12`)**: 실제 TypeSafe JEV 238회 기준 딴짓 누수(`Subnautica 2 guides`, study_material 0.04)가 `RELATED/FAR → UNRELATED`로 바뀌었다(진짜 다른 과목 공부 80건 FAR 유지 78/80, 픽스처 20/20). CPU 2스레드·가짜 JEV 250ms burst 실측에서 단건 긴 `CHROME_DOM` `519.2 → 423.4 ms`(-18.5%), `N=5` p50 `1.86 → 1.27초`, `N=10` 성공 `7/10(30% 타임아웃) → 10/10(0% 타임아웃, p50 3.43 → 1.91~2.18초)`, `N=20` 성공 `4/20 → 10/20`(타임아웃 `80% → 50%`), Stage 1 확률 출력은 소수점 5자리까지 동일.
+- 함께 측정한 OFF_TASK 전용 문턱(0.70~0.90)·온도 보정, 매칭 문턱(0.72 → 0.70/0.68) 하향은 개선이 없어 적용하지 않았다(상세: [DECISION_RECORD.md](DECISION_RECORD.md) 결정 SA-004).
+
+## 2026-12-08 화면 활동 분류기 `e5-base` `combined_v12`(실데이터 79.0%·실제 데스크톱 336건·39,019건) 적용 (#556)
+
+- **실데이터 79% 전환 및 실제 macOS 데스크톱 OCR·`APP_META` 확충 (`AI/src/models/screen_activity/model/`, `routes.py`)**: 기존 `combined_v10`(41,571건, 실데이터 50.7%, `e5-base-activity-41571`)을 **`combined_v12`(39,019건, 실데이터 30,812건 78.97% / 합성 8,207건 21.03%, `e5-base-activity-39019`, head `b370a345`)** 로 업그레이드했다(미병합 `combined_v11` #552/PR #554 대체).
+  - 학습 구성: 기존 정제 실데이터 + 누수 제거 도구/홈/검색 화면(유튜브 공부 검색 160건 상한) + 평가셋 분리 신규 `STUDY`·`UNCERTAIN` 보강 258건(`#secondary` 오른쪽 알고리즘 제외 확인) + 평가셋과 분리 수집한 실제 macOS 데스크톱 **336건**(기존 v1 61건 + 신규 v2 275건 = 실제 `DESKTOP_APP_OCR` 284건 + 최초 실제 `APP_META` 52건, 124건 평가셋 대비 최대 5-gram Jaccard `0.3281 < 0.45`)에 제한된 가중치의 합성 데스크톱/보호 앵커(비-VS Code `DESKTOP_APP_OCR` 5,785건·`APP_META` 592건·SNS/도구/타이머)를 결합했다(`LogisticRegression(C=20.0, alpha_desk=0.08, max_w_cap=4.0)`, `maxSampleWeight=3.717`, `nIter=120`).
+  - 합성 데스크톱 100% 제거(`D1`, 합성 0건) 실험은 `343 데스크톱(88)`이 `93.2% → 80.7%`로 급락해 제외하고, 오알림 억제와 교차 앱 커버리지를 동시에 만족하는 `D8` 구성을 채택했다.
+- **평가 결과 (`v10` → `v12`, 100% 전체 학습 및 90% 표본 5-시드)**:
+  - 100% 전체 학습 13개 평가셋 평균 **`88.74%`**(역대 최고; `v10` `86.67%` 대비 **+2.07%p**, `v11` `88.55%` 대비 +0.19%p): 실제 맥 데스크톱(124) **91.1%**(`113/124`, **`UNCERTAIN 77.8%`, 전체 오알림 0건**, 공부→딴짓 0건, 프로덕션 `ActivityClassifier` 추론 일치 확인), 343 데스크톱(88) **94.3%**, 위키(288) **81.9%**(공부→딴짓 **0건**, 전체 오알림 1건), 343 전체 **76.7%**, AI 410 **87.8%**, AI 신규(169) **89.3%**, 프백 신규(246) **87.0%**(공부 재현율 **89.9%**, 오알림 0건), 알고리즘(171) **98.8%**, 유튜브(49) **100.0%**, 딴짓(67) **94.0%**, 교과 외(161) **79.5%**.
+  - 90% 표본 5-시드 쌍 비교(`v11` vs `v12`): 343 데스크톱 `92.05 → 93.41%`, 위키 `81.88 → 82.85%`, 343 전체 `75.74 → 76.56%`, 딴짓(67) `92.24 → 93.73%`, 교과 외(161) `76.15 → 77.27%`, 맥 데스크톱 오알림 `2.0 → 0.8건`(맥 데스크톱 평균 정확도 `89.68±0.94% → 87.10±2.16%`).
+
+## 2026-12-08 학습 정리 핵심 개념 요약·다음 할 일 개선 (#551, `fix/551-ai-learning-summary-copy`)
+
+- **단일 호출 자연어 요약 및 다음 할 일 생성 (`AI/src/learning_summary_demo.py`, `AI/src/learning_summary_openai.py`, `AI/src/utils/bilingual_terms.py`)**: `learning-summary-mvp-v6`에서 Claude 단일 호출(`SummaryDraft`/`RepairDraft`)로 `keyConcepts`와 함께 `overview`·`nextStartPrompt`를 생성하고, 누락·검증 실패 시 자연스러운 한국어 해요체(조사 받침 반영) 및 영어 목표용 결정적 문장으로 폴백한다. 최소 유효 근거 2건(`INSUFFICIENT_DATA`), 전체 1,200자 제한(렌더·Backend OutputGuard 양쪽 확인)은 유지하며, 한·영 혼합 근거 개념명 검증과 원문 복사 방지(패러프레이즈) 프롬프트를 보강했다.
+- **세부 개념(`coreTopics`) 우선 추출 및 복합 목표 분리 (`AI/src/models/screen_activity/goal_match.py`)**: `_concept_candidate_tiers`에서 `core_topics` → 복합 접속사 절 → `main_topic`·전체 목표 순서로 매칭해 다중 페이지 세션에서 서로 다른 하위 개념이 `main_topic` 하나로 합쳐지는 `INSUFFICIENT_DATA` 문제를 해소했다.
+- 계획: [learning-summary-concise-next-step.md](plans/learning-summary-concise-next-step.md). 상세 결정: [DECISION_RECORD.md](DECISION_RECORD.md).
+
+## 2026-12-08 JEV 검증 통과 사용자 목표 원문 보존 및 한·영 목표 보완 (#547, `fix/547-ai-jev-verified-goal`)
+
+- **원문 보존 및 프로필 실패 Fallback (`AI/src/prompts/goal_prompt.py`, `AI/src/models/llm_client.py`, `AI/src/workflow/goal_assistance.py`)**: 직접 입력·수정 입력·후보 선택으로 JEV `CLEAR`를 통과한 목표는 `interpretedGoal`을 입력 원문 그대로 고정하고, Claude 프로필 생성 실패 시에도 `DIRECT_INPUT` 최소 프로필 초안으로 `CLEAR` 응답을 유지한다.
+- **PR #527 영어 목표 지원 통합 + 한·영 혼합 목표·JEV 기준 보완 (`AI/src/analysis/goal_assessment_contract.py`, `AI/src/analysis/goal_analyzer.py`, `AI/src/config.py`, `AI/src/models/llm_client.py`, `AI/src/prompts/goal_prompt.py`)**: 활성 목표에 한글이 1자라도 있으면 `Korean`, 한글 없이 라틴 알파벳이 있으면 `English`로 판정하고, 2~40자 제목 길이 검증·영어 fallback 질문·`POST /internal/v1/goals/profile` 영어 출력 유지, `has_unclear_term` 일반 영단어 `false` 기준 및 `usable>=0.85 & spec>=2.00` 구간의 `clear_ordinal_confidence_min=0.40` 경계 보정을 반영했다.
+- **검증**: Live JEV 30건 실측 및 재검증(`PostgreSQL B-Tree 인덱스 실행계획 실습` → `CLEAR`, `Solve 5 quadratic graph problems` → `CLEAR`, `수학 공부` → `NEEDS_SUGGESTION`, `Study math` → `NEEDS_SUGGESTION`, `ds 힙 정리하기` → `UNRECOGNIZED_TERM`)과 `AI/tests` 전체 pytest 통과.
+- 계획: [jev-verified-goal-start.md](plans/jev-verified-goal-start.md). 상세 결정: [DECISION_RECORD.md](DECISION_RECORD.md).
+
+## 2026-12-08 화면 활동 분류기 `e5-base` `combined_v10`(41,571건) 적용 (#548)
+
+- **모델·인코더 업그레이드 (`AI/src/models/screen_activity/model/`, `setup_encoder.py`, `routes.py`)**: 기존 `intfloat/multilingual-e5-small` + 10,168건 분류기(`e5-activity-10168`)를 **`intfloat/multilingual-e5-base` + 41,571건 `combined_v10`**(`e5-base-activity-41571`, head `f4ec423c`)으로 교체했다.
+  - 학습 구성: 실제 데이터 21,082건(**50.7%**) 포함(공개 웹·유튜브 크롤링 + 3라벨 균형 한/영 위키백과 + 평가셋과 분리 수집한 실제 macOS 데스크톱 앱 OCR 61건), VS Code 단축 정책 비대상 3,177건 제거, `LogisticRegression(C=20.0)` 및 소스·라벨 질량 균형 유지.
+  - `setup_encoder.py`는 `intfloat/multilingual-e5-base` 고정 리비전(`d128750597153bb5987e10b1c3493a34e5a4502a`)의 검증된 스냅샷 6개 파일을 직접 복사·SHA-256 검증하고, 구형 `e5-small` 잔여 파일을 정리하도록 갱신했다.
+- **오프라인·실제 평가 결과**:
+  - 신규 실제 macOS 18개 앱 데스크톱 OCR 평가셋(124건): 정확도 **90.3%**(공부 인정 **96.8%**, 딴짓 탐지 **97.1%**, 공부→딴짓 **0건**, 딴짓→공부 **0건**).
+  - 기존 기준셋(full-fit): 343 내 데스크톱 OCR **93.2%**, 위키 시험셋 **80.9%**(오알림 1건), 브라우저 시험셋 A **82.0%**, AI 410 **84.1%**, 프론트·백엔드 246 **84.1%**, 알고리즘 171 **98.8%**, 유튜브 49 **95.9%**, 딴짓 67 **95.5%**.
+  - `ActivityClassifier` 추론 속도(Apple Silicon MPS): `TAB/APP_META` ~11.0 ms, 짧은 OCR/DOM(`≤720자`) p50 **35.7 ms**, 긴 OCR/DOM(`>720자`) p50 **55.5 ms**(배치 33.0 ms/건).
+
 ## 2026-12-01 학습 정리 2,400자 안전 선별 및 목표 보조 질문 즉시 Fallback (`fix/ai-summary-trim-and-question-fallback`)
 
 - **학습 정리 2,400자 예산 선별 (`AI/src/learning_summary_openai.py`)**: `eligible_evidence`(중복·민감정보 제거, 최대 20건) 직렬화 길이가 2,400자를 초과할 때 HTTP 422 `INVALID_INPUT`으로 영구 실패시키지 않고, `_fit_evidence_to_budget`으로 2,400자 안에 들어오는 최대 접두 근거 집합(최소 2건)을 선별해 모델 호출·인용 검증(`e1..eN`)·`acceptedCount`를 일치시켰다.

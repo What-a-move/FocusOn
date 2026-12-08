@@ -19,6 +19,8 @@
 .fo-back-link:hover { color: var(--fo-ink); }
 .fo-toast { position: fixed; bottom: 40px; left: calc(50% + 116px); display: inline-flex; align-items: center; gap: 14px; width: max-content; max-width: min(520px, calc(100vw - 280px)); padding: 10px 18px; border-radius: 12px; background: var(--fo-ink); color: var(--fo-surface); font-size: 14px; font-weight: 600; opacity: 0; transform: translate(-50%, 20px); pointer-events: none; transition: opacity .2s ease, transform .2s ease; }
 .fo-toast.is-visible { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+/* 저장·불러오기 실패는 빨간 토스트 (설정 시안 저장 실패 상태) */
+.fo-toast.is-error { background: var(--fo-danger); color: #fff; }
 .fo-toast:has(button) { padding-right: 10px; }
 .fo-toast button { height: 32px; padding: 0 12px; border: 0; border-radius: 8px; background: color-mix(in srgb, var(--fo-surface) 16%, transparent); color: var(--fo-surface); font-size: 13px; font-weight: 700; cursor: pointer; }
 @media (max-width: 900px) { .fo-toast { left: calc(50% + 38px); } }

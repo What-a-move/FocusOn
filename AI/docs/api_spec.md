@@ -196,7 +196,7 @@ MVP의 목표 문장은 2~40자, 명확화 질문은 전체 대화에서 최대 
   "decision": "RELATED",
   "confidence": null,
   "reasonCode": "SEMANTIC_GOAL_MATCH",
-  "modelVersion": "e5-activity-10168",
+  "modelVersion": "e5-base-activity-39019",
   "promptVersion": "e5-activity-v1-uncalibrated",
   "matchedGoalId": "goal-demo",
   "matchStatus": "MATCHED",

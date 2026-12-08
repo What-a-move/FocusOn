@@ -46,17 +46,6 @@ public final class AuthDtos {
     }
   }
 
-  /** 부스 Mac에 지급한 1회용 티켓과 기기 정보다(#508). */
-  public record DemoExchangeRequest(
-      @Schema(example = "demo-ticket-issued-by-operator")
-      @NotBlank @Size(min = 32, max = 128) @Pattern(regexp = "[A-Za-z0-9_-]+") String ticket,
-      @NotNull @Valid DesktopDevice device) {
-    @Override
-    public String toString() {
-      return "DemoExchangeRequest[redacted]";
-    }
-  }
-
   /** API의 DB 식별자는 문자열로 직렬화한다. */
   public record UserInfo(String userId, String nickname) {}
 
