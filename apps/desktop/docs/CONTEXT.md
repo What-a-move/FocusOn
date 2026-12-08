@@ -1,6 +1,7 @@
 # Desktop 작업 컨텍스트
 
 - 2026-12-08 [#555](https://github.com/What-a-move/FocusOn/issues/555): 학습 노트 상세의 ‘한눈에 보기’ 아래에 ‘다음에 할 일’을 표시하고 근거 부족 제목을 수정했다. 목표 입력을 바꿀 때 확인 질문 횟수와 소진 상태를 초기화한다(결정 050). [결과](features/team-feedback-notes-goal-REPORT.md)
+- [#560](https://github.com/What-a-move/FocusOn/issues/560) 자정 이후 조회에 실패하면 같은 계정의 전날 위젯 기록을 마지막 날짜 표시용으로 유지한다. 계정 전환과 로그아웃은 기존처럼 비운다.
 
 - 2026-12-07 확정 시안을 반영했다(#531): 설정 카드 레이아웃·포키 제거·빨간 저장 실패 토스트, 메신저 안내 두 줄(설정·온보딩 공용 `MessengerEffect`), 기록 달력 팝업. 동작·API는 그대로다. [결과](features/design-comp-apply-REPORT.md)
 
