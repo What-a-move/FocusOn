@@ -1,4 +1,4 @@
-"""Offline integrity and encoder setup tests for the combined_v10 e5-base checkpoint."""
+"""Offline integrity and encoder setup tests for the combined_v12 e5-base checkpoint."""
 from __future__ import annotations
 
 import hashlib
@@ -19,7 +19,11 @@ def test_screen_activity_manifest_and_head_integrity():
         head_sha = hashlib.file_digest(handle, "sha256").hexdigest()
 
     assert manifest["baseEncoder"] == setup_encoder.REPO == "intfloat/multilingual-e5-base"
-    assert manifest["rows"] == 41571
+    assert manifest["rows"] == 39019
+    assert manifest["realRows"] == 30812
+    assert manifest["realRatio"] == 0.7897
+    assert manifest["realMacosDesktopOcrRows"] == 284
+    assert manifest["realMacosAppMetaRows"] == 52
     assert manifest["usesGoal"] is False
     assert manifest["headSHA256"] == head_sha
     assert manifest["encoderSHA256"] == setup_encoder.WEIGHTS_SHA256
