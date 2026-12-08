@@ -1,5 +1,7 @@
 # Desktop 다음 작업
 
+- [#531](https://github.com/What-a-move/FocusOn/issues/531) 패키지 앱에서 새 설정 화면과 기록 달력 팝업을 실계정으로 확인한다. 설정 새 행(이 Mac·메뉴 막대 남은 시간·자동 실행·언어)은 별도 기능 Issue로 진행한다.
+
 - [#542](https://github.com/What-a-move/FocusOn/issues/542) D안 집중 화면의 실제 앱 확인 뒤 병합한다(#536 먼저). [결과](features/session-screen-d-REPORT.md)
 
 - [#535](https://github.com/What-a-move/FocusOn/issues/535) 실제 앱에서 끝내기 실패(오프라인)·카메라 멈춤 안내를 확인한다. 다음은 회고·리포트 재배치(C)다.

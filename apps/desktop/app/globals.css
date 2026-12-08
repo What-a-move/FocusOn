@@ -182,3 +182,7 @@ h1, h2,
 .onboarding-window.goal-window .bubble, .goal-window .goal-card p,
 .focus-window .clock, .focus-window .goal, .d-setup .readout strong,
 .floating-root .card span { font-family: var(--fo-font-display); }
+
+/* 학습용 메신저 칩 아래 고른 결과 한 줄 (설정·온보딩 공통, shared/ui/MessengerEffect.tsx) */
+.fo-messenger-effect { margin: 14px 0 0; color: var(--fo-ink); font-size: 15px; line-height: 1.6; word-break: keep-all; }
+.fo-messenger-effect b { font-weight: 700; }

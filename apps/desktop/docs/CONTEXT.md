@@ -1,5 +1,7 @@
 # Desktop 작업 컨텍스트
 
+- 2026-12-07 확정 시안을 반영했다(#531): 설정 카드 레이아웃·포키 제거·빨간 저장 실패 토스트, 메신저 안내 두 줄(설정·온보딩 공용 `MessengerEffect`), 기록 달력 팝업. 동작·API는 그대로다. [결과](features/design-comp-apply-REPORT.md)
+
 - 2026-12-07 집중 화면과 그 안의 창에 D안을 적용했다(#542). 상태·전환 규칙은 그대로다. [결과](features/session-screen-d-REPORT.md)
 
 - 집중 중 끝내기 실패 안내(제목·타이머 아래 문구)와 카메라 멈춤 `설정에서 확인`을 넣었다(#535). [결과](features/session-end-camera-REPORT.md)

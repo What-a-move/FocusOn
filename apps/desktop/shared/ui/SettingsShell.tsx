@@ -43,7 +43,7 @@ export function SettingsShell({ children, active = 'settings' }: { children: Rea
   </main>
 }
 
-export type Toast = { text: string; undo?: () => void }
+export type Toast = { text: string; undo?: () => void; error?: boolean }
 
 /** 아래쪽 안내 한 줄. 되돌리기가 있으면 5초, 없으면 2초 보인다 (exclusions.html 토스트). */
 export function useToast(): [Toast | null, (toast: Toast) => void, () => void] {
@@ -60,7 +60,7 @@ export function useToast(): [Toast | null, (toast: Toast) => void, () => void] {
 }
 
 export function ToastView({ toast, onHide }: { toast: Toast | null; onHide: () => void }) {
-  return <div className={`fo-toast${toast ? ' is-visible' : ''}`} role="status" aria-live="polite">
+  return <div className={`fo-toast${toast ? ' is-visible' : ''}${toast?.error ? ' is-error' : ''}`} role="status" aria-live="polite">
     <span>{toast?.text}</span>
     {toast?.undo && <button type="button" onClick={() => { toast.undo?.(); onHide() }}>되돌리기</button>}
   </div>
