@@ -5,7 +5,12 @@ const os = require('node:os')
 const path = require('node:path')
 const { SessionService } = require('../../dist-electron/main/session-ipc.cjs')
 const { NotificationReadiness } = require('../../dist-electron/main/notification-readiness.cjs')
-const { isValidStartInput, parseFocusSettings, parseStartedSession } = require('../../dist-electron/shared/session-contract.cjs')
+const { isValidExtendMinutes, isValidStartInput, parseFocusSettings, parseStartedSession } = require('../../dist-electron/shared/session-contract.cjs')
+
+test('연장 입력은 720분까지 허용한다', () => {
+  assert.equal(isValidExtendMinutes(720), true)
+  assert.equal(isValidExtendMinutes(721), false)
+})
 
 const options = { interventionLevel: 'NORMAL', notificationChannels: ['MOLE_UI', 'MACOS_NOTIFICATION'], cameraAnalysisEnabled: false }
 const input = { goalId: '12', goalText: '미적분 풀기', targetDurationMs: 30 * 60000, timeZone: 'Asia/Seoul', sessionOptions: options, idempotencyKey: '3f2b8a52-7c1e-4d6a-9b0f-1e2d3c4b5a69' }

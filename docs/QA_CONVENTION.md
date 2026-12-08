@@ -45,7 +45,7 @@
 
 ## 세션·개입·리포트
 
-- MVP 세션 생성은 5~300분·1분 단위만 허용하고 null·누락·소수·범위 밖을 거절한다. sessionOptions의 알림 채널은 1개 이상·중복 없음이며 시작 요청에는 breakSuggestionEnabled를 넣지 않는다.
+- MVP 세션 생성은 5~720분·1분 단위만 허용하고 null·누락·소수·범위 밖을 거절한다. sessionOptions의 알림 채널은 1개 이상·중복 없음이며 시작 요청에는 breakSuggestionEnabled를 넣지 않는다.
 - 알림 미준비 시 Desktop이 요청 전에 차단한다. 서버는 알림 권한을 확인했다고 처리하거나 NOTIFICATION_PERMISSION을 반환하지 않는다.
 
 - Heartbeat 60초 무신호는 후보 처리되고 3분 안에 복구되면 세션이 유지된다.

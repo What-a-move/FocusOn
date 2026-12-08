@@ -10,10 +10,6 @@ export type PatternReport = {
   reminder: { enabled: boolean; nextAtActiveMs: number | null } | null
 }
 
-// 서버 slot 0~6(0–6·6–9·9–12·12–15·15–18·18–21·21–24시) → 화면 4칸(새벽·오전·오후·저녁)
-const BAND_OF_SLOT = [0, 1, 1, 2, 2, 3, 3]
-const BANDS = 4
-
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 const isCount = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
 
@@ -47,8 +43,8 @@ export function parsePatternReport(value: unknown): PatternReport | null {
     || !Array.isArray(goalTypes) || goalTypes.length > 40 || !isSample(firstOffTaskMs)
     || firstOffTaskMs.length > sessionCount || !isSample(previousFirstOffTaskMs)) return null
 
-  // 서버의 7개 시간대를 새벽·오전·오후·저녁 4칸으로 합쳐 칸 수를 줄이고 칸마다 표본을 늘린다.
-  const sums = new Map<number, { relatedMs: number; judgedMs: number }>()
+  // slot 0~6 = 0–6·6–9·9–12·12–15·15–18·18–21·21–24시. 판정 30분 미만 칸은 기록 없음으로 둔다.
+  const slots: PatternReport['slots'] = []
   const slotKeys = new Set<number>()
   for (const row of timeSlots) {
     if (!isRecord(row)) return null
@@ -58,13 +54,9 @@ export function parsePatternReport(value: unknown): PatternReport | null {
     const key = (weekday - 1) * 7 + slot
     if (slotKeys.has(key)) return null
     slotKeys.add(key)
-    const bandKey = (weekday - 1) * BANDS + BAND_OF_SLOT[slot]
-    const sum = sums.get(bandKey) ?? { relatedMs: 0, judgedMs: 0 }
-    sums.set(bandKey, { relatedMs: sum.relatedMs + (row.relatedMs as number), judgedMs: sum.judgedMs + entry.judgedMs })
+    if (entry.judgedMs >= 30 * 60_000) slots.push({ weekday, slot, rate: entry.rate })
   }
-  const slots: PatternReport['slots'] = [...sums].sort(([a], [b]) => a - b)
-    .filter(([, sum]) => sum.judgedMs >= 30 * 60_000)
-    .map(([key, sum]) => ({ weekday: Math.floor(key / BANDS) + 1, slot: key % BANDS, rate: Math.round(100 * sum.relatedMs / sum.judgedMs) }))
+  slots.sort((a, b) => a.weekday - b.weekday || a.slot - b.slot)
 
   const types: PatternReport['goalTypes'] = []
   const labels = new Set<string>()

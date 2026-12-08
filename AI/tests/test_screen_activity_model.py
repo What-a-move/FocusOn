@@ -1,0 +1,63 @@
+"""Offline integrity and encoder setup tests for the combined_v10 e5-base checkpoint."""
+from __future__ import annotations
+
+import hashlib
+import json
+from pathlib import Path
+
+import torch
+
+from AI.src.models.screen_activity import setup_encoder
+
+MODEL_DIR = Path(__file__).resolve().parents[1] / "src" / "models" / "screen_activity" / "model"
+
+
+def test_screen_activity_manifest_and_head_integrity():
+    manifest = json.loads((MODEL_DIR / "manifest.json").read_text(encoding="utf-8"))
+    head_path = MODEL_DIR / "activity-head.pt"
+    with head_path.open("rb") as handle:
+        head_sha = hashlib.file_digest(handle, "sha256").hexdigest()
+
+    assert manifest["baseEncoder"] == setup_encoder.REPO == "intfloat/multilingual-e5-base"
+    assert manifest["rows"] == 41571
+    assert manifest["usesGoal"] is False
+    assert manifest["headSHA256"] == head_sha
+    assert manifest["encoderSHA256"] == setup_encoder.WEIGHTS_SHA256
+
+    head = torch.load(head_path, weights_only=True, map_location="cpu")
+    assert tuple(head["weights"].shape) == (3, 8758)
+    assert tuple(head["bias"].shape) == (3,)
+    assert len(head["scales"]) == 8
+
+
+def test_setup_encoder_replaces_stale_files_from_verified_snapshot(tmp_path, monkeypatch):
+    model_dir = tmp_path / "model"
+    encoder_dir = model_dir / "encoder"
+    encoder_dir.mkdir(parents=True)
+    (encoder_dir / "stale_e5_small.txt").write_text("stale", encoding="utf-8")
+
+    snapshot_dir = tmp_path / "hf_snapshot"
+    snapshot_dir.mkdir()
+    expected = {**setup_encoder.TOKENIZER_FILES, "model.safetensors": setup_encoder.WEIGHTS_SHA256}
+    patched_tokenizer = {}
+    weights_sha = None
+    for idx, name in enumerate(expected):
+        raw = f"dummy-{name}-{idx}".encode("utf-8")
+        (snapshot_dir / name).write_bytes(raw)
+        digest = hashlib.sha256(raw).hexdigest()
+        if name == "model.safetensors":
+            weights_sha = digest
+        else:
+            patched_tokenizer[name] = digest
+
+    (model_dir / "manifest.json").write_text(json.dumps({"encoderSHA256": weights_sha}), encoding="utf-8")
+    monkeypatch.setattr(setup_encoder, "ENCODER", encoder_dir)
+    monkeypatch.setattr(setup_encoder, "TOKENIZER_FILES", patched_tokenizer)
+    monkeypatch.setattr(setup_encoder, "WEIGHTS_SHA256", weights_sha)
+    monkeypatch.setattr(setup_encoder, "snapshot_download", lambda **kwargs: str(snapshot_dir))
+
+    setup_encoder.main()
+
+    assert not (encoder_dir / "stale_e5_small.txt").exists()
+    for name in expected:
+        assert (encoder_dir / name).read_bytes() == (snapshot_dir / name).read_bytes()

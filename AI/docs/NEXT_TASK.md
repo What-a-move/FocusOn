@@ -1,3 +1,7 @@
+## 2026-12-08 `e5-base` `combined_v10` EC2 배포 및 실측 후속 (#548)
+
+- 본 브랜치(`chore/548-ai-e5-base-v10-classifier`)가 `dev`에 병합되면 `deploy_ec2.sh`가 `setup_encoder`로 `intfloat/multilingual-e5-base`(약 1.11 GB)를 설치하고 `focuson-ai`를 재시작한다. 배포 전후 EC2 루트 디스크 여유 공간(8 GB 환경)과 `/health`, `ai.call.ok`의 `modelVersion: e5-base-activity-41571` 응답 및 CPU `stage1Ms` 지연을 확인한다.
+
 ## 2026-12-01 학습 정리 2,400자 선별·목표 보조 즉시 Fallback 배포 후속 (`fix/ai-summary-trim-and-question-fallback`)
 
 - 본 브랜치(`fix/ai-summary-trim-and-question-fallback`)를 `dev`에 병합해 EC2 AI 서비스에 반영한다. Backend·Frontend 계약 변경은 없다.

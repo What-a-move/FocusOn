@@ -49,7 +49,7 @@ import tools.jackson.databind.ObjectMapper;
 @RequiredArgsConstructor
 public class SessionService {
   private static final long MIN_DURATION_MS = 300_000L;
-  private static final long MAX_DURATION_MS = 18_000_000L;
+  private static final long MAX_DURATION_MS = 43_200_000L;
   private static final long MINUTE_MS = 60_000L;
   private static final String START_SCOPE = "CREATE_SESSION";
   /** 새 세션은 판단 보류 구간을 멈춤으로 처리하는 v2 정책을 쓴다(#296). 진행 중 세션은 v1 유지. */
@@ -316,7 +316,7 @@ public class SessionService {
         ? heartbeat : resumed;
   }
 
-  /** 목표 시간을 5~300분의 1분 단위로 제한하고 알림 채널 중복을 거부한다. */
+  /** 목표 시간을 5~720분의 1분 단위로 제한하고 알림 채널 중복을 거부한다. */
   private void validateRequest(StartRequest request) {
     long duration = request.targetDurationMs().longValueExact();
     var channels = request.sessionOptions().notificationChannels();

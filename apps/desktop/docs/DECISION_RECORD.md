@@ -838,11 +838,23 @@ Notion에 조회 응답 필드와 목표 도달 전이 방법이 없어 앱 재�
 - 서버의 시연 로그인 API·티켓 테이블·시연 계정 정리는 서버 담당이 진행한다.
 - 영향받는 파일: `app/page.tsx`, `app/globals.css`, `electron/main/index.cts`, `electron/main/auth-*.cts`, `electron/shared/auth-contract.cts`, `electron/shared/intervention-contract.cts`, `electron/preload/index.cts`, `features/floating/OffTaskAlert.tsx`, `shared/lib/error-text.ts`, `scripts/write-build-config.cjs`, Extension `app/demo-connect`
 
-## 결정 048 - 집중 시간 최대값을 12시간으로 늘린다
+## 결정 047 - 패턴 화면에서 미리 알림을 바꾼다
+
+- 상태: 확정 (2026-12-07, [#538](https://github.com/What-a-move/FocusOn/issues/538))
+- D안 패턴 화면의 스위치로 미리 알림을 켜거나 끈다. 기존 집중 설정 API를 통해 같은 설정값을 저장한다.
+- 저장 전에 최신 설정을 조회하고, 실패하면 기존 스위치 상태를 유지하고 오류를 표시한다.
+- 시간대는 D안대로 7칸이다. 서버가 보내는 slot 0~6을 Electron Main에서 4칸으로 합치던 것을 없앤다. 판정 30분 기준은 칸마다 그대로 적용하며, 서버 계약은 바뀌지 않는다.
+
+## 결정 048 - 공부로 볼 범위는 집중 준비에서 보고 고친다
+
+- 상태: 확정 (2026-12-07, [#541](https://github.com/What-a-move/FocusOn/issues/541))
+- 고르기와 집중 준비 사이의 `공부로 볼 범위` 단계를 없앤다. D안의 흐름은 고르기 → 집중 준비 두 단계다.
+- 범위는 집중 준비의 `이번에 할 일` 항목을 눌러 창에서 보고 고친다. 저장 API는 그대로다.
+
+## 결정 049 - 집중 시간 최대값을 12시간으로 늘린다
 
 - 2026-12-05. 소프트웨이브 피드백("5시간보다 더 길게")을 반영해 집중 시작·연장 최대값을 300분 → 720분(12시간)으로 늘린다. 결정 008·결정 021의 5~300분 기준을 대체한다.
 - 무제한은 앱을 켜 둔 채 잊으면 기록이 망가져서 두지 않는다.
-- 서버 `SessionService.MAX_DURATION_MS`·`SessionCommandService.MAX_EXTENSION_MS`도 `43_200_000`이어야 한다. Desktop만 먼저 배포하면 5시간 넘는 시작이 서버에서 거절된다.
-- 남은 시간이 10시간 이상이면 집중 화면 시계 글자를 22cqw → 18cqw로 줄인다(`11:59:59`가 링 폭의 93%를 차지해 링에 닿음, 18cqw에서 76%).
+- 서버 `SessionService.MAX_DURATION_MS`·`SessionCommandService.MAX_EXTENSION_MS`는 #528에서 `43_200_000`으로 변경됐다.
+- 남은 시간이 10시간 이상이면 D안 링 너비와 창 높이에 맞춰 시계 글자 크기를 줄인다.
 - 영향받는 파일: `electron/shared/session-contract.cts`, `shared/api/session-api.ts`, `features/session/SessionSetup.tsx`, `features/session/FocusSession.tsx`, `features/session/focus-session.css`, `tests/electron/session-service.test.cjs`
-

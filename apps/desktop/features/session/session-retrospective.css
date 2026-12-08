@@ -23,5 +23,20 @@
 .retrospective-window .retro-reasons input { accent-color: var(--brand); }
 .retrospective-window .retro-reasons textarea { block-size: 96px; padding: 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--field); color: var(--ink); font: inherit; resize: none; overflow-y: auto; }
 .retrospective-window .retro-reasons small { justify-self: end; color: var(--muted); }
-.retrospective-window #retrospective-error { color: var(--danger); }
 .retrospective-window .footer-inner { inline-size: var(--retro-width); }
+.retrospective-window .retro-note-error { margin: 0; color: var(--danger); font-size: 14px; line-height: 1.5; word-break: keep-all; }
+.retrospective-window textarea[aria-invalid="true"] { border-color: var(--danger); }
+.retrospective-window .retro-notice { display: grid; gap: 2px; padding: 14px 16px; border: 1px solid var(--danger-line); border-radius: 14px; background: var(--danger-soft); font-size: 15px; line-height: 1.6; }
+.retrospective-window .retro-notice strong { color: var(--danger); }
+/* 건너뛰기는 보조 동작이라 글자 버튼으로 둔다(강한 버튼은 '다음' 하나). */
+.retrospective-window .retro-skip { height: 44px; padding: 0 4px; border: 0; background: none; color: var(--muted); font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; }
+.retrospective-window .retro-skip:hover:not(:disabled) { color: var(--ink); }
+.retrospective-window .retro-skip:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: 6px; }
+.retrospective-window .retro-skip:disabled { opacity: .5; cursor: default; }
+@media (max-height: 760px) {
+  .retrospective-window .retro-content { padding: 16px 0; gap: 14px; }
+  .retrospective-window header img { width: 64px; height: 64px; }
+  .retrospective-window .retro-ratings span { min-height: 56px; }
+  .retrospective-window .retro-reasons { margin-block-start: 0; }
+  .retrospective-window .retro-reasons textarea { block-size: 72px; }
+}

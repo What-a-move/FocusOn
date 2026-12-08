@@ -9,6 +9,7 @@ import { AddSessionGoal } from './AddSessionGoal'
 import { errorText } from '../../shared/lib/error-text'
 import { ENDED_GOALS_KEY } from '../../shared/api/goal-api'
 import '../../shared/styles/onboarding-window.css'
+import '../../shared/styles/d-flow.css'
 import './focus-session.css'
 
 const CIRCUMFERENCE = 2 * Math.PI * 90
@@ -44,7 +45,7 @@ function sessionErrorText(code: string): string {
   }
 }
 
-/** D10·D11·D15·D16 집중 화면 (FocusOn-design/session.html). 시간은 Main SessionRuntime이 센 값만 그린다. */
+/** 집중 화면 (FocusOn-design/redesign/d-rich.html?s=session, D안). 시간은 Main SessionRuntime이 센 값만 그린다. */
 export function FocusSession() {
   const router = useRouter()
   // [주의] Main이 보낸 누적 시간에, 받은 뒤 흐른 시간만 더한다(화면용). 확정값은 언제나 Main의 값이다.
@@ -58,6 +59,8 @@ export function FocusSession() {
   const [customError, setCustomError] = useState(false)
   const dialogRef = useRef<HTMLDialogElement>(null)
   const [toast, setToast] = useState<string | null>(null)
+  // 끝내기가 실패한 뒤의 안내(session-states.html `종료 실패`). 다시 누르거나 대화상자를 바꾸면 지운다.
+  const [endFailed, setEndFailed] = useState(false)
   useEffect(() => {
     if (!toast) return
     const timer = window.setTimeout(() => setToast(null), 2000)
@@ -129,17 +132,17 @@ export function FocusSession() {
       }
     } catch { /* 저장소를 사용할 수 없으면 할 일 완료 단계를 건너뛴다. */ }
     const next = retrospectiveEnabled.current ? '/session-retrospective/' : hasGoals ? '/todo-done/' : '/session-result/'
-    router.replace(next + query)
+    router.replace(next + query + (next === '/session-result/' ? '&from=session' : ''))
   }, [endedSessionId, router])
 
-  if (snapshot === undefined && !loadError) return <main className="app-window onboarding-window focus-window" aria-busy="true" />
+  if (snapshot === undefined && !loadError) return <main className="app-window onboarding-window d-flow focus-window" aria-busy="true" />
 
   if (!snapshot) {
-    return <main className="app-window onboarding-window focus-window">
+    return <main className="app-window onboarding-window d-flow focus-window">
       <section className="finished">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img className="poki" src={loadError ? POKI.worried : POKI.looking} alt="" />
-        <h1>{loadError ? '집중 상태를 불러오지 못했어요' : '진행 중인 집중이 없어요'}</h1>
+        <h1 className={loadError ? 'is-error' : undefined}>{loadError ? '집중 상태를 불러오지 못했어요' : '진행 중인 집중이 없어요'}</h1>
         <p>{loadError ? '인터넷 연결을 확인한 뒤 다시 열어 주세요.' : '홈에서 목표를 정하고 집중을 시작해 주세요.'}</p>
         <Link className="btn btn-primary" href="/">홈으로</Link>
       </section>
@@ -148,7 +151,7 @@ export function FocusSession() {
 
   const running = status === 'RUNNING'
   const elapsed = Math.min(snapshot.targetDurationMs, snapshot.accumulatedActiveMs + (running ? Math.max(0, now - view.receivedAt) : 0))
-  const remaining = Math.max(0, snapshot.targetDurationMs - elapsed)
+  const remaining = Math.ceil(Math.max(0, snapshot.targetDurationMs - elapsed) / 1000) * 1000
   const paused = status === 'PAUSED' || status === 'AUTO_PAUSED' || awaiting
   const finished = status === 'ENDED' || status === 'ABANDONED'
   // 세션 중 화면 기록 권한이 꺼져 자동으로 멈춘 상태(session-states.html `권한 꺼짐`)
@@ -163,10 +166,12 @@ export function FocusSession() {
             : { title: '자동으로 멈췄어요' })
         : status === 'PAUSED' ? { title: '잠깐 쉬는 중이야' }
           : snapshot.notice ? NOTICE[snapshot.notice] : null
-  const caption = status === 'AUTO_PAUSED' ? '자동으로 멈춤 · 마지막 확정 시간' : awaiting ? '설정한 시간이 끝났어요' : paused ? '잠시 멈췄어요' : `${formatMinutes(Math.round(snapshot.targetDurationMs / 60000))} 중${snapshot.notice && NOTICE[snapshot.notice].caption ? ` · ${NOTICE[snapshot.notice].caption}` : ''}`
+  // 대화상자를 닫으면 안내도 숨긴다. 끝내기를 다시 누르면 새로 정한다.
+  const endFailedShown = endFailed && !!snapshot.error && (activeDialog === 'finish' || activeDialog === 'timeup')
+  const caption = endFailedShown ? '종료하지 못함 · 마지막 확정 시간' : status === 'AUTO_PAUSED' ? '자동으로 멈춤 · 마지막 확정 시간' : awaiting ? '설정한 시간이 끝났어요' : paused ? '잠시 멈췄어요' : `${formatMinutes(Math.round(snapshot.targetDurationMs / 60000))} 중${snapshot.notice && NOTICE[snapshot.notice].caption ? ` · ${NOTICE[snapshot.notice].caption}` : ''}`
 
   const togglePause = () => { void (running ? sessionApi.pause() : sessionApi.resume()) }
-  const end = async () => { const result = await sessionApi.end(); if (result.success) setDialog(null) }
+  const end = async () => { setEndFailed(false); const result = await sessionApi.end(); if (result.success) setDialog(null); else setEndFailed(true) }
   const extend = async (minutes: number) => {
     const result = await sessionApi.extend(minutes)
     if (result.success) { setDialog(null); setCustom(''); setCustomError(false) }
@@ -186,9 +191,9 @@ export function FocusSession() {
   // 리포트로 넘어가는 동안은 빈 화면만 둔다.
   if (finished) return <main className="app-window onboarding-window focus-window" aria-busy="true" />
 
-  return <main className={`app-window onboarding-window focus-window${paused ? ' is-paused' : ''}`}>
+  return <main className={`app-window onboarding-window d-flow focus-window${paused ? ' is-paused' : ''}`}>
     {/* 집중 중에도 홈으로 나갈 수 있다. 타이머는 Main에서 계속 센다. */}
-    <Link className="home-link" href="/"><span aria-hidden="true">←</span>홈</Link>
+    <Link className="btn-text home-link" href="/">← 홈</Link>
     <section className="stage" aria-labelledby="goal-text">
       <div className="center">
         <div className="ring-wrap">
@@ -197,8 +202,8 @@ export function FocusSession() {
             <circle className="fill" cx="100" cy="100" r="90" style={{ strokeDasharray: CIRCUMFERENCE, strokeDashoffset: CIRCUMFERENCE * (1 - Math.min(1, elapsed / snapshot.targetDurationMs)) }} />
           </svg>
           <div className="ring-center">
-            <div className={`clock${remaining >= 36_000_000 ? ' is-long' : ''}`} role="timer" aria-live="off">{formatClock(Math.ceil(remaining / 1000) * 1000)}</div>
-            <div className={`clock-caption${say?.error ? ' is-error' : ''}`}>{caption}</div>
+            <div className={`clock${remaining >= 10 * 60 * 60 * 1000 ? ' is-long' : ''}`} role="timer" aria-live="off">{formatClock(remaining)}</div>
+            <div className={`clock-caption${status === 'AUTO_PAUSED' || endFailedShown ? ' is-error' : ''}`}>{caption}</div>
           </div>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img className="poki" key={poki} src={poki} alt={permissionLost ? '걱정하는 포키' : paused ? '쉬고 있는 포키' : protectedScreen ? '' : '함께 집중하는 포키'} />
@@ -206,20 +211,19 @@ export function FocusSession() {
         {/* 오른쪽: 목표·버튼·안내. 타이머가 세로로만 길어지지 않게 옆에 둔다. */}
         <div className="side">
         <p className="sr-only" role="status">{protectedScreen && !activeDialog ? say?.title : null}</p>
-        {say && !activeDialog && <div className="say" key={say.title}>
+        {say && !activeDialog && <div className="say-row" key={say.title}>
           <p className={`bubble${say.error ? ' is-error' : ''}`} role={say.error ? 'alert' : protectedScreen ? undefined : 'status'}>{say.title}{say.copy && <small>{say.copy}</small>}</p>
           {permissionLost && <button className="btn btn-danger" type="button" onClick={() => { void fixScreenPermission() }}>{screenOpened ? '다시 열기' : '설정 열기'}</button>}
           {status === 'AUTO_PAUSED' && !permissionLost && snapshot.pauseReason === 'EXTENSION_UNLINKED' && <Link className="btn btn-danger" href="/settings/#devices">다시 연결</Link>}
-          {running && (snapshot.notice === 'EXCLUDED_APP' || excludesCurrentPage) && <Link className="btn btn-ghost" href="/settings/exclusions/">제외 목록</Link>}
+          {running && (snapshot.notice === 'EXCLUDED_APP' || excludesCurrentPage) && <Link className="btn-text" href="/settings/exclusions/">제외 목록</Link>}
+          {running && snapshot.notice === 'CAMERA_OFF' && <Link className="btn-text" href="/settings/#analysis">설정에서 확인</Link>}
         </div>}
-        {goals.length > 1
-          ? <ul className="session-goals" id="goal-text" aria-label="이번 할 일">
-            {goals.map(({ goalId, goalText }, index) => <li key={goalId} title={goalText}>
-              <span className="num" data-c={index + 1} aria-hidden="true">{index + 1}</span><span>{goalText}</span>
-            </li>)}
-          </ul>
-          : <p className="goal" id="goal-text" aria-label={`이번 할 일: ${snapshot.goalText}`}>{snapshot.goalText}</p>}
-        {canAddGoal && <button className="btn btn-ghost add-goal-button" type="button" onClick={() => setDialog('add-goal')}>할 일 추가</button>}
+        <ul className="session-goals" id="goal-text" aria-label="이번 할 일">
+          {(goals.length ? goals : [{ goalId: 'goal', goalText: snapshot.goalText }]).map(({ goalId, goalText }, index) => <li key={goalId} title={goalText}>
+            <span className={`k k${index + 1}`} aria-hidden="true">{index + 1}</span><span>{goalText}</span>
+          </li>)}
+        </ul>
+        {canAddGoal && <button className="btn-text add-goal" type="button" onClick={() => setDialog('add-goal')}>+ 할 일 추가</button>}
         <div className="controls">
           <div className="control">
             <button className={`round${paused && !awaiting ? ' is-play' : ''}`} type="button" onClick={togglePause} disabled={snapshot.busy || awaiting} aria-label={running ? '잠시 멈추기' : '다시 집중하기'}>
@@ -227,16 +231,16 @@ export function FocusSession() {
                 ? <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="4" width="4" height="16" rx="1.5" /><rect x="14" y="4" width="4" height="16" rx="1.5" /></svg>
                 : <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5Z" /></svg>}
             </button>
-            <span className="label">{running ? '멈추기' : '이어 하기'}</span>
+            <span>{running ? '멈추기' : '이어 하기'}</span>
           </div>
           <div className="control">
             <button className="round" type="button" onClick={() => setDialog('finish')} disabled={snapshot.busy} aria-label="집중 끝내기">
               <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2.5" /></svg>
             </button>
-            <span className="label">끝내기</span>
+            <span>끝내기</span>
           </div>
         </div>
-        {snapshot.error && !permissionLost && !activeDialog && <p className="session-error" role="alert"><span className="icon-error" aria-hidden="true">!</span>{sessionErrorText(snapshot.error)}</p>}
+        {snapshot.error && !permissionLost && !activeDialog && <p className="session-error" role="alert">{sessionErrorText(snapshot.error)}</p>}
         </div>
       </div>
     </section>
@@ -247,11 +251,10 @@ export function FocusSession() {
     }}>
       {activeDialog === 'add-goal' ? <AddSessionGoal session={snapshot} submittingRef={addGoalSubmitting} onClose={() => setDialog(null)} onAdded={(replaced) => { setDialog(null); setToast(replaced ? '할 일을 바꿨어요' : '할 일에 추가했어요') }} /> : <>
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img className="poki" src={activeDialog === 'finish' ? POKI.thinking : POKI.timeUp} alt="" />
-      <h2 id="dialog-title">{activeDialog === 'finish' ? '집중을 끝낼까요?' : '목표한 시간이 지났어요'}</h2>
-      {activeDialog === 'extend' && <p>얼마나 더 할까요?</p>}
-      {activeDialog === 'timeup' && <div className="time-facts"><div><span>집중한 시간</span> <b>{Math.floor(elapsed / 60000)}분</b></div></div>}
-      {snapshot.error && activeDialog && <p className="dialog-error" role="alert">{sessionErrorText(snapshot.error)}</p>}
+      {activeDialog !== 'extend' && <img className="poki" src={activeDialog === 'finish' ? POKI.thinking : POKI.timeUp} alt="" />}
+      <h2 id="dialog-title">{activeDialog === 'finish' ? '집중을 끝낼까요?' : activeDialog === 'extend' ? '얼마나 더 할까요?' : '목표한 시간이 지났어요'}</h2>
+      {activeDialog === 'timeup' && <p>집중한 시간 <b className="num">{Math.floor(elapsed / 60000)}분</b></p>}
+      {snapshot.error && activeDialog && <p className="dialog-error" role="alert">{endFailedShown && <strong>집중을 끝내지 못했어요.</strong>}{sessionErrorText(snapshot.error)}</p>}
       {activeDialog === 'finish' && <div className="dialog-actions"><div className="row">
         <button className="btn btn-ghost" type="button" onClick={() => setDialog(null)}>계속하기</button>
         <button className="btn btn-primary" type="button" onClick={() => { void end() }} disabled={snapshot.busy}>{snapshot.busy ? '끝내는 중…' : '끝내기'}</button>
@@ -261,14 +264,14 @@ export function FocusSession() {
         <button className="btn btn-primary" type="button" onClick={() => { void end() }} disabled={snapshot.busy}>{snapshot.busy ? '끝내는 중…' : '세션 종료'}</button>
       </div></div>}
       {activeDialog === 'extend' && <div className="dialog-actions">
-        <div className="row three">{EXTEND_OPTIONS.map((minutes) => <button className="btn btn-ghost" type="button" key={minutes} onClick={() => { void extend(minutes) }} disabled={snapshot.busy}>{minutes}분</button>)}</div>
+        <div className="row">{EXTEND_OPTIONS.map((minutes) => <button className="btn btn-ghost" type="button" key={minutes} onClick={() => { void extend(minutes) }} disabled={snapshot.busy}>{minutes}분</button>)}</div>
         <form className="extend-custom" onSubmit={submitCustom} noValidate>
           <label className="sr-only" htmlFor="extend-input">직접 입력 (분)</label>
           <input id="extend-input" type="number" inputMode="numeric" min={MIN_MINUTES} max={MAX_MINUTES} placeholder="직접 입력 (분)" value={custom} aria-invalid={customError} onChange={(event) => { setCustom(event.target.value); setCustomError(false) }} />
-          <button className="btn btn-ghost" type="submit" disabled={snapshot.busy}>연장</button>
+          <button className="btn btn-primary" type="submit" disabled={snapshot.busy}>연장</button>
         </form>
         {customError && <p className="dialog-error" role="alert">5~720분(12시간) 사이로 입력해 주세요.</p>}
-        <button className="btn btn-ghost" type="button" onClick={() => setDialog('timeup')}>뒤로</button>
+        <button className="btn-text" type="button" onClick={() => setDialog('timeup')}>뒤로</button>
       </div>}
       </>}
     </dialog>

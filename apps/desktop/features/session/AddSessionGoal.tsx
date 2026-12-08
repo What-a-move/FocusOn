@@ -63,11 +63,9 @@ export function AddSessionGoal({ session, onClose, onAdded, submittingRef }: {
 
   const invalid = !!failure && !failure.body
   return <form className="add-goal-form" noValidate onSubmit={(event) => { event.preventDefault(); void add() }}>
-    {/* eslint-disable-next-line @next/next/no-img-element */}
-    <img className="poki" src="/design/poki-main-planning.png" alt="" />
-    <h2 id="dialog-title">{full ? '어떤 할 일을 바꿀까요?' : '지금 하는 일을 할 일로 추가할까요?'}</h2>
+    <h2 id="dialog-title">{full ? '어떤 할 일을 바꿀까요?' : '할 일 추가'}</h2>
     <div className="add-field">
-      <label htmlFor="add-input">할 일</label>
+      <label className="sr-only" htmlFor="add-input">추가할 할 일</label>
       <input id="add-input" className="add-input" type="text" maxLength={40} autoComplete="off" autoFocus placeholder="예: 자료구조 과제 정리하기"
         value={text} disabled={busy} aria-invalid={invalid} aria-describedby={failure ? 'add-error' : undefined}
         onChange={(event) => { setText(event.target.value); setFailure(null) }}
@@ -84,11 +82,11 @@ export function AddSessionGoal({ session, onClose, onAdded, submittingRef }: {
       </ul>
     </fieldset>}
     {failure && <div className="add-error" id="add-error" role="alert"><strong>{failure.title}</strong>{failure.body && <span>{failure.body}</span>}</div>}
-    <div className="dialog-actions"><div className="row">
-      <button className="btn btn-ghost" type="button" disabled={busy} onClick={onClose}>닫기</button>
-      <button className="btn btn-primary" type="submit" disabled={busy || (full && !replaceGoalId) || session.status !== 'RUNNING' || !text.trim()}>
+    <div className="dialog-actions">
+      <div className="row"><button className="btn btn-primary" type="submit" disabled={busy || (full && !replaceGoalId) || session.status !== 'RUNNING' || !text.trim()}>
         {busy ? '저장하는 중…' : action}
-      </button>
-    </div></div>
+      </button></div>
+      <button className="btn-text" type="button" disabled={busy} onClick={onClose}>취소</button>
+    </div>
   </form>
 }
