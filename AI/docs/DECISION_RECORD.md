@@ -1,5 +1,13 @@
 # AI 결정 기록
 
+## 2026-12-08 학습 정리 핵심 개념 요약(overview) 및 다음 할 일(nextStartPrompt) 개선 (#551, `fix/551-ai-learning-summary-copy`)
+
+- **단일 호출 생성 + 근거 기반 폴백 (`learning-summary-mvp-v6`, `learning_summary_demo.py`, `learning_summary_openai.py`)**: 기존 고정 문구(`"관련 근거 N개를 확인했습니다..."`, `"다음에는 X에서 확인한 내용을 이어서 살펴보세요."`)를 대체하기 위해, 기존 `SummaryDraft`·`RepairDraft` 단일 Claude 호출에서 `keyConcepts`와 함께 `overview`·`nextStartPrompt`를 생성한다. 두 문장은 모두 민감정보·원문 복사·성취/완료 단정·질문·코드·하십시오체(`~습니다`)·메타 문구·근거 밖 숫자/식별자·언어 불일치·개념 용어 미포함 여부를 검사한다.
+- **부분 폴백 예산 보존**: `keyConcepts`가 유효한 상태에서 `overview` 또는 `nextStartPrompt`가 생략되거나 검증에 실패하면 추가 모델 호출(Repair) 없이 해당 문장만 자연스러운 한국어 해요체(예: `"이차함수 그래프의 꼭짓점과 대칭축을 살펴봤어요."`, `"다음에는 대칭축 관련 문제부터 이어가세요."`) 또는 영어 목표용 영어 문장으로 대체해 16초/1,200자 예산을 유지한다.
+- **최소 근거 개수 기준(`MIN_EVIDENCE = 2`) 유지**: 서로 다른 유효 `RELATED` 근거가 0~1건이거나 기록 동의가 없으면 모델을 호출하지 않고 `INSUFFICIENT_DATA`를 유지한다.
+- **세부 개념(`coreTopics`) 우선 추출 및 복합 목표 절 분리 (`AI/src/models/screen_activity/goal_match.py`)**: 다중 목표·페이지 통합 테스트에서 `_concept_candidates`가 글자 수 내림차순으로 정렬돼 각 페이지의 `coreTopics`(예: `"대동법"`, `"균역법"`, `"우선순위 큐"`, `"최단 경로"`) 대신 더 긴 `mainTopic` 하나로 합쳐져 `INSUFFICIENT_DATA`가 되는 문제를 확인했다. `_concept_candidate_tiers`에서 `core_topics` → 접속사(`과`/`와`/`및`/`,`) 분리 절 → `main_topic`·전체 목표 문구 계층 순서로 매칭하도록 변경해 페이지별 하위 개념 보존과 프로필 미포함 복합 목표(`"데드락 조건과 은행원 알고리즘"`) 대응을 확보했다.
+- **한·영 혼합 문서 개념명 근거 검증 및 패러프레이즈 지시 (`AI/src/utils/bilingual_terms.py`, `AI/src/learning_summary_openai.py`)**: 영문 공식 문서를 한국어 목표로 학습할 때 모델이 반환하는 한국어 개념명(예: `"의존성 배열"`, `"클린업 함수 반환"`)이 인용된 영문 근거와 경량 별칭 매칭으로 모두 대응되면 `UNGROUNDED_NAME` 오거절을 방지하고, 미근거·혼합 환각 개념명은 계속 거부한다. 아울러 프롬프트에 12자 이상 원문 문장 직접 복사 금지(패러프레이즈)와 인용 ID 범위 준수 지시를 보강했다.
+
 ## 2026-12-01 학습 정리 2,400자 초과 안전 선별 및 목표 보조 FastAPI 즉시 Fallback
 
 - **학습 정리 입력 2,400자 안전 선별 (`_fit_evidence_to_budget`)**: Backend 현재 운영 입력(`concept` 40자 이하 × 최대 20건, `observation` 없음)은 2,400자 미만이지만, API 스키마상 허용되는 긴 `concept`(최대 120자) 또는 `observation`(최대 120자 × 14건 이상) 입력에서 422 `INVALID_INPUT` 영구 실패가 발생하는 불일치를 해소했다. 중복·민감정보 필터링 후 순서대로 2,400자 이하를 만족하는 최대 접두 근거 집합을 선별하며, 선별 결과가 2건 미만인 극단 입력에서만 `INVALID_INPUT`을 반환한다.

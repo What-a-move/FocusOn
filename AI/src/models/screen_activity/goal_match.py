@@ -25,6 +25,11 @@ logger = logging.getLogger(__name__)
 from ...analysis.acquisition_policy import METADATA_SOURCES
 from ...preprocessing.models import ContentSource, ExtractionStatus, PassageKind, PreprocessingConfig
 from ...preprocessing.text_cleaner import clean_text, split_text
+from ...utils.bilingual_terms import (
+    PARTICLE_MATCH_SUFFIX as _PARTICLE_MATCH_SUFFIX,
+    strip_trailing_particle as _strip_trailing_particle,
+    token_matches_body as _token_matches_body,
+)
 
 MIN_BODY_CHARS = 80  # below this a body cannot support a task (file name, menu, one line)
 CHUNK_CHARS = 550
@@ -181,99 +186,15 @@ _CONCEPT_STOPWORDS = frozenset({
     "코드", "문서", "자료",
     "study", "learn", "learning", "using", "use", "guide", "tutorial", "basics",
 })
-_TRAILING_PARTICLE = re.compile(r"(?:은|는|이|가|을|를|의|에|에서|로|으로|와|과|도)$")
-_PARTICLE_MATCH_SUFFIX = r"(?:은|는|이|가|을|를|의|에|에서|로|으로|와|과|도)?"
-
-# Korean concept terms mapped to English equivalents for English documentation matching.
-_BILINGUAL_TERM_ALIASES: dict[str, re.Pattern[str]] = {
-    name: re.compile(pattern, re.IGNORECASE)
-    for name, pattern in (
-        ("인증", r"\b(?:authenticat(?:e|es|ed|ing|ion)|auth)\b"),
-        ("인가", r"\bauthoriz(?:e|es|ed|ing|ation)\b"),
-        ("캐시", r"\bcach(?:e|es|ed|ing)\b"),
-        ("캐싱", r"\bcach(?:e|es|ed|ing)\b"),
-        ("무효화", r"\binvalidat(?:e|es|ed|ing|ion)"),
-        ("의존성", r"\bdependenc(?:y|ies)\b"),
-        ("배열", r"\barrays?\b"),
-        ("상태", r"\bstates?\b"),
-        ("라우팅", r"\brout(?:e|es|ing)\b"),
-        ("미들웨어", r"\bmiddleware\b"),
-        ("집계", r"\baggregat(?:e|es|ed|ing|ion)\b"),
-        ("파이프라인", r"\bpipelines?\b"),
-        ("페이지네이션", r"\bpaginat(?:e|es|ing|ion)\b"),
-        ("페이징", r"\bpag(?:ing|ination)\b"),
-        ("마이그레이션", r"\bmigrat(?:e|es|ed|ing|ion)\b"),
-        ("배포", r"\bdeploy(?:s|ed|ment|ing)?\b"),
-        ("어텐션", r"\battention\b"),
-        ("멀티헤드", r"\bmulti[- ]?head\b"),
-        ("인덱스", r"\bindex(?:es|ing)?\b"),
-        ("인덱싱", r"\bindex(?:es|ing)?\b"),
-        ("복합", r"\b(?:composite|compound)\b"),
-        ("파인튜닝", r"\bfine[- ]?tun(?:e|ed|ing)\b"),
-        ("하이브리드", r"\bhybrid\b"),
-        ("검색", r"\b(?:search(?:ing)?|retriev(?:e|al))\b"),
-        ("역전파", r"\bbackpropagat(?:e|ion)\b"),
-        ("최적화", r"\boptimiz(?:e|ed|ing|ation)\b"),
-        ("트랜잭션", r"\btransactions?\b"),
-        ("직렬화", r"\bserializ(?:e|ed|ing|ation)\b"),
-        ("분산", r"\bdistributed\b"),
-        ("동시성", r"\bconcurrenc(?:y|ies)\b"),
-        ("스레드", r"\bthreads?\b"),
-        ("프로세스", r"\bprocess(?:es)?\b"),
-        ("메모리", r"\bmemory\b"),
-        ("토큰", r"\btokens?\b"),
-        ("서명", r"\b(?:sign(?:ature|ing)?)\b"),
-        ("검증", r"\b(?:verif(?:y|ies|ied|ying|ication)|validat(?:e|es|ed|ing|ion))\b"),
-        ("선형", r"\blinear\b"),
-        ("행렬", r"\bmatrix\b"),
-        ("분해", r"\b(?:decomposition|factorization)\b"),
-        ("정렬", r"\bsort(?:ed|ing)?\b"),
-        ("탐색", r"\b(?:search(?:ing)?|traversal)\b"),
-        ("그래프", r"\bgraphs?\b"),
-        ("스테이지", r"\bstages?\b"),
-        ("필터", r"\bfilters?\b"),
-        ("체인", r"\bchains?\b"),
-        ("만료", r"\bexpir(?:y|e|ed|ing|ation)\b"),
-        ("설정", r"\b(?:config(?:ur(?:e|ed|ing|ation))?|settings?)\b"),
-        ("처리", r"\b(?:handl(?:e|ed|ing)|process(?:ing)?)\b"),
-        ("헤더", r"\bheaders?\b"),
-        ("요청", r"\brequests?\b"),
-        ("응답", r"\bresponses?\b"),
-        ("권한", r"\b(?:authorit(?:y|ies)|permissions?|roles?)\b"),
-        ("핸들러", r"\bhandlers?\b"),
-        ("리액트", r"\breact\b"),
-        ("파이썬", r"\bpython\b"),
-        ("장고", r"\bdjango\b"),
-        ("스프링", r"\bspring\b"),
-        ("도커", r"\bdocker\b"),
-        ("쿠버네티스", r"\bkubernetes\b"),
-        ("타입스크립트", r"\btypescript\b"),
-        ("자바스크립트", r"\bjavascript\b"),
-    )
-}
-_HAS_HANGUL_RE = re.compile(r"[가-힣]")
+_CONJUNCTION_WORDS = frozenset({"및", "그리고", "and", "or", "&", "/"})
+_NON_CONJUNCTION_GWA_WA = frozenset({"인사고과", "백과"})
 _HAS_ASCII_TECH_RE = re.compile(r"[A-Za-z]")
-
-
-def _token_matches_body(token: str, normalized_body: str) -> bool:
-    """Match a single goal token against Korean or English body text."""
-    clean = _TRAILING_PARTICLE.sub("", token.strip()).casefold()
-    if not clean:
-        return True
-    if _HAS_HANGUL_RE.search(clean):
-        if re.search(rf"(?<!\w){re.escape(clean)}{_PARTICLE_MATCH_SUFFIX}(?!\w)", normalized_body):
-            return True
-        alias = _BILINGUAL_TERM_ALIASES.get(clean)
-        return bool(alias and alias.search(normalized_body))
-    # ASCII/tech token: allow hyphen/space flexibility for terms like B-Tree or Multi-Head.
-    escaped = re.escape(clean).replace(r"\-", r"[- ]?")
-    return bool(re.search(rf"(?<!\w){escaped}(?!\w)", normalized_body))
 
 
 def _matches_bilingual_concept(label: str, normalized_body: str) -> bool:
     """Require ALL core tokens in `label` to be observed via direct or bilingual alias match."""
     tokens = [
-        _TRAILING_PARTICLE.sub("", part.strip())
+        _strip_trailing_particle(part)
         for part in unicodedata.normalize("NFC", label).split()
         if part.strip()
     ]
@@ -286,31 +207,75 @@ def _matches_bilingual_concept(label: str, normalized_body: str) -> bool:
     return all(_token_matches_body(tok, normalized_body) for tok in core_tokens)
 
 
-def _concept_candidates(goal) -> tuple[str, ...]:
-    """Extract ordered concept candidates from goal profile and goal text."""
-    candidates: list[str] = []
-    profile = getattr(goal, "profile", None)
-    if profile is not None:
-        candidates.extend(getattr(profile, "core_topics", ()) or ())
-        if getattr(profile, "main_topic", ""):
-            candidates.append(profile.main_topic)
+def _split_compound_goal_clauses(goal_text: str) -> list[str]:
+    """Split explicit conjunction goals (e.g. 'A과 B 정리') into per-subtopic concept clauses."""
+    raw_segments: list[list[str]] = [[]]
+    for raw_token in unicodedata.normalize("NFC", goal_text).split():
+        token = raw_token.strip()
+        if not token:
+            continue
+        if token.casefold() in _CONJUNCTION_WORDS:
+            if raw_segments[-1]:
+                raw_segments.append([])
+            continue
+        if "/" in token and "://" not in token and not any(ch.isdigit() for ch in token):
+            parts_slash = [part.strip(",") for part in token.split("/") if part.strip(",")]
+            if len(parts_slash) >= 2:
+                for idx, part in enumerate(parts_slash):
+                    raw_segments[-1].append(part)
+                    if idx + 1 < len(parts_slash):
+                        raw_segments.append([])
+                continue
+        if token.endswith(",") and not token[:-1].isdigit():
+            stem = token[:-1].strip()
+            if stem:
+                raw_segments[-1].append(stem)
+                raw_segments.append([])
+            continue
+        if (
+            len(token) >= 3
+            and token[-1] in ("과", "와")
+            and token not in _NON_CONJUNCTION_GWA_WA
+            and re.search(r"[가-힣A-Za-z0-9]$", token[:-1])
+        ):
+            raw_segments[-1].append(token[:-1])
+            raw_segments.append([])
+            continue
+        raw_segments[-1].append(token)
 
-    raw_tokens = [
-        _TRAILING_PARTICLE.sub("", token.strip())
-        for token in unicodedata.normalize("NFC", goal.text).split()
-    ]
-    clean_tokens = [
-        token for token in raw_tokens
-        if token and token.casefold() not in _CONCEPT_STOPWORDS
-    ]
-    # Prefer the full cleaned goal phrase when profile topics are absent,
-    # avoiding false positives on a broad single brand word such as "React".
-    if clean_tokens:
-        candidates.append(" ".join(clean_tokens))
+    cleaned_segments: list[list[str]] = []
+    for seg in raw_segments:
+        cleaned = [
+            tok
+            for raw in seg
+            if (tok := _strip_trailing_particle(raw)) and tok.casefold() not in _CONCEPT_STOPWORDS
+        ]
+        if cleaned:
+            cleaned_segments.append(cleaned)
 
+    if len(cleaned_segments) < 2:
+        return []
+
+    clauses: list[str] = []
+    for idx, tokens in enumerate(cleaned_segments):
+        joined = " ".join(tokens)
+        if 2 <= len(joined) <= 40 and (
+            _HAS_ASCII_TECH_RE.search(joined)
+            or len(tokens) >= 2
+            or len(tokens[0]) >= 3
+        ):
+            clauses.append(joined)
+        # Drop shared leading domain prefix from the first segment (e.g. "운영체제 데드락 조건").
+        if idx == 0 and len(tokens) >= 3:
+            trimmed = " ".join(tokens[1:])
+            if 2 <= len(trimmed) <= 40:
+                clauses.append(trimmed)
+    return clauses
+
+
+def _normalize_candidate_tier(items: Sequence[str], seen: set[str]) -> tuple[str, ...]:
     unique: list[str] = []
-    seen: set[str] = set()
-    for item in candidates:
+    for item in items:
         normalized = unicodedata.normalize("NFC", item).strip()
         key = normalized.casefold()
         if len(normalized) < 2 or len(normalized) > 40 or key in _CONCEPT_STOPWORDS or key in seen:
@@ -318,6 +283,35 @@ def _concept_candidates(goal) -> tuple[str, ...]:
         seen.add(key)
         unique.append(normalized)
     return tuple(sorted(unique, key=lambda label: (-len(label), label)))
+
+
+def _concept_candidate_tiers(goal) -> tuple[tuple[str, ...], ...]:
+    """Order candidates from most specific subtopics to broad umbrella goal labels."""
+    seen: set[str] = set()
+    profile = getattr(goal, "profile", None)
+    core_topics = (getattr(profile, "core_topics", ()) or ()) if profile is not None else ()
+    core_tier = _normalize_candidate_tier(core_topics, seen)
+
+    clause_tier = _normalize_candidate_tier(_split_compound_goal_clauses(goal.text), seen)
+
+    umbrella_items: list[str] = []
+    if profile is not None and getattr(profile, "main_topic", ""):
+        umbrella_items.append(profile.main_topic)
+    clean_tokens = [
+        tok
+        for raw in unicodedata.normalize("NFC", goal.text).split()
+        if (tok := _strip_trailing_particle(raw)) and tok.casefold() not in _CONCEPT_STOPWORDS
+    ]
+    if clean_tokens:
+        umbrella_items.append(" ".join(clean_tokens))
+    umbrella_tier = _normalize_candidate_tier(umbrella_items, seen)
+
+    return tuple(tier for tier in (core_tier, clause_tier, umbrella_tier) if tier)
+
+
+def _concept_candidates(goal) -> tuple[str, ...]:
+    """Extract ordered concept candidates from goal profile and goal text."""
+    return tuple(label for tier in _concept_candidate_tiers(goal) for label in tier)
 
 
 # Technical names inside a goal profile: multi-word ASCII phrases ("Spring Security"),
@@ -361,16 +355,16 @@ def review_concept(classifier, content, payload, goal) -> str | None:
         return None
 
     normalized_body = unicodedata.normalize("NFC", body).casefold()
-    candidates = _concept_candidates(goal)
-    for label in candidates:
-        term = label.casefold()
-        if term in normalized_body:
-            pattern = rf"(?<!\w){re.escape(term)}{_PARTICLE_MATCH_SUFFIX}(?!\w)"
-            if re.search(pattern, normalized_body):
+    for tier in _concept_candidate_tiers(goal):
+        for label in tier:
+            term = label.casefold()
+            if term in normalized_body:
+                pattern = rf"(?<!\w){re.escape(term)}{_PARTICLE_MATCH_SUFFIX}(?!\w)"
+                if re.search(pattern, normalized_body):
+                    return label
+        for label in tier:
+            if _matches_bilingual_concept(label, normalized_body):
                 return label
-    for label in candidates:
-        if _matches_bilingual_concept(label, normalized_body):
-            return label
 
     # Fall back only to specific technical names defined in the goal/profile itself,
     # never extracting raw code identifiers from the screen body.

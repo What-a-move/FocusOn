@@ -12,11 +12,81 @@ import re
 MAX_EVIDENCE_CHARS = 120
 MAX_EVIDENCE_COUNT = 20
 MAX_SUMMARY_CHARS = 1200
+_HANGUL_CHAR_RE = re.compile(r"[\u1100-\u11ff\u3130-\u318f\ua960-\ua97f\uac00-\ud7ff\uffa0-\uffdc]")
 
 
-def next_start_prompt(concept: str) -> str:
+def summary_language(goal: str = "") -> str:
+    """Use Korean when goal has Hangul or is empty; otherwise English if Latin appears."""
+    target = goal.strip()
+    if not target or _HANGUL_CHAR_RE.search(target):
+        return "Korean"
+    if re.search(r"[A-Za-z]", target):
+        return "English"
+    return "Korean"
+
+
+def _ends_with_hangul_syllable(text: str) -> tuple[bool, bool]:
+    cleaned = re.sub(r"[\s)\]}>'\".,!?]+$", "", text.strip())
+    if cleaned and 0xAC00 <= ord(cleaned[-1]) <= 0xD7A3:
+        return True, (ord(cleaned[-1]) - 0xAC00) % 28 != 0
+    return False, False
+
+
+def build_fallback_overview(
+    concept_names: list[str] | tuple[str, ...],
+    *,
+    goal: str = "",
+    language: str | None = None,
+) -> str:
+    """Build a concise natural-language session overview solely from grounded concept names."""
+    lang = language or summary_language(goal)
+    names = [item.strip() for item in concept_names if item and item.strip()]
+    if not names:
+        return "Reviewed key session concepts." if lang == "English" else "세션에서 핵심 개념을 살펴봤어요."
+    if lang == "English":
+        if len(names) == 1:
+            return f"Reviewed {names[0]} in this session."
+        if len(names) == 2:
+            return f"Reviewed {names[0]} and {names[1]} in this session."
+        return f"Reviewed {', '.join(names[:2])}, and {names[2]} in this session." if len(names) == 3 else (
+            f"Reviewed {names[0]}, {names[1]}, and {len(names) - 2} more topics in this session."
+        )
+    if len(names) == 1:
+        is_ko, batchim = _ends_with_hangul_syllable(names[0])
+        return f"{names[0]}{'을' if batchim else '를'} 살펴봤어요." if is_ko else f"{names[0]} 개념을 살펴봤어요."
+    if len(names) == 2:
+        a_ko, a_batchim = _ends_with_hangul_syllable(names[0])
+        b_ko, b_batchim = _ends_with_hangul_syllable(names[1])
+        pair = f"{names[0]}{'과' if a_batchim else '와'} {names[1]}" if a_ko else f"{names[0]}, {names[1]}"
+        return f"{pair}{'을' if b_batchim else '를'} 살펴봤어요." if b_ko else f"{pair} 개념을 살펴봤어요."
+    if len(names) == 3:
+        c_ko, c_batchim = _ends_with_hangul_syllable(names[2])
+        joined = f"{names[0]}, {names[1]}, {names[2]}"
+        return f"{joined}{'을' if c_batchim else '를'} 살펴봤어요." if c_ko else f"{joined} 개념을 살펴봤어요."
+    return f"{names[0]}, {names[1]} 등 핵심 개념 {len(names)}가지를 살펴봤어요."
+
+
+def next_start_prompt(
+    concept: str,
+    *,
+    goal: str = "",
+    language: str | None = None,
+) -> str:
     """Only revisit a grounded session concept; never suggest an unseen topic."""
-    return f"다음에는 {concept.strip()}에서 확인한 내용을 이어서 살펴보세요."
+    lang = language or summary_language(goal)
+    target = concept.strip()
+    if lang == "English":
+        lowered = goal.casefold()
+        if any(word in lowered for word in ("problem", "solve", "exercise", "quiz")):
+            return f"Next, continue with practice problems on {target}."
+        if any(word in lowered for word in ("implement", "build", "write", "code", "fix")):
+            return f"Next, continue implementing and testing {target}."
+        return f"Next, continue from what you reviewed on {target}."
+    if any(word in goal for word in ("문제", "풀기", "풀이", "예제", "기출")):
+        return f"다음에는 {target} 관련 문제부터 이어가세요."
+    if any(word in goal for word in ("구현", "작성", "코드", "개발", "실습")):
+        return f"다음에는 {target} 구현이나 실습부터 이어가세요."
+    return f"다음에는 {target}에서 살펴본 내용부터 이어가세요."
 
 _SENSITIVE = (
     re.compile(r"https?://|www\.", re.IGNORECASE),
@@ -204,18 +274,20 @@ def make_demo_summary(
         return DemoOutcome("FAILED", accepted_count=len(accepted))
 
     selected = accepted[:5]
+    lang = summary_language(clean_goal)
     concepts = [
         {
             "name": item.concept.strip(),
-            "briefExplanation": "이 문단에서 확인된 내용을 다시 살펴볼 수 있습니다.",
+            "briefExplanation": "이 문단에서 확인한 내용을 다시 살펴볼 수 있어요." if lang == "Korean" else "Reviewed this concept from the captured study material.",
             "sessionEvidence": item.observation.strip(),
         }
         for item in selected
     ]
+    focus_concept = selected[-1].concept if len(selected) > 1 else selected[0].concept
     summary: dict[str, object] = {
-        "overview": f"'{clean_goal}' 목표와 관련된 자료 {len(accepted)}가지를 살펴봤습니다. 이해·구현 완료 여부는 확인되지 않았습니다.",
+        "overview": build_fallback_overview([item["name"] for item in concepts], goal=clean_goal, language=lang),
         "keyConcepts": concepts,
-        "nextStartPrompt": next_start_prompt(selected[0].concept),
+        "nextStartPrompt": next_start_prompt(focus_concept, goal=clean_goal, language=lang),
     }
     # The mock must obey the planned output size, even with long synthetic inputs.
     rendered = _render_summary(summary)

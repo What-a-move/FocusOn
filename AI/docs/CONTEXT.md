@@ -1,5 +1,11 @@
 # AI 작업 컨텍스트
 
+## 2026-12-08 학습 정리 핵심 개념 요약·다음 할 일 개선 (#551, `fix/551-ai-learning-summary-copy`)
+
+- **단일 호출 자연어 요약 및 다음 할 일 생성 (`AI/src/learning_summary_demo.py`, `AI/src/learning_summary_openai.py`, `AI/src/utils/bilingual_terms.py`)**: `learning-summary-mvp-v6`에서 Claude 단일 호출(`SummaryDraft`/`RepairDraft`)로 `keyConcepts`와 함께 `overview`·`nextStartPrompt`를 생성하고, 누락·검증 실패 시 자연스러운 한국어 해요체(조사 받침 반영) 및 영어 목표용 결정적 문장으로 폴백한다. 최소 유효 근거 2건(`INSUFFICIENT_DATA`), 전체 1,200자 제한(렌더·Backend OutputGuard 양쪽 확인)은 유지하며, 한·영 혼합 근거 개념명 검증과 원문 복사 방지(패러프레이즈) 프롬프트를 보강했다.
+- **세부 개념(`coreTopics`) 우선 추출 및 복합 목표 분리 (`AI/src/models/screen_activity/goal_match.py`)**: `_concept_candidate_tiers`에서 `core_topics` → 복합 접속사 절 → `main_topic`·전체 목표 순서로 매칭해 다중 페이지 세션에서 서로 다른 하위 개념이 `main_topic` 하나로 합쳐지는 `INSUFFICIENT_DATA` 문제를 해소했다.
+- 계획: [learning-summary-concise-next-step.md](plans/learning-summary-concise-next-step.md). 상세 결정: [DECISION_RECORD.md](DECISION_RECORD.md).
+
 ## 2026-12-08 화면 활동 분류기 `e5-base` `combined_v10`(41,571건) 적용 (#548)
 
 - **모델·인코더 업그레이드 (`AI/src/models/screen_activity/model/`, `setup_encoder.py`, `routes.py`)**: 기존 `intfloat/multilingual-e5-small` + 10,168건 분류기(`e5-activity-10168`)를 **`intfloat/multilingual-e5-base` + 41,571건 `combined_v10`**(`e5-base-activity-41571`, head `f4ec423c`)으로 교체했다.
