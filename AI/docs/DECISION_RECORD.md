@@ -1,5 +1,13 @@
 # AI 결정 기록
 
+## 2026-12-08 학습 정리 핵심 개념 요약(overview) 및 다음 할 일(nextStartPrompt) 개선 (#551, `fix/551-ai-learning-summary-copy`)
+
+- **단일 호출 생성 + 근거 기반 폴백 (`learning-summary-mvp-v6`, `learning_summary_demo.py`, `learning_summary_openai.py`)**: 기존 고정 문구(`"관련 근거 N개를 확인했습니다..."`, `"다음에는 X에서 확인한 내용을 이어서 살펴보세요."`)를 대체하기 위해, 기존 `SummaryDraft`·`RepairDraft` 단일 Claude 호출에서 `keyConcepts`와 함께 `overview`·`nextStartPrompt`를 생성한다. 두 문장은 모두 민감정보·원문 복사·성취/완료 단정·질문·코드·하십시오체(`~습니다`)·메타 문구·근거 밖 숫자/식별자·언어 불일치·개념 용어 미포함 여부를 검사한다.
+- **부분 폴백 예산 보존**: `keyConcepts`가 유효한 상태에서 `overview` 또는 `nextStartPrompt`가 생략되거나 검증에 실패하면 추가 모델 호출(Repair) 없이 해당 문장만 자연스러운 한국어 해요체(예: `"이차함수 그래프의 꼭짓점과 대칭축을 살펴봤어요."`, `"다음에는 대칭축 관련 문제부터 이어가세요."`) 또는 영어 목표용 영어 문장으로 대체해 16초/1,200자 예산을 유지한다.
+- **최소 근거 개수 기준(`MIN_EVIDENCE = 2`) 유지**: 서로 다른 유효 `RELATED` 근거가 0~1건이거나 기록 동의가 없으면 모델을 호출하지 않고 `INSUFFICIENT_DATA`를 유지한다.
+- **세부 개념(`coreTopics`) 우선 추출 및 복합 목표 절 분리 (`AI/src/models/screen_activity/goal_match.py`)**: 다중 목표·페이지 통합 테스트에서 `_concept_candidates`가 글자 수 내림차순으로 정렬돼 각 페이지의 `coreTopics`(예: `"대동법"`, `"균역법"`, `"우선순위 큐"`, `"최단 경로"`) 대신 더 긴 `mainTopic` 하나로 합쳐져 `INSUFFICIENT_DATA`가 되는 문제를 확인했다. `_concept_candidate_tiers`에서 `core_topics` → 접속사(`과`/`와`/`및`/`,`) 분리 절 → `main_topic`·전체 목표 문구 계층 순서로 매칭하도록 변경해 페이지별 하위 개념 보존과 프로필 미포함 복합 목표(`"데드락 조건과 은행원 알고리즘"`) 대응을 확보했다.
+- **한·영 혼합 문서 개념명 근거 검증 및 패러프레이즈 지시 (`AI/src/utils/bilingual_terms.py`, `AI/src/learning_summary_openai.py`)**: 영문 공식 문서를 한국어 목표로 학습할 때 모델이 반환하는 한국어 개념명(예: `"의존성 배열"`, `"클린업 함수 반환"`)이 인용된 영문 근거와 경량 별칭 매칭으로 모두 대응되면 `UNGROUNDED_NAME` 오거절을 방지하고, 미근거·혼합 환각 개념명은 계속 거부한다. 아울러 프롬프트에 12자 이상 원문 문장 직접 복사 금지(패러프레이즈)와 인용 ID 범위 준수 지시를 보강했다.
+
 ## 2026-12-08 JEV 검증 통과 목표 원문 보존·프로필 실패 내성 및 영어/혼합 목표 지원 (#547, `fix/547-ai-jev-verified-goal`)
 
 - **직접·수정·선택 목표의 JEV `CLEAR` 원문 고정 (`goal_prompt.py`, `llm_client.py`, `goal_assistance.py`)**: 1차 JEV 판단(`CLEAR`) 또는 추천 후보 선택(`selectedGoalText`)으로 확정된 목표는 추가 Q&A 답변 합성(`clarificationAnswers` 존재 + `selectedGoalText=None`)이 아닌 한 `interpretedGoal`과 `goalProfileDraft.interpretedGoal`을 사용자 입력 원문 `(selectedGoalText or originalText).strip()` 그대로 고정한다. 기존에는 Claude가 `CLEAR` 문장을 임의로 다시 쓰거나 40자를 넘겨 Desktop·Backend의 40자·일치 검증과 충돌해 `MANUAL_CONFIRMED`로 빠지는 문제가 있었다.

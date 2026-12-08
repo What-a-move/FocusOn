@@ -65,7 +65,8 @@ class LearningSummaryOpenAITests(unittest.TestCase):
         self.assertNotIn("https://", sent)
         self.assertEqual(set(result.summary), {"overview", "keyConcepts", "nextStartPrompt"})
         self.assertEqual(set(result.summary["keyConcepts"][0]), {"name", "briefExplanation", "sessionEvidence"})
-        self.assertEqual(result.summary["nextStartPrompt"], "다음에는 queryKey에서 확인한 내용을 이어서 살펴보세요.")
+        self.assertEqual(result.summary["overview"], "queryKey, staleTime 개념을 살펴봤어요.")
+        self.assertEqual(result.summary["nextStartPrompt"], "다음에는 staleTime에서 살펴본 내용부터 이어가세요.")
 
     def test_no_key_does_not_call_provider(self):
         with patch.dict("os.environ", {}, clear=True):
@@ -94,9 +95,6 @@ class LearningSummaryOpenAITests(unittest.TestCase):
         extra_field = valid_output()
         extra_field["url"] = "hidden"
         cases.append(extra_field)
-        unsupported_overview = valid_output()
-        unsupported_overview["overview"] = "메모리 사용량이 감소했습니다."
-        cases.append(unsupported_overview)
         for output in cases:
             with self.subTest(output=output):
                 client = Mock()
@@ -112,6 +110,15 @@ class LearningSummaryOpenAITests(unittest.TestCase):
                 else:
                     self.assertEqual(result.status, "FAILED")
 
+        unsupported_overview = valid_output()
+        unsupported_overview["overview"] = "메모리 사용량이 감소했습니다."
+        client = Mock()
+        client.messages.create.return_value = claude_response(unsupported_overview)
+        result = generate_fixed_synthetic_summary(client=client)
+        self.assertEqual(result.status, "READY")
+        self.assertNotIn("메모리 사용량", result.summary["overview"])
+        self.assertEqual(result.summary["overview"], "queryKey, staleTime 개념을 살펴봤어요.")
+
     def test_refusal_timeout_and_provider_failure_are_failed(self):
         for response in (claude_response(None, "refusal"), TimeoutError(), RuntimeError("secret")):
             client = Mock()
@@ -123,10 +130,15 @@ class LearningSummaryOpenAITests(unittest.TestCase):
 
     def test_quiz_and_recommendation_fields_are_rejected_at_both_boundaries(self):
         from pydantic import ValidationError
-        for field in ("reviewQuestions", "recommendedConcepts", "nextStartPrompt"):
+        for field in ("reviewQuestions", "recommendedConcepts"):
             output = valid_output()
-            output[field] = [] if field != "nextStartPrompt" else "새로운 개념을 공부하세요."
+            output[field] = []
             self.assertIsNone(_validated_summary(output, FIXTURE_EVIDENCE))
+        ungrounded_next = valid_output()
+        ungrounded_next["nextStartPrompt"] = "새로운 개념을 공부하세요."
+        fallback = _validated_summary(ungrounded_next, FIXTURE_EVIDENCE)
+        self.assertIsNotNone(fallback)
+        self.assertNotIn("새로운 개념", fallback["nextStartPrompt"])
         summary = _validated_summary(valid_output(), FIXTURE_EVIDENCE)
         for field in ("reviewQuestions", "recommendedConcepts"):
             with self.assertRaises(ValidationError):
@@ -144,12 +156,104 @@ class LearningSummaryOpenAITests(unittest.TestCase):
         for output in (quote, question, ungrounded):
             self.assertIsNone(_validated_summary(output, FIXTURE_EVIDENCE))
 
-    def test_overview_is_deterministic_and_not_taken_from_model(self):
-        result = _validated_summary(valid_output(), FIXTURE_EVIDENCE)
-        self.assertEqual(
-            result["overview"],
-            f"관련 근거 {len(FIXTURE_EVIDENCE)}개를 확인했습니다. 이해·구현 완료 여부는 이 기록만으로 판단하지 않습니다.",
-        )
+    def test_grounded_overview_and_next_start_prompt_follow_model_or_fall_back_safely(self):
+        from src.learning_summary_openai import generate_synthetic_evidence_summary
+
+        math_evidence = [
+            DemoEvidence("이차함수 그래프의 꼭짓점"),
+            DemoEvidence("대칭축"),
+        ]
+        good_output = {
+            "overview": "이차함수 그래프의 꼭짓점과 대칭축을 살펴봤어요.",
+            "keyConcepts": [
+                {
+                    "name": "이차함수 그래프의 꼭짓점",
+                    "briefExplanation": "포물선이 방향을 바꾸는 기준점이에요.",
+                    "sessionEvidence": "이차함수 그래프의 꼭짓점 개념을 확인했어요.",
+                    "evidenceIds": ["e1"],
+                    "evidenceQuotes": ["이차함수 그래프의 꼭짓점"],
+                },
+                {
+                    "name": "대칭축",
+                    "briefExplanation": "그래프를 좌우 대칭으로 나누는 중심선이에요.",
+                    "sessionEvidence": "대칭축의 성질을 살펴봤어요.",
+                    "evidenceIds": ["e2"],
+                    "evidenceQuotes": ["대칭축"],
+                },
+            ],
+            "nextStartPrompt": "다음에는 그래프에서 대칭축을 찾는 문제부터 이어가세요.",
+        }
+        client = Mock()
+        client.messages.create.return_value = claude_response(good_output)
+        res = generate_synthetic_evidence_summary("이차함수 그래프 문제 5개 풀기", math_evidence, client=client)
+        self.assertEqual(res.status, "READY")
+        self.assertEqual(client.messages.create.call_count, 1)
+        self.assertEqual(res.summary["overview"], "이차함수 그래프의 꼭짓점과 대칭축을 살펴봤어요.")
+        self.assertEqual(res.summary["nextStartPrompt"], "다음에는 그래프에서 대칭축을 찾는 문제부터 이어가세요.")
+
+        for bad_ov, bad_next in (
+            ("이차함수 그래프의 꼭짓점을 살펴봤습니다.", "대칭축을 완벽히 이해했어요."),
+            ("대칭축이 궁금한가요?", "다음에는 Redis 캐시를 먼저 살펴보세요."),
+            ("관련 근거 2개를 확인했습니다.", "대칭축 문제 99개를 풀어보세요."),
+        ):
+            with self.subTest(bad_ov=bad_ov, bad_next=bad_next):
+                bad_client = Mock()
+                bad_client.messages.create.return_value = claude_response({
+                    **good_output,
+                    "overview": bad_ov,
+                    "nextStartPrompt": bad_next,
+                })
+                fb = generate_synthetic_evidence_summary("이차함수 그래프 문제 5개 풀기", math_evidence, client=bad_client)
+                self.assertEqual(fb.status, "READY")
+                self.assertEqual(bad_client.messages.create.call_count, 1)
+                self.assertEqual(fb.summary["overview"], "이차함수 그래프의 꼭짓점과 대칭축을 살펴봤어요.")
+                self.assertEqual(fb.summary["nextStartPrompt"], "다음에는 대칭축 관련 문제부터 이어가세요.")
+
+    def test_english_goal_summary_uses_english_and_rejects_korean_leak(self):
+        from src.learning_summary_openai import generate_synthetic_evidence_summary
+
+        en_evidence = [
+            DemoEvidence("Quadratic vertex"),
+            DemoEvidence("Axis of symmetry"),
+        ]
+        en_output = {
+            "overview": "Reviewed the quadratic vertex and axis of symmetry.",
+            "keyConcepts": [
+                {
+                    "name": "Quadratic vertex",
+                    "briefExplanation": "Turning point of the parabola.",
+                    "sessionEvidence": "Reviewed Quadratic vertex in this session.",
+                    "evidenceIds": ["e1"],
+                    "evidenceQuotes": ["Quadratic vertex"],
+                },
+                {
+                    "name": "Axis of symmetry",
+                    "briefExplanation": "Vertical line dividing the parabola evenly.",
+                    "sessionEvidence": "Reviewed Axis of symmetry in this session.",
+                    "evidenceIds": ["e2"],
+                    "evidenceQuotes": ["Axis of symmetry"],
+                },
+            ],
+            "nextStartPrompt": "Next, continue with practice problems finding the axis of symmetry.",
+        }
+        client = Mock()
+        client.messages.create.return_value = claude_response(en_output)
+        res = generate_synthetic_evidence_summary("Solve 5 quadratic graph problems", en_evidence, client=client)
+        self.assertEqual(res.status, "READY")
+        self.assertIn("Output language: English.", client.messages.create.call_args.kwargs["system"])
+        self.assertEqual(res.summary["overview"], en_output["overview"])
+        self.assertEqual(res.summary["nextStartPrompt"], en_output["nextStartPrompt"])
+
+        leak_client = Mock()
+        leak_client.messages.create.return_value = claude_response({
+            **en_output,
+            "overview": "한글이 섞인 Quadratic vertex 요약이에요.",
+            "nextStartPrompt": "다음에는 Axis of symmetry 문제를 풀어보세요.",
+        })
+        fb = generate_synthetic_evidence_summary("Solve 5 quadratic graph problems", en_evidence, client=leak_client)
+        self.assertEqual(fb.status, "READY")
+        self.assertEqual(fb.summary["overview"], "Reviewed Quadratic vertex and Axis of symmetry in this session.")
+        self.assertEqual(fb.summary["nextStartPrompt"], "Next, continue with practice problems on Axis of symmetry.")
 
     def test_withdrawn_consent_does_not_call_model(self):
         client = Mock()
@@ -354,3 +458,173 @@ class IdentifierConceptTests(unittest.TestCase):
                 )
                 self.assertEqual(result.status, "FAILED")
                 self.assertIn("UNSUPPORTED_DETAIL", result.failure_codes)
+
+
+class BilingualConceptGroundingTests(unittest.TestCase):
+    """Korean concept names grounded via English DOM evidence must be accepted without loosening hallucinations."""
+
+    ENGLISH_DOM_EVIDENCE = [
+        DemoEvidence(
+            "의존성 배열",
+            "Pass a dependency array to useEffect so React only re-runs the effect when reactive values change.",
+        ),
+        DemoEvidence(
+            "클린업 함수",
+            "Return a cleanup function from useEffect to cancel timers or subscriptions before the component unmounts.",
+        ),
+    ]
+
+    def _concept(self, name, ref, quote, explanation="효과 실행 조건을 정하는 개념", session="세션 문서에서 확인한 내용"):
+        return {
+            "name": name,
+            "briefExplanation": explanation,
+            "sessionEvidence": session,
+            "evidenceIds": [ref],
+            "evidenceQuotes": [quote],
+        }
+
+    def test_korean_concept_names_citing_english_evidence_pass(self):
+        from src.learning_summary_openai import generate_synthetic_evidence_summary
+
+        client = Mock()
+        client.messages.create.return_value = claude_response({
+            "overview": "리액트 useEffect의 의존성 배열과 클린업 함수 동작 방식을 살펴봤어요.",
+            "keyConcepts": [
+                self._concept("의존성 배열", "e1", "Pass a dependency array to useEffect"),
+                self._concept(
+                    "클린업 함수 반환",
+                    "e2",
+                    "Return a cleanup function from useEffect",
+                    explanation="구독이나 타이머 정리를 처리하는 함수",
+                ),
+            ],
+            "nextStartPrompt": "다음에는 클린업 함수 동작을 실제 예제로 확인하는 문제부터 이어가세요.",
+        })
+        result = generate_synthetic_evidence_summary(
+            "리액트 useEffect 의존성 배열 정리하기", self.ENGLISH_DOM_EVIDENCE, client=client
+        )
+        self.assertEqual(result.status, "READY")
+        self.assertEqual([item["name"] for item in result.summary["keyConcepts"]], ["의존성 배열", "클린업 함수 반환"])
+
+    def test_unrelated_or_half_hallucinated_korean_names_still_rejected(self):
+        from src.learning_summary_openai import generate_synthetic_evidence_summary
+
+        for bad_name in ("트랜잭션", "트랜잭션 배열", "정리 방식"):
+            with self.subTest(bad_name=bad_name):
+                client = Mock()
+                client.messages.create.return_value = claude_response({
+                    "keyConcepts": [
+                        self._concept(bad_name, "e1", "Pass a dependency array to useEffect"),
+                    ]
+                })
+                result = generate_synthetic_evidence_summary(
+                    "리액트 useEffect 의존성 배열 정리하기", self.ENGLISH_DOM_EVIDENCE, client=client
+                )
+                self.assertEqual(result.status, "FAILED")
+                self.assertIn("UNGROUNDED_NAME", result.failure_codes)
+
+
+class SentenceGroundingAndLimitHardeningTests(unittest.TestCase):
+    """Ensure ungrounded foreign topics, plain endings, substring keyword bugs, Hangul leaks, and UTF-16 overflow are blocked."""
+
+    def test_mixed_ungrounded_topics_and_plain_korean_endings_fall_back(self):
+        from src.learning_summary_openai import generate_synthetic_evidence_summary
+
+        rq_evidence = [DemoEvidence("queryKey"), DemoEvidence("staleTime")]
+        bad_cases = [
+            ("queryKey와 Redis 트랜잭션을 살펴봤어요.", "다음에는 queryKey와 JWT 인증 구현부터 이어가세요."),
+            ("queryKey를 살펴봤다.", "다음에는 staleTime 개념을 이어서 보자."),
+            ("queryKey와 캐시 무효화를 살펴봤어요.", "다음에는 queryKey로 인증을 구현하세요."),
+        ]
+        for bad_ov, bad_next in bad_cases:
+            with self.subTest(bad_ov=bad_ov, bad_next=bad_next):
+                client = Mock()
+                client.messages.create.return_value = claude_response({
+                    "overview": bad_ov,
+                    "keyConcepts": [
+                        {
+                            "name": "queryKey",
+                            "briefExplanation": "캐시 항목을 구분하는 키",
+                            "sessionEvidence": "queryKey 개념을 확인했어요.",
+                            "evidenceIds": ["e1"],
+                            "evidenceQuotes": ["queryKey"],
+                        }
+                    ],
+                    "nextStartPrompt": bad_next,
+                })
+                res = generate_synthetic_evidence_summary("React Query 공부", rq_evidence, client=client)
+                self.assertEqual(res.status, "READY")
+                self.assertEqual(client.messages.create.call_count, 1)
+                self.assertEqual(res.summary["overview"], "queryKey 개념을 살펴봤어요.")
+                self.assertEqual(res.summary["nextStartPrompt"], "다음에는 queryKey에서 살펴본 내용부터 이어가세요.")
+
+    def test_english_goal_blocks_korean_concept_names_and_ungrounded_english_topics(self):
+        from src.learning_summary_demo import build_fallback_overview, next_start_prompt
+        from src.learning_summary_openai import generate_synthetic_evidence_summary
+
+        # "prefix" contains substring "fix" — must NOT trigger "implementing and testing".
+        self.assertEqual(
+            next_start_prompt("Reverse Polish notation", goal="Learn prefix notation", language="English"),
+            "Next, continue from what you reviewed on Reverse Polish notation.",
+        )
+        self.assertEqual(
+            build_fallback_overview(["의존성 배열", "Vertex form"], goal="Solve quadratic", language="English"),
+            "Reviewed Vertex form in this session.",
+        )
+
+        en_evidence = [DemoEvidence("Vertex form"), DemoEvidence("Axis of symmetry")]
+        # Hangul in English concept name must fail INVALID_CONCEPT
+        bad_ko_client = Mock()
+        bad_ko_client.messages.create.return_value = claude_response({
+            "overview": "Reviewed Vertex form and Axis of symmetry.",
+            "keyConcepts": [
+                {
+                    "name": "의존성 배열",
+                    "briefExplanation": "Parabola form",
+                    "sessionEvidence": "Reviewed in session",
+                    "evidenceIds": ["e1"],
+                    "evidenceQuotes": ["Vertex form"],
+                }
+            ],
+            "nextStartPrompt": "Next, continue with practice problems on Vertex form.",
+        })
+        res_ko = generate_synthetic_evidence_summary("Solve 5 quadratic graph problems", en_evidence, client=bad_ko_client)
+        self.assertEqual(res_ko.status, "FAILED")
+        self.assertIn("INVALID_CONCEPT", res_ko.failure_codes)
+
+        # English sentence mixing an ungrounded topic ("Redis" or "cache") falls back
+        mixed_en = Mock()
+        mixed_en.messages.create.return_value = claude_response({
+            "overview": "Reviewed Vertex form and Redis in this session.",
+            "keyConcepts": [
+                {
+                    "name": "Vertex form",
+                    "briefExplanation": "Parabola form",
+                    "sessionEvidence": "Reviewed in session",
+                    "evidenceIds": ["e1"],
+                    "evidenceQuotes": ["Vertex form"],
+                }
+            ],
+            "nextStartPrompt": "Next, continue with cache invalidation on Vertex form.",
+        })
+        res_en = generate_synthetic_evidence_summary("Solve 5 quadratic graph problems", en_evidence, client=mixed_en)
+        self.assertEqual(res_en.status, "READY")
+        self.assertEqual(res_en.summary["overview"], "Reviewed Vertex form in this session.")
+        self.assertEqual(res_en.summary["nextStartPrompt"], "Next, continue with practice problems on Vertex form.")
+
+    def test_utf16_non_bmp_characters_are_counted_for_backend_limit(self):
+        from src.learning_summary_openai import _within_summary_limits
+
+        # 500 emoji = 500 Python chars, but 1000 UTF-16 code units; plus 300 ASCII chars = 1300 UTF-16 (> 1200)
+        summary = {
+            "overview": "😀" * 500,
+            "keyConcepts": [
+                {
+                    "name": "ConceptA",
+                    "briefExplanation": "a" * 150,
+                    "sessionEvidence": "b" * 142,
+                }
+            ],
+            "nextStartPrompt": "Next.",
+        }
+        self.assertFalse(_within_summary_limits(summary))
