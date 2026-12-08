@@ -87,3 +87,18 @@ test('자정 뒤 조회에 실패해도 같은 계정의 마지막 기록 날짜
   await turn()
   assert.equal(published.at(-1), null)
 })
+
+test('오늘 수치를 지운 뒤에도 조회가 실패할 때마다 지우기를 다시 요청한다', async () => {
+  const published = []
+  let fail = false
+  const surface = new ProgressSurfaces({ getProgress: async (date) => fail
+    ? { success: false, error: { code: 'OFFLINE' } } : { success: true, data: dated(date) } },
+  () => {}, (value) => published.push(value), () => new Date(2026, 10, 28, 12))
+  surface.setAuth(signedIn('a'))
+  await turn()
+  fail = true
+  await surface.refresh(true)
+  const clears = published.length
+  await surface.refresh(true)
+  assert.deepEqual(published.slice(clears), [null])
+})

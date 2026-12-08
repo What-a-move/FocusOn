@@ -57,10 +57,8 @@ export class ProgressSurfaces {
     } else {
       this.render({ state: 'unavailable' })
       // 전날 기록은 날짜만 표시하고, 오늘 수치 조회 실패는 기존처럼 비운다.
-      if (this.publishedDate === date) {
-        this.publishedDate = ''
-        this.publish(null)
-      }
+      // 지우기가 실패해도 다음 조회에서 다시 지운다. 성공한 중복 지우기는 publisher가 걸러낸다.
+      if (this.publishedDate === date) this.publish(null)
     }
   }
 }
