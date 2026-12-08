@@ -180,7 +180,7 @@ h1, h2,
 .fo-week-total strong, .fo-day-time, .fo-nb-title,
 .result-window .big-time, .onboarding-window .code-tiles span,
 .onboarding-window.goal-window .bubble, .goal-window .goal-card p,
-.focus-window .clock, .focus-window .goal, .setup-window .duration-readout strong,
+.focus-window .clock, .focus-window .goal, .d-setup .readout strong,
 .floating-root .card span { font-family: var(--fo-font-display); }
 
 /* 학습용 메신저 칩 아래 고른 결과 한 줄 (설정·온보딩 공통, shared/ui/MessengerEffect.tsx) */

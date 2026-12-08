@@ -179,6 +179,8 @@ type AuthSessionChangedPayload = AuthSessionSnapshot
 | `goal:listOpen` | 커서 또는 `null` | `{ items, nextCursor }` (항목에 `goalProfile` 선택) | `GET /api/v1/goals?todoStatus=OPEN` |
 | `goal:remove` | `goalId` | `{}` | `DELETE /api/v1/goals/{goalId}` (204, 진행 중 세션이 쓰면 409 `GOAL_UPDATE_BLOCKED`) |
 | `goal:complete` | `goalId` | `{}` | `PATCH /api/v1/goals/{goalId}` `{ todoStatus: DONE }` (200, 세션 중에도 가능) |
+| `goal:listDone` | 커서 또는 `null` | `{ items, nextCursor }` (`goal:listOpen`과 같은 형식) | `GET /api/v1/goals?todoStatus=DONE` |
+| `goal:reopen` | `goalId` | `{}` | `PATCH /api/v1/goals/{goalId}` `{ todoStatus: OPEN }` (200) |
 | `goal:updateProfile` | `{ goalId, goalProfile }` (목록 각 최대 5개·100자·중복 불가) | 저장된 할 일 | `PATCH /api/v1/goals/{goalId}` `{ goalProfile }` (통째 덮어쓰기, 409 `GOAL_UPDATE_BLOCKED`) — 서버 #336 |
 | `goal:regenerateProfile` | `goalId` | 저장된 할 일 | `POST /api/v1/goals/{goalId}/profile` (503·504면 기존 범위 유지) — 서버 #336 |
 

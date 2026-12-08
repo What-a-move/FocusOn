@@ -838,3 +838,15 @@ Notion에 조회 응답 필드와 목표 도달 전이 방법이 없어 앱 재�
 - 서버의 시연 로그인 API·티켓 테이블·시연 계정 정리는 서버 담당이 진행한다.
 - 영향받는 파일: `app/page.tsx`, `app/globals.css`, `electron/main/index.cts`, `electron/main/auth-*.cts`, `electron/shared/auth-contract.cts`, `electron/shared/intervention-contract.cts`, `electron/preload/index.cts`, `features/floating/OffTaskAlert.tsx`, `shared/lib/error-text.ts`, `scripts/write-build-config.cjs`, Extension `app/demo-connect`
 
+## 결정 047 - 패턴 화면에서 미리 알림을 바꾼다
+
+- 상태: 확정 (2026-12-07, [#538](https://github.com/What-a-move/FocusOn/issues/538))
+- D안 패턴 화면의 스위치로 미리 알림을 켜거나 끈다. 기존 집중 설정 API를 통해 같은 설정값을 저장한다.
+- 저장 전에 최신 설정을 조회하고, 실패하면 기존 스위치 상태를 유지하고 오류를 표시한다.
+- 시간대는 D안대로 7칸이다. 서버가 보내는 slot 0~6을 Electron Main에서 4칸으로 합치던 것을 없앤다. 판정 30분 기준은 칸마다 그대로 적용하며, 서버 계약은 바뀌지 않는다.
+
+## 결정 048 - 공부로 볼 범위는 집중 준비에서 보고 고친다
+
+- 상태: 확정 (2026-12-07, [#541](https://github.com/What-a-move/FocusOn/issues/541))
+- 고르기와 집중 준비 사이의 `공부로 볼 범위` 단계를 없앤다. D안의 흐름은 고르기 → 집중 준비 두 단계다.
+- 범위는 집중 준비의 `이번에 할 일` 항목을 눌러 창에서 보고 고친다. 저장 API는 그대로다.
