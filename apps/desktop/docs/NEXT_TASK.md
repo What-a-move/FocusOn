@@ -1,6 +1,6 @@
 # Desktop 다음 작업
 
-- [#555](https://github.com/What-a-move/FocusOn/issues/555) 모의 응답 캡처를 검토한 뒤 PR을 만든다. 통합 QA에서는 실제 계정의 학습 노트와 목표 확인 질문을 검증한다. [결과](features/team-feedback-notes-goal-REPORT.md)
+- [#555](https://github.com/What-a-move/FocusOn/issues/555) 요약 아래에 배치한 ‘다음에 할 일’ 캡처를 확인한 뒤 PR을 만든다(디자인 확인 대기). 통합 QA에서는 실제 계정의 학습 노트와 목표 확인 질문을 검증한다. [결과](features/team-feedback-notes-goal-REPORT.md)
 
 - [#531](https://github.com/What-a-move/FocusOn/issues/531) 패키지 앱에서 새 설정 화면과 기록 달력 팝업을 실계정으로 확인한다. 설정 새 행(이 Mac·메뉴 막대 남은 시간·자동 실행·언어)은 별도 기능 Issue로 진행한다.
 

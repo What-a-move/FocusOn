@@ -124,14 +124,20 @@ function Notebook({ summary, learning }: { summary: SessionSummary; learning: Le
         {concepts.length > 0 && <p className="fo-note-bubble">개념 {concepts.length}개 정리했어!</p>}
       </div>
     </header>
-    {(overview || (duration && duration > 0)) ? <section className="fo-nb-summary">
+    {(overview || nextStartPrompt || (duration && duration > 0)) ? <section className="fo-nb-summary">
       {duration && duration > 0 ? <figure className="fo-nb-ring" aria-label={`${noteMinutes(duration)} 중 ${noteMinutes(active)} 집중`} role="img">
         <svg viewBox="0 0 100 100" aria-hidden="true">
           <circle cx="50" cy="50" r="42" /><circle cx="50" cy="50" r="42" pathLength="100" strokeDasharray={`${100 * active / duration} 100`} />
         </svg>
         <figcaption aria-hidden="true"><b>{noteMinutes(active)}</b><small>{noteMinutes(duration)} 중</small></figcaption>
       </figure> : null}
-      {overview && <div className="fo-nb-overview" tabIndex={0} role="region" aria-label="한눈에 보기"><h2>한눈에 보기</h2><p>{overview}</p></div>}
+      {(overview || nextStartPrompt) && <div className="fo-nb-copy">
+        {overview && <div className="fo-nb-overview" tabIndex={0} role="region" aria-label="한눈에 보기"><h2>한눈에 보기</h2><p>{overview}</p></div>}
+        {nextStartPrompt && <div className="fo-nb-next">
+          <h2 id="fo-nb-next-heading">다음에 할 일</h2>
+          <p tabIndex={0} role="region" aria-labelledby="fo-nb-next-heading">{nextStartPrompt}</p>
+        </div>}
+      </div>}
     </section> : null}
     {concepts.length > 0 && <section className="fo-nb-topics">
       <h2>핵심 개념 <small>{concepts.length}</small></h2>
@@ -140,10 +146,6 @@ function Notebook({ summary, learning }: { summary: SessionSummary; learning: Le
         <p>{item.briefExplanation}</p>
         {item.sessionEvidence && <small><strong>세션에서 확인</strong> {item.sessionEvidence}</small>}
       </li>)}</ol>
-    </section>}
-    {nextStartPrompt && <section className="fo-nb-next" aria-labelledby="fo-nb-next-heading">
-      <h2 id="fo-nb-next-heading">다음에 할 일</h2>
-      <p tabIndex={0} role="region" aria-labelledby="fo-nb-next-heading">{nextStartPrompt}</p>
     </section>}
   </article>
 }
