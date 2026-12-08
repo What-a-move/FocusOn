@@ -67,7 +67,7 @@ private struct FocusOnProgressView: View {
                             if let goal = data.week.weeklyTargetMs, goal > 0 {
                                 target("이번 주", total: data.week.totalActiveMs, goal: goal)
                             } else {
-                                Text("이번 주 \(data.week.totalActiveMs / 60_000)분")
+                                Text("이번 주 \(duration(data.week.totalActiveMs))")
                                     .font(.headline).lineLimit(1).minimumScaleFactor(0.8)
                             }
                             Spacer(minLength: 0)
