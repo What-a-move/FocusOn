@@ -1,5 +1,15 @@
 # AI 작업 컨텍스트
 
+## 2026-12-08 다른 공부(FAR) 학습자료 확신도 가드 및 CPU 동시요청 마감순 락 (#558)
+
+- **FAR 누수 차단 (`AI/src/models/screen_activity/goal_match.py`)**: `MatchConfig.far_study_material_min = 0.50`을 추가했다. JEV가 다른 주제(`different_study_topic >= 0.65`)라고 답해도 학습자료 확신도(`study_material`)가 0.50 미만이면 FAR로 보지 않는다. 그 경우 기존 `not_study_max = 0.20` 규칙에 따라 `UNRELATED` 또는 `UNCERTAIN`이 된다. JEV 응답 누락(NaN)은 기존 동작을 유지한다. 본문 재분류(`_needs_body_study_check`)도 같은 조건일 때만 실행한다.
+- **마감순 락 · Stage 1→2 임베딩 재사용 · Fast-fail · CPU 스레드 고정 (`AI/src/models/screen_activity/{deadline_lock.py,activity.py,goal_match.py}`, `main.py`, `routes.py`)**:
+  - 앱 E5 락을 `DeadlineLock`(마감순 대기열 + 락 점유 시간 EMA 추적)으로 교체하고, Stage 1 진입 시 대기열 예상 지연이 남은 예산을 초과하면 즉시 `ANALYSIS_TIMEOUT`으로 빠져 연쇄 타임아웃을 방지한다(이미 Stage 1을 마친 Stage 2 요청은 Fast-fail하지 않음).
+  - `ScreenEncoder.features`가 긴 화면(`>720자`)의 제목·본문·끝부분을 단일 배치로 인코딩하고 Stage 1 임베딩을 Stage 2 `compute_e5_scores`에 전달해 중복 연산을 제거한다(`TAB_META`는 쿼리 캐시 히트 시 Stage 2 락 획득 0회). CPU 환경에서는 `torch.set_num_threads`(기본 최대 4, `AI_TORCH_NUM_THREADS`) 및 `set_num_interop_threads(1)`로 스레드 경합을 제한한다.
+  - `activity.py`(`AI_ACTIVITY_TEMPERATURE`, 기본 `1.0`)와 `beta_decision.py`(`AI_OFF_TASK_CONFIDENCE_MIN`, 기본 `0.60`)에 보정·비대칭 문턱 설정 훅을 추가했으나, `v12` 독립 검증 3,050건 실측에서 `T=1.70`(ECE `0.0334 → 0.0191` 개선되나 13셋 평균 `88.74 → 86.54%`) 및 `off=0.80`(`88.74 → 87.38%`, 딴짓 탐지 `92.0 → 89.6%`)이 모두 정확도를 낮춰 기본값은 기존 최적값(`1.0` / `0.60`)을 유지했다.
+- **실측 (`combined_v12`)**: 실제 TypeSafe JEV 238회 기준 딴짓 누수(`Subnautica 2 guides`, study_material 0.04)가 `RELATED/FAR → UNRELATED`로 바뀌었다(진짜 다른 과목 공부 80건 FAR 유지 78/80, 픽스처 20/20). CPU 2스레드·가짜 JEV 250ms burst 실측에서 단건 긴 `CHROME_DOM` `519.2 → 423.4 ms`(-18.5%), `N=5` p50 `1.86 → 1.27초`, `N=10` 성공 `7/10(30% 타임아웃) → 10/10(0% 타임아웃, p50 3.43 → 1.91~2.18초)`, `N=20` 성공 `4/20 → 10/20`(타임아웃 `80% → 50%`), Stage 1 확률 출력은 소수점 5자리까지 동일.
+- 함께 측정한 OFF_TASK 전용 문턱(0.70~0.90)·온도 보정, 매칭 문턱(0.72 → 0.70/0.68) 하향은 개선이 없어 적용하지 않았다(상세: [DECISION_RECORD.md](DECISION_RECORD.md) 결정 SA-004).
+
 ## 2026-12-08 화면 활동 분류기 `e5-base` `combined_v12`(실데이터 79.0%·실제 데스크톱 336건·39,019건) 적용 (#556)
 
 - **실데이터 79% 전환 및 실제 macOS 데스크톱 OCR·`APP_META` 확충 (`AI/src/models/screen_activity/model/`, `routes.py`)**: 기존 `combined_v10`(41,571건, 실데이터 50.7%, `e5-base-activity-41571`)을 **`combined_v12`(39,019건, 실데이터 30,812건 78.97% / 합성 8,207건 21.03%, `e5-base-activity-39019`, head `b370a345`)** 로 업그레이드했다(미병합 `combined_v11` #552/PR #554 대체).

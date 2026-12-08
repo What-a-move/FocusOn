@@ -123,6 +123,27 @@ def test_decide_goal_match_veto_blocks_high_e5_domain_false_positive():
     assert (goal_id, status) == (None, "FAR")
 
 
+@pytest.mark.parametrize("study_material,expected", [
+    (0.04, "NOT_ENOUGH"),  # #558: game guide passed Stage 1 as STUDY; JEV says it is not study material
+    (0.49, "NOT_ENOUGH"),
+    (0.50, "FAR"),
+    (0.99, "FAR"),         # real different-subject study keeps GOAL_ADD_PROMPT (DR-030)
+    (float("nan"), "FAR"),  # a missing answer keeps the previous behaviour
+])
+def test_far_requires_jev_study_material(study_material, expected):
+    goals = [_goal("g1", "PostgreSQL B-Tree 인덱스 실행계획 실습")]
+    jev_result = JevGoalMatchResult(goal_scores={"g1": 0.01}, different_study_topic=0.90, study_material=study_material)
+    goal_id, status = decide_goal_match(
+        {"g1": 0.77},
+        jev_result,
+        goals,
+        metadata_only=False,
+        extraction_status=ExtractionStatus.SUCCESS,
+        is_study=True,
+    )
+    assert (goal_id, status) == (None, expected)
+
+
 def test_decide_goal_match_weighted_sum_selects_best_goal():
     goals = [_goal("g1", "JWT 인증 구현"), _goal("g2", "OAuth2 토큰 갱신")]
     e5_scores = {"g1": 0.85, "g2": 0.86}
@@ -137,6 +158,71 @@ def test_decide_goal_match_weighted_sum_selects_best_goal():
         config=DEFAULT_MATCH_CONFIG,
     )
     assert (goal_id, status) == ("g1", "MATCHED")
+
+
+def test_compute_e5_scores_reuses_stage1_precomputed_views_and_skips_lock_for_tab_meta():
+    from AI.src.models.screen_activity.goal_match import compute_e5_scores, evaluate_goal_match_async, prepare_match_input
+
+    class CountingEncoder:
+        def __init__(self):
+            self.passage_calls: list[list[str]] = []
+            self.query_calls: list[tuple[str, ...]] = []
+
+        def embed(self, texts, *, role="passage"):
+            items = list(texts)
+            if role == "query":
+                self.query_calls.append(tuple(items))
+            else:
+                self.passage_calls.append(items)
+            return {t: np.array([1.0, 0.0, 0.0], dtype=np.float32) for t in items}
+
+    class CountingLock:
+        def __init__(self):
+            self.acquires = 0
+
+        async def acquire(self):
+            self.acquires += 1
+            return True
+
+        def release(self):
+            pass
+
+    class StubJev:
+        async def judge(self, **kwargs):
+            return JevGoalMatchResult(goal_scores={"g1": 0.90}, different_study_topic=0.02, study_material=0.95)
+
+        async def aclose(self):
+            pass
+
+    encoder = CountingEncoder()
+    classifier = SimpleNamespace(encoder=encoder)
+    goals = [_goal("g1", "PostgreSQL B-Tree 인덱스")]
+    content = _content(source=ContentSource.TAB_META, text="", page_title="PostgreSQL B-Tree 인덱스 정리")
+    payload = {"contentSource": "TAB_META", "metadata": {"pageTitle": content.page_title}, "contentPayload": {"text": ""}}
+    precomputed = {content.page_title: np.array([1.0, 0.0, 0.0], dtype=np.float32)}
+
+    # Prime query cache once, then Stage 2 TAB_META must perform 0 passage embeds and 0 lock acquires.
+    prep = prepare_match_input(content, payload, goals)
+    scores = compute_e5_scores(classifier, prep, precomputed_views=precomputed)
+    assert scores["g1"] == pytest.approx(1.0)
+    assert encoder.passage_calls == []
+
+    lock = CountingLock()
+    outcome = asyncio.run(
+        evaluate_goal_match_async(
+            classifier,
+            content,
+            payload,
+            goals,
+            jev_matcher=StubJev(),
+            activity_lock=lock,
+            precomputed_views=precomputed,
+        )
+    )
+    assert outcome.status == "MATCHED"
+    assert outcome.goal_id == "g1"
+    assert lock.acquires == 0
+    assert encoder.passage_calls == []
 
 
 def test_match_goal_async_runs_e5_and_jev_in_parallel_and_skips_short_body():

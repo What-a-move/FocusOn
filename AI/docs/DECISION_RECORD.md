@@ -1516,3 +1516,31 @@ OCR 전달은 개인정보 검사를 통과한 `text`와 `ocr` 메타데이터�
 - `AI/src/api/routes.py`
 - `AI/tests/{test_fastapi_analysis.py,test_screen_activity_model.py}`
 - `AI/README.md`, `AI/docs/{CONTEXT.md,NEXT_TASK.md,DECISION_RECORD.md,api_spec.md}`
+
+## 결정 SA-004 - 다른 공부(FAR) 학습자료 확신도 가드 및 E5 마감순 락 (#558)
+
+- 결정일: 2026-12-08
+- 담당 영역: AI
+- 상태: 확정 (`fix/558-ai-far-guard-deadline-lock`)
+- 관련 Issue: [#558](https://github.com/What-a-move/FocusOn/issues/558)
+
+### 결정 내용
+
+1. FAR(다른 과목 공부)는 JEV `study_material >= 0.50`일 때만 인정한다(`MatchConfig.far_study_material_min`). JEV 응답 누락(NaN)은 기존처럼 FAR를 막지 않는다.
+2. 앱 E5 락을 요청 마감이 빠른 순으로 대기열을 처리하는 `DeadlineLock`(EMA 점유 시간 기반 Stage 1 진입 Fast-fail 포함)으로 바꾸고, `ScreenEncoder.features` 단일 배치 인코딩·Stage 1→2 임베딩 재사용(`TAB_META` 2단계 락 스킵)·CPU 스레드 고정(`AI_TORCH_NUM_THREADS`, `set_num_interop_threads(1)`)을 적용한다.
+3. `AI_ACTIVITY_TEMPERATURE`(기본 `1.0`)와 `AI_OFF_TASK_CONFIDENCE_MIN`(기본 `0.60`) 설정 훅은 코드에 열어두되, `combined_v12` 독립 검증에서 기본값 변경 시 13개 평균 정확도가 하락(`88.74% → 86.54% / 87.38%`)해 기본값은 기존 최적값(`1.0` / `0.60`)을 유지한다. 매칭 문턱(`combined_match_floor`) 하향과 3번째 락 획득 무조건 통합은 적용하지 않는다.
+
+### 결정 이유
+
+- `combined_v12` 1단계를 통과한 딴짓 화면(게임 공략, study_material 0.04)이 `RELATED/FAR`로 샜다. 가드 0.40·0.50·0.60 모두 진짜 다른 과목 공부 80건의 FAR 유지가 78/80으로 같아 0.50을 택했다. 0.50~0.61 대역의 스펙 비교글은 이 가드로 막히지 않는다.
+- 공부 화면은 E5 락을 최대 3번 다시 줄 서서 잡는다. FIFO에서는 요청이 몰리면 모두 함께 늦어진다. CPU 2스레드·가짜 JEV 250ms burst(3회 반복)에서 마감순 락은 동시 10건 성공 7.0 → 8.0건, 동시 20건 2.7 → 8.7건이었다. 3번째 락 획득만 합친 변형은 20건 3/20으로 효과가 거의 없었다.
+- OFF_TASK 문턱: `combined_v12`의 보류→딴짓 비율은 2.3%(25/1,074)이고 남은 오알림 40건 중 24건이 확신도 0.95 이상이다. 문턱 0.80은 오알림 40 → 36건이지만 딴짓 탐지 93.6 → 91.0%, 13개 평균 88.74 → 87.38%였고 절반 분할 점검에서도 0.60이 선택됐다. 온도 보정(T=1.5~3.0)은 모두 더 나빴다.
+- 매칭 문턱: 한글 목표 ↔ 영어 문서 24쌍의 미매칭 8건은 JEV 0.19~0.56이라 0.70·0.68에서도 0건 회복이었다. 원인은 본문 보일러플레이트와 JEV 판단이다(`NEXT_TASK.md`).
+- 측정 한계: 실제 EC2 사양은 확인하지 못해 Mac CPU 2스레드로 가정했다. 현재 사용자당 요청 주기(30초~2분)에서는 동시 요청이 드물어 운영 영향은 작다.
+
+### 영향 범위
+
+- `AI/src/models/screen_activity/{goal_match.py,deadline_lock.py}`
+- `AI/src/main.py`, `AI/src/api/routes.py`
+- `AI/tests/{test_deadline_lock.py,test_goal_match_jev_e5.py,test_goal_evidence_semantics.py}`
+- `AI/docs/{CONTEXT.md,NEXT_TASK.md,DECISION_RECORD.md}`

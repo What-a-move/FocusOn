@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import os
 import unicodedata
 from pathlib import Path
 
@@ -56,12 +57,32 @@ def validate_route(payload):
         raise ValueError("Chrome 화면에는 탭 메타데이터 또는 DOM을 사용해 주세요.")
 
 
+def _configure_cpu_threads():
+    """Limit PyTorch CPU thread contention under EC2 single-worker inference."""
+    raw = os.environ.get("AI_TORCH_NUM_THREADS", "").strip()
+    if raw:
+        try:
+            threads = max(1, int(raw))
+        except ValueError:
+            threads = max(1, min(os.cpu_count() or 1, 4))
+    else:
+        threads = max(1, min(os.cpu_count() or 1, 4))
+    torch.set_num_threads(threads)
+    try:
+        torch.set_num_interop_threads(1)
+    except RuntimeError:
+        # PyTorch allows setting interop threads only once before parallel work starts.
+        pass
+
+
 class ScreenEncoder:
     def __init__(self, directory):
         from sklearn.feature_extraction import FeatureHasher
         from sklearn.feature_extraction.text import HashingVectorizer
 
         self.device = "mps" if torch.backends.mps.is_available() else "cpu"
+        if self.device == "cpu":
+            _configure_cpu_threads()
         # transformers 4.57.3 warns about a Mistral regex for any local config saved by
         # 4.57.3. This XLM-R tokenizer uses Metaspace, so the flag only silences that false alarm.
         self.tokenizer = AutoTokenizer.from_pretrained(
@@ -97,18 +118,21 @@ class ScreenEncoder:
             vectors.update(zip(batch, embeddings, strict=True))
         return vectors
 
-    def features(self, payloads, scales):
+    def features(self, payloads, scales, *, return_vectors=False):
         screens = [parts(payload) for payload in payloads]
         titles, texts = zip(*screens)
-        vectors = self.embed(text for screen in screens for text in screen)
+        long_indices = [i for i, text in enumerate(texts) if len(text) > 720]
+        endings = [parts({"text": texts[i][-650:]})[1] for i in long_indices]
+        # Encode title, full text, and long-screen endings in a single batched forward pass.
+        to_embed = [text for screen in screens for text in screen]
+        if endings:
+            to_embed.extend(endings)
+        vectors = self.embed(to_embed)
         full = np.stack([vectors[text] for text in texts])
         tails = np.zeros_like(full)
         # The fitted head includes a separate E5 feature for the end of long screens.
-        long_indices = [i for i, text in enumerate(texts) if len(text) > 720]
         if long_indices:
-            endings = [parts({"text": texts[i][-650:]})[1] for i in long_indices]
-            tail_vectors = self.embed(endings)
-            tails[long_indices] = np.stack([tail_vectors[text] for text in endings])
+            tails[long_indices] = np.stack([vectors[text] for text in endings])
         blocks = (
             full,
             np.stack([vectors[text] for text in titles]),
@@ -119,9 +143,12 @@ class ScreenEncoder:
             tails,
             discovery_features(screens),
         )
-        return np.concatenate(
+        matrix = np.concatenate(
             [block * scale for block, scale in zip(blocks, scales, strict=True) if scale], axis=1
         )
+        if return_vectors:
+            return matrix, vectors
+        return matrix
 
 
 def model_result(values):
@@ -137,8 +164,17 @@ def model_result(values):
     }
 
 
+def _resolve_temperature(temperature):
+    if temperature is None:
+        raw = os.environ.get("AI_ACTIVITY_TEMPERATURE", "").strip()
+        temperature = float(raw) if raw else 1.0
+    if not (temperature > 0.0):
+        raise ValueError("temperature는 0보다 커야 합니다.")
+    return float(temperature)
+
+
 class ActivityClassifier:
-    def __init__(self, directory=MODEL_DIR):
+    def __init__(self, directory=MODEL_DIR, *, temperature=None):
         self.manifest = json.loads((directory / "manifest.json").read_text(encoding="utf-8"))
         for key, filename in (
             ("headSHA256", "activity-head.pt"),
@@ -149,8 +185,9 @@ class ActivityClassifier:
                     raise ValueError(f"체크포인트 SHA-256이 일치하지 않습니다 ({filename}).")
         self.encoder = ScreenEncoder(directory / "encoder")
         self.head = torch.load(directory / "activity-head.pt", weights_only=True, map_location="cpu")
+        self.temperature = _resolve_temperature(temperature)
 
-    def predict(self, payloads):
+    def predict_with_embeddings(self, payloads):
         # Validate every observation, including policy shortcuts, before running inference.
         for payload in payloads:
             validate_route(payload)
@@ -180,9 +217,18 @@ class ActivityClassifier:
             else:
                 positions.append(i)
                 rows.append(None)
+        vectors = {}
         if positions:
-            matrix = self.encoder.features([payloads[i] for i in positions], self.head["scales"])
+            matrix, vectors = self.encoder.features(
+                [payloads[i] for i in positions], self.head["scales"], return_vectors=True
+            )
             logits = torch.from_numpy(matrix) @ self.head["weights"].T + self.head["bias"]
+            if self.temperature != 1.0:
+                logits = logits / self.temperature
             for i, values in zip(positions, logits.softmax(dim=1).numpy(), strict=True):
                 rows[i] = model_result(values)
+        return rows, vectors
+
+    def predict(self, payloads):
+        rows, _ = self.predict_with_embeddings(payloads)
         return rows
