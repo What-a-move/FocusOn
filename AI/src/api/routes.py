@@ -39,7 +39,7 @@ from ..models.screen_activity.goal_match import (
 from ..utils.logger import log_event
 
 logger = logging.getLogger(__name__)
-MODEL_VERSION = "e5-base-activity-39019"
+MODEL_VERSION = "e5-base-activity-39384"
 DECISION_VERSION = "e5-activity-v1-uncalibrated"
 MAX_REQUEST_BYTES = 65_536
 DEFAULT_ANALYSIS_TOTAL_BUDGET_SECONDS = 4.2
@@ -151,24 +151,37 @@ def _build_payload(content) -> dict:
     }
 
 
-def _predict_activity(classifier, payload: dict, extraction_status: ExtractionStatus) -> dict:
-    """Classifier output plus the gate that decided it (scores stay internal, never confidence)."""
+def _predict_activity_batch(
+    classifier,
+    items: list[tuple[dict, ExtractionStatus]],
+) -> list[dict]:
+    """Batched Stage-1 classification across coalesced concurrent requests."""
+    payloads = [payload for payload, _ in items]
     precomputed_views = None
     if hasattr(classifier, "predict_with_embeddings"):
-        predictions, precomputed_views = classifier.predict_with_embeddings([payload])
-        prediction = predictions[0]
+        predictions, precomputed_views = classifier.predict_with_embeddings(payloads)
     else:
-        prediction = classifier.predict([payload])[0]
-    result = beta_decision(payload, prediction, extraction_status.value)
-    ranked = sorted((prediction.get("scores") or {}).items(), key=lambda item: item[1], reverse=True)
-    return {
-        "label": result["label"],
-        "reasonCode": result["reasonCode"],
-        "rule": result["decisionSource"],
-        "ranked": ranked[:2],
-        "marginPp": prediction.get("marginPp"),
-        "precomputedViews": precomputed_views,
-    }
+        predictions = classifier.predict(payloads)
+    outputs: list[dict] = []
+    for (payload, extraction_status), prediction in zip(items, predictions, strict=True):
+        result = beta_decision(payload, prediction, extraction_status.value)
+        ranked = sorted((prediction.get("scores") or {}).items(), key=lambda item: item[1], reverse=True)
+        outputs.append(
+            {
+                "label": result["label"],
+                "reasonCode": result["reasonCode"],
+                "rule": result["decisionSource"],
+                "ranked": ranked[:2],
+                "marginPp": prediction.get("marginPp"),
+                "precomputedViews": precomputed_views,
+            }
+        )
+    return outputs
+
+
+def _predict_activity(classifier, payload: dict, extraction_status: ExtractionStatus) -> dict:
+    """Classifier output plus the gate that decided it (scores stay internal, never confidence)."""
+    return _predict_activity_batch(classifier, [(payload, extraction_status)])[0]
 
 
 def _extract_review_evidence(classifier, content, payload: dict, goals, goal_id: str | None) -> list[ReviewEvidence]:
@@ -267,15 +280,24 @@ async def run_analysis_async(
         payload = _build_payload(content)
         stage1_started = perf_counter()
         try:
-            activity = await _run_locked_budgeted(
-                activity_lock,
-                deadline,
-                _predict_activity,
-                classifier,
-                payload,
-                content.extraction_status,
-                allow_fast_fail=True,
-            )
+            if activity_lock is not None and hasattr(activity_lock, "run_batched"):
+                activity = await activity_lock.run_batched(
+                    deadline,
+                    ("stage1", id(classifier)),
+                    lambda items: _predict_activity_batch(classifier, items),
+                    (payload, content.extraction_status),
+                    allow_fast_fail=True,
+                )
+            else:
+                activity = await _run_locked_budgeted(
+                    activity_lock,
+                    deadline,
+                    _predict_activity,
+                    classifier,
+                    payload,
+                    content.extraction_status,
+                    allow_fast_fail=True,
+                )
         except (TimeoutError, asyncio.TimeoutError):
             timed_out = True
             rule = "stage1_timeout"

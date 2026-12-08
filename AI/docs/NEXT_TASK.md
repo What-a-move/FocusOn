@@ -1,3 +1,8 @@
+## #564 `combined_v13` 및 동시요청 마이크로 배칭 EC2 배포 확인
+
+- 본 브랜치(`fix/564-ai-disambig-midbody-batch-lock`)가 `dev`에 병합되면 EC2 `focuson-ai` 재배포 후 `/health`, `modelVersion: e5-base-activity-39384` 응답과 동시 부하 시 `stage1Ms`·`stage2Ms`·`timedOut: false` 로그를 확인한다.
+- 남은 비-IT 교과목(`교과 외` 83.9%) 및 실제 Windows/macOS 데스크톱 추가 표본 확보는 후속 데이터 확장 단계에서 이어간다.
+
 ## #526 영어 학습 목표 배포 확인
 
 - 배포 후 Desktop에서 영어 목표 입력부터 질문·추천·목표 저장까지 사용 흐름을 확인한다.

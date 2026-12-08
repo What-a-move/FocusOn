@@ -13,25 +13,34 @@ MODEL_DIR = Path(__file__).resolve().parents[1] / "src" / "models" / "screen_act
 
 
 def test_screen_activity_manifest_and_head_integrity():
+    from AI.src.models.screen_activity.activity import TwoBranchHead
+
     manifest = json.loads((MODEL_DIR / "manifest.json").read_text(encoding="utf-8"))
     head_path = MODEL_DIR / "activity-head.pt"
     with head_path.open("rb") as handle:
         head_sha = hashlib.file_digest(handle, "sha256").hexdigest()
 
     assert manifest["baseEncoder"] == setup_encoder.REPO == "intfloat/multilingual-e5-base"
-    assert manifest["rows"] == 39019
-    assert manifest["realRows"] == 30812
-    assert manifest["realRatio"] == 0.7897
+    assert manifest["rows"] == 39384
+    assert manifest["realRows"] == 30656
+    assert manifest["realRatio"] == 0.7784
     assert manifest["realMacosDesktopOcrRows"] == 284
     assert manifest["realMacosAppMetaRows"] == 52
+    assert manifest["eval600OverlapRows"] == 0
     assert manifest["usesGoal"] is False
     assert manifest["headSHA256"] == head_sha
     assert manifest["encoderSHA256"] == setup_encoder.WEIGHTS_SHA256
 
     head = torch.load(head_path, weights_only=True, map_location="cpu")
-    assert tuple(head["weights"].shape) == (3, 8758)
-    assert tuple(head["bias"].shape) == (3,)
-    assert len(head["scales"]) == 8
+    assert head["headType"] == "two_branch_mlp"
+    assert head["denseIdx"] == [0, 1536, 7680, 9530]
+    assert head["sparseIdx"] == [1536, 7680]
+    assert len(head["scales"]) == 9
+    mlp = TwoBranchHead(dense_dim=3386, sparse_dim=6144, h1=head["h1"], h2=head["h2"])
+    mlp.load_state_dict(head["stateDict"])
+    mlp.eval()
+    logits = mlp(torch.zeros((2, 3386)), torch.zeros((2, 6144)))
+    assert tuple(logits.shape) == (2, 3)
 
 
 def test_setup_encoder_replaces_stale_files_from_verified_snapshot(tmp_path, monkeypatch):
@@ -106,3 +115,54 @@ def test_activity_temperature_resolver_validation(monkeypatch):
     assert _resolve_temperature(None) == 1.7
     with pytest.raises(ValueError):
         _resolve_temperature(0.0)
+
+
+def test_extended_evidence_disambiguation_and_interior_conflict_signals():
+    from AI.src.models.screen_activity.evidence import features as evidence_features
+
+    disambig_screen = (
+        "1945 - 위키백과, 우리 모두의 백과사전",
+        "1945 - 위키백과, 우리 모두의 백과사전 1945는 다음을 의미한다. 자연수 1945 드라마 영화 동음이의어 문서",
+    )
+    study_outer = (
+        "Python asyncio 이벤트 루프 튜토리얼 공식 문서 구현 예제 def run_loop(): assert True " * 12
+    )
+    needle_mid = (
+        " 타임세일 지금 바로 구매하기 및 장바구니 담기 결제하기 무료배송 쿠폰 적용! " * 3
+    )
+    mixed_long_screen = (
+        "Python asyncio 튜토리얼",
+        f"Python asyncio 튜토리얼\n{study_outer}\n{needle_mid}\n{study_outer}",
+    )
+    tech_control_mid = (
+        " 전자상거래 주문 도메인에서 장바구니 재고 락 경합과 트랜잭션 격리 수준 단위 테스트를 검증한다. " * 3
+    )
+    tech_control_screen = (
+        "Python asyncio 튜토리얼",
+        f"Python asyncio 튜토리얼\n{study_outer}\n{tech_control_mid}\n{study_outer}",
+    )
+
+    legacy = evidence_features([disambig_screen], include_extended=False)
+    assert legacy.shape == (1, 28)
+
+    ext = evidence_features(
+        [disambig_screen, mixed_long_screen, tech_control_screen],
+        include_extended=True,
+    )
+    assert ext.shape == (3, 32)
+    # Disambiguation body cue (col 29) fires on disambiguation page, not on technical control.
+    assert ext[0, 29] > 0.0
+    assert ext[2, 29] == 0.0
+    # Interior leisure burst & study-conflict cues (cols 30, 31) fire on needle_mid, NOT on tech noun "장바구니 재고 락".
+    assert ext[1, 30] > 0.0 and ext[1, 31] > 0.0
+    assert ext[2, 30] == 0.0 and ext[2, 31] == 0.0
+
+
+def test_embed_cache_key_stores_sha256_digest_never_raw_text():
+    from AI.src.models.screen_activity.activity import _embed_cache_key
+
+    secret_text = "민감할 수 있는 화면 원문 텍스트입니다"
+    key = _embed_cache_key("passage", secret_text)
+    assert isinstance(key, bytes) and len(key) == 32
+    assert secret_text.encode("utf-8") not in key
+    assert key != _embed_cache_key("query", secret_text)
