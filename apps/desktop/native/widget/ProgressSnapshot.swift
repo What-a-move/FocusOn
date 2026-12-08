@@ -25,6 +25,21 @@ struct ProgressSnapshot: Codable {
     let week: Week
     let streak: Streak?
 
+    func isCurrent(on date: Date) -> Bool {
+        self.date == Self.localDay(date)
+    }
+
+    var recordDayLabel: String? {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "ko_KR")
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        formatter.dateFormat = "yyyy-MM-dd"
+        guard let recordedDay = formatter.date(from: date) else { return nil }
+        formatter.setLocalizedDateFormatFromTemplate("MMMMd")
+        return formatter.string(from: recordedDay)
+    }
+
     static func localDay(_ date: Date) -> String {
         let calendar = Calendar(identifier: .gregorian)
         let parts = calendar.dateComponents([.year, .month, .day], from: date)
