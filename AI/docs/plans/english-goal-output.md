@@ -23,3 +23,4 @@ PR #527을 최신 dev의 #547 목표 보조 경로에 통합한다. 후보·프�
 4. `PYTHONPATH=AI:. LANGSMITH_TRACING=false LANGCHAIN_TRACING_V2=false LANGSMITH_TRACE_RAW_GOAL_TEXT=false python3 -m pytest AI/tests -q`를 실행한다. 루프 베이스라인은 저장소 밖의 임시 검증 체크아웃에서 `docs/plans/english-goal-output.md`를 이 계획에 연결해 기존 스크립트의 `ai` 프로필로 실행한다. 작업 브랜치의 파일은 `AI/` 안에만 둔다.
 
 5. 전체 검증 스캔이 평가·단위 테스트의 PEM 예제 헤더를 실제 키 후보로 감지하는 문제를 해소하고, 기존 PEM 차단 테스트와 평가 항목 수를 유지한다.
+- Streamlit 테스트는 실제 `.env` 없이 모의 설정으로 기본 체크아웃 키 탐색을 확인한다.

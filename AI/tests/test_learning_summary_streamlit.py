@@ -1,5 +1,6 @@
 import unittest
 import os
+import subprocess
 from pathlib import Path
 from unittest.mock import patch
 
@@ -47,7 +48,24 @@ class LearningSummaryStreamlitTests(unittest.TestCase):
 
     def test_primary_checkout_key_is_loaded_without_copying_other_settings(self):
         self.values.return_value = {"OPENAI_API_KEY": "synthetic-key", "UNRELATED_SETTING": "ignored"}
-        self.app.run()
+        ai_root = Path(__file__).resolve().parents[1]
+        common_dir = Path(subprocess.check_output(
+            ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
+            cwd=ai_root, text=True,
+        ).strip())
+        primary_env = common_dir.parent / "AI" / ".env"
+        local_env = ai_root / ".env"
+        real_is_file = Path.is_file
+
+        def fixture_exists(path):
+            if path in (local_env, primary_env):
+                return path == primary_env
+            return real_is_file(path)
+
+        self.values.reset_mock()
+        with patch.object(Path, "is_file", fixture_exists):
+            self.app.run()
+        self.values.assert_called_once_with(primary_env, interpolate=False)
         self.assertFalse(self.app.button[1].disabled)
         self.assertEqual(os.environ["OPENAI_API_KEY"], "synthetic-key")
         self.assertNotIn("UNRELATED_SETTING", os.environ)
