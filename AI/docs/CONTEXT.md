@@ -7,6 +7,16 @@
 - **검증**: Live JEV 30건 실측 및 재검증(`PostgreSQL B-Tree 인덱스 실행계획 실습` → `CLEAR`, `Solve 5 quadratic graph problems` → `CLEAR`, `수학 공부` → `NEEDS_SUGGESTION`, `Study math` → `NEEDS_SUGGESTION`, `ds 힙 정리하기` → `UNRECOGNIZED_TERM`)과 `AI/tests` 전체 pytest 통과.
 - 계획: [jev-verified-goal-start.md](plans/jev-verified-goal-start.md). 상세 결정: [DECISION_RECORD.md](DECISION_RECORD.md).
 
+## 2026-12-08 화면 활동 분류기 `e5-base` `combined_v10`(41,571건) 적용 (#548)
+
+- **모델·인코더 업그레이드 (`AI/src/models/screen_activity/model/`, `setup_encoder.py`, `routes.py`)**: 기존 `intfloat/multilingual-e5-small` + 10,168건 분류기(`e5-activity-10168`)를 **`intfloat/multilingual-e5-base` + 41,571건 `combined_v10`**(`e5-base-activity-41571`, head `f4ec423c`)으로 교체했다.
+  - 학습 구성: 실제 데이터 21,082건(**50.7%**) 포함(공개 웹·유튜브 크롤링 + 3라벨 균형 한/영 위키백과 + 평가셋과 분리 수집한 실제 macOS 데스크톱 앱 OCR 61건), VS Code 단축 정책 비대상 3,177건 제거, `LogisticRegression(C=20.0)` 및 소스·라벨 질량 균형 유지.
+  - `setup_encoder.py`는 `intfloat/multilingual-e5-base` 고정 리비전(`d128750597153bb5987e10b1c3493a34e5a4502a`)의 검증된 스냅샷 6개 파일을 직접 복사·SHA-256 검증하고, 구형 `e5-small` 잔여 파일을 정리하도록 갱신했다.
+- **오프라인·실제 평가 결과**:
+  - 신규 실제 macOS 18개 앱 데스크톱 OCR 평가셋(124건): 정확도 **90.3%**(공부 인정 **96.8%**, 딴짓 탐지 **97.1%**, 공부→딴짓 **0건**, 딴짓→공부 **0건**).
+  - 기존 기준셋(full-fit): 343 내 데스크톱 OCR **93.2%**, 위키 시험셋 **80.9%**(오알림 1건), 브라우저 시험셋 A **82.0%**, AI 410 **84.1%**, 프론트·백엔드 246 **84.1%**, 알고리즘 171 **98.8%**, 유튜브 49 **95.9%**, 딴짓 67 **95.5%**.
+  - `ActivityClassifier` 추론 속도(Apple Silicon MPS): `TAB/APP_META` ~11.0 ms, 짧은 OCR/DOM(`≤720자`) p50 **35.7 ms**, 긴 OCR/DOM(`>720자`) p50 **55.5 ms**(배치 33.0 ms/건).
+
 ## 2026-12-01 학습 정리 2,400자 안전 선별 및 목표 보조 질문 즉시 Fallback (`fix/ai-summary-trim-and-question-fallback`)
 
 - **학습 정리 2,400자 예산 선별 (`AI/src/learning_summary_openai.py`)**: `eligible_evidence`(중복·민감정보 제거, 최대 20건) 직렬화 길이가 2,400자를 초과할 때 HTTP 422 `INVALID_INPUT`으로 영구 실패시키지 않고, `_fit_evidence_to_budget`으로 2,400자 안에 들어오는 최대 접두 근거 집합(최소 2건)을 선별해 모델 호출·인용 검증(`e1..eN`)·`acceptedCount`를 일치시켰다.
