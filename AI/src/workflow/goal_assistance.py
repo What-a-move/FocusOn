@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import asyncio
+import logging
+import re
 from typing import Any, Callable, Literal, TypedDict
 
 from langgraph.graph import END, START, StateGraph
@@ -27,12 +29,16 @@ from src.models.errors import (
     ModelUnavailableError,
 )
 from src.models.jev_client import GoalJudgmentClient
-from src.models.llm_client import GoalGenerationClient
+from src.models.llm_client import GoalGenerationClient, _validate_goal_title
 from src.prompts.goal_prompt import (
+    HANGUL,
     confirmed_user_goal_text,
     goal_language,
     is_direct_user_goal,
 )
+from src.utils.logger import log_event
+
+logger = logging.getLogger(__name__)
 
 
 # GoalClarifyRequest allows at most two answered questions (conversationTurn <= 2).
@@ -42,22 +48,50 @@ _AFFIRMATION_ANSWERS = frozenset(
 )
 
 
+_CONTROL_WS = re.compile(r"[\r\n\t]+")
+
+
 def _fallback_profile(request: GoalClarifyRequest) -> GoalProfileDraft:
     """Build a deterministic GoalProfileDraft when JEV CLEAR succeeded but LLM failed."""
     base = confirmed_user_goal_text(request)
-    final_goal = base
+    lang = goal_language(request)
+    candidates_list: list[str] = []
     if not is_direct_user_goal(request) and request.clarification_answers:
-        answer = request.clarification_answers[-1].answer.strip()
-        if answer and answer.casefold() not in _AFFIRMATION_ANSWERS:
-            combined = f"{base} - {answer}"
-            if len(combined) <= 40:
-                final_goal = combined
-            elif sum(not char.isspace() for char in answer) >= 2 and len(answer) <= 40 and len(base) > 40:
-                final_goal = answer
-    if len(final_goal) > 40:
-        final_goal = final_goal[:40].rstrip()
-    if sum(not char.isspace() for char in final_goal) < 2:
-        raise InvalidModelResponseError("확정할 목표 문장 길이가 올바르지 않습니다.")
+        substantive = [
+            cleaned
+            for item in request.clarification_answers
+            if (cleaned := _CONTROL_WS.sub(" ", item.answer).strip())
+            and cleaned.casefold() not in _AFFIRMATION_ANSWERS
+            and not (lang == "English" and HANGUL.search(cleaned))
+        ]
+        if substantive:
+            full_joined = " - ".join([part for part in (base, *substantive) if part])
+            ans_joined = " - ".join(substantive)
+            candidates_list.extend([
+                full_joined,
+                ans_joined,
+                f"{base} - {substantive[-1]}" if len(substantive) > 1 and base else "",
+                substantive[-1],
+                substantive[0],
+                full_joined[:40].rstrip(" -"),
+            ])
+    candidates_list.extend([base, base[:40].rstrip(" -")])
+
+    chosen = next(
+        (
+            cand
+            for cand in candidates_list
+            if cand
+            and len(cand) <= 40
+            and sum(not char.isspace() for char in cand) >= 2
+            and not any(char in "\r\n\t" for char in cand)
+        ),
+        "",
+    )
+    try:
+        final_goal = _validate_goal_title(chosen)
+    except ValueError as exc:
+        raise InvalidModelResponseError("확정할 목표 문장 길이가 올바르지 않습니다.") from exc
     return GoalProfileDraft(
         original_text=request.original_text,
         interpreted_goal=final_goal,
@@ -290,7 +324,16 @@ class GoalAssistanceWorkflow:
             ModelConfigurationError,
             InvalidModelResponseError,
             ValidationError,
-        ):
+        ) as exc:
+            log_event(
+                logger,
+                "ai.call.fail",
+                level=logging.WARNING,
+                module="ai",
+                component="goal-assistance-profile",
+                error_code=type(exc).__name__,
+                requestId=request.request_id,
+            )
             return {"profile": _fallback_profile(request)}
 
         updates: dict[str, Any] = {"original_text": request.original_text}

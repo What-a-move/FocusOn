@@ -350,3 +350,91 @@ def test_confirmed_korean_and_english_goals_match_relevant_study_screens():
     )
     assert res_math == ("g-math", "MATCHED")
     assert review_concept(FakeClassifier({}), content_math, payload_math, goal_ko) == "이차함수 그래프"
+
+
+@pytest.mark.asyncio
+async def test_profile_fallback_logs_warning_without_leaking_goal_and_preserves_clarifications(caplog):
+    import logging
+
+    class FailingProfileGenerator(FakeGoalGenerationClient):
+        async def generate_profile(self, request):
+            raise ModelConfigurationError("credit balance too low")
+
+    # 1) Direct CLEAR outage logs WARNING without leaking goalText
+    secret_goal = "이차함수 그래프 문제 5개 풀기"
+    workflow1 = GoalAssistanceWorkflow(
+        Settings(_env_file=None),
+        FakeJevClient([_clear_assessment()]),
+        FailingProfileGenerator(),
+    )
+    with caplog.at_level(logging.WARNING):
+        res1 = await workflow1.run(GoalClarifyRequest(requestId="log-check", goalText=secret_goal, conversationTurn=0))
+    assert res1.clarity_status is ClarityStatus.CLEAR
+    assert res1.interpreted_goal == secret_goal
+    assert any("ai.call.fail" in rec.message and "ModelConfigurationError" in rec.message for rec in caplog.records)
+    assert all(secret_goal not in rec.message for rec in caplog.records)
+
+    # 2) Clarification answer preserved when base + answer > 40 chars
+    workflow2 = GoalAssistanceWorkflow(
+        Settings(_env_file=None),
+        FakeJevClient([_clear_assessment()]),
+        FailingProfileGenerator(),
+    )
+    res2 = await workflow2.run(
+        GoalClarifyRequest(
+            requestId="clarify-long",
+            goalText="Study React",
+            previousAnswers=[{"question": "Focus?", "answer": "Practice React hooks with sample app"}],
+            conversationTurn=1,
+        )
+    )
+    assert res2.interpreted_goal == "Practice React hooks with sample app"
+
+    # 3) Multi-turn history + short-goal recovery on outage
+    workflow3 = GoalAssistanceWorkflow(
+        Settings(_env_file=None),
+        FakeJevClient([_clear_assessment(), _clear_assessment()]),
+        FailingProfileGenerator(),
+    )
+    res3 = await workflow3.run(
+        GoalClarifyRequest(
+            requestId="multi-ans",
+            goalText="Study programming",
+            previousAnswers=[
+                {"question": "Topic?", "answer": "React hooks"},
+                {"question": "Activity?", "answer": "Build a demo"},
+            ],
+            conversationTurn=2,
+        )
+    )
+    assert res3.interpreted_goal == "React hooks - Build a demo"
+
+    res4 = await workflow3.run(
+        GoalClarifyRequest(
+            requestId="short-recover",
+            goalText="C",
+            previousAnswers=[
+                {"question": "Topic?", "answer": "포인터 실습"},
+                {"question": "Confirm?", "answer": "네"},
+            ],
+            conversationTurn=2,
+        )
+    )
+    assert res4.interpreted_goal == "C - 포인터 실습"
+
+    # 4) Multiline direct input normalizes newlines instead of discarding generated profile
+    class ValidatingGenerator(FakeGoalGenerationClient):
+        async def generate_profile(self, request):
+            draft = await super().generate_profile(request)
+            from src.prompts.goal_prompt import confirmed_user_goal_text
+            from src.models.llm_client import _validate_goal_title
+            title = _validate_goal_title(confirmed_user_goal_text(request))
+            return draft.model_copy(update={"interpreted_goal": title, "profile_source": "EXPANDED"})
+
+    workflow5 = GoalAssistanceWorkflow(
+        Settings(_env_file=None),
+        FakeJevClient([_clear_assessment()]),
+        ValidatingGenerator(),
+    )
+    res5 = await workflow5.run(GoalClarifyRequest(requestId="newline-norm", goalText="React hooks\n실습", conversationTurn=0))
+    assert res5.interpreted_goal == "React hooks 실습"

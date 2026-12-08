@@ -230,3 +230,15 @@ async def test_english_invalid_goal_guidance_is_localized():
         None, {"request": request_for("not a learning goal")}
     )
     assert result["response"].invalid_reason == "Please revise this so it describes a learning goal."
+
+
+def test_question_text_allows_ordinary_sql_select_from_and_rejects_choice_lists():
+    from src.models.llm_client import _validate_question_text
+
+    _validate_question_text("What data do you want to select from the table?")
+    for bad in (
+        "Which option do you want to select from the list?",
+        "Choose from the following options to focus on.",
+    ):
+        with pytest.raises(ValueError):
+            _validate_question_text(bad)

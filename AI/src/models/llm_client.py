@@ -82,7 +82,8 @@ _FORBIDDEN_CHOICE_REF = re.compile(
     r"(?:다음\s*중|아래\s*중|아래에서|아래\s*보기|선택지|보기\s*중|골라\s*주세요)"
 )
 _ENGLISH_CHOICE_REF = re.compile(
-    r"\b(?:which of the following|(?:choose|select|pick) from|"
+    r"\b(?:which of the following|"
+    r"(?:choose|select|pick) from (?:the )?(?:following|options|choices|list|below|above)|"
     r"(?:options|choices) (?:below|above)|the following (?:options|choices))\b",
     re.IGNORECASE,
 )
