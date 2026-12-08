@@ -1,3 +1,8 @@
+## 2026-12-08 목표 보조 Desktop 전달 사항 (#547, `AI/` 외 경로)
+
+- **Desktop `문장 수정` 후 질문 횟수 미초기화 (`apps/desktop/features/goal/GoalSetting.tsx` 84~87줄)**: `resetClarification()`이 `clarificationSessionId`와 `answers`만 비우고 `asked`를 `0`으로 초기화하지 않아, 질문 화면에서 `문장 수정`으로 돌아가 새 문장을 입력해도 이전 `asked`가 유지되어 2회 미만 질문에서 조기 `"질문을 모두 썼어요"` 분기로 빠질 수 있다. Desktop 담당자가 `resetClarification()` 내 `setAsked(0)` 추가 여부를 확인한다.
+- **Desktop·Backend 목표 40자 제한과 영어 목표 UX (`apps/desktop/features/goal/GoalSetting.tsx` 338줄, `server/.../GoalService.java` 403~406줄)**: 입력창·DB는 `2~40자`로 제한되어 있으며 영어 문장도 40자 이내 입력은 정상 통과한다. 40자를 넘는 긴 영어 문장 허용이 필요하면 Product/Backend/Desktop 합의 후 길이를 상향한다.
+
 ## 2026-12-08 `e5-base` `combined_v10` EC2 배포 및 실측 후속 (#548)
 
 - 본 브랜치(`chore/548-ai-e5-base-v10-classifier`)가 `dev`에 병합되면 `deploy_ec2.sh`가 `setup_encoder`로 `intfloat/multilingual-e5-base`(약 1.11 GB)를 설치하고 `focuson-ai`를 재시작한다. 배포 전후 EC2 루트 디스크 여유 공간(8 GB 환경)과 `/health`, `ai.call.ok`의 `modelVersion: e5-base-activity-41571` 응답 및 CPU `stage1Ms` 지연을 확인한다.

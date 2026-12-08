@@ -1,5 +1,13 @@
 # AI 결정 기록
 
+## 2026-12-08 JEV 검증 통과 목표 원문 보존·프로필 실패 내성 및 영어/혼합 목표 지원 (#547, `fix/547-ai-jev-verified-goal`)
+
+- **직접·수정·선택 목표의 JEV `CLEAR` 원문 고정 (`goal_prompt.py`, `llm_client.py`, `goal_assistance.py`)**: 1차 JEV 판단(`CLEAR`) 또는 추천 후보 선택(`selectedGoalText`)으로 확정된 목표는 추가 Q&A 답변 합성(`clarificationAnswers` 존재 + `selectedGoalText=None`)이 아닌 한 `interpretedGoal`과 `goalProfileDraft.interpretedGoal`을 사용자 입력 원문 `(selectedGoalText or originalText).strip()` 그대로 고정한다. 기존에는 Claude가 `CLEAR` 문장을 임의로 다시 쓰거나 40자를 넘겨 Desktop·Backend의 40자·일치 검증과 충돌해 `MANUAL_CONFIRMED`로 빠지는 문제가 있었다.
+- **JEV `CLEAR` 이후 Claude 프로필 생성 실패 시 결정적 Fallback (`goal_assistance._fallback_profile`)**: 이미 JEV에서 `CLEAR`가 확정된 상태에서 `ClaudeGoalGenerationClient.generate_profile()`이 `ModelUnavailableError`·`ModelConfigurationError`·`InvalidModelResponseError`·`ValidationError`로 실패하더라도 `/internal/v1/goals/clarify`가 HTTP 502/503을 내지 않고, 확정 목표 문장 기반의 최소 `GoalProfileDraft`(`mainTopic=확정 문장`, `purpose=OTHER`, `coreTopics=[확정 문장]`, `profileSource=DIRECT_INPUT`)로 `CLEAR` 응답을 보장한다.
+- **한·영 혼합 목표 언어 판정 보완 (`goal_prompt.goal_language`, PR #527 통합)**: 문장 끝 문자가 아닌 활성 목표 내 **한글 포함 여부**로 언어를 판별해 `"스프링 시큐리티 JWT"`, `"리액트 useEffect"`, `"자료구조 B-Tree"`처럼 영문 기술명으로 끝나는 한국어 목표가 `English`로 오분류되지 않게 했다. 한국어 프로필의 `mainTopic`·`coreTopics`·`supportingTopics`에는 1~4단어 ASCII 기술 명칭을 허용하고 긴 설명 문장은 한국어를 유지하도록 검증한다.
+- **JEV `has_unclear_term` 일반 영단어 기준 보강 (`goal_assessment_contract.py`)**: `math`, `code`, `tree`, `heap`, `sort`, `graph`, `study` 등 일반 2~4자 영어 단어가 미인식 약어(`ds`, `dp`, `fe`)로 오분류되지 않도록 `false` 기준에 일반 영단어를 명시했다.
+- **JEV `CLEAR` 서열 신뢰도 경계 보정 (`config.py`, `goal_analyzer.py`)**: 30건 Live JEV 검증에서 `#9 PostgreSQL B-Tree 인덱스 실행계획 실습`이 `usable=0.96`, `specificity_level=2.43(>=2.00)`인데도 2점·3점 확률 분산으로 단일 구간 `specificity_confidence=0.44`가 나와 `0.45` 기준에서 `NEEDS_QUESTION`으로 강등되는 현상을 확인했다. `is_usable_goal >= 0.85` 및 `specificity_level >= 2.00`을 만족하는 명확한 목표에만 `clear_ordinal_confidence_min=0.40`을 적용하고, 그 외(모호하거나 사용성 낮은 목표)에는 `0.45`를 유지한다.
+
 ## 2026-12-01 학습 정리 2,400자 초과 안전 선별 및 목표 보조 FastAPI 즉시 Fallback
 
 - **학습 정리 입력 2,400자 안전 선별 (`_fit_evidence_to_budget`)**: Backend 현재 운영 입력(`concept` 40자 이하 × 최대 20건, `observation` 없음)은 2,400자 미만이지만, API 스키마상 허용되는 긴 `concept`(최대 120자) 또는 `observation`(최대 120자 × 14건 이상) 입력에서 422 `INVALID_INPUT` 영구 실패가 발생하는 불일치를 해소했다. 중복·민감정보 필터링 후 순서대로 2,400자 이하를 만족하는 최대 접두 근거 집합을 선별하며, 선별 결과가 2건 미만인 극단 입력에서만 `INVALID_INPUT`을 반환한다.
