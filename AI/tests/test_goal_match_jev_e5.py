@@ -123,6 +123,27 @@ def test_decide_goal_match_veto_blocks_high_e5_domain_false_positive():
     assert (goal_id, status) == (None, "FAR")
 
 
+@pytest.mark.parametrize("study_material,expected", [
+    (0.04, "NOT_ENOUGH"),  # #558: game guide passed Stage 1 as STUDY; JEV says it is not study material
+    (0.49, "NOT_ENOUGH"),
+    (0.50, "FAR"),
+    (0.99, "FAR"),         # real different-subject study keeps GOAL_ADD_PROMPT (DR-030)
+    (float("nan"), "FAR"),  # a missing answer keeps the previous behaviour
+])
+def test_far_requires_jev_study_material(study_material, expected):
+    goals = [_goal("g1", "PostgreSQL B-Tree 인덱스 실행계획 실습")]
+    jev_result = JevGoalMatchResult(goal_scores={"g1": 0.01}, different_study_topic=0.90, study_material=study_material)
+    goal_id, status = decide_goal_match(
+        {"g1": 0.77},
+        jev_result,
+        goals,
+        metadata_only=False,
+        extraction_status=ExtractionStatus.SUCCESS,
+        is_study=True,
+    )
+    assert (goal_id, status) == (None, expected)
+
+
 def test_decide_goal_match_weighted_sum_selects_best_goal():
     goals = [_goal("g1", "JWT 인증 구현"), _goal("g2", "OAuth2 토큰 갱신")]
     e5_scores = {"g1": 0.85, "g2": 0.86}

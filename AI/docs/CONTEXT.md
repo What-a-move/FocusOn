@@ -1,5 +1,12 @@
 # AI 작업 컨텍스트
 
+## 2026-12-08 다른 공부(FAR) 학습자료 확신도 가드 및 CPU 동시요청 마감순 락 (#558)
+
+- **FAR 누수 차단 (`AI/src/models/screen_activity/goal_match.py`)**: `MatchConfig.far_study_material_min = 0.50`을 추가했다. JEV가 다른 주제(`different_study_topic >= 0.65`)라고 답해도 학습자료 확신도(`study_material`)가 0.50 미만이면 FAR로 보지 않는다. 그 경우 기존 `not_study_max = 0.20` 규칙에 따라 `UNRELATED` 또는 `UNCERTAIN`이 된다. JEV 응답 누락(NaN)은 기존 동작을 유지한다. 본문 재분류(`_needs_body_study_check`)도 같은 조건일 때만 실행한다.
+- **마감순 락 (`AI/src/models/screen_activity/deadline_lock.py`, `main.py`, `routes.py`)**: 앱 E5 락을 `asyncio.Lock`에서 `DeadlineLock`으로 바꿨다. `run_analysis_async`가 요청 마감(`monotonic() + 4.2초`)을 `REQUEST_DEADLINE`에 등록하고, 락은 대기 요청 중 마감이 빠른 요청부터 넘겨준다. 모델 계산량과 판정 결과는 그대로다.
+- **실측 (`combined_v12`)**: 실제 TypeSafe JEV 238회 기준 딴짓 누수(`Subnautica 2 guides`, study_material 0.04)가 `RELATED/FAR → UNRELATED`로 바뀌었다. 진짜 다른 과목 공부 80건의 FAR 유지는 78/80 그대로, 저장소 픽스처 20/20 유지. CPU 2스레드·가짜 JEV 250ms burst 3회 반복에서 동시 10건 성공 평균 7.0 → 8.0건(p50 4.0 → 2.6초), 동시 20건 2.7 → 8.7건.
+- 함께 측정한 OFF_TASK 전용 문턱(0.70~0.90)·온도 보정, 매칭 문턱(0.72 → 0.70/0.68) 하향은 개선이 없어 적용하지 않았다(상세: [DECISION_RECORD.md](DECISION_RECORD.md) 결정 SA-004).
+
 ## 2026-12-08 화면 활동 분류기 `e5-base` `combined_v12`(실데이터 79.0%·실제 데스크톱 336건·39,019건) 적용 (#556)
 
 - **실데이터 79% 전환 및 실제 macOS 데스크톱 OCR·`APP_META` 확충 (`AI/src/models/screen_activity/model/`, `routes.py`)**: 기존 `combined_v10`(41,571건, 실데이터 50.7%, `e5-base-activity-41571`)을 **`combined_v12`(39,019건, 실데이터 30,812건 78.97% / 합성 8,207건 21.03%, `e5-base-activity-39019`, head `b370a345`)** 로 업그레이드했다(미병합 `combined_v11` #552/PR #554 대체).

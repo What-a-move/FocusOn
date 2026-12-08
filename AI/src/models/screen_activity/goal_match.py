@@ -147,6 +147,10 @@ class MatchConfig:
     e5_min_floor: float = 0.65
     combined_match_floor: float = 0.72
     jev_far_min: float = 0.65
+    # #558: FAR (study of a different subject) also needs JEV to call the screen study material.
+    # A game guide that Stage 1 passed as STUDY scored 0.04 and leaked as RELATED/FAR; real
+    # different-subject study scored 0.9+. A missing answer (NaN) keeps the previous behaviour.
+    far_study_material_min: float = 0.50
     rival_margin: float = RIVAL_MARGIN
     # #497: JEV "is study material" at or below this, with no goal above the veto, is the
     # evidence that a screen is unrelated to the goal. Real entertainment pages scored
@@ -156,6 +160,12 @@ class MatchConfig:
 
 
 DEFAULT_MATCH_CONFIG = MatchConfig()
+
+
+def _far_study_material_ok(jev_result: JevGoalMatchResult, config: MatchConfig) -> bool:
+    """False only when JEV answered that the screen is not study material enough for FAR."""
+    study = jev_result.study_material
+    return not math.isfinite(study) or study >= config.far_study_material_min
 
 
 def goal_terms(goal) -> tuple[str, ...]:
@@ -483,6 +493,7 @@ def _needs_body_study_check(
         or extraction_status is not ExtractionStatus.SUCCESS
         or not math.isfinite(jev_result.different_study_topic)
         or jev_result.different_study_topic < config.jev_far_min
+        or not _far_study_material_ok(jev_result, config)
     ):
         return False
     max_jev = 0.0
@@ -538,6 +549,7 @@ def decide_goal_match(
         and is_study
         and math.isfinite(jev_result.different_study_topic)
         and jev_result.different_study_topic >= config.jev_far_min
+        and _far_study_material_ok(jev_result, config)
         and max_jev < config.jev_match_min
     ):
         return None, "FAR"

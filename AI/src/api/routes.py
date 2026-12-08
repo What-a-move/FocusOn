@@ -27,6 +27,7 @@ from ..preprocessing.adapter import observation_is_current
 from ..preprocessing.models import ContentSource, ExtractionStatus
 from ..preprocessing.validator import contains_sensitive_data
 from ..models.screen_activity.beta_decision import beta_decision
+from ..models.screen_activity.deadline_lock import REQUEST_DEADLINE
 from ..models.screen_activity.goal_match import (
     GoalMatchOutcome,
     MIN_STAGE_BUDGET_SECONDS,
@@ -240,6 +241,8 @@ async def run_analysis_async(
     budget = DEFAULT_ANALYSIS_TOTAL_BUDGET_SECONDS if budget_seconds is None else max(0.0, budget_seconds)
     started = perf_counter()
     deadline = monotonic() + budget
+    # DeadlineLock serves E5 waiters by this deadline so in-flight requests finish first (#558).
+    deadline_token = REQUEST_DEADLINE.set(deadline)
     stage1_ms = 0.0
     stage2_ms = 0.0
     timed_out = False
@@ -370,6 +373,7 @@ async def run_analysis_async(
         )
     else:
         log_event(logger, "ai.call.ok", **final_fields)
+    REQUEST_DEADLINE.reset(deadline_token)
     return response
 
 

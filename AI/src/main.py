@@ -1,5 +1,4 @@
 """Run from the repository root: python3 -m uvicorn AI.src.main:app --http h11."""
-from asyncio import Lock
 from contextlib import asynccontextmanager
 import os
 from pathlib import Path
@@ -19,6 +18,7 @@ from src.api.goal_routes import router as goal_router
 from src.api.schemas import ErrorResponse
 from src.utils.logger import configure_logging, log_event
 from .models.screen_activity.activity import ActivityClassifier
+from .models.screen_activity.deadline_lock import DeadlineLock
 from .models.screen_activity.jev_goal_matcher import TypeSafeJevGoalMatcher
 
 logger = logging.getLogger(__name__)
@@ -74,7 +74,7 @@ def create_app(
         if not 32 <= len(key.encode()) <= 1024 or key.strip() != key:
             raise RuntimeError("FOCUSON_AI_API_KEY_REQUIRED_MIN_32_BYTES")
         application.state.backend_api_key = key
-        application.state.activity_lock = Lock()
+        application.state.activity_lock = DeadlineLock()
         application.state.commit_sha = _resolve_commit_sha()
         if analysis_total_budget_seconds is not None:
             application.state.analysis_total_budget_seconds = analysis_total_budget_seconds
