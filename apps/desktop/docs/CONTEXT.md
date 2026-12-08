@@ -2,6 +2,8 @@
 
 - 2026-12-08 [#555](https://github.com/What-a-move/FocusOn/issues/555): 학습 노트 상세에 ‘다음에 할 일’을 표시하고 근거 부족 제목을 수정했다. 목표 입력을 바꿀 때 확인 질문 횟수와 소진 상태를 초기화한다(결정 050). [결과](features/team-feedback-notes-goal-REPORT.md)
 
+- 2026-12-07 확정 시안을 반영했다(#531): 설정 카드 레이아웃·포키 제거·빨간 저장 실패 토스트, 메신저 안내 두 줄(설정·온보딩 공용 `MessengerEffect`), 기록 달력 팝업. 동작·API는 그대로다. [결과](features/design-comp-apply-REPORT.md)
+
 - 2026-12-07 집중 화면과 그 안의 창에 D안을 적용했다(#542). 상태·전환 규칙은 그대로다. [결과](features/session-screen-d-REPORT.md)
 
 - 집중 중 끝내기 실패 안내(제목·타이머 아래 문구)와 카메라 멈춤 `설정에서 확인`을 넣었다(#535). [결과](features/session-end-camera-REPORT.md)
@@ -13,6 +15,8 @@
 - 2026-12-07 [#537](https://github.com/What-a-move/FocusOn/issues/537) 집중 리포트·회고 D안 작업에서 집중 직후의 리포트는 사이드바 없이, 홈·기록·노트 진입은 기록 사이드바와 함께 표시한다. [결과](features/report-layout-d-REPORT.md)
 
 - 2026-12-07 [#538](https://github.com/What-a-move/FocusOn/issues/538) 학습 노트 목록·상세와 패턴에 D안을 적용했다. 패턴은 7개 시간대와 첫 이탈 표본으로 그리며 화면에서 미리 알림을 저장할 수 있다. [결과](features/notes-pattern-d-REPORT.md)
+
+- 2026-12-05: 집중 시작·연장 최대값을 12시간(720분)으로 늘렸다. 서버의 12시간 지원은 #528에서 반영했다(결정 049).
 
 - 2026-12-05 배포용 전환: 소프트웨이브 시연 기능(시연 시작·시연 코드·Chrome 자동 연결·10초 포키·⌘⇧D)을 지웠다(결정 046).
 

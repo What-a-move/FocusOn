@@ -851,6 +851,14 @@ Notion에 조회 응답 필드와 목표 도달 전이 방법이 없어 앱 재�
 - 고르기와 집중 준비 사이의 `공부로 볼 범위` 단계를 없앤다. D안의 흐름은 고르기 → 집중 준비 두 단계다.
 - 범위는 집중 준비의 `이번에 할 일` 항목을 눌러 창에서 보고 고친다. 저장 API는 그대로다.
 
+## 결정 049 - 집중 시간 최대값을 12시간으로 늘린다
+
+- 2026-12-05. 소프트웨이브 피드백("5시간보다 더 길게")을 반영해 집중 시작·연장 최대값을 300분 → 720분(12시간)으로 늘린다. 결정 008·결정 021의 5~300분 기준을 대체한다.
+- 무제한은 앱을 켜 둔 채 잊으면 기록이 망가져서 두지 않는다.
+- 서버 `SessionService.MAX_DURATION_MS`·`SessionCommandService.MAX_EXTENSION_MS`는 #528에서 `43_200_000`으로 변경됐다.
+- 남은 시간이 10시간 이상이면 D안 링 너비와 창 높이에 맞춰 시계 글자 크기를 줄인다.
+- 영향받는 파일: `electron/shared/session-contract.cts`, `shared/api/session-api.ts`, `features/session/SessionSetup.tsx`, `features/session/FocusSession.tsx`, `features/session/focus-session.css`, `tests/electron/session-service.test.cjs`
+
 ## 결정 050 - 학습 노트 상세에 다음에 할 일을 표시한다
 
 - 상태: 확정 (2026-12-08, [#555](https://github.com/What-a-move/FocusOn/issues/555))

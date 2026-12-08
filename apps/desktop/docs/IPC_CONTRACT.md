@@ -195,7 +195,7 @@ type AuthSessionChangedPayload = AuthSessionSnapshot
 | Channel | 입력 | 성공 data | Backend |
 | --- | --- | --- | --- |
 | `session:focus-settings:get` | `void` | `{ interventionLevel, notificationChannels, cameraAnalysisEnabled, breakSuggestionEnabled }` (2026-10-27 휴식 제안 추가, 4개 모두 필수) | `GET /api/v1/users/me/focus-settings` |
-| `session:start` | `{ goalId 또는 goalIds(1~3), goalText(화면 표시용, 서버로 안 보냄), targetDurationMs(5~300분, 분 단위), timeZone(IANA), sessionOptions: { interventionLevel, notificationChannels(1개 이상·중복 없음), cameraAnalysisEnabled }, idempotencyKey(UUID v4) }` | `{ sessionId, status, version, targetDurationMs, accumulatedActiveMs, startedAt, interventionPolicyVersion, goals?, goalVersion? }` | `POST /api/v1/sessions` |
+| `session:start` | `{ goalId 또는 goalIds(1~3), goalText(화면 표시용, 서버로 안 보냄), targetDurationMs(5~720분, 분 단위), timeZone(IANA), sessionOptions: { interventionLevel, notificationChannels(1개 이상·중복 없음), cameraAnalysisEnabled }, idempotencyKey(UUID v4) }` | `{ sessionId, status, version, targetDurationMs, accumulatedActiveMs, startedAt, interventionPolicyVersion, goals?, goalVersion? }` | `POST /api/v1/sessions` |
 
 - Main은 `Authorization`(Bearer Access Token, 모든 인증 요청 공통)·`Idempotency-Key`·`X-Device-Id` 헤더를 붙이고, `startReadiness: { screenAnalysisReady }`는 Main이 macOS 권한을 직접 확인해 넣는다(Renderer 입력 아님). POST라 자동 재전송하지 않는다. Renderer는 같은 선택으로 다시 누르면 같은 키를 보낸다.
 - `session:start`는 알림 확인 기록이 없으면 서버에 요청하지 않고 `LOCAL_NOTIFICATION_NOT_CONFIRMED`를 돌려준다(결정 022).
@@ -210,7 +210,7 @@ type AuthSessionChangedPayload = AuthSessionSnapshot
 | `session:addGoal` | `{ sessionId, goalId, goalVersion }` | `SessionSnapshot` | `POST /api/v1/sessions/{id}/goals` |
 | `session:pause` | `void` | `SessionSnapshot` | `POST /sessions/{id}/pause` `{ pauseReason: USER, accumulatedActiveMs }` |
 | `session:resume` | `void` | `SessionSnapshot` | `POST /sessions/{id}/resume` `{ readiness: { screenAnalysisReady } }` |
-| `session:extend` | `{ minutes: 5~300 }` | `SessionSnapshot` | `POST /sessions/{id}/extend` `{ additionalDurationMs }` |
+| `session:extend` | `{ minutes: 5~720 }` | `SessionSnapshot` | `POST /sessions/{id}/extend` `{ additionalDurationMs }` |
 | `session:end` | `void` | `SessionSnapshot` | `POST /sessions/{id}/end` |
 | `session:changed` (Event) | — | `SessionSnapshot \| null` | — |
 

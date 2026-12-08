@@ -188,7 +188,7 @@ export function SessionSetup() {
           <div className="dur">
             <div className="readout" aria-live="polite">
               <strong className="num">{validMinutes ? formatMinutes(minutes) : '—'}</strong>
-              {validMinutes ? end && <span className="num">{end}까지</span> : <span className="err" id="custom-hint">{MIN_MINUTES}~{MAX_MINUTES}분 사이로 입력해 주세요</span>}
+              {validMinutes ? end && <span className="num">{end}까지</span> : <span className="err" id="custom-hint">5~720분(12시간) 사이로 입력해 주세요</span>}
             </div>
             <div className="dur-ctl">
               <div className="pills" onKeyDown={(event) => moveSegment(event, DURATIONS.map(({ key }) => key), duration as typeof DURATIONS[number]['key'], chooseDuration)}>
