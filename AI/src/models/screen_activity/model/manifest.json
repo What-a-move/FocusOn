@@ -1,24 +1,27 @@
 {
   "baseEncoder": "intfloat/multilingual-e5-base",
-  "rows": 41571,
+  "rows": 38171,
   "labels": {
-    "STUDY": 23871,
-    "OFF_TASK": 10391,
-    "UNCERTAIN": 7309
+    "STUDY": 21820,
+    "OFF_TASK": 11425,
+    "UNCERTAIN": 4926
   },
-  "realRows": 21082,
-  "realRatio": 0.5071,
+  "realRows": 30537,
+  "synRows": 7634,
+  "realRatio": 0.8,
   "realMacosDesktopTrainRows": 61,
-  "maxSampleWeight": 3.443,
-  "training": "combined_v10: fixes v7/v8/v9 compound defects via (1) VS Code removal with per-(contentSource,label) mass alignment and zero HTML-simulated desktop rows, (2) 100% preservation of V7 synthetic UNCERTAIN TAB_META converter/timer rows alongside 3-label balanced Real Wikipedia captures (FocusOn_real_wiki_v1), (3) strictly disjoint real macOS Desktop App OCR captures (FocusOn_real_macos_desktop_train_v1, 1.5% equalized 3-label desktop share, max 5-gram Jaccard 0.313 vs 124-item eval set), and (4) LogisticRegression(C=20.0)",
-  "headSHA256": "f4ec423c9e9e719e2674f207f84ed7093f1b5fb4969dda8ab2685eb2de640960",
+  "realV11ReinforceRows": 258,
+  "maxSampleWeight": 3.818,
+  "realWeightShare": 0.6557,
+  "training": "combined_v11: 80.0% real (30,537) / 20.0% synthetic (7,634) screen-activity dataset combining all cleaned real browser/wiki/YouTube/tab/algo/macOS desktop OCR pools, leakage-filtered real tool/home/search captures (cap 160 YT study searches), and 258 newly captured disjoint STUDY+UNCERTAIN real pages (FocusOn_real_v11_reinforce, zero #secondary YouTube sidebar leakage), with 20% synthetic budget allocated to non-VS-Code DESKTOP_APP_OCR (5,800), APP_META (592), and protected SNS/tool/timer anchors; LogisticRegression(C=20.0, alpha_desk=0.018)",
+  "headSHA256": "119aa0267b415805bf88d4abe88a9766e7c79b3e33f536f968e34c6cbca2da7c",
   "encoderSHA256": "a18a44fad1d0b46ded15928144138cff1135d5cc8233bdd90be5f18822de09a7",
   "usesGoal": false,
   "marginPp": 1.0,
   "recipe": {
     "optimizer": "LogisticRegression",
     "C": 20.0,
-    "classWeight": "v5_cell_mass_preserved_plus_equalized_real_desktop_0.015",
+    "classWeight": "v5_cell_mass_preserved_plus_equalized_real_desktop_0.018",
     "maxIter": 500,
     "featureScales": [
       1.0,
@@ -32,7 +35,7 @@
     ],
     "maxTokens": 192,
     "nIter": [
-      120
+      147
     ]
   }
 }

@@ -1,3 +1,8 @@
+## 2026-12-08 `e5-base` `combined_v11` EC2 배포 및 후속 개선 (#552)
+
+- 본 브랜치(`chore/552-ai-e5-base-v11-classifier`)가 `dev`에 병합되면 `deploy_ec2.sh`가 `focuson-ai`를 재시작한다. 배포 전후 EC2 루트 디스크 여유 공간(`intfloat/multilingual-e5-base` 약 1.11 GB), `/health`, `ai.call.ok`의 `modelVersion: e5-base-activity-38171` 응답 및 CPU `stage1Ms` 지연을 확인한다.
+- 후속 정확도 보강: Chrome Extension 본문 추출기(`inspect-page.ts`)의 위키 언어 목록·사이드바·상단 메뉴 노이즈 정리(Extension 담당) 및 `프론트·백엔드 246` `STUDY` 탭 재현율(`85.8%`)·범위 밖 교과 오알림 추적.
+
 ## 2026-12-08 `e5-base` `combined_v10` EC2 배포 및 실측 후속 (#548)
 
 - 본 브랜치(`chore/548-ai-e5-base-v10-classifier`)가 `dev`에 병합되면 `deploy_ec2.sh`가 `setup_encoder`로 `intfloat/multilingual-e5-base`(약 1.11 GB)를 설치하고 `focuson-ai`를 재시작한다. 배포 전후 EC2 루트 디스크 여유 공간(8 GB 환경)과 `/health`, `ai.call.ok`의 `modelVersion: e5-base-activity-41571` 응답 및 CPU `stage1Ms` 지연을 확인한다.

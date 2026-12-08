@@ -1474,3 +1474,29 @@ OCR 전달은 개인정보 검사를 통과한 `text`와 `ocr` 메타데이터�
 - `AI/src/api/routes.py`
 - `AI/tests/{test_fastapi_analysis.py,test_screen_activity_model.py}`
 - `AI/README.md`, `AI/docs/{CONTEXT.md,NEXT_TASK.md,DECISION_RECORD.md,api_spec.md}`
+
+## 결정 SA-003 - 화면 활동 분류기 `combined_v11`(실데이터 80%·38,171건) 업그레이드 (#552)
+
+- 결정일: 2026-12-08
+- 담당 영역: AI
+- 상태: 확정 (`chore/552-ai-e5-base-v11-classifier`)
+- 관련 Issue: [#552](https://github.com/What-a-move/FocusOn/issues/552)
+
+### 결정 내용
+
+1. 동일한 고정 `intfloat/multilingual-e5-base` 인코더(`d128750597153bb5987e10b1c3493a34e5a4502a`) 위에서 선형 분류 헤드를 `combined_v10`(41,571건, 실데이터 50.7%, head `f4ec423c`)에서 **`combined_v11`(38,171건, 실데이터 30,537건 80.0% / 합성 7,634건 20.0%, head `119aa026`, `MODEL_VERSION = "e5-base-activity-38171"`)**으로 업그레이드한다.
+2. 유튜브 시청 페이지 실데이터는 Extension `inspectPage`와 동일하게 오른쪽 추천 알고리즘(`#secondary`)·댓글을 제외한 추출 형식만 사용하고, 기존 미사용 정제 실데이터와 평가셋 분리 신규 수집 `STUDY`·`UNCERTAIN` 실데이터 258건을 통합해 실데이터 비중을 80.0%로 맞췄다.
+3. 20% 합성 예산(7,634건)은 실데이터가 부족한 비-VS Code `DESKTOP_APP_OCR`(5,800건)·`APP_META`(592건)과 실데이터 수집이 어려운 SNS/채팅·도구/타이머 보류 앵커에 배분하고 `LogisticRegression(C=20.0, alpha_desk=0.018)`로 학습했다(`maxSampleWeight=3.818`, `nIter=147`).
+
+### 결정 이유
+
+- `combined_v10`은 `STUDY`/`OFF_TASK` 탐지율은 높았으나 거의 모든 평가셋에서 `UNCERTAIN`(보류) 재현율이 `51.6~67.4%`로 낮았고, 범위 밖 교과(161건)가 `70.8%`에 머물렀다.
+- `combined_v11`은 90% 표본 5-시드 쌍 비교에서 `343 전체`(`72.30 → 75.04%`), `AI 410`(`84.05 → 87.71%`), `AI 신규 169`(`84.62 → 88.64%`), `프론트·백엔드 246`(`80.00 → 85.77%`), `유튜브 49`(`95.51 → 99.59%`), `범위 밖 교과 161`(`66.34 → 75.78%`), `실제 맥 데스크톱 OCR 124`(`89.84 → 90.16%`)가 일관되게 상승했고, `브라우저 A` 공부→딴짓 오알림이 `14.2 → 7.8건`으로 감소하면서 `344` 공부→딴짓 `0.0건`을 유지했다.
+- 100% 전체 학습 13개 평가셋 평균도 `86.67% → 88.55%`(+1.88%p, 실제 맥 데스크톱 `91.9%`, 유튜브 `100.0%`, 딴짓 67 `97.0%`)로 상승했다.
+
+### 영향 범위
+
+- `AI/src/models/screen_activity/model/{activity-head.pt,manifest.json}`
+- `AI/src/api/routes.py`
+- `AI/tests/{test_fastapi_analysis.py,test_screen_activity_model.py}`
+- `AI/README.md`, `AI/docs/{CONTEXT.md,NEXT_TASK.md,DECISION_RECORD.md,api_spec.md}`
