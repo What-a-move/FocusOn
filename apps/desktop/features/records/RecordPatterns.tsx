@@ -139,17 +139,20 @@ function FirstOffTask({ data, saving, saveFailed, onReminder }: {
 }) {
   const { firstOffTaskMs, firstOffTaskMedianMs: median, previousFirstOffTaskMedianMs: previous, reminder } = data
   const difference = median === null || previous === null ? null : minutes(median) - minutes(previous)
-  const counts = new Map<number, number>()
-  for (const sample of firstOffTaskMs) {
-    if (sample === null) continue
-    const minute = minutes(sample)
-    counts.set(minute, (counts.get(minute) ?? 0) + 1)
+  let bins = data.firstOffTaskHistogram
+  if (!bins) {
+    const counts = new Map<number, number>()
+    for (const sample of firstOffTaskMs) {
+      if (sample === null) continue
+      const minute = minutes(sample)
+      counts.set(minute, (counts.get(minute) ?? 0) + 1)
+    }
+    bins = Array.from(counts, ([minute, count]) => ({ minute, count })).sort((a, b) => a.minute - b.minute)
   }
   const alertMinute = reminder?.enabled && reminder.nextAtActiveMs !== null ? minutes(reminder.nextAtActiveMs) : null
-  const end = Math.max(40, Math.ceil(Math.max(alertMinute ?? 0, ...counts.keys()) / 20) * 20)
-  const peak = Math.max(1, ...counts.values())
-  const bins = [...counts].sort(([a], [b]) => a - b)
-  const chartLabel = `첫 이탈 시점. ${bins.map(([minute, count]) => `${minute}분째 ${count}번`).join(', ')}`
+  const end = Math.max(40, Math.ceil(Math.max(alertMinute ?? 0, bins.at(-1)?.minute ?? 0) / 20) * 20)
+  const peak = bins.reduce((max, { count }) => Math.max(max, count), 1)
+  const chartLabel = `첫 이탈 시점. ${bins.map(({ minute, count }) => `${minute}분째 ${count}번`).join(', ')}`
 
   return <section className="fo-pattern-card fo-pattern-first" aria-labelledby="pattern-first">
     <div className="fo-pattern-first-top">
@@ -167,7 +170,7 @@ function FirstOffTask({ data, saving, saveFailed, onReminder }: {
     </div>
     {bins.length > 0 && <>
       <div className="fo-pattern-chart" role="img" aria-label={chartLabel}>
-        {bins.map(([minute, count]) => <i key={minute} data-peak={count === peak} title={`${minute}분째 · ${count}번`}
+        {bins.map(({ minute, count }) => <i key={minute} data-peak={count === peak} title={`${minute}분째 · ${count}번`}
           style={{ left: `${minute / end * 100}%`, height: `${count / peak * 100}%`, width: `${Math.min(2, 85 / end)}%` }} />)}
         {alertMinute !== null && <span className="fo-pattern-marker" style={{ left: `${alertMinute / end * 100}%` }} title={`${alertMinute}분째에 포키가 미리 알려줘`} />}
       </div>
