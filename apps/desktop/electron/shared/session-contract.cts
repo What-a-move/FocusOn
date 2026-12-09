@@ -1,5 +1,6 @@
 import type { SessionStatus } from '@focuson/shared-types'
 import type { IpcResult } from './auth-contract.cjs'
+import { MAX_GOAL_LENGTH } from './goal-contract.cjs'
 
 // IPC_CONTRACT.md 세션 Channel. 세션 설정(D09)·집중 화면(D10)이 쓴다.
 export const SESSION_CHANNELS = {
@@ -102,7 +103,7 @@ export function isValidStartInput(value: unknown): value is StartSessionInput {
   if (value.goalIds === undefined ? !isId(value.goalId) : value.goalId !== undefined
     || !Array.isArray(value.goalIds) || value.goalIds.length < 1 || value.goalIds.length > 3
     || ![...value.goalIds].every(isId) || new Set(value.goalIds).size !== value.goalIds.length) return false
-  if (typeof value.goalText !== 'string' || value.goalText.trim().length < 2 || [...value.goalText].length > 40) return false
+  if (typeof value.goalText !== 'string' || value.goalText.trim().length < 2 || [...value.goalText].length > MAX_GOAL_LENGTH) return false
   const ms = value.targetDurationMs
   return typeof ms === 'number' && Number.isInteger(ms) && ms % 60000 === 0 && ms >= MIN_MINUTES * 60000 && ms <= MAX_MINUTES * 60000
     && isValidTimeZone(value.timeZone) && isSessionOptions(value.sessionOptions)

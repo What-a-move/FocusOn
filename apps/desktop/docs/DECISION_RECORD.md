@@ -873,3 +873,11 @@ Notion에 조회 응답 필드와 목표 도달 전이 방법이 없어 앱 재�
 - 철회·해제·삭제는 오류가 아니므로 빨간 버튼 대신 기본 `fo-small-btn`과 `useConfirm()` 확인 모달을 유지한다(결정 031·결정 034). 확인 문구에는 모든 기기 로그아웃·닉네임 해제·학습 기록 24시간 뒤 삭제·동의 이력 3년 보관·같은 Google 계정 재로그인 시 새 계정 시작을 짧고 정확하게 알린다.
 - `auth:account:delete` IPC는 `AuthService.deleteAccount()`에서 토큰 만료 시 1회 refresh 재시도를 거친 뒤, 서버 `204` 확인 시에만 Keychain 정리·`SIGNED_OUT` 전환·`{ deleted: true }`를 반환한다. `AUTH_RELOGIN_REQUIRED` 등은 로컬 세션은 비우되 삭제 성공으로 취급하지 않는다.
 - 영향받는 파일: `electron/shared/auth-contract.cts`, `electron/main/auth-api.cts`, `electron/main/auth-service.cts`, `electron/main/auth-ipc.cts`, `electron/preload/index.cts`, `features/settings/AccountPanels.tsx`, `docs/IPC_CONTRACT.md`, `tests/electron/auth-service.test.cjs`
+
+## 결정 052 - 목표 문구 최대 길이를 100자로 늘린다
+
+- 상태: 확정 (2026-12-09, [#569](https://github.com/What-a-move/FocusOn/issues/569), 소프트웨이브 영어 목표 피드백)
+- 영어 목표 입력 시 40자 제한으로 문장이 잘리는 문제를 해결하기 위해 목표 문구 최대 길이를 공백 포함 `2~40자`에서 코드 포인트 기준 `2~100자`로 상향한다(BE·AI와 동일 기준).
+- Goal 명확화 `previousAnswers.answer`, 질문 중 `scopeAnswer`, 세션 시작 `StartSessionInput.goalText`, 세션 중 할 일 추가(`AddSessionGoal`)까지 동일 상한 `MAX_GOAL_LENGTH = 100`을 적용한다.
+- 말줄임이 적용되는 홈 대시보드·기록 목록의 목표 문구에도 `title` 툴팁을 보완한다.
+- 영향받는 파일: `electron/shared/goal-contract.cts`, `electron/shared/session-contract.cts`, `shared/api/goal-api.ts`, `features/goal/GoalSetting.tsx`, `features/goal/goal.css`, `features/session/AddSessionGoal.tsx`, `features/dashboard/HomeDashboard.tsx`, `features/records/Records.tsx`, `tests/electron/goal-service.test.cjs`, `tests/electron/session-service.test.cjs`

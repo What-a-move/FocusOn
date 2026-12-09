@@ -212,7 +212,7 @@ function DayRecords({ date, today, report }: { date: string; today: string; repo
           <Link className="fo-entry" href={item.endedAt ? `/session-result/?session=${encodeURIComponent(item.sessionId)}` : '/session/'}
             aria-label={`${item.goal}, ${minutes}분 집중, ${item.endedAt ? '회차 리포트 보기' : '진행 중인 집중 보기'}`}>
             <span className="fo-entry-main">
-              <span className="fo-entry-goal">{item.goal}</span>
+              <span className="fo-entry-goal" title={item.goal}>{item.goal}</span>
               <span className="fo-entry-sub">{item.endedAt ? `~ ${clock.format(new Date(item.endedAt))}` : '진행 중'}</span>
             </span>
             <span className="fo-entry-time">{minutes}분</span>

@@ -58,6 +58,7 @@ export type GoalsApi = {
 }
 
 export const MAX_QUESTIONS = 2
+export const MAX_GOAL_LENGTH = 100
 const DECISIONS: readonly GoalDecision[] = ['CLEAR', 'AMBIGUOUS', 'MULTI_GOAL', 'UNKNOWN_TERM', 'INVALID']
 const CLARITY_TO_DECISION = new Map<string, GoalDecision>([
   ['CLEAR', 'CLEAR'], ['NEEDS_SUGGESTION', 'AMBIGUOUS'], ['NEEDS_QUESTION', 'AMBIGUOUS'],
@@ -75,8 +76,8 @@ const isText = (value: unknown, min: number, max: number): value is string => {
 const isStringList = (value: unknown): value is string[] => Array.isArray(value) && value.every((item) => typeof item === 'string' && item.trim().length > 0)
 const isId = (value: unknown): value is string => typeof value === 'string' && /^[A-Za-z0-9_-]{1,64}$/u.test(value)
 
-/** 목표는 공백을 뺀 2~40자다 (로그인 설계서 6.1). */
-export const isValidGoalText = (value: unknown): value is string => isText(value, 2, 40)
+/** 목표는 공백을 뺀 2~100자다 (로그인 설계서 6.1, 영어 목표 대응 상향). */
+export const isValidGoalText = (value: unknown): value is string => isText(value, 2, MAX_GOAL_LENGTH)
 
 export function isValidClarifyInput(value: unknown): value is ClarifyInput {
   if (!isRecord(value) || !isValidGoalText(value.goalText)) return false
@@ -85,7 +86,7 @@ export function isValidClarifyInput(value: unknown): value is ClarifyInput {
   if (!Number.isInteger(value.conversationTurn) || (value.conversationTurn as number) < 0 || (value.conversationTurn as number) > MAX_QUESTIONS) return false
   if (value.clarificationSessionId !== undefined && !isId(value.clarificationSessionId)) return false
   return Array.isArray(value.previousAnswers) && value.previousAnswers.length <= MAX_QUESTIONS
-    && value.previousAnswers.every((item) => isRecord(item) && Object.keys(item).length === 2 && isText(item.question, 1, 200) && isText(item.answer, 1, 40))
+    && value.previousAnswers.every((item) => isRecord(item) && Object.keys(item).length === 2 && isText(item.question, 1, 200) && isText(item.answer, 1, MAX_GOAL_LENGTH))
 }
 
 function isProfileList(value: unknown): value is string[] {
@@ -128,7 +129,7 @@ export function parseClarifyResult(value: unknown): ClarifyResult | null {
   if (!isStringList(suggestions) || !isStringList(goalCandidates) || !Number.isInteger(conversationTurn)) return null
   // clarificationSessionId는 2026-10-24 확정 필드다(결정 020). 첫 응답 전에는 없으므로 없으면 null로 읽는다.
   if (!(clarificationSessionId === undefined || clarificationSessionId === null || isId(clarificationSessionId))) return null
-  // 화면에 보여 줄 수 있는(2~40자) 선택지만 남긴 뒤 개수를 센다.
+  // 화면에 보여 줄 수 있는(2~100자) 선택지만 남긴 뒤 개수를 센다.
   const choices = suggestions.filter(isValidGoalText).slice(0, 3)
   const candidates = [...new Set(goalCandidates.filter(isValidGoalText).map((goal) => goal.trim()))].slice(0, 3)
   // [주의] 결정에 필요한 값이 없으면 화면에서 할 수 있는 일이 없으므로 계약 위반으로 본다.

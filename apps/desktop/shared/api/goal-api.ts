@@ -4,8 +4,9 @@ import type { ClarifyInput, ClarifyResult, CreateGoalInput, CreatedGoal, GoalPro
 export type ApiError = { code: string; retryable: boolean }
 export type ApiResult<T> = { success: true; data: T } | { success: false; error: ApiError }
 export type { ClarifyResult, CreatedGoal }
-// [주의] Renderer는 electron/shared/*.cts에서 타입만 가져온다. 값은 Next 빌드가 .cjs를 찾지 못한다. Main의 MAX_QUESTIONS와 같은 값이다.
+// [주의] Renderer는 electron/shared/*.cts에서 타입만 가져온다. 값은 Next 빌드가 .cjs를 찾지 못한다. Main의 MAX_QUESTIONS·MAX_GOAL_LENGTH와 같은 값이다.
 export const MAX_QUESTIONS = 2
+export const MAX_GOAL_LENGTH = 100
 
 const UNAVAILABLE = { success: false, error: { code: 'LOCAL_APP_ERROR', retryable: true } } as const
 
