@@ -2,9 +2,9 @@
   "baseEncoder": "intfloat/multilingual-e5-base",
   "rows": 38864,
   "labels": {
-    "STUDY": 21785,
+    "STUDY": 21796,
     "OFF_TASK": 11467,
-    "UNCERTAIN": 5612
+    "UNCERTAIN": 5601
   },
   "realRows": 30657,
   "synRows": 8207,
@@ -14,11 +14,11 @@
   "synDesktopOcrRows": 5785,
   "maxEvalJaccardDesktop": 0.3281,
   "maxSampleWeight": 3.695,
-  "realWeightShare": 0.665,
-  "candidateTag": "v13_TwoBranch_s42_relabel_v2_noaug",
+  "realWeightShare": 0.6649,
+  "candidateTag": "v13_TwoBranch_s42_relabel_v3_noaug",
   "headType": "two_branch_mlp",
   "featureDim": 9530,
-  "headSHA256": "b0a5f04e572fb612972860bd1a1531c7290c004f573fbf24c0f85706f2902b48",
+  "headSHA256": "a4d95ff85982cf082c487c7ad6fe3180b2edbb7c1f7c96e8c64e36e765b588cf",
   "encoderSHA256": "a18a44fad1d0b46ded15928144138cff1135d5cc8233bdd90be5f18822de09a7",
   "usesGoal": false,
   "marginPp": 1.0,
@@ -57,7 +57,7 @@
     "maxTokens": 192,
     "middleWindowMinChars": 1100
   },
-  "trainingData": "FocusOn_relabel_v2 (label-policy-2026-12-08), v12 D8 recipe; real rows whose URL is in phaseA test removed before build (train_eval_overlap.jsonl, 102 rows); no synthetic augmentations",
+  "trainingData": "FocusOn_relabel_v3 (label-policy-2026-12-08), v12 D8 recipe; real rows whose URL is in phaseA test removed before build (train_eval_overlap.jsonl, 102 rows); no synthetic augmentations",
   "labelPolicy": "label-policy-2026-12-08",
   "augmentations": [],
   "stability": {
@@ -71,18 +71,18 @@
       0
     ],
     "aiMeanAcc": [
-      0.8915,
-      0.9082,
-      0.9009,
-      0.91,
-      0.9053
+      0.8938,
+      0.9051,
+      0.9088,
+      0.9058,
+      0.9011
     ],
     "scoped343Acc": [
-      0.7726,
-      0.7784,
-      0.7901,
-      0.7638,
-      0.7726
+      0.7697,
+      0.7813,
+      0.7843,
+      0.7668,
+      0.7784
     ]
   }
 }
