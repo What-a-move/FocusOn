@@ -1,13 +1,13 @@
 {
   "baseEncoder": "intfloat/multilingual-e5-base",
-  "rows": 38865,
+  "rows": 38864,
   "labels": {
     "STUDY": 21785,
     "OFF_TASK": 11467,
-    "UNCERTAIN": 5613
+    "UNCERTAIN": 5612
   },
   "realRows": 30657,
-  "synRows": 8208,
+  "synRows": 8207,
   "realRatio": 0.7888,
   "realMacosDesktopOcrRows": 284,
   "realMacosAppMetaRows": 52,
@@ -15,10 +15,10 @@
   "maxEvalJaccardDesktop": 0.3281,
   "maxSampleWeight": 3.695,
   "realWeightShare": 0.665,
-  "candidateTag": "v13_TwoBranch_s42_relabel_v1_noaug",
+  "candidateTag": "v13_TwoBranch_s42_relabel_v2_noaug",
   "headType": "two_branch_mlp",
   "featureDim": 9530,
-  "headSHA256": "38a52fe58655771e289a395adb80e50bb6a7ab7c72555625da506fcdbce1f312",
+  "headSHA256": "b0a5f04e572fb612972860bd1a1531c7290c004f573fbf24c0f85706f2902b48",
   "encoderSHA256": "a18a44fad1d0b46ded15928144138cff1135d5cc8233bdd90be5f18822de09a7",
   "usesGoal": false,
   "marginPp": 1.0,
@@ -29,7 +29,7 @@
     "eval600_title": 1,
     "eval600_payload": 2,
     "eval600_url": 1,
-    "lorem_latin": 6
+    "lorem_latin": 7
   },
   "recipe": {
     "optimizer": "AdamW",
@@ -57,7 +57,7 @@
     "maxTokens": 192,
     "middleWindowMinChars": 1100
   },
-  "trainingData": "FocusOn_relabel_v1 (label-policy-2026-12-08), v12 D8 recipe; real rows whose URL is in phaseA test removed before build (train_eval_overlap.jsonl, 102 rows); no synthetic augmentations",
+  "trainingData": "FocusOn_relabel_v2 (label-policy-2026-12-08), v12 D8 recipe; real rows whose URL is in phaseA test removed before build (train_eval_overlap.jsonl, 102 rows); no synthetic augmentations",
   "labelPolicy": "label-policy-2026-12-08",
   "augmentations": [],
   "stability": {
@@ -71,18 +71,18 @@
       0
     ],
     "aiMeanAcc": [
-      0.9168,
-      0.9028,
-      0.9041,
-      0.9016,
-      0.8981
+      0.8915,
+      0.9082,
+      0.9009,
+      0.91,
+      0.9053
     ],
     "scoped343Acc": [
-      0.7755,
-      0.7668,
-      0.7609,
+      0.7726,
       0.7784,
-      0.7813
+      0.7901,
+      0.7638,
+      0.7726
     ]
   }
 }
