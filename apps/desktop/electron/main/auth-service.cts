@@ -343,11 +343,36 @@ export class AuthService {
   }
 
   logout(): Promise<IpcResult<{ loggedOut: true }>> {
+    return this.runSessionTermination((generation) => this.terminateSession(
+      generation,
+      (token) => this.api.logout(token),
+      async () => this.completeLogout(generation),
+      async () => this.completeLogout(generation),
+    ))
+  }
+
+  deleteAccount(): Promise<IpcResult<{ deleted: true }>> {
+    return this.runSessionTermination((generation) => this.terminateSession(
+      generation,
+      (token) => this.api.deleteAccount(token),
+      async () => {
+        const cleared = await this.completeLogout(generation)
+        return cleared.success ? { success: true, data: { deleted: true } } : cleared
+      },
+      async (error) => {
+        // 재로그인 오류로 로컬 정리는 하더라도 서버 삭제가 확인되지 않았으므로 실패로 돌려준다.
+        await this.completeLogout(generation)
+        return { success: false, error }
+      },
+    ))
+  }
+
+  private runSessionTermination<T>(run: (generation: number) => Promise<IpcResult<T>>): Promise<IpcResult<T>> {
     const generation = ++this.generation
     // 진행 중 refresh의 저장까지 기다린다. 이전 일반 요청의 재전송은 generation으로 막는다.
     return this.runAuthOperation(async () => {
-      let result: IpcResult<{ loggedOut: true }>
-      try { result = await this.logoutSession(generation) }
+      let result: IpcResult<T>
+      try { result = await run(generation) }
       catch {
         // API 실패는 결과로 돌아오므로 여기 오는 것은 갱신 중 Keychain 읽기 실패다.
         if (this.isCurrent(generation)) {
@@ -356,40 +381,42 @@ export class AuthService {
         }
         result = { success: false, error: KEYCHAIN_UNAVAILABLE }
       }
-      // 서버 장애로 logout이 실패하면 보존한 로그인은 새 요청에 계속 쓸 수 있어야 한다.
+      // 서버 장애로 실패하면 보존한 로그인은 새 요청에 계속 쓸 수 있어야 한다.
       // 이미 시작된 이전 요청은 generation이 달라 재전송되지 않는다.
       if (!result.success && this.isCurrent(generation) && this.accessToken) this.credentialGeneration = generation
       return result
     })
   }
 
-  private async logoutSession(generation: number): Promise<IpcResult<{ loggedOut: true }>> {
+  private async terminateSession<S, T>(
+    generation: number,
+    call: (token: string) => Promise<ApiResult<S>>,
+    onSuccess: () => Promise<IpcResult<T>>,
+    onRelogin: (error: AuthApiError) => Promise<IpcResult<T>>,
+  ): Promise<IpcResult<T>> {
     let token = this.accessToken
-    // logout은 아직 유효한 token으로 먼저 시도해 refresh 장애와 독립적으로 종료한다.
+    // 유효한 token으로 먼저 시도해 refresh 장애와 독립적으로 처리한다.
     if (!token || this.accessTokenExpiresAt <= Date.now()) {
       const refreshed = await this.rotateRefresh(generation, true)
       if (!refreshed.success) {
-        if (isReloginError(refreshed.error.code)) {
-          return this.completeLogout(generation)
-        }
-        return { success: false, error: refreshed.error }
+        return isReloginError(refreshed.error.code) ? onRelogin(refreshed.error) : { success: false, error: refreshed.error }
       }
       token = refreshed.data.accessToken
     }
 
-    let result = await this.api.logout(token)
-    // 전송 중 만료되거나 PC 시계가 느려도 서버의 폐기 완료를 확인한 뒤 로컬 token을 지운다.
+    let result = await call(token)
+    // 전송 중 만료되거나 PC 시계가 느려도 서버 처리 완료를 확인한 뒤 로컬 token을 지운다.
     if (!result.success && result.error.code === ACCESS_TOKEN_EXPIRED) {
       const refreshed = await this.rotateRefresh(generation, true)
       if (!refreshed.success) {
-        return isReloginError(refreshed.error.code)
-          ? this.completeLogout(generation) : { success: false, error: refreshed.error }
+        return isReloginError(refreshed.error.code) ? onRelogin(refreshed.error) : { success: false, error: refreshed.error }
       }
-      result = await this.api.logout(refreshed.data.accessToken)
+      result = await call(refreshed.data.accessToken)
     }
-    // 이미 폐기된 로그인만 로컬 정리를 허용한다. 알 수 없는 401·장애는 성공으로 바꾸지 않는다.
-    if (!result.success && !isReloginError(result.error.code)) return { success: false, error: result.error }
-    return this.completeLogout(generation)
+    if (!result.success) {
+      return isReloginError(result.error.code) ? onRelogin(result.error) : { success: false, error: result.error }
+    }
+    return onSuccess()
   }
 
   /** 서버 폐기 완료 또는 재로그인 필요가 확인된 경우에만 안전한 저장소와 메모리를 정리한다. */

@@ -391,3 +391,84 @@ test('시계가 어긋난 refresh 뒤에도 새 refresh token을 저장하고 �
   assert.equal(ping.success, true)
   assert.equal(refreshCalls, 1)
 })
+
+function accountDeleteFixture({ deleteStatus = 204, deleteCode = 'AUTH_ACCESS_TOKEN_EXPIRED', refreshStatus = 200, failTimes = 0 } = {}) {
+  const calls = []
+  const store = new AuthSessionStore(() => {})
+  const vault = createVault()
+  let deleteCalls = 0
+  const api = new AuthApiClient('http://127.0.0.1:8080', async (url, options) => {
+    const path = new URL(url).pathname
+    calls.push({ method: options.method, path, auth: options.headers.Authorization, deviceId: options.headers['X-Device-Id'] })
+    if (path.endsWith('/exchange')) return new Response(JSON.stringify({ data: { ...tokens, ...identity } }), { status: 201 })
+    if (path.endsWith('/refresh')) {
+      return refreshStatus === 200
+        ? new Response(JSON.stringify({ data: { ...tokens, accessToken: 'rotated-access', refreshToken: 'rotated-refresh' } }), { status: 200 })
+        : new Response(JSON.stringify({ code: 'SERVICE_UNAVAILABLE', retryable: true }), { status: refreshStatus })
+    }
+    if (path === '/api/v1/users/me' && options.method === 'DELETE') {
+      deleteCalls += 1
+      if (deleteCalls <= failTimes) {
+        return new Response(JSON.stringify({ code: deleteCode, retryable: false }), { status: deleteStatus === 204 ? 401 : deleteStatus })
+      }
+      return deleteStatus === 204
+        ? new Response(null, { status: 204 })
+        : new Response(JSON.stringify({ code: deleteCode, retryable: deleteStatus >= 500 }), { status: deleteStatus })
+    }
+    if (path === '/ping') return new Response(JSON.stringify({ data: { ok: true } }), { status: 200 })
+    throw new Error(`unexpected path: ${options.method} ${path}`)
+  })
+  const service = new AuthService(store, api, vault, async () => ({ installationId: 'delete-test', deviceName: 'QA Mac', platform: 'MACOS' }))
+  const login = () => service.handleOAuthOutcome({ type: 'code', data: {
+    authorizationCode: 'code', codeVerifier: 'verifier', state: 'state', redirectUri: 'http://127.0.0.1:49152/',
+  } })
+  return { calls, store, vault, service, login }
+}
+
+test('계정 삭제는 DELETE /api/v1/users/me 204 응답 뒤 Keychain을 비우고 SIGNED_OUT으로 전환한다', async () => {
+  const qa = accountDeleteFixture()
+  await qa.login()
+  const result = await qa.service.deleteAccount()
+  assert.deepEqual(result, { success: true, data: { deleted: true } })
+  assert.deepEqual(qa.calls.slice(1), [
+    { method: 'DELETE', path: '/api/v1/users/me', auth: 'Bearer access-secret', deviceId: undefined },
+  ])
+  assert.equal(qa.vault.peek(), null)
+  assert.equal(qa.store.getSnapshot().status, 'SIGNED_OUT')
+})
+
+test('계정 삭제 중 Access Token 만료 401이면 refresh 후 한 번 다시 보내 완료한다', async () => {
+  const qa = accountDeleteFixture({ failTimes: 1, deleteCode: 'AUTH_ACCESS_TOKEN_EXPIRED' })
+  await qa.login()
+  const result = await qa.service.deleteAccount()
+  assert.deepEqual(result, { success: true, data: { deleted: true } })
+  assert.deepEqual(qa.calls.slice(1), [
+    { method: 'DELETE', path: '/api/v1/users/me', auth: 'Bearer access-secret', deviceId: undefined },
+    { method: 'POST', path: '/api/v1/auth/refresh', auth: undefined, deviceId: undefined },
+    { method: 'DELETE', path: '/api/v1/users/me', auth: 'Bearer rotated-access', deviceId: undefined },
+  ])
+  assert.equal(qa.vault.peek(), null)
+  assert.equal(qa.store.getSnapshot().status, 'SIGNED_OUT')
+})
+
+test('계정 삭제가 서버 장애로 실패하면 Keychain과 로그인 상태를 유지하고 이후 요청도 계속 동작한다', async () => {
+  const qa = accountDeleteFixture({ deleteStatus: 503, deleteCode: 'SERVICE_UNAVAILABLE' })
+  await qa.login()
+  const result = await qa.service.deleteAccount()
+  assert.equal(result.success, false)
+  assert.equal(result.error.code, 'SERVICE_UNAVAILABLE')
+  assert.equal(qa.vault.peek(), tokens.refreshToken)
+  assert.equal(qa.store.getSnapshot().status, 'SIGNED_IN')
+
+  const ping = await qa.service.authorizedRequest({ path: '/ping', method: 'GET', expectedStatus: 200, parse: (v) => v })
+  assert.equal(ping.success, true)
+})
+
+test('이미 폐기된 로그인에서 계정 삭제가 AUTH_RELOGIN_REQUIRED를 받으면 로컬은 정리하되 삭제 성공으로 반환하지 않는다', async () => {
+  const qa = accountDeleteFixture({ deleteStatus: 401, deleteCode: 'AUTH_RELOGIN_REQUIRED' })
+  await qa.login()
+  const result = await qa.service.deleteAccount()
+  assert.deepEqual(result, { success: false, error: { code: 'AUTH_RELOGIN_REQUIRED', retryable: false } })
+  assert.equal(qa.vault.peek(), null)
+  assert.equal(qa.store.getSnapshot().status, 'SIGNED_OUT')
+})

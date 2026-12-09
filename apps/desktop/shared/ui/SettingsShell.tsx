@@ -15,6 +15,7 @@ export function SettingsShell({ children, active = 'settings' }: { children: Rea
   const router = useRouter()
   const [name, setName] = useState(knownNickname)
   const [busy, setBusy] = useState(false)
+  const [logoutToast, showLogoutToast, hideLogoutToast] = useToast()
 
   useEffect(() => {
     const auth = window.focusOn?.auth
@@ -32,14 +33,19 @@ export function SettingsShell({ children, active = 'settings' }: { children: Rea
     const auth = window.focusOn?.auth
     if (!auth) return
     setBusy(true)
-    await auth.logout()
+    const result = await auth.logout()
     setBusy(false)
+    if (!result.success) {
+      showLogoutToast({ error: true, text: failText(result.error.code, '로그아웃하지') })
+      return
+    }
     router.replace('/')
   }
 
   return <main className="fo-home-window">
     <AppSidebar active={active} name={name} onLogout={() => { void logout() }} busy={busy} />
     <div className="fo-settings">{children}</div>
+    <ToastView toast={logoutToast} onHide={hideLogoutToast} />
   </main>
 }
 

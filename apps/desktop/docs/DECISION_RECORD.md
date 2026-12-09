@@ -865,3 +865,11 @@ Notion에 조회 응답 필드와 목표 도달 전이 방법이 없어 앱 재�
 - D안에서 생략했던 `nextStartPrompt`를 상세 화면에만 되살린다. 값이 있으면 원 그래프 옆 ‘한눈에 보기’ 아래에 제목과 문단으로 표시한다.
 - 긴 문단은 키보드로 접근할 수 있는 영역에서 읽는다. 문서 전체 스크롤과 줄 수 말줄임은 사용하지 않는다.
 - 목록, 서버 응답, 데이터 저장은 바뀌지 않는다.
+
+## 결정 051 - 설정 계정 탭에서 계정 삭제(DELETE /api/v1/users/me)를 연결한다
+
+- 상태: 확정 (2026-12-09, [#567](https://github.com/What-a-move/FocusOn/issues/567), 서비스 감사 Desktop 항목 1)
+- 결정 034에서 서버 API가 없어 비활성(`준비 중`)으로 두었던 계정 삭제를 활성화한다. 서버 `DELETE /api/v1/users/me`(`204 No Content`, 활성 Desktop Bearer)가 구현됐으므로 결정 034의 비활성화 조항을 대체한다.
+- 철회·해제·삭제는 오류가 아니므로 빨간 버튼 대신 기본 `fo-small-btn`과 `useConfirm()` 확인 모달을 유지한다(결정 031·결정 034). 확인 문구에는 모든 기기 로그아웃·닉네임 해제·학습 기록 24시간 뒤 삭제·동의 이력 3년 보관·같은 Google 계정 재로그인 시 새 계정 시작을 짧고 정확하게 알린다.
+- `auth:account:delete` IPC는 `AuthService.deleteAccount()`에서 토큰 만료 시 1회 refresh 재시도를 거친 뒤, 서버 `204` 확인 시에만 Keychain 정리·`SIGNED_OUT` 전환·`{ deleted: true }`를 반환한다. `AUTH_RELOGIN_REQUIRED` 등은 로컬 세션은 비우되 삭제 성공으로 취급하지 않는다.
+- 영향받는 파일: `electron/shared/auth-contract.cts`, `electron/main/auth-api.cts`, `electron/main/auth-service.cts`, `electron/main/auth-ipc.cts`, `electron/preload/index.cts`, `features/settings/AccountPanels.tsx`, `docs/IPC_CONTRACT.md`, `tests/electron/auth-service.test.cjs`
