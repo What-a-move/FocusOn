@@ -33,6 +33,7 @@ const focusOnApi: FocusOnApi = {
     retrySession: () => ipcRenderer.invoke(AUTH_CHANNELS.retrySession),
     startGoogleLogin: () => ipcRenderer.invoke(AUTH_CHANNELS.startGoogleLogin),
     logout: () => ipcRenderer.invoke(AUTH_CHANNELS.logout),
+    deleteAccount: () => ipcRenderer.invoke(AUTH_CHANNELS.deleteAccount),
     onSessionChanged(callback: (snapshot: AuthSessionSnapshot) => void): () => void {
       const listener = (_event: Electron.IpcRendererEvent, payload: unknown): void => {
         const snapshot = parseAuthSessionSnapshot(payload)
@@ -144,6 +145,7 @@ const focusOnApi: FocusOnApi = {
       ...(input.dailyTargetMs === undefined ? {} : { dailyTargetMs: input.dailyTargetMs }),
       ...(input.weeklyTargetMs === undefined ? {} : { weeklyTargetMs: input.weeklyTargetMs }),
       ...(input.retrospectiveEnabled === undefined ? {} : { retrospectiveEnabled: input.retrospectiveEnabled }),
+      ...(input.preDistractionReminderEnabled === undefined ? {} : { preDistractionReminderEnabled: input.preDistractionReminderEnabled }),
       ...(input.learningMessengers === undefined ? {} : { learningMessengers: input.learningMessengers }),
     }),
     getExcludedDomains: () => ipcRenderer.invoke(SETTINGS_CHANNELS.excludedDomainsGet),

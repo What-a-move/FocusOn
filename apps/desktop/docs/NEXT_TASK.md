@@ -1,5 +1,6 @@
 # Desktop 다음 작업
 
+- [#567](https://github.com/What-a-move/FocusOn/issues/567) 계정 삭제 UI 디자인 확인 뒤 PR을 생성한다. 통합 QA(7단계)에서 실계정 탈퇴(204·재로그인 시 새 계정 생성), 설정·패턴 `미리 알림` 끄기 저장·재조회, 사이드바 로그아웃 오프라인 토스트, 미리 알림 배너 클릭 포커스를 확인한다. [결과](features/pre-release-full-audit-REPORT.md)
 - [#561](https://github.com/What-a-move/FocusOn/issues/561) 디자인 확인(2026-12-08). 통합 QA에서 서버 #546 응답과 7일·30일 실제 값을 확인한다.
 - [#555](https://github.com/What-a-move/FocusOn/issues/555) 디자인 확인(2026-12-08). 통합 QA에서 실제 계정의 다음에 할 일과 목표 질문 횟수를 확인한다.
 - [#523](https://github.com/What-a-move/FocusOn/pull/523) 위젯 디자인 확인(2026-12-08). 서명된 통합 QA에서 App Group 읽기·발행, 자정, 파일 없음, 주간 목표 없음, 로그아웃·계정 전환을 확인한다. [절차](features/progress-surfaces-REPORT.md)

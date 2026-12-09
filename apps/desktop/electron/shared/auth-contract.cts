@@ -12,6 +12,7 @@ export const AUTH_CHANNELS = {
   retrySession: 'auth:session:retry',
   startGoogleLogin: 'auth:google-login:start',
   logout: 'auth:logout',
+  deleteAccount: 'auth:account:delete',
   sessionChanged: 'auth:session:changed',
 } as const
 
@@ -43,6 +44,7 @@ export type FocusOnApi = {
     retrySession(): Promise<IpcResult<AuthSessionSnapshot>>
     startGoogleLogin(): Promise<IpcResult<{ started: boolean }>>
     logout(): Promise<IpcResult<{ loggedOut: true }>>
+    deleteAccount(): Promise<IpcResult<{ deleted: true }>>
     onSessionChanged(callback: (snapshot: AuthSessionSnapshot) => void): () => void
   }
   permissions: PermissionsApi

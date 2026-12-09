@@ -125,4 +125,11 @@ export function registerAuthIpc(
     oauthFlow?.dispose()
     return authService.logout()
   })
+
+  ipcMain.handle(AUTH_CHANNELS.deleteAccount, async (event, ...args: unknown[]): Promise<IpcResult<{ deleted: true }>> => {
+    if (!accepts(event, args)) return INVALID_REQUEST
+    if (!authService) return APP_CONFIG_MISSING
+    oauthFlow?.dispose()
+    return authService.deleteAccount()
+  })
 }

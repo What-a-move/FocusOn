@@ -30,6 +30,8 @@ import { PreDistractionReminder } from './pre-distraction-reminder.cjs'
 import { NotificationReadiness } from './notification-readiness.cjs'
 import { SessionRuntime } from './session-runtime.cjs'
 import { notifySessionTarget } from './session-target-notification.cjs'
+import { createMainWindowRecovery } from './main-window-recovery.cjs'
+import { showRetainedNotification } from './retained-notification.cjs'
 import { SESSION_CHANNELS, type SessionSnapshot } from '../shared/session-contract.cjs'
 import { ExcludedApps } from './excluded-apps.cjs'
 import { ObserverHelper } from './observer-helper.cjs'
@@ -143,6 +145,23 @@ if (!hasSingleInstanceLock) {
 
     window.on('closed', () => {
       if (mainWindow === window) mainWindow = null
+    })
+
+    const recovery = createMainWindowRecovery({
+      isQuitting: () => isQuitting,
+      isDestroyed: () => window.isDestroyed(),
+      getUrl: () => window.webContents.getURL(),
+      reload: () => window.reload(),
+      loadHome: () => {
+        void window.loadURL(rendererUrl).catch(() => {
+          log('WARN', 'api.request.fail', { component: 'main-window', path: '/', code: 'LOCAL_APP_ERROR' })
+        })
+      },
+      log: (level, to, code) => log(level, 'state.transition', { component: 'main-window', from: 'ALIVE', to, code }),
+    })
+
+    window.webContents.on('render-process-gone', (_event, details) => {
+      recovery.onRenderProcessGone(details.reason)
     })
 
     window.webContents.on('will-navigate', (event, targetUrl) => {
@@ -316,20 +335,22 @@ if (!hasSingleInstanceLock) {
         const key = createHash('sha256').update(JSON.stringify([apiBaseUrl, account, sessionId])).digest('hex')
         // 가장 최근에 보낸 회차만 남겨 앱 재시작 후 같은 알림을 반복하지 않는다.
         if (existsSync(reminderReceipt) && readFileSync(reminderReceipt, 'utf8') === key) return
+        const shown = showRetainedNotification({ title: 'FocusOn', body: '곧 평소에 흐트러지던 시간이야. 5분만 더 버텨 볼까?' }, {
+          onClick: () => {
+            const current = runtime.snapshot()
+            if (current?.sessionId !== sessionId || !['RUNNING', 'PAUSED', 'AUTO_PAUSED', 'AWAITING_END_CONFIRMATION'].includes(current.status)
+              || authStore.getSnapshot().user?.userId !== account) return
+            app.focus({ steal: true })
+            showMainWindow()
+            void mainWindow?.loadURL(new URL('session/', rendererUrl).toString()).catch(() => {
+              log('WARN', 'api.request.fail', { component: 'reminder', path: '/session/', code: 'LOCAL_APP_ERROR' })
+            })
+          },
+          onFailed: () => log('WARN', 'notify.fire', { component: 'reminder', code: 'LOCAL_NOTIFICATION_BLOCKED' }),
+        })
+        if (!shown) return
         writeFileSync(`${reminderReceipt}.tmp`, key, { mode: 0o600 })
         renameSync(`${reminderReceipt}.tmp`, reminderReceipt)
-        const notification = new Notification({ title: 'FocusOn', body: '곧 평소에 흐트러지던 시간이야. 5분만 더 버텨 볼까?' })
-        notification.on('click', () => {
-          const current = runtime.snapshot()
-          if (current?.sessionId !== sessionId || !['RUNNING', 'PAUSED', 'AUTO_PAUSED', 'AWAITING_END_CONFIRMATION'].includes(current.status)
-            || authStore.getSnapshot().user?.userId !== account) return
-          app.focus({ steal: true })
-          showMainWindow()
-          void mainWindow?.loadURL(new URL('session/', rendererUrl).toString()).catch(() => {
-            log('WARN', 'api.request.fail', { component: 'reminder', path: '/session/', code: 'LOCAL_APP_ERROR' })
-          })
-        })
-        notification.show()
       },
       onError: () => log('WARN', 'api.request.fail', { component: 'reminder', code: 'LOCAL_APP_ERROR' }),
     }) : null
@@ -505,11 +526,13 @@ if (!hasSingleInstanceLock) {
     }
 
     function notifyIntervention(payload: FloatingShow, sound: boolean): boolean {
-      if (!Notification.isSupported()) return false
-      const notification = new Notification({ title: 'FocusOn', body: `${payload.say} ${payload.sub}`, silent: !sound })
-      if (payload.kind === 'GOAL_ADD') notification.on('click', () => { void openAddGoal(payload.sessionId) })
-      notification.show()
-      return true
+      return showRetainedNotification(
+        { title: 'FocusOn', body: `${payload.say} ${payload.sub}`, silent: !sound },
+        {
+          onClick: payload.kind === 'GOAL_ADD' ? () => { void openAddGoal(payload.sessionId) } : undefined,
+          onFailed: () => log('WARN', 'notify.fire', { component: 'intervention', code: 'LOCAL_NOTIFICATION_BLOCKED' }),
+        },
+      )
     }
 
     const watcher = authService && runtime ? new InterventionWatcher({

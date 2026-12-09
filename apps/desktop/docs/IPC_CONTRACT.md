@@ -110,6 +110,7 @@ type AuthSessionSnapshot = {
 | `auth:session:retry` | Renderer → Main | `void` | `AuthSessionSnapshot` |
 | `auth:google-login:start` | Renderer → Main | `void` | `{ started: boolean }` |
 | `auth:logout` | Renderer → Main | `void` | `{ loggedOut: true }` |
+| `auth:account:delete` | Renderer → Main | `void` | `{ deleted: true }` |
 
 실제 Channel을 추가하면 입력·출력 Type을 `electron/shared/`에 정의하고 이 표를 갱신한다.
 
