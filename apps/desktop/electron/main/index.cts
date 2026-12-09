@@ -42,6 +42,9 @@ import { SettingsService, ThemePreference, registerSettingsIpc } from './setting
 import { CameraMonitor } from './camera-monitor.cjs'
 import { createFloatingController, type FloatingController } from './floating-controller.cjs'
 import { startSessionMonitoringLoop } from './session-monitoring-loop.cjs'
+import { UPDATE_CHANNELS } from '../shared/update-contract.cjs'
+import { AppUpdaterController, createElectronUpdaterDriver } from './app-updater.cjs'
+import { registerUpdateIpc } from './update-ipc.cjs'
 
 const useProductionRenderer = app.isPackaged || process.env.FOCUSON_RENDERER_MODE === 'production'
 const rendererUrl = useProductionRenderer ? PROD_RENDERER_URL : DEV_RENDERER_URL
@@ -388,6 +391,34 @@ if (!hasSingleInstanceLock) {
         rendererUrl,
       })
     }
+    const UPDATE_CHECK_INITIAL_DELAY_MS = 5_000
+    const UPDATE_CHECK_INTERVAL_MS = 4 * 60 * 60 * 1000
+    const appUpdater = new AppUpdaterController({
+      isPackaged: app.isPackaged,
+      currentVersion: app.getVersion(),
+      driver: app.isPackaged ? createElectronUpdaterDriver() : null,
+      onStateChanged: (snapshot) => {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send(UPDATE_CHANNELS.stateChanged, snapshot)
+        }
+      },
+      prepareForQuit: () => {
+        isQuitting = true
+      },
+      log: (level, event, fields) => log(level, event, fields),
+    })
+    registerUpdateIpc(() => mainWindow, rendererUrl, appUpdater)
+    const initialUpdateTimer = app.isPackaged
+      ? setTimeout(() => { void appUpdater.checkForUpdates() }, UPDATE_CHECK_INITIAL_DELAY_MS)
+      : null
+    const periodicUpdateTimer = app.isPackaged
+      ? setInterval(() => { void appUpdater.checkForUpdates() }, UPDATE_CHECK_INTERVAL_MS)
+      : null
+    app.once('will-quit', () => {
+      if (initialUpdateTimer !== null) clearTimeout(initialUpdateTimer)
+      if (periodicUpdateTimer !== null) clearInterval(periodicUpdateTimer)
+      appUpdater.dispose()
+    })
     createMainWindow()
     void authService?.restore()
   })

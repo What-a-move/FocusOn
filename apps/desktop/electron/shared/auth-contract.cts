@@ -6,6 +6,7 @@ import type { SessionsApi } from './session-contract.cjs'
 import type { AnalysisApi } from './analysis-contract.cjs'
 import type { InterventionsApi } from './intervention-contract.cjs'
 import type { SettingsApi } from './settings-contract.cjs'
+import type { UpdatesApi } from './update-contract.cjs'
 
 export const AUTH_CHANNELS = {
   getSession: 'auth:session:get',
@@ -55,6 +56,7 @@ export type FocusOnApi = {
   analysis: AnalysisApi
   settings: SettingsApi
   interventions: InterventionsApi
+  updates: UpdatesApi
 }
 
 const AUTH_STATUSES: readonly AuthUiStatus[] = [

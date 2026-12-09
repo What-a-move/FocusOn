@@ -111,6 +111,12 @@ type AuthSessionSnapshot = {
 | `auth:google-login:start` | Renderer → Main | `void` | `{ started: boolean }` |
 | `auth:logout` | Renderer → Main | `void` | `{ loggedOut: true }` |
 | `auth:account:delete` | Renderer → Main | `void` | `{ deleted: true }` |
+| `app:update:get-state` | Renderer → Main | `void` | `UpdateSnapshot` |
+| `app:update:check` | Renderer → Main | `void` | `UpdateSnapshot` |
+| `app:update:download` | Renderer → Main | `void` | `UpdateSnapshot` |
+| `app:update:install` | Renderer → Main | `void` | `{ restarting: boolean }` |
+| `app:update:dismiss` | Renderer → Main | `void` | `UpdateSnapshot` |
+| `app:update:state-changed` | Main → Renderer (Event) | — | `UpdateSnapshot` |
 
 실제 Channel을 추가하면 입력·출력 Type을 `electron/shared/`에 정의하고 이 표를 갱신한다.
 
@@ -292,7 +298,7 @@ Notification은 Renderer가 임의의 문장을 보내는 방식이 아니라 Ma
 - 같은 Window 재실행으로 Listener가 중복 등록되지 않게 한다.
 - Main은 닫히거나 파괴된 Window에 Event를 보내지 않는다.
 
-초기 Event 이름은 `permission:changed`, `session:changed`, `analysis:activity-changed`, `window:floating:visibility-changed`, `auth:session:changed`로 사용한다. Event Payload도 `electron/shared/`의 Type으로 제한한다.
+초기 Event 이름은 `permission:changed`, `session:changed`, `analysis:activity-changed`, `window:floating:visibility-changed`, `auth:session:changed`, `app:update:state-changed`로 사용한다. Event Payload도 `electron/shared/`의 Type으로 제한한다.
 
 ## 공식 참고
 

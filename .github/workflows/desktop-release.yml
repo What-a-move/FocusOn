@@ -1,0 +1,157 @@
+name: Desktop Release (macOS)
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Semver version (e.g. 0.2.0). Empty uses apps/desktop/package.json version.'
+        required: false
+        default: ''
+      publish:
+        description: 'Publish artifacts to GitHub Releases'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: desktop-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build and release FocusOn Desktop (macOS arm64)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Resolve and validate release version
+        id: meta
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_PUBLISH: ${{ inputs.publish }}
+        run: |
+          node - <<'NODE'
+          const fs = require('node:fs')
+          const path = require('node:path')
+          const pkgPath = path.resolve('apps/desktop/package.json')
+          const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'))
+          const refName = process.env.GITHUB_REF_NAME || ''
+          const eventName = process.env.GITHUB_EVENT_NAME || ''
+          const rawVersion = eventName === 'push'
+            ? refName.replace(/^v/, '')
+            : ((process.env.INPUT_VERSION || '').trim() || pkg.version).replace(/^v/, '')
+          if (!/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(rawVersion)) {
+            console.error(`Invalid semver version: ${rawVersion}`)
+            process.exit(1)
+          }
+          if (pkg.version !== rawVersion) {
+            pkg.version = rawVersion
+            fs.writeFileSync(pkgPath, `${JSON.stringify(pkg, null, 4)}\n`, 'utf8')
+          }
+          const publishMode = eventName === 'push' || process.env.INPUT_PUBLISH === 'true' ? 'always' : 'never'
+          const outFile = process.env.GITHUB_OUTPUT
+          fs.appendFileSync(outFile, `version=${rawVersion}\n`)
+          fs.appendFileSync(outFile, `publish_mode=${publishMode}\n`)
+          NODE
+
+      - name: Test (Electron main + Swift helper build)
+        run: pnpm --filter @focuson/desktop test:electron
+
+      - name: Typecheck
+        working-directory: apps/desktop
+        run: pnpm exec tsc --noEmit
+
+      - name: Lint
+        run: pnpm --filter @focuson/desktop lint
+
+      - name: Check build configuration secrets and signing capabilities
+        id: caps
+        env:
+          FOCUSON_API_BASE_URL: ${{ secrets.FOCUSON_API_BASE_URL || vars.FOCUSON_API_BASE_URL }}
+          FOCUSON_GOOGLE_CLIENT_ID: ${{ secrets.FOCUSON_GOOGLE_CLIENT_ID || vars.FOCUSON_GOOGLE_CLIENT_ID }}
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          WIDGET_APP_GROUP_VAR: ${{ vars.FOCUSON_WIDGET_APP_GROUP }}
+        run: |
+          if [ -z "$FOCUSON_API_BASE_URL" ] || [ -z "$FOCUSON_GOOGLE_CLIENT_ID" ]; then
+            echo "::error::FOCUSON_API_BASE_URL and FOCUSON_GOOGLE_CLIENT_ID must be configured as repository secrets or variables."
+            exit 1
+          fi
+
+          signed="false"
+          config_args=""
+          if [ -n "$CSC_LINK" ] && [ -n "$CSC_KEY_PASSWORD" ]; then
+            signed="true"
+            config_args="--config electron-builder.release.yml"
+            if [ -n "$WIDGET_APP_GROUP_VAR" ]; then
+              echo "FOCUSON_WIDGET_APP_GROUP=$WIDGET_APP_GROUP_VAR" >> "$GITHUB_ENV"
+            elif [ -n "$APPLE_TEAM_ID" ]; then
+              echo "FOCUSON_WIDGET_APP_GROUP=${APPLE_TEAM_ID}.com.focuson.desktop" >> "$GITHUB_ENV"
+            fi
+          else
+            echo "::warning::CSC_LINK/CSC_KEY_PASSWORD not configured; building ad-hoc signed bundle. Live macOS auto-update requires Developer ID signing & notarization."
+          fi
+
+          if [ "$signed" = "true" ] && [ -n "$APPLE_ID" ] && [ -n "$APPLE_APP_SPECIFIC_PASSWORD" ] && [ -n "$APPLE_TEAM_ID" ]; then
+            config_args="$config_args -c.mac.notarize=true"
+          elif [ "$signed" = "true" ]; then
+            echo "::warning::Apple notarization secrets incomplete (APPLE_ID / APPLE_APP_SPECIFIC_PASSWORD / APPLE_TEAM_ID); skipping notarization."
+          fi
+
+          xcode_major=$(xcodebuild -version 2>/dev/null | sed -n 's/^Xcode \([0-9]*\).*/\1/p' | head -n 1)
+          if [ -z "$xcode_major" ] || [ "$xcode_major" -lt 26 ]; then
+            echo "Xcode version (${xcode_major:-unknown}) is below 26; falling back to resources/icon.png."
+            config_args="$config_args -c.mac.icon=resources/icon.png"
+          fi
+
+          echo "builder_args=$config_args" >> "$GITHUB_OUTPUT"
+
+      - name: Build Desktop bundle and runtime config
+        working-directory: apps/desktop
+        env:
+          FOCUSON_API_BASE_URL: ${{ secrets.FOCUSON_API_BASE_URL || vars.FOCUSON_API_BASE_URL }}
+          FOCUSON_GOOGLE_CLIENT_ID: ${{ secrets.FOCUSON_GOOGLE_CLIENT_ID || vars.FOCUSON_GOOGLE_CLIENT_ID }}
+        run: |
+          pnpm build
+          node scripts/write-build-config.cjs
+
+      - name: Package and publish macOS artifacts
+        working-directory: apps/desktop
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          CSC_NAME: ${{ secrets.CSC_NAME }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          pnpm exec electron-builder --mac ${{ steps.caps.outputs.builder_args }} --publish ${{ steps.meta.outputs.publish_mode }}
+
+      - name: Upload dry-run release artifacts
+        if: steps.meta.outputs.publish_mode == 'never'
+        uses: actions/upload-artifact@v4
+        with:
+          name: focuson-desktop-macos-${{ steps.meta.outputs.version }}
+          path: |
+            apps/desktop/release/**/*.dmg
+            apps/desktop/release/**/*.zip
+            apps/desktop/release/**/*.yml
+            apps/desktop/release/**/*.blockmap
+          retention-days: 7

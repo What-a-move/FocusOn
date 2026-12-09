@@ -9,6 +9,7 @@ import { SESSION_CHANNELS, isSessionSnapshot } from '../shared/session-contract.
 import { ANALYSIS_CHANNELS } from '../shared/analysis-contract.cjs'
 import { SETTINGS_CHANNELS } from '../shared/settings-contract.cjs'
 import { INTERVENTION_CHANNELS, isFloatingShow, type FloatingShow } from '../shared/intervention-contract.cjs'
+import { UPDATE_CHANNELS, parseUpdateSnapshot } from '../shared/update-contract.cjs'
 
 // 포키 창이 구독하기 전에 첫 알림이 도착해도 잃지 않도록 마지막 알림을 보관했다가 구독할 때 다시 전달한다.
 let lastShow: FloatingShow | null = null
@@ -174,6 +175,21 @@ const focusOnApi: FocusOnApi = {
     },
     setInteractive(interactive) {
       ipcRenderer.send(INTERVENTION_CHANNELS.interactive, interactive === true)
+    },
+  },
+  updates: {
+    getState: () => ipcRenderer.invoke(UPDATE_CHANNELS.getState),
+    checkForUpdates: () => ipcRenderer.invoke(UPDATE_CHANNELS.check),
+    downloadUpdate: () => ipcRenderer.invoke(UPDATE_CHANNELS.download),
+    installUpdate: () => ipcRenderer.invoke(UPDATE_CHANNELS.install),
+    dismiss: () => ipcRenderer.invoke(UPDATE_CHANNELS.dismiss),
+    onStateChanged(listener) {
+      const handler = (_event: Electron.IpcRendererEvent, payload: unknown): void => {
+        const snapshot = parseUpdateSnapshot(payload)
+        if (snapshot) listener(snapshot)
+      }
+      ipcRenderer.on(UPDATE_CHANNELS.stateChanged, handler)
+      return () => ipcRenderer.removeListener(UPDATE_CHANNELS.stateChanged, handler)
     },
   },
 }

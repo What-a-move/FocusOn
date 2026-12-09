@@ -881,3 +881,11 @@ Notion에 조회 응답 필드와 목표 도달 전이 방법이 없어 앱 재�
 - Goal 명확화 `previousAnswers.answer`, 질문 중 `scopeAnswer`, 세션 시작 `StartSessionInput.goalText`, 세션 중 할 일 추가(`AddSessionGoal`)까지 동일 상한 `MAX_GOAL_LENGTH = 100`을 적용한다.
 - 말줄임이 적용되는 홈 대시보드·기록 목록의 목표 문구에도 `title` 툴팁을 보완한다.
 - 영향받는 파일: `electron/shared/goal-contract.cts`, `electron/shared/session-contract.cts`, `shared/api/goal-api.ts`, `features/goal/GoalSetting.tsx`, `features/goal/goal.css`, `features/session/AddSessionGoal.tsx`, `features/dashboard/HomeDashboard.tsx`, `features/records/Records.tsx`, `tests/electron/goal-service.test.cjs`, `tests/electron/session-service.test.cjs`
+
+## 결정 053 - GitHub Releases 기반 Electron 인앱 자동 업데이트와 태그 릴리스 CI/CD를 도입한다
+
+- 상태: 확정 (2026-12-09, [#579](https://github.com/What-a-move/FocusOn/issues/579), 출시 로드맵 6-2단계)
+- macOS 자동 업데이트(`electron-updater`)는 `.zip` + `latest-mac.yml` 메타데이터를 사용하므로 `electron-builder.yml`의 `mac.target`에 `dmg(arm64)` 외에 `zip(arm64)`과 GitHub Releases(`What-a-move/FocusOn`) `publish` 설정을 함께 둔다. `.github/workflows/desktop-release.yml`은 `v*` 태그 푸시(및 수동 `workflow_dispatch`) 시 `package.json` 버전 동기화 · 테스트/타입/린트 · Xcode 버전별 아이콘 폴백 · 서명/공증(시크릿 존재 시) · 릴리스 업로드를 자동화한다.
+- 앱 실행 후 5초·4시간 주기 백그라운드 확인은 `app.isPackaged === true`일 때만 동작하며, 백그라운드 확인 실패는 `IDLE`로 조용히 되돌리고 로그에도 `component`/`code`만 남긴다(`autoUpdater.logger = null`).
+- 인앱 모달(`shared/ui/UpdateModal.tsx`)은 `app/layout.tsx`에 전역 마운트하되 `/floating` 경로에서는 `usePathname()` 가드로 구독·표시하지 않는다. 사용자가 `지금 업데이트`를 누르면 진행률을 보여 주고, 다운로드 완료 뒤 `prepareForQuit()`로 `isQuitting = true`를 먼저 세팅해 `window.on('close')` 숨김 가드에 막히지 않고 `quitAndInstall(false, true)`로 자동 재시작한다.
+- 영향받는 파일: `apps/desktop/package.json`, `apps/desktop/electron-builder.yml`, `.github/workflows/desktop-release.yml`, `electron/shared/update-contract.cts`, `electron/shared/auth-contract.cts`, `electron/main/app-updater.cts`, `electron/main/update-ipc.cts`, `electron/main/index.cts`, `electron/preload/index.cts`, `shared/api/update-api.ts`, `shared/ui/UpdateModal.tsx`, `shared/styles/update-modal.css`, `app/layout.tsx`, `tests/electron/app-updater.test.cjs`, `tests/electron/preload-settings.test.cjs`, `docs/IPC_CONTRACT.md`
