@@ -98,7 +98,7 @@ def test_decision_contract(payload, source, scores, decision, reason):
 
     assert response.status_code == 200
     assert response.json() == {"decision": decision, "confidence": None, "reasonCode": reason,
-                               "modelVersion": "e5-base-activity-39384",
+                               "modelVersion": "e5-base-activity-38865",
                                "promptVersion": "e5-activity-v1-uncalibrated",
                                "matchedGoalId": None,
                                "matchStatus": "NOT_ENOUGH" if decision == "RELATED" else None,

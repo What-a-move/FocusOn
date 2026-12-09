@@ -1,31 +1,30 @@
 {
   "baseEncoder": "intfloat/multilingual-e5-base",
-  "rows": 39384,
+  "rows": 38865,
   "labels": {
-    "STUDY": 22092,
-    "OFF_TASK": 11603,
-    "UNCERTAIN": 5689
+    "STUDY": 21785,
+    "OFF_TASK": 11467,
+    "UNCERTAIN": 5613
   },
-  "realRows": 30656,
-  "synRows": 8728,
-  "realRatio": 0.7784,
+  "realRows": 30657,
+  "synRows": 8208,
+  "realRatio": 0.7888,
   "realMacosDesktopOcrRows": 284,
   "realMacosAppMetaRows": 52,
-  "synDesktopOcrRows": 5857,
+  "synDesktopOcrRows": 5785,
   "maxEvalJaccardDesktop": 0.3281,
-  "maxSampleWeight": 3.717,
-  "realWeightShare": 0.6408,
-  "candidateTag": "v13_TwoBranch_s42_disambig_midbody_clean",
+  "maxSampleWeight": 3.695,
+  "realWeightShare": 0.665,
+  "candidateTag": "v13_TwoBranch_s42_relabel_v1_noaug",
   "headType": "two_branch_mlp",
   "featureDim": 9530,
-  "headSHA256": "c6572c40fa7fd82220df256bc25529039b22ba0d95cbbd7bd62f6168749460d5",
+  "headSHA256": "38a52fe58655771e289a395adb80e50bb6a7ab7c72555625da506fcdbce1f312",
   "encoderSHA256": "a18a44fad1d0b46ded15928144138cff1135d5cc8233bdd90be5f18822de09a7",
   "usesGoal": false,
   "marginPp": 1.0,
   "eval600OverlapRows": 0,
   "removedNoiseRows": {
     "foreign_latin_diacritics": 16,
-    "phaseA_url_overlap": 92,
     "non_ko_en_wiki:simple.wikipedia.org": 40,
     "eval600_title": 1,
     "eval600_payload": 2,
@@ -57,5 +56,33 @@
     ],
     "maxTokens": 192,
     "middleWindowMinChars": 1100
+  },
+  "trainingData": "FocusOn_relabel_v1 (label-policy-2026-12-08), v12 D8 recipe; real rows whose URL is in phaseA test removed before build (train_eval_overlap.jsonl, 102 rows); no synthetic augmentations",
+  "labelPolicy": "label-policy-2026-12-08",
+  "augmentations": [],
+  "stability": {
+    "fits": 5,
+    "subsample": 0.9,
+    "studyToOffItScope": [
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "aiMeanAcc": [
+      0.9168,
+      0.9028,
+      0.9041,
+      0.9016,
+      0.8981
+    ],
+    "scoped343Acc": [
+      0.7755,
+      0.7668,
+      0.7609,
+      0.7784,
+      0.7813
+    ]
   }
 }
