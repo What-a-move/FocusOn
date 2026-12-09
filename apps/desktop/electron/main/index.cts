@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { app, BrowserWindow, ipcMain, Menu, nativeImage, nativeTheme, net, Notification, powerMonitor, protocol, screen, shell, Tray } from 'electron'
+import { app, BrowserWindow, Menu, nativeImage, nativeTheme, net, Notification, powerMonitor, protocol, shell, Tray } from 'electron'
 import {
   APP_HOST,
   DEV_RENDERER_URL,
@@ -10,7 +10,7 @@ import {
   isAllowedNavigation,
   resolveRendererFile,
 } from './renderer-path.cjs'
-import { AuthSessionStore, isTrustedAuthSender, registerAuthIpc } from './auth-ipc.cjs'
+import { AuthSessionStore, registerAuthIpc } from './auth-ipc.cjs'
 import { AUTH_CHANNELS } from '../shared/auth-contract.cjs'
 import { GoogleOAuthFlow } from './google-oauth.cjs'
 import { AuthApiClient, resolveAuthApiBaseUrl } from './auth-api.cjs'
@@ -29,22 +29,19 @@ import { SessionService, registerSessionIpc } from './session-ipc.cjs'
 import { PreDistractionReminder } from './pre-distraction-reminder.cjs'
 import { NotificationReadiness } from './notification-readiness.cjs'
 import { SessionRuntime } from './session-runtime.cjs'
-import { notifySessionTarget } from './session-target-notification.cjs'
 import { createMainWindowRecovery } from './main-window-recovery.cjs'
 import { showRetainedNotification } from './retained-notification.cjs'
 import { SESSION_CHANNELS, type SessionSnapshot } from '../shared/session-contract.cjs'
 import { ExcludedApps } from './excluded-apps.cjs'
 import { ObserverHelper } from './observer-helper.cjs'
-import { CHROME, ScreenObserver, parseFrontmost } from './screen-observer.cjs'
+import { ScreenObserver } from './screen-observer.cjs'
 import { ObservationContext } from './observation-context.cjs'
 import { AnalysisSender } from './analysis-sender.cjs'
-import { analyzeObservation } from './screen-analysis.cjs'
 import { registerAnalysisIpc } from './analysis-ipc.cjs'
 import { SettingsService, ThemePreference, registerSettingsIpc } from './settings-ipc.cjs'
-import { COPY, InterventionWatcher, nextOffTaskStage } from './intervention-watcher.cjs'
-import { createFloatingWindow, hasFloatingBackdrop, pinFloatingWindow } from './floating-window.cjs'
-import { CameraMonitor, parseCameraReply } from './camera-monitor.cjs'
-import { CAMERA_ID, DISCONNECTED_ID, INTERVENTION_CHANNELS, isActInput, type FloatingShow, type OffTaskPresentation } from '../shared/intervention-contract.cjs'
+import { CameraMonitor } from './camera-monitor.cjs'
+import { createFloatingController, type FloatingController } from './floating-controller.cjs'
+import { startSessionMonitoringLoop } from './session-monitoring-loop.cjs'
 
 const useProductionRenderer = app.isPackaged || process.env.FOCUSON_RENDERER_MODE === 'production'
 const rendererUrl = useProductionRenderer ? PROD_RENDERER_URL : DEV_RENDERER_URL
@@ -306,12 +303,10 @@ if (!hasSingleInstanceLock) {
     registerGoalIpc(() => mainWindow, rendererUrl, authService ? new GoalService(authService) : null)
     const sessionReady = { screen: screenReady, notification: () => notificationReadiness.isConfirmed() }
     let lastSession: SessionSnapshot | null = null
+    let floating: FloatingController | null = null
     sessionRuntime = authService ? new SessionRuntime(authService, (snapshot) => {
       if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(SESSION_CHANNELS.changed, snapshot)
-      const disconnected = disconnectedNotice(lastSession, snapshot)
-      if (disconnected) void showFloating(disconnected)
-      else if (pendingShow && (snapshot?.status !== 'RUNNING' || snapshot.sessionId !== lastSession?.sessionId || pendingShow.interventionId === DISCONNECTED_ID)) hideFloating()
-      if (!snapshot || snapshot.status === 'ENDED' || snapshot.status === 'ABANDONED' || snapshot.sessionId !== lastSession?.sessionId) watcher?.reset()
+      floating?.handleSessionTransition(lastSession, snapshot)
       if ((snapshot?.status === 'ENDED' || snapshot?.status === 'ABANDONED')
         && (lastSession?.sessionId !== snapshot.sessionId || lastSession.status !== snapshot.status)) {
         void progressSurfaces?.refresh(true)
@@ -365,368 +360,33 @@ if (!hasSingleInstanceLock) {
     const sender = authService ? new AnalysisSender(authService, path.join(app.getPath('userData'), 'analysis-sequence.json')) : null
     // 지금 앞에 떠 있는 화면(전경 context)을 서버에 알린다(#182). 알림은 이 context 기준으로만 만들어지고 표시된다.
     const context = authService ? new ObservationContext(authService, path.join(app.getPath('userData'), 'observation-context.json')) : null
-    let observing = false
-    let frontChrome = false
-    const chromeCameraReady = () => {
-      const guard = context?.currentChromeGuard()
-      // 확장 판정 전(null)에도 켠다. 끄면 탭을 바꿀 때마다 휴대폰 이탈 누적이 지워진다(#435).
-      return !frontChrome || guard !== 'PRIVACY_BLOCKED'
-    }
-    // 맨 앞 창이 전체 화면인지. 바뀌면 떠 있는 포키도 바닥 위치를 다시 맞춘다(#225).
-    let frontFullScreen = false
-    // 카메라 분석(#222). 화면 판정은 같은 화면(key)일 때만 최신으로 본다. 화면이 바뀌면 이전 판정은 쓰지 않는다.
-    let latestScreen: { key: string; relation: string } | null = null
     const cameraMonitor = new CameraMonitor(() => performance.now())
-    let cameraOn = false
-    let cameraBusy = false
-    let floatingWindow: BrowserWindow | null = null
-    let floatingReady = false
-    let floatingLoad: Promise<boolean> | null = null
-    let floatingBackdrop = false
-    let pendingShow: FloatingShow | null = null
-    let offTaskResponded = false
-    let lastActiveArt: 1 | 2 | 3 | null = null
-
-    async function showFloating(raw: FloatingShow, selectStage = (): OffTaskPresentation['stage'] | undefined => undefined, canShow = () => true): Promise<boolean> {
-      if (!canShow()) return false
-      const stage = selectStage() ?? nextOffTaskStage(raw.level, 0).stage
-      let payload = raw
-      if (payload.kind === 'OFF_TASK') {
-        let presentation: OffTaskPresentation
-        if (stage === 'active') {
-          const arts = ([1, 2, 3] as const).filter((art) => art !== lastActiveArt)
-          presentation = { stage, art: arts[Math.floor(Math.random() * arts.length)] }
-        } else if (stage === 'normal') {
-          presentation = { stage }
-        } else {
-          presentation = { stage, side: Math.random() < .5 ? 'left' : 'right' }
-        }
-        payload = { ...payload, presentation }
-      }
-
-      const backdrop = hasFloatingBackdrop(payload)
-      if (floatingWindow && !floatingWindow.isDestroyed() && backdrop !== floatingBackdrop) floatingWindow.destroy()
-      pendingShow = payload
-      offTaskResponded = false
-      if (!floatingWindow || floatingWindow.isDestroyed()) {
-        const window = createFloatingWindow(path.join(__dirname, '../preload/index.cjs'), backdrop)
-        floatingWindow = window
-        floatingBackdrop = backdrop
-        floatingReady = false
-        window.webContents.on('render-process-gone', () => {
-          if (window === floatingWindow && !window.isDestroyed()) window.destroy()
-        })
-        window.on('closed', () => {
-          if (floatingWindow !== window) return
-          floatingWindow = null
-          floatingReady = false
-          floatingLoad = null
-          pendingShow = null
-        })
-        let timeout: ReturnType<typeof setTimeout>
-        const expired = new Promise<false>((resolve) => {
-          timeout = setTimeout(() => {
-            resolve(false)
-            if (!window.isDestroyed()) window.destroy()
-          }, 4000)
-        })
-        const loaded = window.loadURL(new URL('floating/', rendererUrl).toString()).then(() => {
-          if (window !== floatingWindow || window.isDestroyed()) return false
-          floatingReady = true
-          return true
-        }, () => {
-          if (!window.isDestroyed()) window.destroy()
-          return false
-        })
-        floatingLoad = Promise.race([loaded, expired]).finally(() => clearTimeout(timeout))
-      }
-
-      const window = floatingWindow
-      if (!window || (!floatingReady && !await floatingLoad) || window !== floatingWindow || window.isDestroyed() || pendingShow !== payload) return false
-      if (!canShow()) {
-        hideFloating()
-        return false
-      }
-      const selected = selectStage()
-      if (selected && selected !== stage) return showFloating(raw, selectStage, canShow)
-      if (floatingBackdrop) window.setVibrancy('hud')
-      window.setIgnoreMouseEvents(!floatingBackdrop, { forward: true })
-      window.webContents.send(INTERVENTION_CHANNELS.show, payload)
-      window.showInactive()
-      pinFloatingWindow(window, payload)
-      sendLift(window)
-      if (!window.isVisible()) return false
-      if (payload.presentation?.stage === 'active') lastActiveArt = payload.presentation.art
-      return true
-    }
-    screen.on('display-metrics-changed', () => {
-      if (!floatingWindow?.isVisible() || !pendingShow) return
-      pinFloatingWindow(floatingWindow, pendingShow)
-      sendLift(floatingWindow)
-    })
-
-    /** Dock이 보이면 Dock 높이만큼, 전체 화면 앱이라 Dock이 숨겨지면 0만큼 포키를 올린다. Dock 자동 숨기기면 둘 다 0이다. */
-    function sendLift(window: BrowserWindow): void {
-      const display = screen.getPrimaryDisplay()
-      const dock = display.bounds.y + display.bounds.height - (display.workArea.y + display.workArea.height)
-      window.webContents.send(INTERVENTION_CHANNELS.lift, frontFullScreen ? 0 : Math.max(0, dock))
-    }
-    /** 맨 앞 창의 전체 화면 여부를 다시 보고, 바뀌었으면 떠 있는 포키 자리를 옮긴다. */
-    let placing = false
-    async function refreshPlacement(): Promise<void> {
-      if (!helper || placing) return
-      placing = true
-      try {
-        // 도우미가 답하지 못하면(null) 전체 화면 여부를 모르는 것이라 지금 자리를 그대로 둔다.
-        const front = parseFrontmost(await helper.request('frontmost', { timeoutMs: 500 }))
-        if (!front) return
-        const fullScreen = front.fullScreen === true
-        if (fullScreen === frontFullScreen) return
-        frontFullScreen = fullScreen
-        if (pendingShow && floatingWindow && !floatingWindow.isDestroyed()) sendLift(floatingWindow)
-      } finally {
-        placing = false
-      }
-    }
-    /**
-     * F07: 실행 중이던 세션을 서버가 Chrome 쪽 이유로 멈췄을 때만 포키로 알린다(floating-poki.html disconnected).
-     * 화면 기록 권한은 Desktop이 직접 멈추고 집중 화면이 안내하므로 띄우지 않는다. 이유를 모르면 추측하지 않고 띄우지 않는다.
-     */
-    function disconnectedNotice(prev: SessionSnapshot | null, next: SessionSnapshot | null): FloatingShow | null {
-      if (prev?.status !== 'RUNNING' || next?.status !== 'AUTO_PAUSED' || next.sessionId !== prev.sessionId) return null
-      const base = { interventionId: DISCONNECTED_ID, kind: 'DISCONNECTED' as const, level: 'NORMAL' as const, goalText: next.goalText }
-      if (next.pauseReason === 'EXTENSION_UNLINKED') return { ...base, say: 'Chrome 연결이 끊겼어요.', sub: '집중을 잠시 멈췄어요.\n앱에서 다시 연결해 주세요.' }
-      if (next.pauseReason === 'REQUIRED_PERMISSION' && next.error === null) return { ...base, say: '사이트 접근이 꺼졌어요.', sub: '집중을 잠시 멈췄어요.\nChrome에서 다시 허용해 주세요.' }
-      return null
-    }
-    function hideFloating(): void {
-      pendingShow = null
-      if (floatingWindow && !floatingWindow.isDestroyed()) {
-        floatingWindow.setIgnoreMouseEvents(true, { forward: true })
-        if (floatingReady) floatingWindow.webContents.send(INTERVENTION_CHANNELS.show, null)
-        floatingWindow.hide()
-      }
-    }
-    async function openAddGoal(sessionId?: string): Promise<boolean> {
-      const session = runtime?.snapshot()
-      if (!sessionId || session?.sessionId !== sessionId || session.status !== 'RUNNING'
-        || !session.goalVersion || (session.goals?.length ?? 3) >= 3) return false
-      app.focus({ steal: true })
-      showMainWindow()
-      const destination = new URL('session/', rendererUrl)
-      destination.searchParams.set('addGoal', sessionId)
-      if (!mainWindow) return false
-      try {
-        await mainWindow.loadURL(destination.toString())
-        return true
-      } catch {
-        log('WARN', 'api.request.fail', { component: 'intervention', path: '/session/', code: 'LOCAL_APP_ERROR' })
-        return false
-      }
-    }
-
-    function notifyIntervention(payload: FloatingShow, sound: boolean): boolean {
-      return showRetainedNotification(
-        { title: 'FocusOn', body: `${payload.say} ${payload.sub}`, silent: !sound },
-        {
-          onClick: payload.kind === 'GOAL_ADD' ? () => { void openAddGoal(payload.sessionId) } : undefined,
-          onFailed: () => log('WARN', 'notify.fire', { component: 'intervention', code: 'LOCAL_NOTIFICATION_BLOCKED' }),
-        },
-      )
-    }
-
-    const watcher = authService && runtime ? new InterventionWatcher({
-      auth: authService,
-      show: showFloating,
-      notify: notifyIntervention,
-      pause: () => runtime.pause('USER'),
-      isCurrent: (sessionId) => { const current = runtime.snapshot(); return current?.status === 'RUNNING' && current.sessionId === sessionId },
-      currentContext: () => context?.currentId() ?? null,
+    floating = createFloatingController({
+      rendererUrl,
+      preloadPath: path.join(__dirname, '../preload/index.cjs'),
+      authService,
+      runtime,
+      authStore,
+      helper,
+      context,
+      showMainWindow,
+      getMainWindow: () => mainWindow,
       journalFile: path.join(app.getPath('userData'), 'intervention-receipts.json'),
-    }) : null
-    ipcMain.on(INTERVENTION_CHANNELS.interactive, (event, interactive: unknown) => {
-      // 포키 창이 보낸 boolean만 받는다. 다른 창이 클릭 통과를 바꾸지 못하게 한다.
-      if (!floatingWindow || floatingWindow.isDestroyed() || event.sender !== floatingWindow.webContents || typeof interactive !== 'boolean') return
-      if (!pendingShow || offTaskResponded) return
-      if (!floatingBackdrop) floatingWindow.setIgnoreMouseEvents(!interactive, { forward: true })
-      // 비활성 창이라 CSS 커서가 안 먹는다. 포키·버튼 위면 손가락, 벗어나면 기본 화살표로 직접 바꾼다(#246).
-      void helper?.request('cursor', { kind: interactive ? 'pointer' : 'arrow', timeoutMs: 300 })
     })
-    ipcMain.handle(INTERVENTION_CHANNELS.act, async (event, ...args: unknown[]) => {
-      if (args.length !== 1 || !isActInput(args[0]) || !isTrustedAuthSender(event, floatingWindow, rendererUrl)) return { success: false, error: { code: 'VALIDATION_ERROR', retryable: false } }
-      const { interventionId, action } = args[0]
-      const shown = pendingShow
-      if (!shown || shown.interventionId !== interventionId || !floatingWindow) return { success: false, error: { code: 'VALIDATION_ERROR', retryable: false } }
-      if (shown.kind === 'OFF_TASK') {
-        if (action === 'ACK' && offTaskResponded) {
-          hideFloating()
-        } else if (!offTaskResponded && (action === 'RECENTER' || action === 'CLOSE' || (action === 'NOT_OFF_TASK' && interventionId !== CAMERA_ID))) {
-          offTaskResponded = true
-          floatingWindow.setIgnoreMouseEvents(true, { forward: true })
-          if (floatingBackdrop) floatingWindow.setVibrancy(null, { animationDuration: 1000 })
-          void helper?.request('cursor', { kind: 'arrow', timeoutMs: 300 })
-          if (interventionId !== CAMERA_ID) await watcher?.act(interventionId, action).catch(() => {})
-        } else {
-          return { success: false, error: { code: 'VALIDATION_ERROR', retryable: false } }
-        }
-        return { success: true, data: { done: true } }
-      }
-      // F07은 서버 알림이 아니라 기록하지 않는다. 앱 열기는 FocusOn 창을 앞으로 가져온다.
-      if (interventionId === DISCONNECTED_ID) {
-        hideFloating()
-        // [주의] macOS에서 창 focus()만으로는 비활성 앱이 앞으로 오지 않는다. 사용자가 누른 버튼이라 앱을 직접 활성화한다.
-        if (action === 'OPEN_APP') { app.focus({ steal: true }); showMainWindow() }
-        return { success: true, data: { done: true } }
-      }
-      if (shown.kind === 'GOAL_ADD' && action !== 'OPEN_APP' && action !== 'CLOSE') {
-        return { success: false, error: { code: 'VALIDATION_ERROR', retryable: false } }
-      }
-      if (shown.kind === 'GOAL_ADD' && action === 'OPEN_APP' && !await openAddGoal(shown.sessionId)) {
-        return { success: false, error: { code: 'LOCAL_APP_ERROR', retryable: true } }
-      }
-      const done = await watcher?.act(interventionId, action).catch(() => action !== 'REST') ?? true
-      // 잠시 쉬기에서 일시정지에 실패하면 창을 그대로 두고 포키 창이 안내한다. 확인했어는 같은 창에서 목표 안내로 이어진다.
-      if (!done) return { success: false, error: { code: 'SESSION_PAUSE_FAILED', retryable: true } }
-      if (pendingShow === shown) hideFloating()
-      return { success: true, data: { done: true } }
-    })
-
-    // [유지보수] 창을 숨겨도 Main에서 목표 시간 도달(1초)과 서버 생존 신호(10초, 학습 세션 설계서·세션 상태 전이 정책)를 계속 처리한다.
     if (runtime) {
-      setInterval(() => {
-        if (runtime.tick()) {
-          const sessionId = runtime.snapshot()?.sessionId
-          notifySessionTarget(() => {
-            if (!sessionId || runtime.snapshot()?.sessionId !== sessionId) return
-            app.focus({ steal: true })
-            showMainWindow()
-            void mainWindow?.loadURL(new URL('session/', rendererUrl).toString()).catch(() => {
-              log('WARN', 'api.request.fail', { component: 'session', path: '/session/', code: 'LOCAL_APP_ERROR' })
-            })
-          })
-        }
-        // 세션이 RUNNING일 때만 맨 앞 앱을 본다(결정 024). 멈추면 15초 계산을 처음부터 다시 한다.
-        const session = runtime.snapshot()
-        void reminder?.tick()
-        if (session?.status !== 'RUNNING') {
-          observer.reset(); context?.reset(); frontChrome = false; runtime.setScreenNotice(null); return
-        }
-        if (!helper || observing) return
-        observing = true
-        void helper.request('frontmost')
-          .then((reply) => {
-            // [주의] 확인하는 사이 세션이 멈췄거나 바뀌었으면 그 결과는 버린다. 멈춘 동안의 앱 정보를 보내지 않는다.
-            const current = runtime.snapshot()
-            if (current?.status !== 'RUNNING' || current.sessionId !== session.sessionId) return
-            const front = parseFrontmost(reply)
-            const fullScreen = front?.fullScreen === true
-            if (front && fullScreen !== frontFullScreen) {
-              frontFullScreen = fullScreen
-              if (pendingShow && floatingWindow && !floatingWindow.isDestroyed()) sendLift(floatingWindow)
-            }
-            // 맨 앞 앱이 바뀌면 15초를 기다리지 않고 바로 전경 context를 바꾼다. Chrome은 Extension이 관측을 맡는다.
-            // Chrome은 탭마다 보호 상태를 따로 받아야 해서 제목까지 본다. 다른 앱은 제목만 바뀌어도 같은 창이다(#434).
-            const foreground = front?.bundleId ? `${front.bundleId}\n${CHROME.has(front.bundleId) ? front.windowTitle ?? '' : front.windowId ?? front.windowTitle ?? ''}` : null
-            const wasChrome = frontChrome
-            if (front?.bundleId) frontChrome = CHROME.has(front.bundleId)
-            void context?.update(session.sessionId, foreground, !foreground ? 'NONE' : frontChrome ? 'EXTENSION' : 'DESKTOP')
-            if (frontChrome) {
-              const guard = context?.currentChromeGuard()
-              runtime.setScreenNotice(guard === 'EXCLUDED_SITE' ? 'EXCLUDED_SITE' : guard === 'PRIVACY_BLOCKED' ? 'CHROME_PROTECTED' : null)
-              void context?.refreshChromeGuard().catch(() => {
-                log('WARN', 'api.request.fail', { component: 'observation-context', code: 'LOCAL_APP_ERROR' })
-              })
-            }
-            const previousKey = observer.currentKey()
-            const observation = observer.observe(front)
-            const key = observer.currentKey()
-            if (!frontChrome && front && key && key !== previousKey) {
-              const notice = observer.screenNotice(front)
-              runtime.setScreenNotice(notice)
-              latestScreen = notice === 'PRIVACY' ? { key, relation: 'PRIVACY_BLOCKED' } : null
-            } else if (!frontChrome && wasChrome) runtime.setScreenNotice(null)
-            if (!observation || !sender) return
-            // 관측한 시점의 context를 분석 요청에 붙인다. 화면이 바뀌는 중이면 붙이지 않는다(서버가 정책에 쓰지 않음).
-            const observedContext = context?.currentId() ?? null
-            void analyzeObservation({
-              send: async (sessionId, next) => {
-                // OCR에서 보호 화면을 찾으면 서버 응답을 기다리지 않고 표시한다.
-                if (next.guardStatus === 'PRIVACY_BLOCKED' && key) {
-                  runtime.setScreenNotice('PRIVACY')
-                  latestScreen = { key, relation: 'PRIVACY_BLOCKED' }
-                }
-                const run = await sender.send(sessionId, next, observedContext)
-                const current = runtime.snapshot()
-                if (!next.guardStatus && run?.relation && key && key === observer.currentKey()
-                  && current?.status === 'RUNNING' && current.sessionId === sessionId) latestScreen = { key, relation: run.relation }
-                return run
-              },
-              // 창 캡처·Vision OCR은 몇 초 걸릴 수 있다. 글자만 받고 이미지는 도우미 안에서 버린다.
-              ocr: async (windowId) => {
-                const result = await helper.request('ocr', { windowId, timeoutMs: 5000 })
-                return typeof result?.text === 'string' ? result.text : null
-              },
-              stillShowing: (key, sessionId) => {
-                const current = runtime.snapshot()
-                return observer.currentKey() === key && current?.status === 'RUNNING' && current.sessionId === sessionId
-              },
-              now: () => new Date(),
-            }, session.sessionId, observation)
-          })
-          .finally(() => { observing = false })
-      }, 1000)
-      // 포키가 떠 있는 동안에만 0.25초마다 전체 화면 여부를 본다. 화면을 바꾼 직후 자리를 빨리 맞춘다(#225).
-      setInterval(() => { if (pendingShow && floatingWindow?.isVisible()) void refreshPlacement() }, 250)
-      // 카메라는 2초마다 한 번 본다(설계서 7.3 샘플링). RUNNING·카메라 켬·권한 허용·보호 화면 아님일 때만 켜고, 아니면 바로 해제한다.
-      setInterval(() => {
-        const session = runtime.snapshot()
-        const cameraScreenKey = observer.currentKey()
-        const screenNow = latestScreen && latestScreen.key === cameraScreenKey ? latestScreen.relation : null
-        const enabled = session?.status === 'RUNNING' && cameraScreenKey !== null && runtime.sessionOptions().cameraAnalysisEnabled && screenNow !== 'PRIVACY_BLOCKED' && chromeCameraReady()
-        const wanted = enabled && !!helper && mediaStatus('camera') === 'granted'
-        if (!wanted) {
-          runtime.setCameraOff(enabled)
-          if (cameraOn) {
-            cameraOn = false
-            log('INFO', 'state.transition', { component: 'camera', from: cameraMonitor.current(), to: 'CAMERA_PAUSED' })
-            cameraMonitor.reset()
-            void helper?.request('cameraStop')
-          }
-          return
-        }
-        if (cameraBusy || !helper) return
-        cameraBusy = true
-        cameraOn = true
-        void helper.request('camera', { timeoutMs: 1500 }).then((reply) => {
-          const current = runtime.snapshot()
-          if (current?.status !== 'RUNNING' || current.sessionId !== session?.sessionId || !cameraOn || !chromeCameraReady()
-            || observer.currentKey() !== cameraScreenKey) return
-          const before = cameraMonitor.current()
-          const { state, alert } = cameraMonitor.update(parseCameraReply(reply), { screenRelated: screenNow === 'RELATED', canShow: pendingShow === null })
-          // 상태가 바뀔 때만 남긴다. 얼굴·시선 값은 남기지 않는다.
-          if (state !== before) log('INFO', 'state.transition', { component: 'camera', from: before, to: state })
-          runtime.setCameraOff(state === 'LOCAL_CAMERA_UNAVAILABLE')
-          if (!alert) return
-          const level = runtime.sessionOptions().interventionLevel
-          void showFloating({ interventionId: CAMERA_ID, kind: 'OFF_TASK', level, goalText: current.goalText, ...COPY[level] })
-          log('INFO', 'notify.fire', { component: 'camera', interventionType: 'CAMERA_AWAY', channels: ['MOLE_UI'] })
-        }).finally(() => { cameraBusy = false })
-      }, 2000)
-      setInterval(() => {
-        // 세션 중 화면 기록 권한이 꺼지면 바로 멈춘다(Notion 화면 분석 7.2).
-        if (runtime.snapshot()?.status === 'RUNNING' && mediaStatus('screen') !== 'granted') runtime.screenPermissionLost()
-        // 확정된 전경 context가 있을 때만 heartbeat에 붙여 lease(30초)를 이어 간다.
-        const heartbeatContext = context?.currentId() ?? null
-        // 서버는 heartbeat를 받을 때 알림을 만든다. 그래서 heartbeat 응답 직후에 바로 조회하고, 5초 뒤 한 번 더 본다.
-        // 포키는 딴짓 시작부터 강도 기준 시간(적극 30초) 안에 떠야 해서 전달 지연을 5초 안으로 줄인다.
-        const pollAlerts = () => {
-          const current = runtime.snapshot()
-          if (current?.status === 'RUNNING') void watcher?.poll(current.sessionId, current.goalText, runtime.sessionOptions())
-          else if (pendingShow?.kind === 'DISCONNECTED') hideFloating()
-        }
-        void runtime.heartbeat(heartbeatContext).then((ok) => { if (ok && heartbeatContext) context?.renewed(heartbeatContext) }).finally(pollAlerts)
-        setTimeout(pollAlerts, 5_000)
-      }, 10_000)
+      startSessionMonitoringLoop({
+        runtime,
+        reminder,
+        helper,
+        observer,
+        sender,
+        context,
+        cameraMonitor,
+        floating,
+        showMainWindow,
+        getMainWindow: () => mainWindow,
+        rendererUrl,
+      })
     }
     createMainWindow()
     void authService?.restore()
