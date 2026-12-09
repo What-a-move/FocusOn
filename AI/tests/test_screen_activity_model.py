@@ -21,9 +21,9 @@ def test_screen_activity_manifest_and_head_integrity():
         head_sha = hashlib.file_digest(handle, "sha256").hexdigest()
 
     assert manifest["baseEncoder"] == setup_encoder.REPO == "intfloat/multilingual-e5-base"
-    assert manifest["rows"] == 39384
-    assert manifest["realRows"] == 30656
-    assert manifest["realRatio"] == 0.7784
+    assert manifest["rows"] == 38864
+    assert manifest["realRows"] == 30657
+    assert manifest["realRatio"] == 0.7888
     assert manifest["realMacosDesktopOcrRows"] == 284
     assert manifest["realMacosAppMetaRows"] == 52
     assert manifest["eval600OverlapRows"] == 0
