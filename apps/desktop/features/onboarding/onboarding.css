@@ -57,7 +57,6 @@
 .onboarding-window .site-list { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 0; padding: 0; list-style: none; }
 .onboarding-window .site-list li { display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 6px 0 16px; border: 1.5px solid var(--line); border-radius: 99px; font-size: 15px; font-weight: 700; animation: onboarding-pop-in .55s var(--ease); }
 .onboarding-window .site-list button { width: 26px; height: 26px; border: 0; border-radius: 50%; background: var(--field); font-size: 12px; cursor: pointer; }
-.onboarding-window .exclude-note { margin: 20px 0 0; color: var(--muted); font-size: 15px; line-height: 1.6; }
 
 /* Chrome 연결 */
 .onboarding-window .code-tiles { display: flex; gap: 8px; }

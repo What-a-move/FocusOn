@@ -74,8 +74,6 @@ dialog:modal { margin: auto; }
 }
 @media (max-width: 900px) { :root { --fo-page-x: 28px; --fo-page-top: 36px; --fo-section-gap: 40px; } }
 @media (max-height: 700px) { :root { --fo-page-top: 32px; --fo-head-gap: 24px; } }
-/* 본문 틀: 최대 너비 안에서 좌우·위아래 여백을 토큰으로 고정한다. */
-.fo-page-shell { width: 100%; max-width: calc(var(--fo-page-max) + var(--fo-page-x) * 2); margin: 0 auto; padding: var(--fo-page-top) var(--fo-page-x) var(--fo-page-bottom); }
 
 *, *::before, *::after { box-sizing: border-box; }
 html, body { margin: 0; min-width: 320px; }
@@ -177,8 +175,7 @@ a.fo-button { display: inline-flex; align-items: center; justify-content: center
 @font-face { font-family: Paperlogy; src: url('/fonts/Paperlogy-8ExtraBold.woff2') format('woff2'); font-weight: 800 900; font-display: swap; }
 :root { --fo-font-display: Paperlogy, Pretendard, -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', sans-serif; }
 h1, h2,
-.fo-week-total strong, .fo-day-time, .fo-nb-title,
-.result-window .big-time, .onboarding-window .code-tiles span,
+.fo-week-total strong, .fo-day-time, .onboarding-window .code-tiles span,
 .onboarding-window.goal-window .bubble, .goal-window .goal-card p,
 .focus-window .clock, .focus-window .goal, .d-setup .readout strong,
 .floating-root .card span { font-family: var(--fo-font-display); }
