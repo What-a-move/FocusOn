@@ -105,6 +105,8 @@ Extension / macOS 네이티브 모듈
 
 2026-10-25 재확인한 공개 API는 첫 요청에서 `clarificationSessionId`를 생략하고 `previousAnswers: []`를 보낸다. 성공 응답은 서버가 발급한 `clarificationSessionId`를 포함하고, 다음 요청에서 같은 ID와 `previousAnswers: [{question, answer}]`를 사용한다. 최종 `POST /goals`에도 이 ID를 전달한다. 위 `requestId`는 내부 호출 추적값이며 공개 Desktop 입력에 새 필수 필드로 추가하지 않는다.
 
+내부 `POST /internal/v1/goals/clarify`도 다른 내부 경로와 같이 `Authorization: Bearer <FOCUSON_AI_API_KEY>`가 필요하다. 키가 없거나 다르면 workflow를 실행하지 않고 `401 UNAUTHORIZED`를 반환한다.
+
 Desktop의 clarify POST 자동 재전송은 하지 않는다. Backend가 AI 일시 실패·timeout에 1초 → 3초 간격 최대 2회 재시도하고, 대화 턴·질문 수의 확정은 논리 요청당 한 번만 한다. 최종 실패 시 수동 확정 경로를 유지한다.
 
 ### 4.2 확정 전 보조 응답

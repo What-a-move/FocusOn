@@ -1,9 +1,10 @@
 from typing import Annotated, AsyncIterator
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Security
 from fastapi.responses import JSONResponse
 from pydantic import ValidationError
 
+from src.api.auth import require_backend
 from src.api.schemas import (
     ErrorResponse,
     GoalClarifyRequest,
@@ -71,7 +72,8 @@ def _error_response(
 @router.post(
     "/clarify",
     response_model=GoalClarifyResponse,
-    responses={422: {"model": ErrorResponse}, 502: {"model": ErrorResponse}, 503: {"model": ErrorResponse}},
+    dependencies=[Security(require_backend)],
+    responses={401: {"description": "UNAUTHORIZED"}, 422: {"model": ErrorResponse}, 502: {"model": ErrorResponse}, 503: {"model": ErrorResponse}},
 )
 async def clarify_goal(
     request: GoalClarifyRequest,

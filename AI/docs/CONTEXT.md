@@ -1,5 +1,10 @@
 # AI 작업 컨텍스트
 
+## 2026-12-09 목표 구체화 내부 API 서비스 키 인증 적용 (#573, `fix/573-ai-clarify-auth`)
+
+- `POST /internal/v1/goals/clarify`에 인증이 없어 키 없이 Claude 호출을 유발할 수 있던 문제를 고쳤다. `require_backend`를 `AI/src/api/auth.py`로 옮겨 `routes.py`와 `goal_routes.py`가 함께 쓰고, clarify에 `dependencies=[Security(require_backend)]`를 적용했다.
+- Backend `GoalAiClient`는 이미 같은 `FOCUSON_AI_API_KEY`로 Bearer를 보내므로 Backend 변경은 없다. 키 없음·틀린 키 401 테스트를 추가했고 AI 테스트 651건이 통과했다.
+
 ## 2026-12-08 보류→딴짓 동음이의어 오판·긴 본문 중간 사각지대 및 동시 20건 E5 락 대기 개선 (#564)
 
 - **1단계 화면 활동 분류기 `combined_v13` (`e5-base-activity-39384`, Two-Branch MLP 헤드 `c6572c40`) 업그레이드 (`AI/src/models/screen_activity/{evidence.py,activity.py,model/*}`, `routes.py`)**:
