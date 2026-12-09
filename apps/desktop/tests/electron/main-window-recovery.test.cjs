@@ -77,16 +77,17 @@ test('30초 안에 3회 초과 크래시하면 재로드 루프를 멈추고 ERR
   assert.equal(qa.logs.at(-1).state, 'RENDERER_CRASH_LOOP')
 })
 
-test('did-finish-load가 끝나거나 30초 창이 지나면 재로드 허용 횟수가 초기화된다', () => {
+test('30초 창이 지나야 재로드 허용 횟수가 만료된다', () => {
   const qa = makeFixture()
   assert.equal(qa.recovery.onRenderProcessGone('crashed'), 'reloaded')
+  qa.advance(5_000)
   assert.equal(qa.recovery.onRenderProcessGone('crashed'), 'reloaded')
+  qa.advance(5_000)
   assert.equal(qa.recovery.onRenderProcessGone('crashed'), 'reloaded')
-  qa.recovery.onDidFinishLoad()
-  assert.equal(qa.recovery.onRenderProcessGone('crashed'), 'reloaded')
+  qa.advance(5_000)
+  assert.equal(qa.recovery.onRenderProcessGone('crashed'), 'stopped')
 
-  qa.advance(31_000)
+  qa.advance(20_000)
   assert.equal(qa.recovery.onRenderProcessGone('crashed'), 'reloaded')
-  assert.equal(qa.recovery.onRenderProcessGone('crashed'), 'reloaded')
-  assert.deepEqual(qa.counts(), { reloads: 6, homeLoads: 0 })
+  assert.deepEqual(qa.counts(), { reloads: 4, homeLoads: 0 })
 })

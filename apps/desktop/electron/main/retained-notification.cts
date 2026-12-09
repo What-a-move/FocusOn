@@ -26,6 +26,7 @@ export function showRetainedNotification(
     return true
   } catch {
     if (notification) retained.delete(notification)
+    handlers.onFailed?.()
     return false
   }
 }

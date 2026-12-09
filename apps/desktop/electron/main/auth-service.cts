@@ -4,6 +4,7 @@ import type { AuthApiError, AuthApiClient, TokenPair, DesktopDevice, ExchangeRes
 import type { RefreshTokenVault } from './auth-keychain.cjs'
 import type { GoogleOAuthOutcome } from './google-oauth.cjs'
 import { AuthSessionStore } from './auth-ipc.cjs'
+import { log } from './logger.cjs'
 
 // 로그인 처리 중 앱 안에서 난 예외. 서버 장애(SERVICE_UNAVAILABLE)와 구분한다.
 const LOCAL_APP_ERROR: AuthApiError = { code: 'LOCAL_APP_ERROR', retryable: false }
@@ -357,7 +358,10 @@ export class AuthService {
       (token) => this.api.deleteAccount(token),
       async () => {
         const cleared = await this.completeLogout(generation)
-        return cleared.success ? { success: true, data: { deleted: true } } : cleared
+        if (!cleared.success) {
+          log('WARN', 'state.transition', { component: 'auth', from: 'SIGNED_IN', to: 'SIGNED_OUT', code: cleared.error.code })
+        }
+        return { success: true, data: { deleted: true } }
       },
       async (error) => {
         // 재로그인 오류로 로컬 정리는 하더라도 서버 삭제가 확인되지 않았으므로 실패로 돌려준다.

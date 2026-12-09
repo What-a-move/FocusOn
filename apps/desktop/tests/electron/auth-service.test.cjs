@@ -392,10 +392,11 @@ test('시계가 어긋난 refresh 뒤에도 새 refresh token을 저장하고 �
   assert.equal(refreshCalls, 1)
 })
 
-function accountDeleteFixture({ deleteStatus = 204, deleteCode = 'AUTH_ACCESS_TOKEN_EXPIRED', refreshStatus = 200, failTimes = 0 } = {}) {
+function accountDeleteFixture({ deleteStatus = 204, deleteCode = 'AUTH_ACCESS_TOKEN_EXPIRED', refreshStatus = 200, failTimes = 0, clearThrows = false } = {}) {
   const calls = []
   const store = new AuthSessionStore(() => {})
-  const vault = createVault()
+  const baseVault = createVault()
+  const vault = clearThrows ? { ...baseVault, clear: async () => { throw new Error('keychain locked') } } : baseVault
   let deleteCalls = 0
   const api = new AuthApiClient('http://127.0.0.1:8080', async (url, options) => {
     const path = new URL(url).pathname
@@ -470,5 +471,13 @@ test('이미 폐기된 로그인에서 계정 삭제가 AUTH_RELOGIN_REQUIRED를
   const result = await qa.service.deleteAccount()
   assert.deepEqual(result, { success: false, error: { code: 'AUTH_RELOGIN_REQUIRED', retryable: false } })
   assert.equal(qa.vault.peek(), null)
+  assert.equal(qa.store.getSnapshot().status, 'SIGNED_OUT')
+})
+
+test('서버 계정 삭제(204) 확정 뒤 Keychain 정리가 실패해도 삭제 성공을 반환하고 SIGNED_OUT으로 정리한다', async () => {
+  const qa = accountDeleteFixture({ clearThrows: true })
+  await qa.login()
+  const result = await qa.service.deleteAccount()
+  assert.deepEqual(result, { success: true, data: { deleted: true } })
   assert.equal(qa.store.getSnapshot().status, 'SIGNED_OUT')
 })

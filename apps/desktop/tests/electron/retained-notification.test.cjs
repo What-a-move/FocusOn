@@ -57,7 +57,9 @@ test('미지원 환경이거나 show() 예외 시 false를 반환하고 참조�
 
   supported = true
   failShow = true
-  assert.equal(showRetainedNotification({ title: 'FocusOn', body: 'throw' }), false)
+  let failed = 0
+  assert.equal(showRetainedNotification({ title: 'FocusOn', body: 'throw' }, { onFailed: () => { failed += 1 } }), false)
+  assert.equal(failed, 1)
   assert.equal(retainedNotificationCount(), 0)
   failShow = false
 })

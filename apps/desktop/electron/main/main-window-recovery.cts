@@ -35,8 +35,5 @@ export function createMainWindowRecovery(deps: MainWindowRecoveryDeps) {
       }
       return 'reloaded'
     },
-    onDidFinishLoad(): void {
-      reloads = []
-    },
   }
 }

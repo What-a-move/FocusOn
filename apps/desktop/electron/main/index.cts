@@ -164,10 +164,6 @@ if (!hasSingleInstanceLock) {
       recovery.onRenderProcessGone(details.reason)
     })
 
-    window.webContents.on('did-finish-load', () => {
-      recovery.onDidFinishLoad()
-    })
-
     window.webContents.on('will-navigate', (event, targetUrl) => {
       if (!isAllowedNavigation(targetUrl, rendererUrl)) event.preventDefault()
     })
