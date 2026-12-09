@@ -16,15 +16,25 @@ test('명확성 응답은 결정마다 필요한 값이 있어야 통과한다',
   assert.equal(ambiguous.clarificationSessionId, '701')
 })
 
-test('Renderer 입력은 목표 2~40자·질문 2회·허용 필드만 받는다', () => {
+test('Renderer 입력은 목표 2~100자·질문 2회·허용 필드만 받는다', () => {
+  const goal100 = 'Build end-to-end authentication flow and write integration tests on token refresh handling in client'
+  assert.equal([...goal100].length, 100)
+  const goal101 = `${goal100}!`
   assert.equal(isValidClarifyInput({ goalText: 'rq 캐싱', conversationTurn: 0, previousAnswers: [] }), true)
+  assert.equal(isValidClarifyInput({ goalText: goal100, conversationTurn: 0, previousAnswers: [] }), true)
+  assert.equal(isValidClarifyInput({ goalText: goal101, conversationTurn: 0, previousAnswers: [] }), false)
   assert.equal(isValidClarifyInput({ goalText: '가', conversationTurn: 0, previousAnswers: [] }), false)
   assert.equal(isValidClarifyInput({ goalText: 'rq 캐싱', conversationTurn: 3, previousAnswers: [] }), false)
+  assert.equal(isValidClarifyInput({ goalText: 'rq 캐싱', conversationTurn: 1, previousAnswers: [{ question: 'q', answer: goal100 }] }), true)
+  assert.equal(isValidClarifyInput({ goalText: 'rq 캐싱', conversationTurn: 1, previousAnswers: [{ question: 'q', answer: goal101 }] }), false)
   assert.equal(isValidClarifyInput({ goalText: 'rq 캐싱', conversationTurn: 1, previousAnswers: [{ question: 'q', answer: '맞아요', extra: 1 }] }), false)
   assert.equal(isValidClarifyInput({ goalText: 'rq 캐싱', conversationTurn: 0, previousAnswers: [], userId: '1' }), false)
   assert.equal(isValidCreateGoalInput({ goalText: '미적분 풀기', confirmationSource: 'MANUAL_CONFIRMED' }), true)
+  assert.equal(isValidCreateGoalInput({ goalText: goal100, confirmationSource: 'MANUAL_CONFIRMED' }), true)
+  assert.equal(isValidCreateGoalInput({ goalText: goal101, confirmationSource: 'MANUAL_CONFIRMED' }), false)
   assert.equal(isValidCreateGoalInput({ goalText: '미적분 풀기', confirmationSource: 'ADMIN' }), false)
   assert.equal(parseCreatedGoal({ goalId: '12', goalText: '미적분 풀기', confirmationSource: 'AI_CONFIRMED' }).goalId, '12')
+  assert.equal(parseCreatedGoal({ goalId: '13', goalText: goal100, confirmationSource: 'AI_CONFIRMED' }).goalText, goal100)
 })
 
 test('목표 요청은 POST로 보내고 빈 clarificationSessionId는 보내지 않는다', async () => {
@@ -66,8 +76,8 @@ test('서버 CLEAR의 목표 프로필을 확인하고 사용자 편집값과 �
   assert.equal(requests[1].path, '/api/v1/goals?todoStatus=OPEN&cursor=page%2B2')
 })
 
-test('40자를 넘긴 Claude 확정 문구도 수동 확인 화면에서 편집할 수 있도록 받는다', () => {
-  const normalizedGoalText = '가나다라마바사'.repeat(6)
+test('100자를 넘긴 Claude 확정 문구도 수동 확인 화면에서 편집할 수 있도록 받는다', () => {
+  const normalizedGoalText = '가나다라마바사'.repeat(15)
   const result = parseClarifyResult({ ...base, clarityStatus: 'CLEAR', normalizedGoalText })
   assert.equal(result.normalizedGoalText, normalizedGoalText)
   assert.equal(isValidCreateGoalInput({ goalText: normalizedGoalText, confirmationSource: 'MANUAL_CONFIRMED' }), false)

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import type { ConfirmationSource, CreatedGoal, PreviousAnswer } from '../../electron/shared/goal-contract.cjs'
-import { goalApi, readPicked, reconcilePicked, writePicked, goalLength, MAX_QUESTIONS, MAX_TODO_PICK, TODO_SAVED_KEY, type ClarifyResult } from '../../shared/api/goal-api'
+import { goalApi, readPicked, reconcilePicked, writePicked, goalLength, MAX_GOAL_LENGTH, MAX_QUESTIONS, MAX_TODO_PICK, TODO_SAVED_KEY, type ClarifyResult } from '../../shared/api/goal-api'
 import { useOpenGoals } from '../../shared/api/useOpenGoals'
 import { errorText } from '../../shared/lib/error-text'
 import '../../shared/styles/onboarding-window.css'
@@ -38,7 +38,7 @@ export function GoalSetting() {
   const { goals: openGoals, loading: loadingGoals, failed: goalsFailed, nextCursor } = useOpenGoals()
   const [view, setView] = useState<View>('entry')
   const [draft, setDraft] = useState('')
-  const [hint, setHint] = useState<{ text: string; error: boolean }>({ text: '2~40자', error: false })
+  const [hint, setHint] = useState<{ text: string; error: boolean }>({ text: `2~${MAX_GOAL_LENGTH}자`, error: false })
   const [line, setLine] = useState<Line>({ text: ASK })
   const [feedback, setFeedback] = useState<Feedback>(null)
   const [busy, setBusy] = useState(false)
@@ -119,7 +119,7 @@ export function GoalSetting() {
       case 'CLEAR':
         if (result.goalCandidates.length >= 2) {
           toReview(result.goalCandidates[0], '나눈 할 일', 'MANUAL_CONFIRMED', result.goalCandidates)
-        } else if (!result.clarificationSessionId || !result.normalizedGoalText || goalLength(result.normalizedGoalText) < 2 || goalLength(result.normalizedGoalText) > 40) {
+        } else if (!result.clarificationSessionId || !result.normalizedGoalText || goalLength(result.normalizedGoalText) < 2 || goalLength(result.normalizedGoalText) > MAX_GOAL_LENGTH) {
           toReview(goalText, '직접 정한 목표', 'MANUAL_CONFIRMED')
         } else {
           toReview(result.normalizedGoalText, '확인한 목표', 'AI_CONFIRMED', undefined, result.clarificationSessionId)
@@ -166,7 +166,7 @@ export function GoalSetting() {
         return
       }
       setManual('error')
-      toEntry('2~40자')
+      toEntry(`2~${MAX_GOAL_LENGTH}자`)
       setFeedback({ title: '할 일을 살펴보지 못했어요.', body: offline ? errorText(result.error) : '입력한 그대로 저장할 수 있어요.' })
       return
     }
@@ -189,8 +189,8 @@ export function GoalSetting() {
 
   const save = async (target = review) => {
     if (!target || saving.current) return
-    if (goalLength(target.goal) < 2 || goalLength(target.goal) > 40) {
-      setFeedback({ title: '할 일 길이를 확인해 주세요.', body: '할 일은 2~40자로 적어 주세요.' })
+    if (goalLength(target.goal) < 2 || goalLength(target.goal) > MAX_GOAL_LENGTH) {
+      setFeedback({ title: '할 일 길이를 확인해 주세요.', body: `할 일은 2~${MAX_GOAL_LENGTH}자로 적어 주세요.` })
       return
     }
     saving.current = true
@@ -212,8 +212,8 @@ export function GoalSetting() {
         if (!result.success) {
           if (result.error.code === 'GOAL_TEXT_INVALID' && !target.candidates) {
             setDraft(target.goal)
-            toEntry('할 일은 2~40자로 적어 주세요.')
-            setHint({ text: '할 일은 2~40자로 적어 주세요.', error: true })
+            toEntry(`할 일은 2~${MAX_GOAL_LENGTH}자로 적어 주세요.`)
+            setHint({ text: `할 일은 2~${MAX_GOAL_LENGTH}자로 적어 주세요.`, error: true })
           } else {
             if (!target.candidates) setLine({ text: ASK })
             setFeedback({ title: '할 일을 저장하지 못했어요.', body: errorText(result.error) })
@@ -293,7 +293,7 @@ export function GoalSetting() {
     }
     if (view === 'entry') return
     resetClarification()
-    toEntry('2~40자')
+    toEntry(`2~${MAX_GOAL_LENGTH}자`)
   }
 
   const onDraft = (value: string) => {
@@ -303,7 +303,7 @@ export function GoalSetting() {
     setDraft(value)
     setAsked(0)
     if (clarificationSessionId || answers.length) resetClarification()
-    setHint({ text: goalLength(value) >= 40 ? '40자까지 입력할 수 있어요.' : '2~40자', error: false })
+    setHint({ text: goalLength(value) >= MAX_GOAL_LENGTH ? `${MAX_GOAL_LENGTH}자까지 입력할 수 있어요.` : `2~${MAX_GOAL_LENGTH}자`, error: false })
     setManual(null)
     setFeedback(null)
   }
@@ -337,10 +337,10 @@ export function GoalSetting() {
           <div className="goal-fields">
             {view === 'entry' && <div className="panel">
               <div className="input-wrap">
-                <input className={`goal-input${hint.error ? ' is-error' : ''}`} id="goal-input" ref={inputRef} type="text" maxLength={40} autoComplete="off"
+                <input className={`goal-input${hint.error ? ' is-error' : ''}`} id="goal-input" ref={inputRef} type="text" maxLength={MAX_GOAL_LENGTH} autoComplete="off"
                   placeholder="예: 로그인 API 오류 고치기" aria-label="할 일" aria-describedby="goal-hint" aria-invalid={hint.error} value={draft} disabled={busy}
                   onChange={(event) => onDraft(event.target.value)} onKeyDown={onEnter} autoFocus />
-                <span className={`counter${goalLength(draft) >= 40 ? ' is-full' : ''}`} aria-hidden="true">{goalLength(draft)}/40</span>
+                <span className={`counter${goalLength(draft) >= MAX_GOAL_LENGTH ? ' is-full' : ''}`} aria-hidden="true">{goalLength(draft)}/{MAX_GOAL_LENGTH}</span>
               </div>
               <p className={`hint${hint.error ? ' is-error' : ''}`} id="goal-hint" aria-live="polite">{hint.text}</p>
             </div>}
@@ -348,7 +348,7 @@ export function GoalSetting() {
             {view === 'questions' && question && <div className="panel">
               <span className="question-count">{question.mode === 'term' ? '확인 질문' : '질문'} {asked} / {MAX_QUESTIONS}</span>
               {question.mode === 'scope'
-                ? <div className="input-wrap"><input className="goal-input" type="text" maxLength={30} autoComplete="off" aria-label="질문에 대한 답"
+                ? <div className="input-wrap"><input className="goal-input" type="text" maxLength={MAX_GOAL_LENGTH} autoComplete="off" aria-label="질문에 대한 답"
                     value={scopeAnswer} disabled={busy} onChange={(event) => { setScopeAnswer(event.target.value); setFeedback(null) }} onKeyDown={onEnter} autoFocus /></div>
                 : <Options labels={question.options} selected={selected} onChoose={(index) => { setSelected(index); setFeedback(null) }} onSubmit={primary} label={question.text} />}
             </div>}

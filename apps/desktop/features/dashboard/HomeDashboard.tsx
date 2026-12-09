@@ -101,7 +101,7 @@ function RecentGoals({ view, onRetry }: { view: RecentView; onRetry: () => void 
         const ended = new Date(item.endedAt ?? item.startedAt)
         return <li key={item.sessionId}><Link className="fo-recent-item" href={item.endedAt ? `/session-result/?session=${encodeURIComponent(item.sessionId)}` : '/session/'}>
           <span className="fo-recent-day" aria-hidden="true"><small>{new Intl.DateTimeFormat('ko-KR', { weekday: 'short' }).format(ended)}</small><b>{ended.getDate()}</b></span>
-          <div><span className="fo-recent-goal">{item.goal}</span><small className="fo-recent-date">{`${ended.getMonth() + 1}월 · ${new Intl.DateTimeFormat('ko-KR', { hour: 'numeric', minute: '2-digit' }).format(ended)}`}</small></div>
+          <div><span className="fo-recent-goal" title={item.goal}>{item.goal}</span><small className="fo-recent-date">{`${ended.getMonth() + 1}월 · ${new Intl.DateTimeFormat('ko-KR', { hour: 'numeric', minute: '2-digit' }).format(ended)}`}</small></div>
           <span className="fo-recent-time">{Math.floor(item.activeMs / 60000)}분</span>
         </Link></li>
       })}
@@ -232,7 +232,7 @@ export function HomeDashboard({ name, onLogout, busy, message }: { name: string;
             {/* 진행 중인 집중이 있으면 새 목표 대신 그 집중으로 돌아가게 한다(서버는 사용자당 진행 중 세션 1개). */}
             {ongoing ? <>
               <h1 className="fo-rise" style={{ animationDelay: '.15s' }} id="focus-title">진행 중인 <span className="fo-hl">집중</span>이 있어요</h1>
-              <p className="fo-hero-goal fo-rise" style={{ animationDelay: '.25s' }}>{ongoing.goalText}</p>
+              <p className="fo-hero-goal fo-rise" style={{ animationDelay: '.25s' }} title={ongoing.goalText}>{ongoing.goalText}</p>
               <button className="fo-button fo-button-primary fo-goal-button fo-rise" style={{ animationDelay: '.35s' }} type="button" onClick={() => router.push('/session/')}>집중 화면으로 <span aria-hidden="true">→</span></button>
             </> : <>
               <h1 className="fo-rise" style={{ animationDelay: '.15s' }} id="focus-title">오늘은 뭐에 <span className="fo-hl">집중</span>할까요?</h1>
