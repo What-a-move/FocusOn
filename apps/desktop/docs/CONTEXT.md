@@ -1,5 +1,6 @@
 # Desktop 작업 컨텍스트
 
+- 2026-12-05 #479: 동의 문서에 국외 이전 고지를 넣고 동의 버전을 `2026-12-05`로 올렸다. 서버 동의 버전과 함께 배포해야 한다(결정 054).
 - 2026-12-09 [#579](https://github.com/What-a-move/FocusOn/issues/579) 로드맵 6-2단계(Electron 자동 업데이트 + `v*` 태그 GitHub Actions 릴리스 CI/CD)를 완료해 푸시했다(PR #578 기반 스택 브랜치, 디자인 확인 대기 · `auto-update-REPORT.md` / 결정 053).
 - 2026-12-09 [#569](https://github.com/What-a-move/FocusOn/issues/569) 영어 목표 대응을 위해 목표 문구·질문 답변·세션 시작/추가 최대 길이를 `2~40자 → 2~100자`로 상향하고 말줄임 `title` 툴팁을 보완했다(결정 052). [기획](features/goal-length-100-PLAN.md) · [결과](features/goal-length-100-REPORT.md)
 - 2026-12-09 [#567](https://github.com/What-a-move/FocusOn/issues/567) 배포 전 9개 영역 전 기능 점검 및 서비스 감사 Desktop 항목 1·6을 완료했다: ① Preload `saveFocusSettings` `preDistractionReminderEnabled` 누락 수정, ② 설정 › 계정 삭제(`auth:account:delete` → `DELETE /api/v1/users/me`) 종단 연결(결정 051), ③ 메인 창 `render-process-gone` 크래시 복구(`main-window-recovery.cts`), ④ `SettingsShell` 사이드바 로그아웃 실패 시 홈 이동 차단·오류 토스트 표시, ⑤ `retained-notification.cts`로 `PreDistractionReminder`·`GOAL_ADD` 알림 참조 유지. [결과](features/pre-release-full-audit-REPORT.md)
