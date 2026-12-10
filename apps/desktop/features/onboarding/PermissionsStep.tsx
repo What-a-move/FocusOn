@@ -263,7 +263,7 @@ export function PermissionsStep() {
   return (
     <OnboardingShell
       currentStep={2}
-      poki={view === 'consents' ? '/design/poki-consent.png' : '/design/poki-key.png'}
+      poki={view === 'consents' ? '/design/poki-consent.webp' : '/design/poki-key.webp'}
       prompt={prompt.text}
       promptError={prompt.error}
       backHref={view === 'consents' ? '/onboarding/extension/' : undefined}

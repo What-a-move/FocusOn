@@ -92,9 +92,9 @@ export function TodoFinished({ onBack, onChanged }: { onBack: () => void; onChan
     <img src={image} alt="" />
     {title}{body}{action}
   </div>
-  if (status === 'error') return state('/design/poki-celebrate.png', <strong className="err">끝낸 할 일을 불러오지 못했어요.</strong>,
+  if (status === 'error') return state('/design/poki-celebrate.webp', <strong className="err">끝낸 할 일을 불러오지 못했어요.</strong>,
     <span>인터넷 연결을 확인한 뒤 다시 시도해 주세요.</span>, <button className="btn btn-ghost" type="button" onClick={() => { void load() }}>다시 시도</button>, true)
-  if (status === 'ready' && !items.length && !note) return state('/design/poki-empty-note.png', <strong>아직 끝낸 할 일이 없어요</strong>,
+  if (status === 'ready' && !items.length && !note) return state('/design/poki-empty-note.webp', <strong>아직 끝낸 할 일이 없어요</strong>,
     null, <button className="btn btn-ghost" type="button" onClick={onBack}>할 일 고르기로</button>)
 
   const first = status === 'loading' && !items.length
@@ -103,7 +103,7 @@ export function TodoFinished({ onBack, onChanged }: { onBack: () => void; onChan
     <div className="p1-hero">
       <p className="say">{first ? '끝낸 할 일 찾는 중이야' : '다 끝낸 할 일이야'}</p>
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src="/design/poki-celebrate.png" alt="축하하는 포키" />
+      <img src="/design/poki-celebrate.webp" alt="축하하는 포키" />
     </div>
     <ul className="done-list" aria-label="끝낸 할 일 목록">
       {first ? [0, 1, 2].map((key) => <li className="sk" key={key} aria-hidden="true" />)

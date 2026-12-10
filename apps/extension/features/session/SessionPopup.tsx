@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { getActiveSession, unlinkThisBrowser } from '../../shared/api/session-api'
 import { LogCopy } from '../../shared/ui/LogCopy'
+import { ExtensionLogo } from '../../shared/ui/ExtensionLogo'
 import { displayActiveMs, formatClock, formatDurationLabel, keepForward, progressPercent, type ActiveSession } from '../../shared/lib/session-model'
 import '../../shared/styles/pairing.css'
 import './session-popup.css'
@@ -22,7 +23,7 @@ type View =
 // 상황별 포키는 Desktop과 같다(#179 poki-swap-PLAN, #236). name은 public/design의 파일 이름이다.
 function Poki({ name, alt }: { name: string; alt: string }) {
   // eslint-disable-next-line @next/next/no-img-element
-  return <img className="poki" src={`/design/${name}.png`} alt={alt} />
+  return <img className="poki" src={`/design/${name}.webp`} alt={alt} width={96} height={96} />
 }
 
 /** E02 세션 없음 · E03 세션 진행 중(표시 전용) · E06 서버 연결 불가 (FocusOn-design/extension-popup.html). */
@@ -91,8 +92,7 @@ export function SessionPopup({ onRelink }: { onRelink: () => void }) {
   return <main className="pairing-stage">
     <section className="pairing-popup" aria-label="FocusOn">
       <header className="p-head">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/design/focuson-logo.png" alt="FocusOn" />
+        <ExtensionLogo />
         <span className="conn" data-tone={offline ? 'bad' : 'ok'}>{failure ? failure.pill : '연결됨'}</span>
       </header>
       <div className="p-body session-body">

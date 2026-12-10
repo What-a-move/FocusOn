@@ -135,14 +135,14 @@ export function TodoPick() {
     {view === 'finished' ? <TodoFinished onBack={() => setView('pick')} onChanged={() => { void load() }} />
       : loadFailed ? <div className="p1-state" role="alert">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/design/poki-main-planning.png" alt="" />
+        <img src="/design/poki-main-planning.webp" alt="" />
         <strong className="err">할 일 목록을 불러오지 못했어요.</strong>
         <span>인터넷 연결을 확인한 뒤 다시 시도해 주세요.</span>
         <button className="btn btn-ghost" type="button" onClick={() => { void load() }}>다시 시도</button>
       </div>
       : empty ? <div className="p1-state">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/design/poki-empty-note.png" alt="" />
+        <img src="/design/poki-empty-note.webp" alt="" />
         <strong>아직 적어 둔 할 일이 없어요</strong>
         <Link className="btn btn-primary" href="/goal/">할 일 적기</Link>
         {noteLine}
@@ -152,7 +152,7 @@ export function TodoPick() {
           <div className="p1-hero">
             <p className="say" key={first ? 'loading' : visible.length}>{first ? '할 일 불러오는 중이야' : LINES[visible.length]}</p>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img ref={poki} src="/design/poki-main-planning.png" alt="체크리스트를 든 포키" />
+            <img ref={poki} src="/design/poki-main-planning.webp" alt="체크리스트를 든 포키" />
           </div>
           <ul className={`chips${full ? ' full' : ''}`} role="group" aria-label="할 일" aria-busy={first}>
             {first ? [220, 180, 240, 200, 160].map((width) => <li key={width}><span className="chip sk" style={{ '--w': `${width}px` } as React.CSSProperties} aria-hidden="true" /></li>)

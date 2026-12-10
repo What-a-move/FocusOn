@@ -33,7 +33,11 @@
 .pairing-stage .timer.is-long { font-size: 36px; }
 .pairing-stage .timer.is-dim { color: var(--faint); }
 .pairing-stage .timer-cap { display: block; margin-top: 6px; color: var(--muted); font-size: 13px; font-weight: 600; }
-.pairing-stage .timer-row .poki { height: 76px; }
+.pairing-stage .timer-row .poki { width: auto; height: 76px; }
 .pairing-stage .progress { height: 8px; overflow: hidden; border-radius: 99px; background: var(--track); }
 .pairing-stage .progress i { display: block; height: 100%; border-radius: inherit; background: var(--gold); transition: width .6s ease; }
 .pairing-stage .progress.is-dim i { background: var(--dim); }
+
+@media (prefers-color-scheme: dark) {
+  .pairing-stage { --track: #29292e; --dim: #4a4a52; --danger-strong: #d92d20; --danger-edge: #931f16; }
+}

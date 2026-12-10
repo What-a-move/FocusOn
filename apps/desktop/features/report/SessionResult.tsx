@@ -66,7 +66,7 @@ export function SessionResult() {
     {view.kind === 'error'
       ? view.code === 'NOT_FOUND'
         ? <div className="fo-report-missing" role="alert">
-          <Image src="/design/poki-looking.png" alt="" width={160} height={160} />
+          <Image src="/design/poki-looking.webp" alt="" width={160} height={160} />
           <strong>기록을 찾을 수 없어요.</strong>
           <span>집중 기록에서 다시 열어 주세요.</span>
           <Link className="fo-button fo-button-ghost" href="/records/">집중 기록으로</Link>
@@ -149,7 +149,7 @@ function ReportBody({ summary }: { summary: SessionSummary }) {
     <div className="fo-report-page">
       <div className="fo-report-top">
         <div className="fo-report-hero">
-          <Image src={abandoned ? '/design/poki-thinking.png' : '/design/poki-celebrate.png'} alt="" width={172} height={172} priority />
+          <Image src={abandoned ? '/design/poki-thinking.webp' : '/design/poki-celebrate.webp'} alt="" width={172} height={172} priority />
           <div>
             <p className="fo-report-bubble">{said}</p>
             <span className="fo-report-sub">
@@ -205,7 +205,7 @@ function Skeleton({ canExit }: { canExit: boolean }) {
   return <>
     <div className="fo-report-page">
       <div className="fo-report-top">
-        <div className="fo-report-hero"><Image src="/design/poki-celebrate.png" alt="" width={172} height={172} priority /><div><p className="fo-report-bubble"><span className="sk">42분 중 31분, 할 일에 집중했어!</span></p><span className="fo-report-sub"><span className="sk">리액트 커스텀 훅 정리하기</span></span></div></div>
+        <div className="fo-report-hero"><Image src="/design/poki-celebrate.webp" alt="" width={172} height={172} priority /><div><p className="fo-report-bubble"><span className="sk">42분 중 31분, 할 일에 집중했어!</span></p><span className="fo-report-sub"><span className="sk">리액트 커스텀 훅 정리하기</span></span></div></div>
         <dl className="fo-report-kpis num">{['계획', '연장', '목표 활동 비율'].map((label) => <div key={label}><dt>{label}</dt><dd><span className="sk">40분</span></dd></div>)}</dl>
       </div>
       <section className="fo-report-flow"><h2>이번 시간의 흐름</h2><div className="fo-report-pins" /><div className="fo-report-band is-loading" /></section>

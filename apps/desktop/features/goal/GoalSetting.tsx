@@ -20,7 +20,7 @@ const STAGE: Record<View, number> = { entry: 0, questions: 1, candidates: 1, rev
 const STAGE_LABEL = ['새 할 일', '다듬기', '확인']
 const ASK = '어떤 할 일을 적을까요?'
 const same = (a: string, b: string) => a.replace(/\s+/g, '').toLowerCase() === b.replace(/\s+/g, '').toLowerCase()
-const POKI = { planning: '/design/poki-main-planning.png', thinking: '/design/poki-thinking.png' }
+const POKI = { planning: '/design/poki-main-planning.webp', thinking: '/design/poki-thinking.webp' }
 const TERM_OPTIONS = ['맞아요', '아니에요, 문장을 고칠게요']
 
 function Options({ labels, selected, onChoose, onSubmit, label }: { labels: string[]; selected: number; onChoose: (index: number) => void; onSubmit: () => void; label?: string }) {

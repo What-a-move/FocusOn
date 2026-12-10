@@ -8,9 +8,9 @@ import { updateApi, type UpdateErrorCode, type UpdateSnapshot } from '../api/upd
 const VISIBLE_STATUSES = new Set(['AVAILABLE', 'DOWNLOADING', 'DOWNLOADED', 'ERROR'])
 
 function pokiImageFor(status: UpdateSnapshot['status']): string {
-  if (status === 'DOWNLOADING') return '/design/poki-thinking.png'
-  if (status === 'ERROR') return '/design/poki-worried.png'
-  return '/design/poki-celebrate.png'
+  if (status === 'DOWNLOADING') return '/design/poki-thinking.webp'
+  if (status === 'ERROR') return '/design/poki-worried.webp'
+  return '/design/poki-celebrate.webp'
 }
 
 function titleFor(status: UpdateSnapshot['status']): string {
