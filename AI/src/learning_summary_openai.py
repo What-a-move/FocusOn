@@ -555,7 +555,7 @@ def generate_synthetic_dom_summary(
     trace_id: str | None = None,
 ) -> DemoOutcome:
     """Generate from fake DOM pages after local RELATED/paragraph filtering."""
-    if not 2 <= len(goal.strip()) <= 40 or _has_sensitive_value(goal):
+    if not 2 <= len(goal.strip()) <= 100 or _has_sensitive_value(goal):
         return DemoOutcome("FAILED", failure_codes=("INVALID_INPUT",))
     evidence = evidence_from_dom_pages(pages, record_consent=record_consent)
     if len(evidence) < 2:
@@ -573,7 +573,7 @@ def generate_synthetic_evidence_summary(
     trace_id: str | None = None,
 ) -> DemoOutcome:
     """Exercise the future evidence contract using synthetic observations only."""
-    if not 2 <= len(goal.strip()) <= 40 or _has_sensitive_value(goal):
+    if not 2 <= len(goal.strip()) <= 100 or _has_sensitive_value(goal):
         return DemoOutcome("FAILED", failure_codes=("INVALID_INPUT",))
     normalized = [
         DemoEvidence(item.concept.strip(), item.observation.strip(),

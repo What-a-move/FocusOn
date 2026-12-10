@@ -273,7 +273,7 @@ def test_confirmed_profile_uses_locale_and_does_not_require_goal_assessment(monk
     assert generator.generate_profile.await_args.args[0].locale == "ko-KR"
 
 
-def test_confirmed_profile_enforces_language_specific_max_length(monkeypatch):
+def test_confirmed_profile_enforces_100_char_max_length(monkeypatch):
     from fastapi.testclient import TestClient
     import src.models.llm_client
 
@@ -287,14 +287,14 @@ def test_confirmed_profile_enforces_language_specific_max_length(monkeypatch):
 
     english_100 = "A" * 100
     english_101 = "A" * 101
-    korean_40 = "가" * 40
-    korean_41 = "가" * 41
+    korean_100 = "가" * 100
+    korean_101 = "가" * 101
 
     with TestClient(app) as client:
         assert client.post(path, json={"goalText": english_100, "locale": "ko-KR"}, headers=headers).status_code == 200
         assert client.post(path, json={"goalText": english_101, "locale": "ko-KR"}, headers=headers).status_code == 422
-        assert client.post(path, json={"goalText": korean_40, "locale": "ko-KR"}, headers=headers).status_code == 200
-        assert client.post(path, json={"goalText": korean_41, "locale": "ko-KR"}, headers=headers).status_code == 422
+        assert client.post(path, json={"goalText": korean_100, "locale": "ko-KR"}, headers=headers).status_code == 200
+        assert client.post(path, json={"goalText": korean_101, "locale": "ko-KR"}, headers=headers).status_code == 422
 
 
 @pytest.mark.asyncio

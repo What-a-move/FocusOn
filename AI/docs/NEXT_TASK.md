@@ -1,17 +1,11 @@
-## 2026-12-10 영어 목표 최대 100자 확장 및 개발자 전용 `INVALID` 타 영역 전달 사항 (`fix/ai-goal-nonstudy-en100`)
+## 2026-12-10 목표 100자·내부 인증·정리 반영 후 남은 작업 (`fix/ai-goal-nonstudy-en100`)
 
-AI 목표 보조(`/internal/v1/goals/clarify`, `/internal/v1/goals/profile`)는 영어 목표 최대 100자(한국어 40자 유지)와 개발자 전용 목표 차단을 반영했다. Desktop은 PR #577(`#569`)에서 100자 입력이 이미 반영되었으며, End-to-End 100자 지원과 개발자 전용 안내 정합성을 위해 아래 경로 확인이 남아 있다.
+AI 내부 경로(`/internal/v1/goals/clarify`, `/internal/v1/goals/profile`, `/internal/v1/analysis-runs`, `/internal/v1/learning-summaries`)는 모두 목표 2~100자 상한과 `require_backend` 인증을 맞췄고, 운영 불필요 코드(`streamlit_app.py`, `demos/`, `laya_client.py`) 정리를 완료했다. 아래는 이번 범위 밖의 후속 작업이다.
 
-- **Backend (`AI/` 외 경로, Server 담당)**:
-  - `server/src/main/java/com/capstone/backend/goal/persistence/GoalEntity.java` (`goal_text`, `length = 40` + DB 스키마 마이그레이션)
-  - `server/src/main/java/com/capstone/backend/goal/persistence/GoalClarificationSession.java` (`goal_text`, `length = 40` + DB 스키마 마이그레이션)
-  - `server/src/main/java/com/capstone/backend/goal/service/GoalClarificationService.java` (83줄 `size > 40`)
-  - `server/src/main/java/com/capstone/backend/goal/service/GoalService.java` (405줄 `length <= 40`)
-- **Desktop (`AI/` 외 경로, Frontend 담당)**:
-  - `apps/desktop/features/goal/GoalSetting.tsx` (`INVALID` 시 고정 안내 문구도 개발·CS 학습 목표 기준으로 보강 검토)
-- **AI 타 기능 (후속 정합성 확인)**:
-  - 화면 분석 계약(팀원 담당): `AI/src/api/relevance_contract.py` (`SessionGoal.text`, `ScreenAnalysisRequest.goal_snapshot` `max_length=40`)
-  - 학습 정리: `AI/src/api/routes.py` (`LearningSummaryRequest.goal_snapshot`), `AI/src/learning_summary_demo.py`, `AI/src/learning_summary_openai.py` (40자 검증)
+- **P0 — 1단계 비-IT 공부 `OFF_TASK` 오판 해결 (`AI/src/models/screen_activity/`, 담당자 작업)**: 로컬 E5 목표 유사도로 `OFF_TASK → UNCERTAIN` 완화 기준 검토 및 평가(외부 JEV 전송 범위 변경 필요 시 `docs/DATA_PRIVACY.md` 및 Desktop #524 동의 고지 협의 선행).
+- **Backend (`AI/` 외 경로, Server 담당)**: DB 및 서비스 검증 40자 → 100자 상향 (`GoalEntity.java`, `GoalClarificationSession.java`, `GoalClarificationService.java`, `GoalService.java`).
+- **Desktop (`AI/` 외 경로, Frontend 담당)**: `apps/desktop/features/goal/GoalSetting.tsx` `INVALID` 안내 문구 개발·CS 학습 목표 기준 보강 검토.
+- **배포 검증·후속**: #564 EC2 재배포 확인, #526 100자 영어 목표 실계정 확인, 이슈 #566 마무리.
 
 ## MVP 배포 전 clarify 인증 확인 (#573)
 

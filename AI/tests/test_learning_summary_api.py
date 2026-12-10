@@ -249,3 +249,15 @@ def test_learning_summary_api_returns_natural_overview_and_next_step_and_falls_b
     assert en_res.json()["status"] == "READY"
     assert en_res.json()["summary"]["overview"] == "Reviewed Quadratic vertex and Axis of symmetry."
     assert en_res.json()["summary"]["nextStartPrompt"] == "Next, continue solving problems on Axis of symmetry."
+
+
+def test_learning_summary_accepts_100_char_goal_snapshot_and_rejects_101():
+    app = create_app(api_key=KEY, classifier_factory=lambda: None)
+    req_100 = {**_sample_request(consent=False), "goalSnapshot": "G" * 100}
+    req_101 = {**_sample_request(consent=False), "goalSnapshot": "G" * 101}
+    with TestClient(app) as client:
+        ok_res = client.post(PATH, json=req_100, headers=HEADERS)
+        bad_res = client.post(PATH, json=req_101, headers=HEADERS)
+    assert ok_res.status_code == 200
+    assert ok_res.json()["status"] == "INSUFFICIENT_DATA"
+    assert bad_res.status_code == 422
