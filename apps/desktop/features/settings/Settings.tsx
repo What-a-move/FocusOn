@@ -1,8 +1,6 @@
 'use client'
 
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent } from 'react'
-// Pretendard 웹 글꼴(@font-face)이 여기 있다. 예전엔 온보딩·집중 준비 코드를 거쳐 함께 불려 왔다(#183).
-import '../../shared/styles/onboarding-window.css'
 import { AccountPanel, DevicesPanel } from './AccountPanels'
 import { FocusPanel } from './FocusSettingsPanel'
 import { AnalysisPanel } from './AnalysisSettingsPanel'
