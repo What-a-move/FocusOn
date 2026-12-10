@@ -1,5 +1,6 @@
 # Desktop 작업 컨텍스트
 
+- 2026-12-09 [#579](https://github.com/What-a-move/FocusOn/issues/579) 로드맵 6-2단계(Electron 자동 업데이트 + `v*` 태그 GitHub Actions 릴리스 CI/CD)를 완료해 푸시했다(PR #578 기반 스택 브랜치, 디자인 확인 대기 · `auto-update-REPORT.md` / 결정 053).
 - 2026-12-09 [#569](https://github.com/What-a-move/FocusOn/issues/569) 영어 목표 대응을 위해 목표 문구·질문 답변·세션 시작/추가 최대 길이를 `2~40자 → 2~100자`로 상향하고 말줄임 `title` 툴팁을 보완했다(결정 052). [기획](features/goal-length-100-PLAN.md) · [결과](features/goal-length-100-REPORT.md)
 - 2026-12-09 [#567](https://github.com/What-a-move/FocusOn/issues/567) 배포 전 9개 영역 전 기능 점검 및 서비스 감사 Desktop 항목 1·6을 완료했다: ① Preload `saveFocusSettings` `preDistractionReminderEnabled` 누락 수정, ② 설정 › 계정 삭제(`auth:account:delete` → `DELETE /api/v1/users/me`) 종단 연결(결정 051), ③ 메인 창 `render-process-gone` 크래시 복구(`main-window-recovery.cts`), ④ `SettingsShell` 사이드바 로그아웃 실패 시 홈 이동 차단·오류 토스트 표시, ⑤ `retained-notification.cts`로 `PreDistractionReminder`·`GOAL_ADD` 알림 참조 유지. [결과](features/pre-release-full-audit-REPORT.md)
 - [#561](https://github.com/What-a-move/FocusOn/issues/561) 패턴 첫 이탈 막대는 선택 기간 전체 집계를 사용하고, 누락·오형식이면 최근 10회 표본을 사용한다. [결과](features/first-off-task-histogram-REPORT.md)
