@@ -3,6 +3,9 @@
 import { useCallback, useEffect, useState, type CSSProperties } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
+import { ENDED_GOALS_KEY } from '../../shared/api/goal-api'
+import type { SessionGoal } from '../../electron/shared/session-contract.cjs'
+import { PostSessionWrapUp } from './PostSessionWrapUp'
 import { sessionResultApi, type SessionPause, type SessionSummary } from '../../shared/api/session-result-api'
 import { flowOf, pauseRecord, projectTimeline } from '../../electron/shared/report-timeline'
 import { LoadError, SettingsShell } from '../../shared/ui/SettingsShell'
@@ -36,7 +39,7 @@ function timeRange(startedAt: string, endedAt: string) {
 
 /** D17·D18 집중 리포트. 점수 없이 시간·흐름·멈춤을 한 화면에 보여 준다. */
 export function SessionResult() {
-  const [entry, setEntry] = useState<{ id: string | null; fromSession: boolean } | null>(null)
+  const [entry, setEntry] = useState<{ id: string | null; fromSession: boolean; showRetro: boolean; endedGoals: SessionGoal[] } | null>(null)
   const [view, setView] = useState<View>({ kind: 'loading' })
 
   const load = useCallback(async (id: string) => {
@@ -49,10 +52,12 @@ export function SessionResult() {
     const params = new URLSearchParams(window.location.search)
     const id = params.get('session')
     const fromSession = params.get('from') === 'session'
+    const showRetro = params.get('retro') === '1'
+    const endedGoals = fromSession && id ? readEndedGoals(id) : []
     let active = true
     queueMicrotask(() => {
       if (!active) return
-      setEntry({ id, fromSession })
+      setEntry({ id, fromSession, showRetro, endedGoals })
       if (id) void load(id)
       else setView({ kind: 'error', code: 'NOT_FOUND' })
     })
@@ -61,7 +66,7 @@ export function SessionResult() {
 
   if (!entry) return <main className="fo-report-standalone" aria-busy="true" />
 
-  const { id, fromSession } = entry
+  const { id, fromSession, showRetro, endedGoals } = entry
   const report = <div className="fo-report" aria-busy={view.kind === 'loading'}>
     {view.kind === 'error'
       ? view.code === 'NOT_FOUND'
@@ -77,7 +82,7 @@ export function SessionResult() {
         </div>
       : view.kind === 'loading'
         ? <Skeleton canExit={fromSession} />
-        : <ReportBody summary={view.summary} />}
+        : <ReportBody summary={view.summary} fromSession={fromSession} showRetro={showRetro} endedGoals={endedGoals} />}
   </div>
 
   return fromSession
@@ -96,7 +101,22 @@ function activeOffset(at: number, start: number, pauses: SessionPause[], endedAt
   return Math.max(0, at - start - paused)
 }
 
-function ReportBody({ summary }: { summary: SessionSummary }) {
+/** 세션이 끝난 순간 저장해 둔 할 일을 읽는다. 다른 세션 것이거나 깨졌으면 비운다. */
+function readEndedGoals(sessionId: string): SessionGoal[] {
+  try {
+    const saved: unknown = JSON.parse(sessionStorage.getItem(ENDED_GOALS_KEY) ?? 'null')
+    const record = saved as { sessionId?: unknown; goals?: unknown } | null
+    if (!record || record.sessionId !== sessionId || !Array.isArray(record.goals)) return []
+    return record.goals.filter((goal): goal is SessionGoal => !!goal && typeof goal.goalId === 'string'
+      && typeof goal.goalText === 'string' && !!goal.goalText.trim()).slice(0, 3)
+  } catch {
+    return []
+  }
+}
+
+const clearEndedGoals = () => { try { sessionStorage.removeItem(ENDED_GOALS_KEY) } catch { /* 지우지 못해도 리포트 이동은 계속한다. */ } }
+
+function ReportBody({ summary, fromSession, showRetro, endedGoals }: { summary: SessionSummary; fromSession: boolean; showRetro: boolean; endedGoals: SessionGoal[] }) {
   const { pauses, retryPauses } = useReportPauses(summary.sessionId)
 
   const abandoned = summary.status === 'ABANDONED'
@@ -192,10 +212,11 @@ function ReportBody({ summary }: { summary: SessionSummary }) {
         <div><dt>자동 멈춤</dt><dd title={autoPauseReasons.length ? [...new Set(autoPauseReasons.map((reason) => AUTO_PAUSE_LABEL[reason] ?? '시스템'))].join(', ') : undefined}>{autoPauseCount === null ? <span className="is-empty">기록 없음</span> : autoPauseCount === 0 ? '없음' : <>{autoPauseCount}<small>번</small></>}</dd></div>
         <div><dt>포키가 부름</dt><dd>{called === null ? <span className="is-empty">기록 없음</span> : called === 0 ? '없음' : <>{called}<small>번</small></>}</dd></div>
       </dl>
+      {fromSession && <PostSessionWrapUp sessionId={summary.sessionId} showRetro={showRetro} goals={endedGoals} />}
     </div>
     <div className="fo-report-foot">
-      <Link className="fo-text-button" href={`/notes/?session=${encodeURIComponent(summary.sessionId)}`}>학습 노트에서 보기</Link>
-      <Link className="fo-button fo-button-primary" href="/records/">기록으로</Link>
+      <Link className="fo-text-button" href={`/notes/?session=${encodeURIComponent(summary.sessionId)}`} onClick={fromSession ? clearEndedGoals : undefined}>학습 노트에서 보기</Link>
+      <Link className="fo-button fo-button-primary" href="/records/" onClick={fromSession ? clearEndedGoals : undefined}>기록으로</Link>
     </div>
   </>
 }
