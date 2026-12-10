@@ -1,7 +1,7 @@
 // Service Worker 진입점: Chrome 이벤트를 TabAnalyzer에 잇는다 (화면 분석 3단계, 결정 014).
 // [주의] Listener는 최상위에서 바로 등록한다. Worker는 언제든 꺼졌다 다시 켜질 수 있다.
 import type { MatchStatus } from '@focuson/shared-types'
-import { getDeviceId } from '../../shared/api/extension-auth'
+import { getDeviceId, isLinked } from '../../shared/api/extension-auth'
 import { chromeLogStore, createLogger } from '../../shared/lib/logger'
 import { client, getActiveSession } from '../../shared/api/session-api'
 import { inspectPage } from '../content/inspect-page'
@@ -45,7 +45,9 @@ const analyzer = new TabAnalyzer({
     return tab?.id !== undefined && tab.url ? { tabId: tab.id, url: tab.url, title: tab.title ?? '' } : null
   },
   async activeSession() {
+    if (!(await isLinked())) return 'UNLINKED'
     const result = await getActiveSession()
+    if (!result.success && result.error.code === 'RELINK_REQUIRED') return 'UNLINKED'
     return result.success ? result.data : undefined
   },
   excludedDomains,
@@ -101,18 +103,26 @@ const analyzer = new TabAnalyzer({
   },
 })
 
-const changed = () => { void analyzer.onChange() }
+async function isLinkedBrowser(): Promise<boolean> {
+  if (await isLinked()) return true
+  await chrome.storage.session.remove(KEYS.tracking).catch(() => {})
+  await chrome.alarms.clear(DWELL_ALARM).catch(() => {})
+  return false
+}
+
+const changed = () => { void isLinkedBrowser().then((linked) => { if (linked) return analyzer.onChange() }) }
 chrome.tabs.onActivated.addListener(changed)
 chrome.windows.onFocusChanged.addListener(changed)
 chrome.webNavigation.onCommitted.addListener((details) => { if (details.frameId === 0) changed() })
 chrome.webNavigation.onHistoryStateUpdated.addListener((details) => { if (details.frameId === 0) changed() })
-chrome.alarms.onAlarm.addListener((alarm) => { if (alarm.name === DWELL_ALARM) void analyzer.resume() })
-chrome.runtime.onStartup.addListener(() => { void analyzer.resume() })
+chrome.alarms.onAlarm.addListener((alarm) => { if (alarm.name === DWELL_ALARM) void isLinkedBrowser().then((linked) => { if (linked) return analyzer.resume() }) })
+chrome.runtime.onStartup.addListener(() => { void isLinkedBrowser().then((linked) => { if (linked) return analyzer.resume() }) })
 
 // 집중 중 사이트 접근을 끄면 서버에 알려 세션을 자동으로 멈추게 한다(공통 Error Code LOCAL_EXTENSION_HOST_PERMISSION_MISSING).
 chrome.permissions.onRemoved.addListener((removed) => {
   if (!removed.origins?.some((origin) => SITE_ORIGINS.includes(origin))) return
   void (async () => {
+    if (!(await isLinked())) return
     const session = await getActiveSession()
     if (!session.success || session.data?.status !== 'RUNNING') return
     await client.authorized(`/api/v1/sessions/${session.data.sessionId}/local-events`, 'POST', 200, () => true, {

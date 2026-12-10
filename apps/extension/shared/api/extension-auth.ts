@@ -44,11 +44,14 @@ export async function isLinked(): Promise<boolean> {
   return typeof saved === 'string' && saved.length > 0
 }
 
+const ANALYSIS_LOCAL_KEYS = ['focuson.analysis.excludedDomains', 'focuson.analysis.sequences'] as const
+const ANALYSIS_SESSION_KEYS = ['focuson.analysis.tracking'] as const
+
 export async function clearTokens(): Promise<void> {
   const area = storage()
   if (!area) return
-  await area.local.remove([KEYS.refreshToken, KEYS.deviceId])
-  await area.session.remove(KEYS.access)
+  await area.local.remove([KEYS.refreshToken, KEYS.deviceId, ...ANALYSIS_LOCAL_KEYS])
+  await area.session.remove([KEYS.access, ...ANALYSIS_SESSION_KEYS])
 }
 
 /** 갱신 요청에 쓰는 저장소 (shared/api/api-client.ts의 TokenStore). */

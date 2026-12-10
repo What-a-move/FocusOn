@@ -1,5 +1,7 @@
 # Extension 작업 컨텍스트
 
+- [#582](https://github.com/What-a-move/FocusOn/issues/582) 배포 전 전 기능 점검: 미연결·폐기(`RELINK_REQUIRED`) 시 백그라운드 재시도·알람 중단, 연결 해제 시 분석 캐시(`excludedDomains`/`sequences`/`tracking`) 정리, `SiteAccessStep` 재연결 복귀, 12시간·100자 팝업 레이아웃 보정 및 미사용 `/dashboard` 프로토타입 삭제. [결과](features/extension-pre-release-audit-REPORT.md)
+
 - YouTube `/watch`에서는 현재 URL의 영상 ID와 일치하는 시청 화면에서 제목, 채널명, 설명·해시태그, 챕터만 읽는다. 추천·댓글·숨겨진 요소는 제외하고, 영상 전환 중에는 DOM 준비를 잠시 기다린다. 기존 민감정보 검사와 `CHROME_DOM` 계약을 유지한다. [오류 및 검증 기록](features/tab-analysis-youtube-watch-dom-ERROR.md)
 
 - 활성 세션 조회나 첫 분석 요청이 실패하면 같은 탭을 다시 확인한다. 요청 제한은 1분 후 재시도한다.

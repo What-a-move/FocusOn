@@ -12,13 +12,16 @@ import './session-popup.css'
  * 집중 중인데 권한이 없으면 꺼짐 화면으로 보여 준다. 멈췄다는 말은 서버 상태가 실제로 멈춤일 때만 한다
  * (권한 해제 알림이 서버에 닿지 못했거나 처음부터 허용하지 않았으면 세션은 계속 실행 중이다).
  */
-export function SiteAccessStep({ onGranted }: { onGranted: () => void }) {
+export function SiteAccessStep({ onGranted, onRelink }: { onGranted: () => void; onRelink?: () => void }) {
   const [denied, setDenied] = useState(false)
   const [session, setSession] = useState<ActiveSession | null>(null)
 
   useEffect(() => {
-    void getActiveSession().then((result) => { if (result.success) setSession(result.data) })
-  }, [])
+    void getActiveSession().then((result) => {
+      if (result.success) setSession(result.data)
+      else if (result.error.code === 'RELINK_REQUIRED') onRelink?.()
+    })
+  }, [onRelink])
 
   // [주의] Chrome 권한 창은 클릭 안에서 바로 열어야 한다. await 전에 다른 비동기 작업을 넣지 않는다.
   const request = async () => {
@@ -28,6 +31,7 @@ export function SiteAccessStep({ onGranted }: { onGranted: () => void }) {
 
   const revoked = session !== null && !['ENDED', 'ABANDONED'].includes(session.status)
   const paused = session !== null && ['PAUSED', 'AUTO_PAUSED'].includes(session.status)
+  const remainingClock = session ? formatClock(session.targetDurationMs - session.accumulatedActiveMs) : ''
   return <main className="pairing-stage">
     <section className="pairing-popup" aria-label="FocusOn">
       <header className="p-head">
@@ -43,7 +47,7 @@ export function SiteAccessStep({ onGranted }: { onGranted: () => void }) {
           <div>
             <span className="label">{paused ? '멈춘 시점 남은 시간' : '마지막 확정 남은 시간'}</span>
             <div className="timer-row">
-              <span className="timer is-dim">{formatClock(session.targetDurationMs - session.accumulatedActiveMs)}</span>
+              <span className={`timer is-dim${remainingClock.length >= 7 ? ' is-long' : ''}`}>{remainingClock}</span>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img className="poki" src="/design/poki-worried.png" alt="걱정하는 포키" />
             </div>

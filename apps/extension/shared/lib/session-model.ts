@@ -55,3 +55,16 @@ export function formatClock(ms: number): string {
   const ss = String(seconds % 60).padStart(2, '0')
   return hours ? `${hours}:${mm}:${ss}` : `${mm}:${ss}`
 }
+
+export function formatDurationLabel(ms: number): string {
+  const totalMinutes = Math.max(0, Math.round(ms / 60_000))
+  const hours = Math.floor(totalMinutes / 60)
+  const minutes = totalMinutes % 60
+  if (!hours) return `${minutes}분`
+  return minutes ? `${hours}시간 ${minutes}분` : `${hours}시간`
+}
+
+export function progressPercent(activeMs: number, targetDurationMs: number): number {
+  if (!Number.isFinite(targetDurationMs) || targetDurationMs <= 0) return 0
+  return Math.max(0, Math.min(100, (activeMs / targetDurationMs) * 100))
+}

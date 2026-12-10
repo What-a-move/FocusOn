@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createApiClient } from '../shared/api/api-client.ts'
-import { displayActiveMs, formatClock, keepForward, parseActiveSession } from '../shared/lib/session-model.ts'
+import { clearTokens } from '../shared/api/extension-auth.ts'
+import { displayActiveMs, formatClock, formatDurationLabel, keepForward, parseActiveSession, progressPercent } from '../shared/lib/session-model.ts'
 
 const NOW = Date.parse('2026-10-25T01:00:00Z')
 const json = (status: number, body: unknown) => new Response(status === 204 ? null : JSON.stringify(body), { status })
@@ -174,4 +175,36 @@ test('RUNNING이면 마지막 heartbeat 뒤 흐른 시간(serverNow − accumula
   const ahead = parseActiveSession({ ...session, accumulatedAt: at.serverNow, serverNow: at.accumulatedAt })
   assert.ok(ahead && 'sessionId' in ahead)
   assert.equal(ahead.accumulatedActiveMs, 300_000, '거꾸로 된 시각은 빼지 않음')
+})
+
+test('긴 집중 시간(12시간) 포맷·진행률 보정과 clearTokens 분석 캐시 초기화를 확인한다', async () => {
+  assert.equal(formatDurationLabel(1_500_000), '25분')
+  assert.equal(formatDurationLabel(3_600_000), '1시간')
+  assert.equal(formatDurationLabel(5_400_000), '1시간 30분')
+  assert.equal(formatDurationLabel(43_200_000), '12시간')
+  assert.equal(formatClock(43_199_000), '11:59:59')
+  assert.equal(progressPercent(500, 0), 0)
+  assert.equal(progressPercent(2000, 1000), 100)
+
+  const removedLocal: string[] = []
+  const removedSession: string[] = []
+  const prevChrome = globalThis.chrome
+  ;(globalThis as unknown as { chrome: unknown }).chrome = {
+    storage: {
+      local: { remove: async (keys: string | string[]) => { removedLocal.push(...(Array.isArray(keys) ? keys : [keys])) } },
+      session: { remove: async (keys: string | string[]) => { removedSession.push(...(Array.isArray(keys) ? keys : [keys])) } },
+    },
+  }
+  try {
+    await clearTokens()
+    assert.deepEqual(removedLocal, [
+      'focuson.auth.refreshToken',
+      'focuson.deviceId',
+      'focuson.analysis.excludedDomains',
+      'focuson.analysis.sequences',
+    ])
+    assert.deepEqual(removedSession, ['focuson.auth.access', 'focuson.analysis.tracking'])
+  } finally {
+    ;(globalThis as unknown as { chrome: unknown }).chrome = prevChrome
+  }
 })
