@@ -221,7 +221,7 @@
 
 /* 계정(D25) · 기기 연결(D24). 철회·해제·삭제는 오류가 아니라 기본 버튼색이다(결정 031). */
 .fo-account-hero { display: flex; align-items: center; gap: 22px; }
-.fo-account-avatar { flex: 0 0 76px; width: 76px; height: 76px; border-radius: 50%; background: var(--fo-gold-soft) url('/design/poki-floating-logo-base-v1.png') 50% 62% / 165% no-repeat; box-shadow: 0 0 0 4px var(--fo-surface), 0 0 0 5.5px var(--fo-line); }
+.fo-account-avatar { flex: 0 0 76px; width: 76px; height: 76px; border-radius: 50%; background: var(--fo-gold-soft) url('/design/poki-floating-logo-base-v1.webp') 50% 62% / 165% no-repeat; box-shadow: 0 0 0 4px var(--fo-surface), 0 0 0 5.5px var(--fo-line); }
 .fo-account-name { font-size: 24px; letter-spacing: -.02em; }
 .fo-account-hero .fo-row-copy strong.fo-account-name { font-size: 24px; font-weight: 700; }
 .fo-account-hero .fo-row-copy small { font-size: 14px; }

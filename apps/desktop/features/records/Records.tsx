@@ -199,7 +199,7 @@ function DayRecords({ date, today, report }: { date: string; today: string; repo
     </div>
     {report.flow && <DayFlow flow={report.flow} />}
     {sessions.length === 0 ? <div className="fo-records-empty">
-      <Image src="/design/poki-looking.png" alt="두리번거리는 포키" width={240} height={240} />
+      <Image src="/design/poki-looking.webp" alt="두리번거리는 포키" width={240} height={240} />
       <h2>이날은 기록이 없어요</h2>
       <Link className="fo-button fo-button-primary" href="/todo/">집중 시작하기</Link>
     </div> : <ol className="fo-timeline" aria-label="이날의 집중 회차">

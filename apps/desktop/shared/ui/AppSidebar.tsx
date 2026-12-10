@@ -7,11 +7,11 @@ import '../styles/app-shell.css'
 
 // 아직 화면이 없는 메뉴는 링크 없이 보여 준다. 화면이 생기면 href를 채운다.
 const NAVIGATION = [
-  { key: 'home', label: '홈', asset: 'nav-home.png', href: '/' },
+  { key: 'home', label: '홈', asset: 'nav-home.webp', href: '/' },
   { key: 'start', label: '집중 시작', asset: 'nav-start.svg', href: '/todo/' },
-  { key: 'records', label: '집중 기록', asset: 'nav-records.png', href: '/records/' },
+  { key: 'records', label: '집중 기록', asset: 'nav-records.webp', href: '/records/' },
   { key: 'notes', label: '학습 노트', asset: 'nav-notes.svg', href: '/notes/' },
-  { key: 'settings', label: '설정', asset: 'nav-settings.png', href: '/settings/' },
+  { key: 'settings', label: '설정', asset: 'nav-settings.webp', href: '/settings/' },
 ] as const
 
 export type SidebarPage = (typeof NAVIGATION)[number]['key']
@@ -23,8 +23,8 @@ export function AppSidebar({ active, name, onLogout, busy }: { active: SidebarPa
   return <aside className="fo-sidebar" aria-label="주 메뉴">
     {/* 로고를 누르면 홈으로 간다. */}
     <Link className="fo-logo fo-sidebar-logo" href="/" aria-label="FocusOn 홈">
-      <Image className="fo-logo-light" src="/design/focuson-logo.png" alt="" width={2172} height={724} priority />
-      <Image className="fo-logo-dark" src="/design/focuson-logo-dark.png" alt="" width={2172} height={724} priority />
+      <Image className="fo-logo-light" src="/design/focuson-logo.webp" alt="" width={512} height={171} priority />
+      <Image className="fo-logo-dark" src="/design/focuson-logo-dark.webp" alt="" width={512} height={171} priority />
     </Link>
     <nav className="fo-nav">{NAVIGATION.map(({ key, label, asset, href: base }) => {
       const href = key === 'start' && ongoing ? '/session/' : base

@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { requestSiteAccess } from '../../extension/shared/site-access'
 import { getActiveSession } from '../../shared/api/session-api'
 import { formatClock, type ActiveSession } from '../../shared/lib/session-model'
+import { ExtensionLogo } from '../../shared/ui/ExtensionLogo'
 import '../../shared/styles/pairing.css'
 import './session-popup.css'
 
@@ -35,8 +36,7 @@ export function SiteAccessStep({ onGranted, onRelink }: { onGranted: () => void;
   return <main className="pairing-stage">
     <section className="pairing-popup" aria-label="FocusOn">
       <header className="p-head">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/design/focuson-logo.png" alt="FocusOn" />
+        <ExtensionLogo />
         <span className="conn" data-tone={revoked ? 'bad' : 'ok'}>{revoked ? '사이트 접근 꺼짐' : '연결됨'}</span>
       </header>
       <div className="p-body session-body">
@@ -49,7 +49,7 @@ export function SiteAccessStep({ onGranted, onRelink }: { onGranted: () => void;
             <div className="timer-row">
               <span className={`timer is-dim${remainingClock.length >= 7 ? ' is-long' : ''}`}>{remainingClock}</span>
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img className="poki" src="/design/poki-worried.png" alt="걱정하는 포키" />
+              <img className="poki" src="/design/poki-worried.webp" alt="걱정하는 포키" width={76} height={76} />
             </div>
           </div>
           <button className="btn btn-primary" type="button" onClick={() => { void request() }}>사이트 접근 다시 허용</button>

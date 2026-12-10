@@ -246,7 +246,7 @@ export function DevicesPanel({ showToast }: { showToast: ShowToast }) {
   return <>
     <div className="fo-card fo-device-card">
       <div className="fo-device">
-        <Image className="fo-device-icon is-app" src="/design/focuson-app-icon.png" alt="" width={56} height={56} />
+        <Image className="fo-device-icon is-app" src="/design/focuson-app-icon.webp" alt="" width={56} height={56} />
         <div className="fo-row-copy">
           <strong>Chrome 확장 프로그램</strong>
           {view.status === 'loading' ? <small role="status">확인하고 있어요</small>

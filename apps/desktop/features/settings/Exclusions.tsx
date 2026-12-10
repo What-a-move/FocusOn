@@ -250,7 +250,7 @@ function ExclusionList<T>({ view, saving, justAdded, title, sub, empty, toItems,
 
   const items = toItems(view.data)
   if (items.length === 0) return <div className="fo-ex-empty">
-    <Image src="/design/poki-floating-excluded-v2.png" alt="" width={96} height={96} />{empty}
+    <Image src="/design/poki-floating-excluded-v2.webp" alt="" width={96} height={96} />{empty}
   </div>
 
   return <>

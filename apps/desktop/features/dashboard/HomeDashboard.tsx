@@ -227,7 +227,7 @@ export function HomeDashboard({ name, onLogout, busy, message }: { name: string;
       <div className="fo-dashboard">
         {message && <div className="fo-notice" role="alert"><strong>로그아웃하지 못했어요.</strong><span>{message}</span></div>}
         <section className="fo-hero" aria-labelledby="focus-title">
-          <div className="fo-poki-stage"><Image src="/design/poki-main-planning.png" alt="체크리스트를 든 포키" width={220} height={220} priority /></div>
+          <div className="fo-poki-stage"><Image src="/design/poki-main-planning.webp" alt="체크리스트를 든 포키" width={220} height={220} priority /></div>
           <div>
             {/* 진행 중인 집중이 있으면 새 목표 대신 그 집중으로 돌아가게 한다(서버는 사용자당 진행 중 세션 1개). */}
             {ongoing ? <>
