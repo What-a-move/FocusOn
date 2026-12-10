@@ -59,9 +59,8 @@ def test_generation_prompts_use_the_goal_language(goal, selected, expected):
         repair_prompt(request, "goal_profile", {}, ["length"]),
     )
     assert [json.loads(prompt)["outputLanguage"] for prompt in prompts] == [expected] * 4
-    expected_length = "2 to 100 characters" if expected == "English" else "2 to 40 characters"
     for prompt in (prompts[0], prompts[1], prompts[3]):
-        assert any(expected_length in item for item in json.loads(prompt)["requirements"])
+        assert any("2 to 100 characters" in item for item in json.loads(prompt)["requirements"])
 
 
 @pytest.mark.asyncio
@@ -91,11 +90,11 @@ async def test_english_candidate_is_retried_in_english_and_accepts_100_character
 
 
 @pytest.mark.asyncio
-async def test_korean_candidate_still_enforces_40_character_limit():
-    overlong_korean = "리액트 " + "가" * 37  # 41 chars
-    assert len(overlong_korean) == 41
-    valid_korean = "리액트 " + "가" * 36  # 40 chars
-    assert len(valid_korean) == 40
+async def test_korean_candidate_enforces_100_character_limit():
+    overlong_korean = "리액트 " + "가" * 97  # 101 chars
+    assert len(overlong_korean) == 101
+    valid_korean = "리액트 " + "가" * 96  # 100 chars
+    assert len(valid_korean) == 100
     second_candidate = {"id": "g2", "title": "리액트 훅 정리하기", "reason": "핵심 개념을 정리해요."}
 
     def batch(title):
@@ -107,7 +106,7 @@ async def test_korean_candidate_still_enforces_40_character_limit():
     parse = client._client.messages.parse
     assert parse.await_count == 2
     repair = parse.await_args.kwargs["messages"][-1]["content"]
-    assert "2 to 40 characters" in repair
+    assert "2 to 100 characters" in repair
 
 
 @pytest.mark.asyncio
@@ -180,14 +179,14 @@ async def test_overlong_synthesized_final_goal_is_not_returned_after_retry():
     )
     overlong_korean_profile = {
         "originalText": "리액트 공부",
-        "interpretedGoal": "리액트 useEffect 의존성 배열과 클린업 함수 동작 원리를 예제로 상세하게 정리하기",
+        "interpretedGoal": "리액트 " + "가" * 97,  # 101 chars
         "mainTopic": "React useEffect",
         "purpose": "CONCEPT_LEARNING",
         "coreTopics": ["useEffect 클린업"],
         "supportingTopics": ["의존성 배열"],
         "expectedActivities": ["예제 코드 실행하기"],
     }
-    assert len(overlong_korean_profile["interpretedGoal"]) > 40
+    assert len(overlong_korean_profile["interpretedGoal"]) > 100
     korean_client = client_for(response(overlong_korean_profile), response(overlong_korean_profile))
     with pytest.raises(InvalidModelResponseError):
         await korean_client.generate_profile(korean_qa)

@@ -270,7 +270,7 @@ def make_demo_summary(
 ) -> DemoOutcome:
     """Return a deterministic mock; it never calls a model or writes data."""
     clean_goal = goal.strip()
-    if not 2 <= len(clean_goal) <= 40 or _has_sensitive_value(clean_goal):
+    if not 2 <= len(clean_goal) <= 100 or _has_sensitive_value(clean_goal):
         return DemoOutcome("FAILED")
     accepted = eligible_evidence(evidences, record_consent)
     if len(accepted) < 2:

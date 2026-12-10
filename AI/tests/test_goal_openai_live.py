@@ -56,7 +56,7 @@ _VALIDATION_CODES = {
 
 
 # Apply the product title bound during decoding as well as after parsing.
-_TITLE_PATTERN = r"^[^\r\n]{2,40}$"
+_TITLE_PATTERN = r"^[^\r\n]{2,100}$"
 _NON_HANGUL = f"[^{HANGUL.pattern[1:-1]}]"
 _ENGLISH_PATTERN = rf"^{_NON_HANGUL}*[A-Za-z]{_NON_HANGUL}*$"
 _EnglishText = Annotated[str, Field(pattern=_ENGLISH_PATTERN)]

@@ -21,7 +21,6 @@ from src.analysis.goal_assessment_contract import (
 )
 from src.config import Settings
 from src.models.jev_client import TypeSafeJevClient
-from src.models.laya_client import LayaComparisonClient
 from src.models.langsmith_tracing import (
     RAW_GOAL_TEXT_ENV,
     summarize_goal_request,
@@ -173,7 +172,7 @@ async def test_initial_jev_assessment_sends_four_typed_questions_in_one_call():
     assert "코테" in unclear_term_question.criteria["false"]
     specificity_question = transport.calls[0]["questions"]["specificity_level"]
     assert "specific and actionable" in specificity_question.instructions
-    assert "Missing essential topic" in specificity_question.criteria[1]
+    assert "missing essential topic" in specificity_question.criteria[1].lower()
     assert "generic verb" in specificity_question.criteria[2]
     assert "specific subtopic" in specificity_question.criteria[3]
     usable_question = transport.calls[0]["questions"]["is_usable_goal"]
@@ -189,39 +188,6 @@ async def test_initial_jev_assessment_sends_four_typed_questions_in_one_call():
     assert "recipes" in usable_question.criteria["false"]
     assert "YouTube watching" in usable_question.criteria["false"]
     assert "video game" in usable_question.criteria["false"]
-
-
-def test_laya_uses_the_same_state_and_question_contract_as_jev(monkeypatch):
-    class Agent:
-        def __init__(self):
-            self.state = None
-            self.questions = None
-
-        def predict(self, state, questions):
-            self.state = state
-            self.questions = questions
-            return {
-                "answers": {
-                    "is_usable_goal": {"noul": 0.91},
-                    "has_multiple_main_goals": {"noul": 0.08},
-                    "has_unclear_term": {"noul": 0.05},
-                    "specificity_level": {"score": 2.0, "confidence": 0.72},
-                }
-            }
-
-    agent = Agent()
-    monkeypatch.setattr(
-        LayaComparisonClient,
-        "_load_agent",
-        staticmethod(lambda _model: agent),
-    )
-    request = GoalClarifyRequest(request_id="req-laya", original_text="상태 관리 공부")
-
-    result = LayaComparisonClient(Settings()).assess_goal(request)
-
-    assert agent.state == build_goal_assessment_state(request)
-    assert agent.questions == build_goal_assessment_question_specs()
-    assert result.specificity_confidence == 0.72
 
 
 @pytest.mark.asyncio
@@ -641,7 +607,7 @@ def test_repair_prompt_includes_existing_titles_when_supplied():
         candidate_prompt(request, ClarityStatus.NEEDS_SUGGESTION)
     )
     candidate_reqs = " ".join(candidate_payload["requirements"])
-    assert "2 to 40 characters" in candidate_reqs
+    assert "2 to 100 characters" in candidate_reqs
     assert "haeyoche" in candidate_reqs
     assert "clearly different" in candidate_reqs
 

@@ -39,7 +39,7 @@ class ContentPayload(InternalSchema):
 
 class SessionGoal(InternalSchema):
     goal_id: Identifier = Field(alias="goalId")
-    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=40)] = Field(alias="goalText", repr=False)
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=100)] = Field(alias="goalText", repr=False)
     profile: GoalProfile | None = Field(default=None, alias="goalProfile", repr=False)
 
     @field_validator("profile", mode="before")
@@ -71,7 +71,7 @@ class ScreenAnalysisRequest(InternalSchema):
     observed_at: datetime = Field(alias="observedAt")
     sequence: Annotated[int, Field(ge=1)]
     content_source: ContentSource = Field(alias="contentSource")
-    goal_snapshot: Annotated[str, Field(min_length=2, max_length=40)] | None = Field(default=None, alias="goalSnapshot", repr=False)
+    goal_snapshot: Annotated[str, Field(min_length=2, max_length=100)] | None = Field(default=None, alias="goalSnapshot", repr=False)
     goals: Annotated[list[SessionGoal], Field(min_length=1, max_length=3)] | None = Field(default=None, repr=False)
     goal_version: Annotated[int, Field(ge=1)] | None = Field(default=None, alias="goalVersion")
     metadata: Metadata | None = Field(default=None, repr=False)

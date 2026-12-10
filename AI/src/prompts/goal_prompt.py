@@ -10,26 +10,23 @@ from src.api.schemas import ClarityStatus, GoalClarifyRequest
 
 GoalLanguage = Literal["English", "Korean"]
 HANGUL = re.compile(r"[\u1100-\u11ff\u3130-\u318f\ua960-\ua97f\uac00-\ud7ff\uffa0-\uffdc]")
-GOAL_TITLE_MAX_LENGTH_KOREAN = 40
-GOAL_TITLE_MAX_LENGTH_ENGLISH = 100
+GOAL_TITLE_MAX_LENGTH = 100
+GOAL_TITLE_MAX_LENGTH_KOREAN = GOAL_TITLE_MAX_LENGTH
+GOAL_TITLE_MAX_LENGTH_ENGLISH = GOAL_TITLE_MAX_LENGTH
 
 
-def goal_title_max_length(language: GoalLanguage) -> int:
+def goal_title_max_length(_language: GoalLanguage = "Korean") -> int:
+    return GOAL_TITLE_MAX_LENGTH
+
+
+def goal_title_length_requirement(_language: GoalLanguage = "Korean") -> str:
     return (
-        GOAL_TITLE_MAX_LENGTH_ENGLISH
-        if language == "English"
-        else GOAL_TITLE_MAX_LENGTH_KOREAN
-    )
-
-
-def goal_title_length_requirement(language: GoalLanguage) -> str:
-    return (
-        f"Write each goal title in 2 to {goal_title_max_length(language)} characters, "
+        f"Write each goal title in 2 to {GOAL_TITLE_MAX_LENGTH} characters, "
         "including internal spaces, with at least two non-whitespace characters."
     )
 
 
-GOAL_TITLE_LENGTH = goal_title_length_requirement("Korean")
+GOAL_TITLE_LENGTH = goal_title_length_requirement()
 SYSTEM_PROMPT = """You generate structured copy for FocusOn's developer learning-goal assistant.
 Use the outputLanguage specified outside the input context for all generated natural-language fields.
 Use polite, natural Korean haeyoche (~해요, ~나요?, ~인가요?, ~할까요?) for all user-facing Korean sentences. Never use formal hapsyoche endings (~습니다, ~습니까).

@@ -50,9 +50,6 @@ class Settings(BaseSettings):
     claude_question_parallelism: int = Field(default=2, ge=1, le=2)
     claude_question_deadline_seconds: float = Field(default=10.0, ge=10)
 
-    laya_comparison_enabled: bool = True
-    laya_comparison_model: str = "convaiinnovations/laya-multilingual"
-
     goal_assistance_timeout_seconds: float = Field(default=10.0, gt=0)
     goal_assistance_max_retries: int = Field(default=2, ge=0, le=5)
 
