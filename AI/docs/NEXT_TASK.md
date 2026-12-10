@@ -1,3 +1,18 @@
+## 2026-12-10 영어 목표 최대 100자 확장 및 개발자 전용 `INVALID` 타 영역 전달 사항 (`fix/ai-goal-nonstudy-en100`)
+
+AI 목표 보조(`/internal/v1/goals/clarify`, `/internal/v1/goals/profile`)는 영어 목표 최대 100자(한국어 40자 유지)와 개발자 전용 목표 차단을 반영했다. Desktop은 PR #577(`#569`)에서 100자 입력이 이미 반영되었으며, End-to-End 100자 지원과 개발자 전용 안내 정합성을 위해 아래 경로 확인이 남아 있다.
+
+- **Backend (`AI/` 외 경로, Server 담당)**:
+  - `server/src/main/java/com/capstone/backend/goal/persistence/GoalEntity.java` (`goal_text`, `length = 40` + DB 스키마 마이그레이션)
+  - `server/src/main/java/com/capstone/backend/goal/persistence/GoalClarificationSession.java` (`goal_text`, `length = 40` + DB 스키마 마이그레이션)
+  - `server/src/main/java/com/capstone/backend/goal/service/GoalClarificationService.java` (83줄 `size > 40`)
+  - `server/src/main/java/com/capstone/backend/goal/service/GoalService.java` (405줄 `length <= 40`)
+- **Desktop (`AI/` 외 경로, Frontend 담당)**:
+  - `apps/desktop/features/goal/GoalSetting.tsx` (`INVALID` 시 고정 안내 문구도 개발·CS 학습 목표 기준으로 보강 검토)
+- **AI 타 기능 (후속 정합성 확인)**:
+  - 화면 분석 계약(팀원 담당): `AI/src/api/relevance_contract.py` (`SessionGoal.text`, `ScreenAnalysisRequest.goal_snapshot` `max_length=40`)
+  - 학습 정리: `AI/src/api/routes.py` (`LearningSummaryRequest.goal_snapshot`), `AI/src/learning_summary_demo.py`, `AI/src/learning_summary_openai.py` (40자 검증)
+
 ## MVP 배포 전 clarify 인증 확인 (#573)
 
 - PR #575 반영 후 EC2에서 Backend의 기존 서비스 키로 목표 구체화가 성공하는지 통합 QA에서 확인한다.

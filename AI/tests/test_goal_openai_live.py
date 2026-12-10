@@ -28,11 +28,11 @@ from src.config import Settings
 from src.models.fakes import FakeJevClient
 from src.models.llm_client import ClaudeGoalGenerationClient
 from src.prompts.goal_prompt import (
-    GOAL_TITLE_LENGTH,
     HANGUL,
     SYSTEM_PROMPT,
     candidate_prompt,
     goal_language,
+    goal_title_length_requirement,
     profile_prompt,
     question_prompt,
 )
@@ -60,7 +60,7 @@ _TITLE_PATTERN = r"^[^\r\n]{2,40}$"
 _NON_HANGUL = f"[^{HANGUL.pattern[1:-1]}]"
 _ENGLISH_PATTERN = rf"^{_NON_HANGUL}*[A-Za-z]{_NON_HANGUL}*$"
 _EnglishText = Annotated[str, Field(pattern=_ENGLISH_PATTERN)]
-_EnglishTitle = Annotated[str, Field(min_length=2, max_length=40, pattern=_ENGLISH_PATTERN)]
+_EnglishTitle = Annotated[str, Field(min_length=2, max_length=100, pattern=_ENGLISH_PATTERN)]
 
 
 
@@ -136,13 +136,14 @@ class OpenAIGoalGenerator:
         from openai import APIError
 
         language = goal_language(request)
+        title_length = goal_title_length_requirement(language)
         instructions = SYSTEM_PROMPT
         if schema is GoalProfileDraft:
             instructions += (
                 "\nCopy originalText exactly from context.originalText. For an unchanged clear goal, "
                 "keep interpretedGoal identical if the input already fits the title limit. "
                 "Otherwise write a shorter title with the same intent. "
-                f"{GOAL_TITLE_LENGTH} "
+                f"{title_length} "
                 "For Korean output, include Hangul in each activity and each multi-word topic. "
                 "Keep identifiers like useEffect intact within those Korean phrases."
             )
@@ -192,7 +193,7 @@ class OpenAIGoalGenerator:
                     "role": "user",
                     "content": (
                         f"The previous result failed {failed_checks[-1]}. "
-                        f"Return the requested schema in {language}. {GOAL_TITLE_LENGTH} "
+                        f"Return the requested schema in {language}. {title_length} "
                         "For Korean profiles, add Korean wording to any multi-word topic and every activity."
                     ),
                 })

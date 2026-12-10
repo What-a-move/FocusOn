@@ -35,13 +35,14 @@ from src.models.errors import (
     ModelUnavailableError,
 )
 from src.prompts.goal_prompt import (
-    GOAL_TITLE_LENGTH,
     HANGUL,
     SYSTEM_PROMPT,
     GoalLanguage,
     candidate_prompt,
     confirmed_user_goal_text,
     goal_language,
+    goal_title_length_requirement,
+    goal_title_max_length,
     is_direct_user_goal,
     profile_prompt,
     question_prompt,
@@ -110,11 +111,12 @@ def _validate_question_text(text: str) -> None:
         raise ValueError("Question text must use haeyoche instead of formal hapsyoche")
 
 
-def _validate_goal_title(title: str) -> str:
+def _validate_goal_title(title: str, language: GoalLanguage = "Korean") -> str:
     normalized = title.strip()
+    max_length = goal_title_max_length(language)
     if (
         not normalized
-        or len(normalized) > 40
+        or len(normalized) > max_length
         or sum(not char.isspace() for char in normalized) < 2
         or any(char in "\r\n\t" for char in normalized)
     ):
@@ -145,7 +147,7 @@ def _validate_language(
 
 
 def _validate_candidate(candidate: RecommendedGoal, language: GoalLanguage) -> RecommendedGoal:
-    title = _validate_goal_title(candidate.title)
+    title = _validate_goal_title(candidate.title, language)
     _validate_language(language, (title, candidate.reason))
     if language == "Korean" and (
         _has_formal_hapsyoche(title) or _has_formal_hapsyoche(candidate.reason)
@@ -215,19 +217,20 @@ class ClaudeGoalGenerationClient:
         elif isinstance(validated, GoalProfileDraft):
             updates: dict[str, Any] = {}
             direct_goal = False
+            max_length = goal_title_max_length(language)
             if request is not None:
                 updates["original_text"] = request.original_text
                 confirmed = confirmed_user_goal_text(request)
                 if (
                     is_direct_user_goal(request)
-                    and len(confirmed) <= 40
+                    and len(confirmed) <= max_length
                     and sum(not char.isspace() for char in confirmed) >= 2
                 ):
                     updates["interpreted_goal"] = confirmed
                     direct_goal = True
             if updates:
                 validated = validated.model_copy(update=updates)
-            title = _validate_goal_title(validated.interpreted_goal)
+            title = _validate_goal_title(validated.interpreted_goal, language)
             if title != validated.interpreted_goal:
                 validated = validated.model_copy(update={"interpreted_goal": title})
             prose = (
@@ -293,7 +296,7 @@ class ClaudeGoalGenerationClient:
                     if schema is ClarificationQuestion:
                         repair_instruction += " Write one standalone question without referencing options."
                     else:
-                        repair_instruction += f" {GOAL_TITLE_LENGTH}"
+                        repair_instruction += f" {goal_title_length_requirement(language)}"
                     if schema is RecommendedGoalDrafts:
                         repair_instruction += " Make all candidate titles distinct."
                     messages = [

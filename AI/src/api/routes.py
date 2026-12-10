@@ -408,7 +408,7 @@ def run_analysis(content, classifier, goals, *, jev_matcher=None, screen_type=No
 from src.api.goal_routes import get_goal_workflow
 
 class ConfirmedProfileRequest(InternalSchema):
-    goal_text: str = Field(alias="goalText", min_length=2, max_length=40, repr=False)
+    goal_text: str = Field(alias="goalText", min_length=2, max_length=100, repr=False)
     locale: str = Field(default="ko-KR", min_length=2, max_length=35, pattern=r"^[A-Za-z0-9-]+$")
 
 
@@ -427,9 +427,11 @@ async def generate_confirmed_profile(
     from src.config import get_settings
     from src.models.errors import InvalidModelResponseError, ModelConfigurationError, ModelUnavailableError
     from src.models.llm_client import ClaudeGoalGenerationClient
+    from src.prompts.goal_prompt import goal_text_language, goal_title_max_length
 
     goal = request.goal_text.strip()
-    if len(goal) < 2 or contains_sensitive_data(goal):
+    max_length = goal_title_max_length(goal_text_language(goal))
+    if len(goal) < 2 or len(goal) > max_length or contains_sensitive_data(goal):
         raise HTTPException(422, "INVALID_GOAL_TEXT")
     settings = get_settings().model_copy(update={"goal_assistance_max_retries": 0})
     generator = ClaudeGoalGenerationClient(settings)

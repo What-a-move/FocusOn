@@ -68,6 +68,7 @@ def _suggestion_assessment() -> GoalAssessment:
 @pytest.mark.parametrize("goal_text", [
     "이차함수 그래프 문제 5개 풀기",
     "Solve 5 quadratic graph problems",
+    "Review Spring Security JWT authentication filter lifecycle and exception handling",
     "스프링 시큐리티 JWT 인증 필터 구현하기",
 ])
 async def test_direct_jev_clear_goal_preserves_exact_user_text_despite_llm_paraphrase(goal_text):
@@ -375,10 +376,10 @@ async def test_profile_fallback_logs_warning_without_leaking_goal_and_preserves_
     assert any("ai.call.fail" in rec.message and "ModelConfigurationError" in rec.message for rec in caplog.records)
     assert all(secret_goal not in rec.message for rec in caplog.records)
 
-    # 2) Clarification answer preserved when base + answer > 40 chars
+    # 2) English fallback preserves base + answer up to 100 chars, and falls back to answer when > 100 chars
     workflow2 = GoalAssistanceWorkflow(
         Settings(_env_file=None),
-        FakeJevClient([_clear_assessment()]),
+        FakeJevClient([_clear_assessment(), _clear_assessment(), _clear_assessment()]),
         FailingProfileGenerator(),
     )
     res2 = await workflow2.run(
@@ -389,7 +390,27 @@ async def test_profile_fallback_logs_warning_without_leaking_goal_and_preserves_
             conversationTurn=1,
         )
     )
-    assert res2.interpreted_goal == "Practice React hooks with sample app"
+    assert res2.interpreted_goal == "Study React - Practice React hooks with sample app"
+
+    res2_en_over100 = await workflow2.run(
+        GoalClarifyRequest(
+            requestId="clarify-en-over100",
+            goalText="Study Spring Security authentication filter chain architecture",
+            previousAnswers=[{"question": "Focus?", "answer": "Implement JWT token validation and refresh logic"}],
+            conversationTurn=1,
+        )
+    )
+    assert res2_en_over100.interpreted_goal == "Implement JWT token validation and refresh logic"
+
+    res2_ko_over40 = await workflow2.run(
+        GoalClarifyRequest(
+            requestId="clarify-ko-over40",
+            goalText="리액트 상태 관리 공부하기",
+            previousAnswers=[{"question": "범위?", "answer": "Context API로 전역 상태 관리 구현하기"}],
+            conversationTurn=1,
+        )
+    )
+    assert res2_ko_over40.interpreted_goal == "Context API로 전역 상태 관리 구현하기"
 
     # 3) Multi-turn history + short-goal recovery on outage
     workflow3 = GoalAssistanceWorkflow(
@@ -408,7 +429,7 @@ async def test_profile_fallback_logs_warning_without_leaking_goal_and_preserves_
             conversationTurn=2,
         )
     )
-    assert res3.interpreted_goal == "React hooks - Build a demo"
+    assert res3.interpreted_goal == "Study programming - React hooks - Build a demo"
 
     res4 = await workflow3.run(
         GoalClarifyRequest(
