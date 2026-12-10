@@ -46,6 +46,8 @@
 .goal-window .goal-input:disabled { color: var(--muted); }
 .goal-window .counter { position: absolute; top: 50%; right: 18px; color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; transform: translateY(-50%); }
 .goal-window .counter.is-full { color: var(--ink); font-weight: 700; }
+/* 상한(한국어 40·영어 100)을 넘으면 오류 색. --danger는 onboarding-window.css가 라이트·다크 값을 둔다. */
+.goal-window .counter.is-over { color: var(--danger); font-weight: 700; }
 .goal-window .hint { display: flex; align-items: center; gap: 6px; min-height: 24px; margin-top: 10px; color: var(--muted); font-size: 15px; line-height: 1.5; }
 .goal-window .hint.is-error { color: var(--danger); font-weight: 600; }
 .goal-window .hint.is-error::before { content: '!'; width: 18px; height: 18px; flex: 0 0 18px; display: inline-grid; place-items: center; border-radius: 50%; background: var(--danger-strong); color: #fff; font-size: 12px; font-weight: 700; }

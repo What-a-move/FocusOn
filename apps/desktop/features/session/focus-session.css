@@ -105,6 +105,9 @@
 .focus-window .add-input:focus-visible { box-shadow: 0 0 0 3px var(--focus); }
 .focus-window .add-input[aria-invalid="true"] { border-color: var(--danger); }
 .focus-window .add-count { display: block; margin-top: 6px; color: var(--muted); font-size: 12px; text-align: right; font-variant-numeric: tabular-nums; }
+.focus-window .add-count.is-full { color: var(--ink); font-weight: 700; }
+/* 상한(한국어 40·영어 100)을 넘으면 오류 색. --danger는 onboarding-window.css가 라이트·다크 값을 둔다. */
+.focus-window .add-count.is-over { color: var(--danger); font-weight: 700; }
 .focus-window .replace-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; margin: 0; padding: 0; list-style: none; }
 .focus-window .replace-list li { min-width: 0; }
 .focus-window .replace-list label { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 46px; margin: 0; padding: 0 12px; border: 1.5px solid var(--line); border-radius: 12px; font-size: 15px; font-weight: 600; cursor: pointer; }

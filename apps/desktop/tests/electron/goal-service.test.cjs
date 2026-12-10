@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict')
 const test = require('node:test')
 const { GoalService } = require('../../dist-electron/main/goal-ipc.cjs')
-const { parseClarifyResult, parseCreatedGoal, parseOpenGoalList, isValidClarifyInput, isValidCreateGoalInput } = require('../../dist-electron/shared/goal-contract.cjs')
+const { parseClarifyResult, parseCreatedGoal, parseOpenGoalList, isValidClarifyInput, isValidCreateGoalInput, isValidGoalText, goalMaxLength, isEnglishGoalText, MAX_GOAL_LENGTH, MAX_GOAL_LENGTH_KOREAN, MAX_GOAL_LENGTH_ENGLISH } = require('../../dist-electron/shared/goal-contract.cjs')
 
 const base = { normalizedGoalText: null, question: null, suggestions: [], goalCandidates: [], conversationTurn: 0 }
 
@@ -16,7 +16,7 @@ test('명확성 응답은 결정마다 필요한 값이 있어야 통과한다',
   assert.equal(ambiguous.clarificationSessionId, '701')
 })
 
-test('Renderer 입력은 목표 2~100자·질문 2회·허용 필드만 받는다', () => {
+test('Renderer 입력은 목표 길이(한국어 2~40자·영어 2~100자)·질문 2회·허용 필드만 받는다', () => {
   const goal100 = 'Build end-to-end authentication flow and write integration tests on token refresh handling in client'
   assert.equal([...goal100].length, 100)
   const goal101 = `${goal100}!`
@@ -35,6 +35,64 @@ test('Renderer 입력은 목표 2~100자·질문 2회·허용 필드만 받는�
   assert.equal(isValidCreateGoalInput({ goalText: '미적분 풀기', confirmationSource: 'ADMIN' }), false)
   assert.equal(parseCreatedGoal({ goalId: '12', goalText: '미적분 풀기', confirmationSource: 'AI_CONFIRMED' }).goalId, '12')
   assert.equal(parseCreatedGoal({ goalId: '13', goalText: goal100, confirmationSource: 'AI_CONFIRMED' }).goalText, goal100)
+})
+
+// DR-031 길이 규칙 경계값
+const goal100 = 'Build end-to-end authentication flow and write integration tests on token refresh handling in client'
+const goal101 = `${goal100}!`
+const korean40 = '가'.repeat(40)
+const korean41 = '가'.repeat(41)
+const mixed40 = `React${'캡'.repeat(35)}`
+const mixed41 = `React${'캡'.repeat(36)}`
+const symbols40 = '1234567890'.repeat(4)
+const symbols41 = `${symbols40}!`
+
+test('목표 길이는 한국어·한영 혼합·숫자/기호만은 40자, 영어 전용은 100자까지다 (DR-031)', () => {
+  for (const [text, length] of [[goal100, 100], [korean40, 40], [mixed40, 40], [symbols40, 40], [mixed41, 41], [symbols41, 41]]) assert.equal([...text].length, length)
+  assert.equal(MAX_GOAL_LENGTH_KOREAN, 40)
+  assert.equal(MAX_GOAL_LENGTH_ENGLISH, 100)
+  assert.equal(MAX_GOAL_LENGTH, 100)
+  assert.equal(isEnglishGoalText(goal100), true)
+  assert.equal(isEnglishGoalText(mixed40), false)
+  assert.equal(isEnglishGoalText(symbols40), false, '영문자 없는 숫자·기호만은 한국어 기준')
+  assert.equal(isEnglishGoalText(`ㅋ${'a'.repeat(10)}`), false, '한글 자모가 있으면 한국어 기준')
+  assert.equal(goalMaxLength(''), 40)
+  assert.equal(goalMaxLength('Study'), 100)
+
+  const cases = [
+    [korean40, true], [korean41, false], [mixed40, true], [mixed41, false], [symbols40, true], [symbols41, false],
+    [goal100, true], [goal101, false], [` ${korean40} `, true, '앞뒤 공백은 세지 않는다'], ['가', false], ['ab', true],
+    [`ㅋ${'a'.repeat(50)}`, false, '한글이 섞인 긴 문구는 40자 기준'],
+  ]
+  for (const [goalText, expected, message] of cases) {
+    assert.equal(isValidGoalText(goalText), expected, message ?? goalText)
+    assert.equal(isValidClarifyInput({ goalText, conversationTurn: 0, previousAnswers: [] }), expected, message ?? goalText)
+    assert.equal(isValidCreateGoalInput({ goalText, confirmationSource: 'MANUAL_CONFIRMED' }), expected, message ?? goalText)
+  }
+  assert.equal(isValidGoalText(40), false)
+  assert.equal(isValidGoalText(null), false)
+})
+
+test('질문에 대한 자유 답변은 한국어도 100자까지 받는다', () => {
+  const answer = (text) => ({ goalText: 'rq 캐싱', conversationTurn: 1, previousAnswers: [{ question: 'q', answer: text }] })
+  assert.equal(isValidClarifyInput(answer('가'.repeat(100))), true)
+  assert.equal(isValidClarifyInput(answer('가'.repeat(101))), false)
+})
+
+test('AI 선택지는 저장할 수 있는 길이만 남긴다(한국어 41자 제외, 영어 100자 유지)', () => {
+  const ambiguous = parseClarifyResult({ ...base, decision: 'AMBIGUOUS', suggestions: [korean41, '미적분 예제 풀기', goal100, mixed41] })
+  assert.deepEqual(ambiguous.suggestions, ['미적분 예제 풀기', goal100])
+  const multi = parseClarifyResult({ ...base, decision: 'MULTI_GOAL', question: '어떤 걸 할까요?', goalCandidates: [korean41, goal100, korean40] })
+  assert.deepEqual(multi.goalCandidates, [goal100, korean40])
+  assert.equal(parseClarifyResult({ ...base, decision: 'MULTI_GOAL', question: '어떤 걸 할까요?', goalCandidates: [korean41, mixed41, goal100] }), null, '걸러낸 뒤 후보가 하나뿐이면 거부')
+})
+
+test('40자 규칙 전에 저장된 긴 한국어 할 일(PR #577)도 목록에서 읽는다', () => {
+  const legacy = '가'.repeat(45)
+  assert.equal(parseCreatedGoal({ goalId: '21', goalText: legacy, confirmationSource: 'MANUAL_CONFIRMED' }).goalText, legacy)
+  assert.equal(parseOpenGoalList({ items: [{ goalId: '21', goalText: legacy, confirmationSource: 'MANUAL_CONFIRMED' }], nextCursor: null }).items.length, 1)
+  assert.equal(parseCreatedGoal({ goalId: '22', goalText: '가'.repeat(101), confirmationSource: 'MANUAL_CONFIRMED' }), null)
+  assert.equal(isValidCreateGoalInput({ goalText: legacy, confirmationSource: 'MANUAL_CONFIRMED' }), false, '새로 저장할 때는 40자 규칙')
 })
 
 test('목표 요청은 POST로 보내고 빈 clarificationSessionId는 보내지 않는다', async () => {

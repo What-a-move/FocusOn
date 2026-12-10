@@ -4,9 +4,18 @@ import type { ClarifyInput, ClarifyResult, CreateGoalInput, CreatedGoal, GoalPro
 export type ApiError = { code: string; retryable: boolean }
 export type ApiResult<T> = { success: true; data: T } | { success: false; error: ApiError }
 export type { ClarifyResult, CreatedGoal }
-// [주의] Renderer는 electron/shared/*.cts에서 타입만 가져온다. 값은 Next 빌드가 .cjs를 찾지 못한다. Main의 MAX_QUESTIONS·MAX_GOAL_LENGTH와 같은 값이다.
+// [주의] Renderer는 electron/shared/*.cts에서 타입만 가져온다. 값은 Next 빌드가 .cjs를 찾지 못한다.
+// 아래 값·길이 규칙은 electron/shared/goal-contract.cts와 같다. 바꾸면 둘 다 바꾼다.
 export const MAX_QUESTIONS = 2
-export const MAX_GOAL_LENGTH = 100
+// DR-031: 한국어·한영 혼합(영문자 없는 숫자·기호만도 포함)은 2~40자, 한글 없이 영문자가 있는 영어 전용 문구는 2~100자.
+const HAS_HANGUL = /[\uAC00-\uD7A3\u1100-\u11FF\u3130-\u318F]/u
+const HAS_LATIN = /[A-Za-z]/
+export const MAX_GOAL_LENGTH_KOREAN = 40
+export const MAX_GOAL_LENGTH_ENGLISH = 100
+/** 어떤 문구든 넘을 수 없는 상한(영어 전용 기준). 입력창 maxLength·자유 답변에 쓴다. */
+export const MAX_GOAL_LENGTH = MAX_GOAL_LENGTH_ENGLISH
+export const isEnglishGoalText = (text: string): boolean => !HAS_HANGUL.test(text) && HAS_LATIN.test(text)
+export const goalMaxLength = (text: string): number => (isEnglishGoalText(text) ? MAX_GOAL_LENGTH_ENGLISH : MAX_GOAL_LENGTH_KOREAN)
 
 const UNAVAILABLE = { success: false, error: { code: 'LOCAL_APP_ERROR', retryable: true } } as const
 
@@ -40,6 +49,25 @@ export const ENDED_GOALS_KEY = 'focuson.endedGoals'
 export const CONFIRMED_GOAL_KEY = 'focuson.confirmedGoal'
 
 export const goalLength = (text: string) => [...text.trim()].length
+
+/** 할 일 문구가 저장할 수 있는 길이인지 본다 (DR-031). Main의 isValidGoalText와 같다. */
+export const isValidGoalText = (value: unknown): value is string => {
+  if (typeof value !== 'string') return false
+  const length = goalLength(value)
+  return length >= 2 && length <= goalMaxLength(value.trim())
+}
+
+// 길이 안내 문구(시스템 안내라 해요체).
+export const GOAL_LENGTH_HINT = '한국어 2~40자 · 영어 2~100자'
+export const goalLengthOverText = (text: string) => isEnglishGoalText(text.trim())
+  ? `영어 할 일은 ${MAX_GOAL_LENGTH_ENGLISH}자까지 적을 수 있어요.`
+  : `한국어·한영 혼합 할 일은 ${MAX_GOAL_LENGTH_KOREAN}자까지 적을 수 있어요.`
+export const goalLengthFullText = (text: string) => isEnglishGoalText(text.trim())
+  ? `영어 할 일은 ${MAX_GOAL_LENGTH_ENGLISH}자까지 입력할 수 있어요.`
+  : `한국어·한영 혼합은 ${MAX_GOAL_LENGTH_KOREAN}자까지 입력할 수 있어요.`
+export const goalLengthRangeText = (text: string) => isEnglishGoalText(text.trim())
+  ? `영어 할 일은 2~${MAX_GOAL_LENGTH_ENGLISH}자로 적어 주세요.`
+  : `한국어·한영 혼합 할 일은 2~${MAX_GOAL_LENGTH_KOREAN}자로 적어 주세요.`
 
 /** 세션에 담을 수 있는 할 일 수 (POST /sessions goalIds 최대 3). */
 export const MAX_TODO_PICK = 3
