@@ -1,7 +1,7 @@
 // Service Worker 진입점: Chrome 이벤트를 TabAnalyzer에 잇는다 (화면 분석 3단계, 결정 014).
 // [주의] Listener는 최상위에서 바로 등록한다. Worker는 언제든 꺼졌다 다시 켜질 수 있다.
 import type { MatchStatus } from '@focuson/shared-types'
-import { getDeviceId, isLinked } from '../../shared/api/extension-auth'
+import { getCacheSessionMarker, getDeviceId, isLinked, LINK_SESSION_KEY } from '../../shared/api/extension-auth'
 import { chromeLogStore, createLogger } from '../../shared/lib/logger'
 import { client, getActiveSession } from '../../shared/api/session-api'
 import { inspectPage } from '../content/inspect-page'
@@ -23,14 +23,18 @@ async function deviceHeaders(): Promise<Record<string, string>> {
 }
 
 async function excludedDomains(): Promise<string[] | null> {
-  const cached = (await chrome.storage.local.get(KEYS.excluded))[KEYS.excluded] as { domains: string[]; fetchedAt: number } | undefined
-  if (cached && Date.now() - cached.fetchedAt < EXCLUDED_TTL_MS) return cached.domains
+  const marker = await getCacheSessionMarker()
+  if (!marker) return null
+  const cached = (await chrome.storage.local.get(KEYS.excluded))[KEYS.excluded] as { domains: string[]; fetchedAt: number; marker?: string } | undefined
+  if (cached && cached.marker === marker && Date.now() - cached.fetchedAt < EXCLUDED_TTL_MS) return cached.domains
   const result = await client.authorized('/api/v1/users/me/analysis-excluded-domains', 'GET', 200, (data) => {
     const domains = (data as { domains?: unknown } | null)?.domains
     return Array.isArray(domains) && domains.every((domain) => typeof domain === 'string') ? domains as string[] : null
   }, { headers: await deviceHeaders() })
   if (!result.success) return null
-  await chrome.storage.local.set({ [KEYS.excluded]: { domains: result.data, fetchedAt: Date.now() } })
+  // 요청 중 연결이 해제되거나 다른 계정으로 재연결됐다면 이전 응답을 새 세션 캐시에 쓰지 않는다.
+  if ((await getCacheSessionMarker()) !== marker) return null
+  await chrome.storage.local.set({ [KEYS.excluded]: { domains: result.data, fetchedAt: Date.now(), marker } })
   return result.data
 }
 
@@ -117,6 +121,14 @@ chrome.webNavigation.onCommitted.addListener((details) => { if (details.frameId 
 chrome.webNavigation.onHistoryStateUpdated.addListener((details) => { if (details.frameId === 0) changed() })
 chrome.alarms.onAlarm.addListener((alarm) => { if (alarm.name === DWELL_ALARM) void isLinkedBrowser().then((linked) => { if (linked) return analyzer.resume() }) })
 chrome.runtime.onStartup.addListener(() => { void isLinkedBrowser().then((linked) => { if (linked) return analyzer.resume() }) })
+// 같은 탭에 머문 상태에서 팝업으로 새로 페어링한 직후에도 dwell 추적을 바로 시작한다.
+chrome.storage.onChanged.addListener((changes, areaName) => {
+  if (areaName !== 'local') return
+  const linkChange = changes[LINK_SESSION_KEY]
+  if (typeof linkChange?.newValue === 'string' && linkChange.newValue && linkChange.newValue !== linkChange.oldValue) {
+    changed()
+  }
+})
 
 // 집중 중 사이트 접근을 끄면 서버에 알려 세션을 자동으로 멈추게 한다(공통 Error Code LOCAL_EXTENSION_HOST_PERMISSION_MISSING).
 chrome.permissions.onRemoved.addListener((removed) => {

@@ -18,10 +18,12 @@
 
 ## 발견 및 수정한 결함 5건
 
-1. **미연결·토큰 폐기(`RELINK_REQUIRED`) 시 30초 백그라운드 재시도 루프 차단 (`tab-analyzer.ts`, `background/index.ts`):**
+1. **미연결·토큰 폐기(`RELINK_REQUIRED`) 시 30초 백그라운드 재시도 루프 차단 및 페어링 직후 추적 재개 (`tab-analyzer.ts`, `background/index.ts`):**
    - 연결 해제나 계정 삭제로 토큰이 없어진 뒤에도 Service Worker가 30초 알람·재시도를 반복하던 문제를 막도록 `activeSession()`에 `'UNLINKED'` 분기를 추가해 추적을 즉시 비우고, 리스너 진입부에 `isLinkedBrowser()` 가드(미연결 시 `tracking`·`focuson-dwell` 알람 제거)를 두었습니다.
-2. **연결 해제·계정 전환 시 이전 계정 분석 캐시 잔존 방지 (`shared/api/extension-auth.ts`):**
-   - `clearTokens()`가 인증 키뿐 아니라 `focuson.analysis.excludedDomains`, `focuson.analysis.sequences`, `focuson.analysis.tracking`까지 함께 비우도록 수정해 계정 전환 시 이전 계정의 제외 도메인/시퀀스가 1분간 남는 문제를 막았습니다.
+   - 같은 탭에 머문 상태에서 팝업으로 새 페어링이 완료되면 `chrome.storage.onChanged`(`LINK_SESSION_KEY`)로 즉시 현재 탭 추적을 시작합니다.
+2. **연결 해제·계정 전환 시 이전 계정 제외 도메인 캐시 잔존/역전 방지 (`shared/api/extension-auth.ts`, `background/index.ts`):**
+   - `clearTokens()`가 인증 키·`focuson.auth.linkSessionId`와 함께 기존 `focuson.analysis.excludedDomains`, `focuson.analysis.tracking`을 비우고, `excludedDomains()`는 요청 전후 `getCacheSessionMarker()`를 대조해 비행 중(in-flight) 응답이 새 계정 캐시를 덮어쓰지 못하게 막습니다.
+   - `focuson.analysis.sequences`는 같은 설치를 같은 활성 세션에 다시 연결할 때 서버 단조 시퀀스 검증(`AnalysisObservationOrder`)에 막히지 않도록 유지했습니다(`TabAnalyzer.send()`가 `sessionId` 변경 시 0부터 초기화).
 3. **`SiteAccessStep`의 `RELINK_REQUIRED` 전환 누락 보완 (`SiteAccessStep.tsx`, `app/page.tsx`):**
    - 사이트 권한 안내 화면에서 초기 세션 조회가 `RELINK_REQUIRED`로 실패해도 재연결 화면으로 돌아가지 못하던 문제를 `onRelink` 콜백 전달로 수정했습니다.
 4. **12시간 타이머(`11:59:59`)·100자 목표 팝업 넘침 방지 (`session-model.ts`, `SessionPopup.tsx`, `SiteAccessStep.tsx`, `session-popup.css`):**
@@ -34,11 +36,12 @@
 
 | 항목 | 명령 | 결과 |
 | --- | --- | --- |
-| 단위·동작 테스트 | `pnpm --filter @focuson/extension test` | **48**건 통과 · **0**건 실패 (`UNLINKED`·`clearTokens`·12시간 포맷 포함) |
-| ESLint / 타입 체크 | `pnpm --filter @focuson/extension lint` | 오류 **0**건 (`tsc --noEmit` 통과) |
+| 단위·동작 테스트 | `pnpm --filter @focuson/extension test` | **48**건 통과 · **0**건 실패 (`UNLINKED`·`getCacheSessionMarker`/`clearTokens`·12시간 포맷 포함) |
+| ESLint | `pnpm --filter @focuson/extension lint` | 오류 **0**건 (신규·수정 파일 경고 `0`건) |
+| TypeScript 타입 체크 | `cd apps/extension && pnpm exec tsc --noEmit` | 오류 **0**건 (`pnpm --filter @focuson/extension build` 내 포함 실행) |
 | 정적 빌드 + ZIP 패키징 | `NEXT_PUBLIC_FOCUSON_API_BASE_URL='https://52-78-101-202.sslip.io' pnpm --filter @focuson/extension dist` | **4/4** 정적 라우트 · `5` HTML · `service-worker.js` · `focuson-extension.zip` 생성(`dashboard`/`_next` 미포함) |
 | 팝업 UI 캡처(380×540) | Headless Chromium 라이트/다크 (`11:59:59` + 100자 영어 목표) | `overflow: false`, 줄바꿈·대비 정상 확인 |
 
 ## 남은 작업
 
-- Chrome 브라우저에 실제 `focuson-extension.zip` 압축해제 본을 올려 단계 7 통합 QA(`RELINK_REQUIRED` 백그라운드 중단, 제외 캐시 초기화, 12시간·100자 팝업)를 최종 확인한 뒤 이슈 `#582`를 닫습니다.
+- Chrome 브라우저에 실제 `focuson-extension.zip` 압축해제 본을 올려 단계 7 통합 QA(`RELINK_REQUIRED` 백그라운드 중단, 페어링 직후 같은 탭 추적 재개, 비행 중 제외 도메인 응답/계정 전환 경합, `11:59:59`·100자 팝업)를 최종 확인한 뒤 이슈 `#582`를 닫습니다.
