@@ -27,8 +27,8 @@ export type Deps = {
   /** 지금 Chrome 창이 맨 앞이고 시크릿이 아닐 때의 활성 탭. 아니면 null. */
   currentTarget(): Promise<Target | null>
   /** 서버 활성 세션. 확인할 수 없으면 null. */
-  /** 진행 중인 세션이 없으면 null, 조회에 실패하면 undefined다. */
-  activeSession(): Promise<{ sessionId: string; status: string } | null | undefined>
+  /** 진행 중인 세션이 없으면 null, 조회에 실패하면 undefined, 미연결·폐기면 'UNLINKED'다. */
+  activeSession(): Promise<{ sessionId: string; status: string } | null | undefined | 'UNLINKED'>
   /** 서버 제외 도메인(캐시 포함). 한 번도 받지 못했으면 null. */
   excludedDomains(): Promise<string[] | null>
   hasSiteAccess(url: string): Promise<boolean>
@@ -96,6 +96,7 @@ export class TabAnalyzer {
     const target = await this.deps.currentTarget()
     if (!target || keyOf(target) !== tracking.key) return
     const session = await this.deps.activeSession()
+    if (session === 'UNLINKED') { await this.deps.saveTracking(null); return }
     // 조회 실패·한도로 쉬는 중이거나 집중 중이 아니면 30초 뒤 다시 본다. 열어 둔 탭에서 집중을 시작해도 이 탭을 분석하게 한다.
     if (session === undefined || this.deps.now() < this.pausedUntil || session?.status !== 'RUNNING') { await this.retry(tracking); return }
 
