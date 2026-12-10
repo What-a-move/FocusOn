@@ -1,3 +1,8 @@
+## AI 운영 환경 경량화 반영 (#588)
+
+- 배포 스크립트는 기존 가상환경에 `pip install`만 실행한다. 운영 디스크 사용량에 반영할 때 깨끗한 운영 가상환경을 준비한 후 기존 서비스 절차로 전환하고 `/health`와 실제 분석 요청을 확인한다.
+- Desktop DMG 크기는 이 측정 범위 밖이다. Desktop 패키지는 Electron과 정적 출력·네이티브 리소스를 담는다. 확인한 현재 정적 에셋은 코드에서 참조된다. 이전 정리 내역은 [Desktop 미사용 CSS·에셋 정리](../../apps/desktop/docs/features/unused-css-assets-cleanup-REPORT.md)에 있다.
+
 ## 수정 라벨 MLP(`e5-base-activity-38864`) 배포 확인과 후속 (#574)
 
 - `dev` 병합 후 EC2 자동 반영을 확인한다: `/health`의 `modelVersion: e5-base-activity-38864`, 동시 부하의 `stage1Ms`·`stage2Ms`·`timedOut: false`. 헤드 크기는 이전과 같다(약 3.7MB).

@@ -35,7 +35,7 @@ class LayaComparisonClient:
             import laya
         except ModuleNotFoundError as exc:
             raise ModelUnavailableError(
-                "Laya 비교 패키지가 설치되지 않았습니다. `python -m pip install -r requirements.txt`를 실행해 주세요."
+                "Laya 비교 패키지가 설치되지 않았습니다. `python -m pip install -r AI/requirements-dev.txt`를 실행해 주세요."
             ) from exc
         try:
             return laya.load(model)
