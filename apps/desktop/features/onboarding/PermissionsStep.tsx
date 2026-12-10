@@ -76,6 +76,8 @@ export function PermissionsStep() {
   const [feedback, setFeedback] = useState<Notice | null>(null)
   const [saving, setSaving] = useState(false)
   const dialogRef = useRef<HTMLDialogElement>(null)
+  const guideRef = useRef<HTMLDialogElement>(null)
+  const [guide, setGuide] = useState<'screen' | 'notify' | null>(null)
 
   useEffect(() => {
     let current = true
@@ -115,6 +117,35 @@ export function PermissionsStep() {
   function showDetail(next: Detail) {
     setDetail(next)
     dialogRef.current?.showModal()
+  }
+
+  function openGuide(kind: 'screen' | 'notify') {
+    setGuide(kind)
+    guideRef.current?.showModal()
+  }
+
+  function closeGuide() {
+    guideRef.current?.close()
+  }
+
+  function closeGuideOnBackdrop(event: React.MouseEvent<HTMLDialogElement>) {
+    if (event.target === event.currentTarget) closeGuide()
+  }
+
+  async function openScreenFromGuide() {
+    closeGuide()
+    if (perms.screen.state === 'idle') await runPerm('screen')
+    else await openScreenSettingsAgain()
+  }
+
+  async function openNotifyFromGuide() {
+    closeGuide()
+    setFeedback(null)
+    const result = await onboardingApi.openNotificationSettings()
+    if (!result.success || !result.data.opened) return failPerm('notify', 'opened', SETTINGS_NOT_OPENED.notify)
+    if (perms.notify.state === 'granted') return
+    setPerm('notify', { state: 'opened', error: null })
+    setPrompt({ text: '설정에서 켜고 돌아와 줘!', error: false })
   }
 
   function failPerm(name: PermName, state: PermState['state'], notice: Notice) {
@@ -341,7 +372,12 @@ export function PermissionsStep() {
                 <li className="perm" data-state={perm.state} key={name}>
                   <span className="perm-state" aria-hidden="true">{perm.state === 'denied' ? '!' : '✓'}</span>
                   <span className="choice-text">
-                    <strong>{copy.title} <span className={`tag${copy.required ? ' required' : ''}`}>{copy.required ? '필수' : '선택'}</span></strong>
+                    <span className="perm-title-row">
+                      <strong>{copy.title} <span className={`tag${copy.required ? ' required' : ''}`}>{copy.required ? '필수' : '선택'}</span></strong>
+                      {name !== 'camera' ? (
+                        <button className="perm-guide-btn" type="button" aria-label={`${copy.title} 3초 설정 가이드 보기`} onClick={() => openGuide(name)}>3초 가이드</button>
+                      ) : null}
+                    </span>
                     <small className={`perm-desc${perm.error ? ' is-error' : ''}`} aria-live="polite">{permText(name, perm)}</small>
                   </span>
                   {perm.state === 'granted'
@@ -365,6 +401,12 @@ export function PermissionsStep() {
               )
             })}
           </ul>
+          {perms.screen.state === 'opened' || perms.screen.state === 'denied' ? (
+            <p className="perm-path-strip"><span>시스템 설정</span> › <span>개인정보 보호 및 보안</span> › <span>화면 기록</span> › <b>FocusOn 켜기</b> › <b>다시 열기</b></p>
+          ) : null}
+          {perms.notify.state === 'opened' || perms.notify.state === 'denied' ? (
+            <p className="perm-path-strip"><span>시스템 설정</span> › <span>알림</span> › <span>FocusOn</span> › <b>알림 허용 켜기</b> › <b>다시 보내기</b></p>
+          ) : null}
           <p className="perm-note">화면 원본과 캡처는 저장하지 않아요.</p>
         </>
       )}
@@ -374,6 +416,80 @@ export function PermissionsStep() {
           <>
             <ConsentDocument docs={[detail]} titleId="consent-dialog-title" />
             <form method="dialog"><button className="btn btn-primary" type="submit">확인</button></form>
+          </>
+        ) : null}
+      </dialog>
+      <dialog className="consent-dialog guide-dialog" ref={guideRef} aria-labelledby="perm-guide-title" onClick={closeGuideOnBackdrop} onClose={() => setGuide(null)}>
+        {guide === 'screen' ? (
+          <>
+            <div className="guide-head">
+              <h2 id="perm-guide-title">화면 기록 3초 가이드</h2>
+              <span className="guide-pill">3단계 · 약 3초</span>
+            </div>
+            <svg className="guide-visual" viewBox="0 0 360 132" role="img" aria-label="macOS 시스템 설정 그림입니다. 왼쪽 목록에서 개인정보 보호 및 보안이 선택되어 있고, 오른쪽 화면 기록 목록의 FocusOn 스위치가 켜진 모습을 가리킵니다.">
+              <rect className="gv-window" x="2" y="2" width="356" height="128" rx="12" />
+              <line className="gv-line" x1="112" y1="2" x2="112" y2="130" />
+              <rect className="gv-item" x="10" y="14" width="94" height="20" rx="6" />
+              <text className="gv-text" x="18" y="28">Wi‑Fi</text>
+              <rect className="gv-active" x="10" y="40" width="94" height="26" rx="6" />
+              <text className="gv-active-text" x="16" y="57">개인정보 보호 및 보안</text>
+              <text className="gv-title" x="126" y="26">화면 기록</text>
+              <rect className="gv-field" x="126" y="40" width="222" height="26" rx="8" />
+              <text className="gv-text" x="138" y="57">Safari</text>
+              <rect className="gv-switch-off" x="310" y="45" width="28" height="16" rx="8" />
+              <circle className="gv-knob" cx="317" cy="53" r="6" />
+              <rect className="gv-field" x="126" y="74" width="222" height="26" rx="8" />
+              <text className="gv-title" x="138" y="91">FocusOn</text>
+              <rect className="gv-switch-on" x="310" y="79" width="28" height="16" rx="8" />
+              <circle className="gv-knob" cx="331" cy="87" r="6" />
+              <rect className="gv-ring" x="302" y="72" width="44" height="30" rx="15" />
+              <rect className="gv-callout" x="214" y="108" width="108" height="18" rx="9" />
+              <text className="gv-badge-text" x="268" y="121">여기를 켜요</text>
+            </svg>
+            <ol className="guide-steps">
+              <li><span className="guide-step-copy"><strong>목록에서 <b>FocusOn</b> 스위치를 켜 주세요.</strong></span></li>
+              <li><span className="guide-step-copy"><strong>Mac 암호 또는 Touch ID로 확인해 주세요.</strong></span></li>
+              <li><span className="guide-step-copy"><strong>FocusOn으로 돌아와 <b>‘다시 열기’</b>를 눌러 주세요.</strong><small>macOS는 앱을 다시 열어야 권한이 적용돼요.</small></span></li>
+            </ol>
+            <div className="guide-dialog-actions">
+              <button className="btn btn-primary" type="button" onClick={() => { void openScreenFromGuide() }}>화면 기록 설정 열기</button>
+              <button className="btn btn-ghost" type="button" onClick={closeGuide}>닫기</button>
+            </div>
+          </>
+        ) : guide === 'notify' ? (
+          <>
+            <div className="guide-head">
+              <h2 id="perm-guide-title">알림 3초 가이드</h2>
+              <span className="guide-pill">3단계 · 약 3초</span>
+            </div>
+            <svg className="guide-visual" viewBox="0 0 360 132" role="img" aria-label="macOS 시스템 설정 알림 화면 그림입니다. 왼쪽 목록에서 알림이 선택되어 있고, 오른쪽에 FocusOn의 알림 허용 스위치가 켜져 있으며 배너 스타일이 강조되어 있습니다.">
+              <rect className="gv-window" x="2" y="2" width="356" height="128" rx="12" />
+              <line className="gv-line" x1="112" y1="2" x2="112" y2="130" />
+              <rect className="gv-item" x="10" y="14" width="94" height="20" rx="6" />
+              <text className="gv-text" x="18" y="28">Wi‑Fi</text>
+              <rect className="gv-active" x="10" y="40" width="94" height="26" rx="6" />
+              <text className="gv-active-text" x="16" y="57">알림</text>
+              <text className="gv-title" x="126" y="26">FocusOn</text>
+              <text className="gv-text" x="126" y="54">알림 허용</text>
+              <rect className="gv-switch-on" x="310" y="44" width="28" height="16" rx="8" />
+              <circle className="gv-knob" cx="331" cy="52" r="6" />
+              <rect className="gv-ring" x="302" y="37" width="44" height="30" rx="15" />
+              <rect className="gv-field" x="126" y="76" width="64" height="42" rx="8" />
+              <text className="gv-text" x="158" y="101" textAnchor="middle">없음</text>
+              <rect className="gv-field gv-tile-on" x="200" y="76" width="64" height="42" rx="8" />
+              <text className="gv-title" x="232" y="101" textAnchor="middle">배너</text>
+              <rect className="gv-field" x="274" y="76" width="64" height="42" rx="8" />
+              <text className="gv-text" x="306" y="101" textAnchor="middle">알림</text>
+            </svg>
+            <ol className="guide-steps">
+              <li><span className="guide-step-copy"><strong>알림 목록에서 <b>FocusOn</b>을 선택해 주세요.</strong></span></li>
+              <li><span className="guide-step-copy"><strong><b>알림 허용</b>을 켜고 알림 스타일을 ‘배너’ 또는 ‘알림’으로 두세요.</strong></span></li>
+              <li><span className="guide-step-copy"><strong>앱으로 돌아와 <b>‘다시 보내기’</b>를 누른 뒤 알림이 보이면 <b>‘보였어요’</b>를 눌러 주세요.</strong></span></li>
+            </ol>
+            <div className="guide-dialog-actions">
+              <button className="btn btn-primary" type="button" onClick={() => { void openNotifyFromGuide() }}>알림 설정 열기</button>
+              <button className="btn btn-ghost" type="button" onClick={closeGuide}>닫기</button>
+            </div>
           </>
         ) : null}
       </dialog>

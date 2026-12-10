@@ -68,6 +68,7 @@ const focusOnApi: FocusOnApi = {
     savePermissionsStep: (input) => ipcRenderer.invoke(ONBOARDING_CHANNELS.savePermissionsStep, { consents: input.consents, cameraConsent: input.cameraConsent }),
     saveExcludedDomains: (input) => ipcRenderer.invoke(ONBOARDING_CHANNELS.saveExcludedDomains, { domains: input.domains }),
     getSummary: () => ipcRenderer.invoke(ONBOARDING_CHANNELS.summary),
+    openExtensionDownload: () => ipcRenderer.invoke(ONBOARDING_CHANNELS.openExtensionDownload),
   },
   reports: {
     getReminderEstimate: () => ipcRenderer.invoke(REPORT_CHANNELS.reminderEstimate),

@@ -8,6 +8,8 @@ export const ONBOARDING_CHANNELS = {
   savePermissionsStep: 'onboarding:permissions-step:save',
   saveExcludedDomains: 'onboarding:excluded-domains:save',
   summary: 'onboarding:summary:get',
+  // 확장 프로그램 .zip(개발자 모드 설치용)을 기본 브라우저로 연다. Backend 없이도 동작한다.
+  openExtensionDownload: 'onboarding:extension:open-download',
 } as const
 
 export const ONBOARDING_STEPS = ['NICKNAME', 'EXTENSION', 'PERMISSIONS_AND_CONSENTS', 'EXCLUDED_SITES', 'COMPLETED'] as const
@@ -42,6 +44,7 @@ export type OnboardingApi = {
   savePermissionsStep(input: { consents: RequiredConsent[]; cameraConsent: boolean | null }): Promise<IpcResult<{ saved: true }>>
   saveExcludedDomains(input: { domains: string[] }): Promise<IpcResult<{ domains: string[] }>>
   getSummary(): Promise<IpcResult<OnboardingSummary>>
+  openExtensionDownload(): Promise<IpcResult<{ opened: boolean }>>
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
