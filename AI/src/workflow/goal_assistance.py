@@ -34,6 +34,7 @@ from src.prompts.goal_prompt import (
     HANGUL,
     confirmed_user_goal_text,
     goal_language,
+    goal_title_max_length,
     is_direct_user_goal,
 )
 from src.utils.logger import log_event
@@ -55,6 +56,7 @@ def _fallback_profile(request: GoalClarifyRequest) -> GoalProfileDraft:
     """Build a deterministic GoalProfileDraft when JEV CLEAR succeeded but LLM failed."""
     base = confirmed_user_goal_text(request)
     lang = goal_language(request)
+    max_len = goal_title_max_length(lang)
     candidates_list: list[str] = []
     if not is_direct_user_goal(request) and request.clarification_answers:
         substantive = [
@@ -73,23 +75,23 @@ def _fallback_profile(request: GoalClarifyRequest) -> GoalProfileDraft:
                 f"{base} - {substantive[-1]}" if len(substantive) > 1 and base else "",
                 substantive[-1],
                 substantive[0],
-                full_joined[:40].rstrip(" -"),
+                full_joined[:max_len].rstrip(" -"),
             ])
-    candidates_list.extend([base, base[:40].rstrip(" -")])
+    candidates_list.extend([base, base[:max_len].rstrip(" -")])
 
     chosen = next(
         (
             cand
             for cand in candidates_list
             if cand
-            and len(cand) <= 40
+            and len(cand) <= max_len
             and sum(not char.isspace() for char in cand) >= 2
             and not any(char in "\r\n\t" for char in cand)
         ),
         "",
     )
     try:
-        final_goal = _validate_goal_title(chosen)
+        final_goal = _validate_goal_title(chosen, lang)
     except ValueError as exc:
         raise InvalidModelResponseError("확정할 목표 문장 길이가 올바르지 않습니다.") from exc
     return GoalProfileDraft(
@@ -338,9 +340,10 @@ class GoalAssistanceWorkflow:
 
         updates: dict[str, Any] = {"original_text": request.original_text}
         confirmed = confirmed_user_goal_text(request)
+        max_len = goal_title_max_length(goal_language(request))
         if (
             is_direct_user_goal(request)
-            and len(confirmed) <= 40
+            and len(confirmed) <= max_len
             and sum(not char.isspace() for char in confirmed) >= 2
         ):
             updates["interpreted_goal"] = confirmed
@@ -435,9 +438,9 @@ class GoalAssistanceWorkflow:
             "response": GoalClarifyData(
                 clarity_status=ClarityStatus.INVALID,
                 invalid_reason=(
-                    "Please revise this so it describes a learning goal."
+                    "Please revise this so it describes a software development or CS learning goal."
                     if goal_language(state["request"]) == "English"
-                    else "학습 목표로 해석하기 어려워 내용을 수정해 주세요."
+                    else "개발·CS 학습 목표로 해석하기 어려워 내용을 수정해 주세요."
                 ),
                 requires_user_confirmation=True,
                 fallback_allowed=False,

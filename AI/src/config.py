@@ -63,7 +63,7 @@ class Settings(BaseSettings):
     clear_specificity_min: float = Field(default=2.00, ge=0, le=3)
     suggestion_specificity_min: float = Field(default=1.00, ge=0, le=3)
     specificity_confidence_min: float = Field(default=0.45, ge=0, le=1)
-    clear_ordinal_confidence_min: float = Field(default=0.40, ge=0, le=1)
+    clear_ordinal_confidence_min: float = Field(default=0.20, ge=0, le=1)
     clear_ordinal_usable_min: float = Field(default=0.85, ge=0, le=1)
     generated_result_pass_min: float = Field(default=0.70, ge=0, le=1)
 

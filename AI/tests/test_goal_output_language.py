@@ -59,15 +59,21 @@ def test_generation_prompts_use_the_goal_language(goal, selected, expected):
         repair_prompt(request, "goal_profile", {}, ["length"]),
     )
     assert [json.loads(prompt)["outputLanguage"] for prompt in prompts] == [expected] * 4
+    expected_length = "2 to 100 characters" if expected == "English" else "2 to 40 characters"
+    for prompt in (prompts[0], prompts[1], prompts[3]):
+        assert any(expected_length in item for item in json.loads(prompt)["requirements"])
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "invalid_title", ["a", "A" * 41, "A " * 20 + "B", "A\u00a0" + "A" * 39, "React 훅 연습"],
+    "invalid_title",
+    ["a", "A" * 101, "A " * 50 + "B", "A\u00a0" + "A" * 99, "React 훅 연습"],
 )
-async def test_english_candidate_is_retried_in_english_and_accepts_40_characters(invalid_title):
-    good_title = "Practice React hooks with a sample demo."
-    assert len(good_title) == 40
+async def test_english_candidate_is_retried_in_english_and_accepts_100_characters(invalid_title):
+    good_title = (
+        "Practice React useEffect cleanup and dependency arrays by building a small interactive sample demo.."
+    )
+    assert len(good_title) == 100
     second_candidate = {"id": "g2", "title": "Read the useEffect guide", "reason": "Review one hook."}
 
     def batch(title):
@@ -80,17 +86,38 @@ async def test_english_candidate_is_retried_in_english_and_accepts_40_characters
     assert parse.await_count == 2
     repair = parse.await_args.kwargs["messages"][-1]["content"]
     assert "natural-language fields in English" in repair
+    assert "2 to 100 characters" in repair
     assert "including internal spaces" in repair
+
+
+@pytest.mark.asyncio
+async def test_korean_candidate_still_enforces_40_character_limit():
+    overlong_korean = "리액트 " + "가" * 37  # 41 chars
+    assert len(overlong_korean) == 41
+    valid_korean = "리액트 " + "가" * 36  # 40 chars
+    assert len(valid_korean) == 40
+    second_candidate = {"id": "g2", "title": "리액트 훅 정리하기", "reason": "핵심 개념을 정리해요."}
+
+    def batch(title):
+        return {"goals": [{"id": "g1", "title": title, "reason": "하나의 범위에 집중해요."}, second_candidate]}
+
+    client = client_for(response(batch(overlong_korean)), response(batch(valid_korean)))
+    result = await client.generate_candidates(request_for("리액트 공부하기"), ClarityStatus.NEEDS_SUGGESTION)
+    assert result.goals[0].title == valid_korean
+    parse = client._client.messages.parse
+    assert parse.await_count == 2
+    repair = parse.await_args.kwargs["messages"][-1]["content"]
+    assert "2 to 40 characters" in repair
 
 
 @pytest.mark.asyncio
 async def test_generated_title_whitespace_is_normalized_before_length_check():
     client = client_for(response({"goals": [
-        {"id": "g1", "title": "\u00a0" + "A" * 40, "reason": "Practice one skill."},
+        {"id": "g1", "title": "\u00a0" + "A" * 100, "reason": "Practice one skill."},
         {"id": "g2", "title": "Read the useEffect guide", "reason": "Review one hook."},
     ]}))
     result = await client.generate_candidates(request_for("Learn React hooks"), ClarityStatus.NEEDS_SUGGESTION)
-    assert result.goals[0].title == "A" * 40
+    assert result.goals[0].title == "A" * 100
 
 
 @pytest.mark.asyncio
@@ -119,16 +146,52 @@ async def test_overlong_synthesized_final_goal_is_not_returned_after_retry():
         "Study React",
         answers=[("What do you want to focus on?", "Practice React hooks with sample app")],
     )
-    invalid_profile = {
+    valid_long_english_goal = "Practice React hooks with a sample app and notes on useEffect cleanup"
+    assert 40 < len(valid_long_english_goal) <= 100
+    valid_profile = {
         "originalText": "Study React",
-        "interpretedGoal": "Practice React hooks with a sample app and notes",
+        "interpretedGoal": valid_long_english_goal,
         "mainTopic": "React hooks",
         "purpose": "IMPLEMENTATION",
+        "coreTopics": ["useEffect cleanup"],
+        "supportingTopics": ["Dependency arrays"],
+        "expectedActivities": ["Build a small sample app"],
+    }
+    valid_client = client_for(response(valid_profile))
+    accepted = await valid_client.generate_profile(qa_request)
+    assert accepted.interpreted_goal == valid_long_english_goal
+
+    overlong_english = (
+        "Practice React hooks and state management by building a complete multi-page sample application with notes"
+    )
+    assert len(overlong_english) > 100
+    invalid_profile = {
+        **valid_profile,
+        "interpretedGoal": overlong_english,
     }
     client = client_for(response(invalid_profile), response(invalid_profile))
     with pytest.raises(InvalidModelResponseError):
         await client.generate_profile(qa_request)
     assert client._client.messages.parse.await_count == 2
+
+    korean_qa = request_for(
+        "리액트 공부",
+        answers=[("어떤 부분을 공부할까요?", "useEffect 클린업")],
+    )
+    overlong_korean_profile = {
+        "originalText": "리액트 공부",
+        "interpretedGoal": "리액트 useEffect 의존성 배열과 클린업 함수 동작 원리를 예제로 상세하게 정리하기",
+        "mainTopic": "React useEffect",
+        "purpose": "CONCEPT_LEARNING",
+        "coreTopics": ["useEffect 클린업"],
+        "supportingTopics": ["의존성 배열"],
+        "expectedActivities": ["예제 코드 실행하기"],
+    }
+    assert len(overlong_korean_profile["interpretedGoal"]) > 40
+    korean_client = client_for(response(overlong_korean_profile), response(overlong_korean_profile))
+    with pytest.raises(InvalidModelResponseError):
+        await korean_client.generate_profile(korean_qa)
+    assert korean_client._client.messages.parse.await_count == 2
 
 
 @pytest.mark.asyncio
@@ -228,10 +291,20 @@ async def test_stream_does_not_emit_wrong_language_preview(language, wrong_langu
 
 @pytest.mark.asyncio
 async def test_english_invalid_goal_guidance_is_localized():
-    result = await GoalAssistanceWorkflow._build_invalid_response(
+    english = await GoalAssistanceWorkflow._build_invalid_response(
         None, {"request": request_for("not a learning goal")}
     )
-    assert result["response"].invalid_reason == "Please revise this so it describes a learning goal."
+    assert (
+        english["response"].invalid_reason
+        == "Please revise this so it describes a software development or CS learning goal."
+    )
+    korean = await GoalAssistanceWorkflow._build_invalid_response(
+        None, {"request": request_for("수능 한국사 정리")}
+    )
+    assert (
+        korean["response"].invalid_reason
+        == "개발·CS 학습 목표로 해석하기 어려워 내용을 수정해 주세요."
+    )
 
 
 def test_question_text_allows_ordinary_sql_select_from_and_rejects_choice_lists():
