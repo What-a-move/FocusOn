@@ -9,7 +9,7 @@ AI 서버는 **10,168건 E5 화면 활동 분류**와 **JEV + Claude 목표 보�
 로컬 평가에서 직접 입력한 목표와 페이지의 관련성을 비교한다. 같은 페이지를 목표 한 줄과 확장 목록으로 각각 판정하고, 문단별 근거와 목표 생성 시간을 확인한다. 결과 CSV에는 페이지 원문을 넣지 않는다.
 
 ```bash
-python -m pip install -r AI/requirements.txt -r AI/evaluation/requirements-goal-profile.txt
+python -m pip install -r AI/requirements-dev.txt
 PYTHONPATH=AI:. python -m streamlit run AI/evaluation/goal_profile_streamlit.py --server.address 127.0.0.1 --server.port 8511
 PYTHONPATH=AI:. python -m streamlit run AI/evaluation/goal_profile_upstage_streamlit.py --server.address 127.0.0.1 --server.port 8512
 ```
@@ -25,7 +25,7 @@ Jev는 직접 관련 콘텐츠와 필요한 선수 지식·문제 해결을 `REL
 JEV·Claude·LangGraph 목표 보조와 Streamlit 실행 코드가 포함돼 있다. 아래 공통 scaffold 설명은 이 기능 이외 영역의 상태와 구분한다. 공개 decision 4종과 내부 clarityStatus 6종의 변환, 실제 Backend 연결은 아직 미검증이다.
 
 ```bash
-PYENV_VERSION=what-a-move pyenv exec python -m pip install -r AI/requirements.txt
+PYENV_VERSION=what-a-move pyenv exec python -m pip install -r AI/requirements-dev.txt
 LANGSMITH_TRACING=false LANGCHAIN_TRACING_V2=false LANGSMITH_TRACE_RAW_GOAL_TEXT=false PYENV_VERSION=what-a-move PYTHONPATH=AI pyenv exec python -m pytest AI/tests -q
 PYENV_VERSION=what-a-move pyenv exec python -m streamlit run AI/streamlit_app.py
 ```
@@ -61,9 +61,12 @@ PYTHONPATH=AI:. python3 -m uvicorn AI.src.main:app --env-file AI/.env --host 127
 
 `AI/.env`의 `FOCUSON_AI_API_KEY`를 Backend 환경의 같은 키와 맞추고 Backend의 기존 `AI_ANALYSIS_URL`에 AI 서버 주소를 사용한다. AI에서 분류 점수 차이가 1%p 이하이거나 최고 점수가 0.60 미만이면 보류한다. 확정 판정은 기존 미보정 응답 계약에 따라 `confidence: null`과 `e5-activity-v1-uncalibrated`를 반환한다.
 
+운영 서버는 `AI/requirements.txt`를 사용한다. 회귀 테스트와 비교 시연은 아래 개발 설치 목록을 사용한다.
+
 이전 Kiwi·임베딩 비교는 [오프라인 평가 보고서](docs/features/graphless-hybrid-calibration-REPORT.md)에 남아 있다.
 
 ```bash
+python3 -m pip install -r AI/requirements-dev.txt
 PYTHONPATH=AI:. python3 -m pytest AI/tests -q
 ```
 
