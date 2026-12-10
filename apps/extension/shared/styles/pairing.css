@@ -1,13 +1,20 @@
 @font-face {
   font-family: Pretendard;
-  src: url('https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/static/woff2/Pretendard-Regular.woff2') format('woff2');
+  src: url('/fonts/Pretendard-Regular.subset.woff2') format('woff2');
   font-weight: 400;
   font-display: swap;
 }
 
 @font-face {
   font-family: Pretendard;
-  src: url('https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/static/woff2/Pretendard-Bold.woff2') format('woff2');
+  src: url('/fonts/Pretendard-SemiBold.subset.woff2') format('woff2');
+  font-weight: 600;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: Pretendard;
+  src: url('/fonts/Pretendard-Bold.subset.woff2') format('woff2');
   font-weight: 700;
   font-display: swap;
 }
@@ -72,6 +79,7 @@
 .pairing-stage .code { width: 100%; height: 56px; padding: 0 12px; border: 1.5px solid var(--line); border-radius: 12px; background: var(--field); font-size: 26px; font-weight: 700; letter-spacing: .18em; text-align: center; text-transform: uppercase; font-variant-numeric: tabular-nums; outline: none; }
 .pairing-stage .code::placeholder { color: var(--faint); }
 .pairing-stage .code:focus { border-color: var(--gold); background: var(--surface); }
+.pairing-stage .code:focus-visible { box-shadow: 0 0 0 3px var(--focus); }
 .pairing-stage .code[aria-invalid='true'] { border-color: var(--danger); background: var(--danger-soft); color: var(--danger); }
 .pairing-stage .notice { margin-top: 12px; padding: 12px 14px; border: 1px solid var(--danger-line); border-radius: 12px; background: var(--danger-soft); color: var(--danger); font-size: 13px; line-height: 1.6; word-break: keep-all; animation: pairing-pop-in .4s cubic-bezier(.22, 1, .36, 1) both; }
 .pairing-stage .notice strong { display: flex; align-items: center; gap: 6px; font-weight: 700; }

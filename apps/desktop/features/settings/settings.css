@@ -155,6 +155,7 @@
 .fo-text-input { width: 100%; height: 52px; padding: 0 16px 0 44px; border: 1.5px solid var(--fo-line); border-radius: 14px; background: var(--fo-field); color: var(--fo-ink); font-size: 16px; font-weight: 600; outline: none; transition: border-color .15s ease, background .15s ease; }
 .fo-text-input::placeholder { color: var(--fo-faint); font-weight: 500; }
 .fo-text-input:focus { border-color: var(--fo-ink); background: var(--fo-surface); }
+.fo-text-input:focus-visible { box-shadow: 0 0 0 3px var(--fo-focus); }
 .fo-text-input.is-error { border-color: var(--fo-danger); background: var(--fo-danger-soft); }
 .fo-add-row .fo-button { min-width: 96px; height: 52px; padding: 0 22px; }
 .fo-hint { display: flex; align-items: center; gap: 6px; min-height: 22px; margin: 10px 0 0; color: var(--fo-muted); font-size: 14px; }
@@ -195,7 +196,7 @@
 .fo-dialog::backdrop { background: var(--fo-scrim); backdrop-filter: blur(3px); }
 .fo-dialog h2 { margin: 0; font-size: 20px; font-weight: 700; }
 .fo-dialog p { margin: 8px 0 0; color: var(--fo-muted); font-size: 14px; line-height: 1.6; }
-.fo-app-list { display: grid; gap: 6px; max-height: 360px; margin-top: 16px; overflow-y: auto; }
+.fo-app-list { display: grid; gap: 6px; max-height: 360px; margin-top: 16px; overflow-y: auto; overscroll-behavior: contain; }
 .fo-app-option { display: flex; align-items: center; gap: 12px; flex: 0 0 auto; min-height: 52px; padding: 0 14px; border: 1.5px solid var(--fo-line); border-radius: 14px; background: var(--fo-surface); color: var(--fo-ink); font-size: 15px; font-weight: 600; text-align: left; cursor: pointer; }
 .fo-app-option:hover:not(:disabled) { background: var(--fo-field); }
 .fo-app-option:disabled { color: var(--fo-faint); cursor: default; }
