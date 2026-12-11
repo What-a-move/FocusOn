@@ -8,7 +8,7 @@
   - `clear_specificity_min = 2.00`을 유지한 채 `specificity_level` `criteria[2]`/`criteria[3]`을 보강하고 `clear_ordinal_confidence_min`을 `0.40 → 0.20`으로 보정해 광범위한 목표(`React 공부`, `자료구조 공부하기` 등)의 `NEEDS_SUGGESTION`을 유지하면서 구체적 목표(`ADsP`, `OpenAI API`, `Unity C# 셰이더`, `깃허브 README` 등)가 `CLEAR`로 판정되도록 개선했다.
   - Live JEV 100건 적대적·경계 실측에서 96/100 통과(3건은 2개 절 포함 입력의 `NEEDS_SELECTION`, 1건 `노션으로 여행 일정표 꾸미기` `0.21`은 문구 보강 후 재측정에서 `0.05 INVALID`, 8/8 경계 재검증 통과).
 - **목표 보조 생성·검증과 폴백**은 한국어·한영 혼합 2~40자, 영어 전용 2~100자를 적용한다. 화면 분석·프로필·학습 정리의 내부 수신 스키마는 100자까지 받는다.
-- **내부 인증 통일 (`AI/src/api/auth.py`, `AI/src/api/goal_routes.py`, `AI/src/api/routes.py`)**: `require_backend`를 `auth.py`로 분리하고 `POST /internal/v1/goals/clarify`에 `dependencies=[Security(require_backend)]`를 적용했다.
+- clarify 서비스 키 검증은 [PR #575](https://github.com/What-a-move/FocusOn/pull/575)의 구현을 사용한다.
 - **운영 불필요 코드·의존성 정리**: `AI/streamlit_app.py`, `AI/demos/`, `AI/src/models/laya_client.py`, `AI/tests/test_streamlit_app.py`, `AI/tests/test_learning_summary_streamlit.py`를 제거하고 `AI/requirements.txt`에서 `streamlit`·`laya`를 `AI/requirements-eval.txt`로 분리했다.
 - 계획: [goal-nonstudy-filter-and-en100.md](plans/goal-nonstudy-filter-and-en100.md). 상세 결정: [DECISION_RECORD.md](DECISION_RECORD.md).
 

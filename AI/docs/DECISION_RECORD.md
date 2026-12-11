@@ -8,7 +8,7 @@
 - **IT 자격증·개발 일상어 약어 분리 (`has_unclear_term`)**: `SQLD`, `ADsP`, `AWS SAA`, `CKA`, `DP`, `BFS`, `DFS`, `코테`, `컴활`은 확인 질문 없이 통과시키고, `ds`, `rq`, `fe`, `be`, `자구`, `컴구`, `컴네`, `운체`, `알고` 같은 비표준 줄임말만 `UNRECOGNIZED_TERM`으로 확인 질문한다.
 - **구체성 기준 보강 및 서열 확신도 보정 (`goal_assessment_contract.py`, `config.py`)**: `clear_specificity_min`을 `1.90`으로 낮추면 `자료구조 공부하기`(`1.97`), `React 공부`(`1.98`), `백엔드 공부`(`1.93`) 같은 광범위 목표까지 `CLEAR`로 오통과하는 회귀를 실측으로 확인했다. 따라서 `clear_specificity_min = 2.00`을 유지하고, 대신 `specificity_level` `criteria[2]`(광범위 주제 + `"공부/준비"` 일반 동사)와 `criteria[3]`(구체적 하위 주제/산출물 + 구체 행동)을 구분해 광범위 목표는 `1.90~1.98`(`NEEDS_SUGGESTION`), 구체 목표(`Unity C# 셰이더`, `깃허브 README`, `ADsP`, `OpenAI API`)는 `2.39~2.94`(`CLEAR`)로 분리했다. 아울러 `usable >= 0.85` & `spec >= 2.00` 구간에서 2·3점 확률 분산으로 `specificity_confidence`가 `0.21~0.34`로 내려가 `NEEDS_QUESTION`으로 강등되던 문제를 막기 위해 `clear_ordinal_confidence_min`을 `0.40 → 0.20`으로 보정했다.
 - **언어별 목표 생성·검증 상한**: 한국어·한영 혼합은 2~40자, 영어 전용은 2~100자다. 후보·프로필 프롬프트, 자동 복구, 검증, 원문 보존 및 폴백이 이 상한을 공유한다. 화면 분석·목표 프로필·학습 정리의 내부 수신 상한은 100자다.
-- **`POST /internal/v1/goals/clarify` 내부 인증 추가 (`auth.py`, `goal_routes.py`, `routes.py`)**: 서비스 감사 #4에 따라 `require_backend`를 `AI/src/api/auth.py`로 분리하고 `/internal/v1/goals/clarify`에도 `dependencies=[Security(require_backend)]`를 적용해 내부 4개 API 인증을 통일했다.
+- clarify 내부 인증은 [PR #575](https://github.com/What-a-move/FocusOn/pull/575)에서 먼저 반영한다.
 - **운영 불필요 코드·의존성 정리**: 서비스 감사 #8에 따라 `AI/streamlit_app.py`, `AI/demos/`, `AI/src/models/laya_client.py` 및 관련 테스트를 제거하고, `AI/requirements.txt`의 `streamlit`·`laya`를 `AI/requirements-eval.txt`로 분리했다.
 
 ## 2026-12-09 화면 활동 분류기 학습 데이터를 수정 라벨로 교체하고 합성 증강 제외 (#574)

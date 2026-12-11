@@ -8,7 +8,7 @@
 - 약어 판별(`has_unclear_term`): `SQLD`, `ADsP`, `AWS SAA`, `CKA`, `DP`, `BFS`, `DFS`, `코테`, `컴활` 등은 질문 없이 통과하고, `ds`, `rq`, `fe`, `be`, `자구`, `컴구`, `컴네`, `운체`, `알고` 등 비표준 줄임말만 `UNRECOGNIZED_TERM` 확인 질문으로 분기한다.
 - 서열 구체성 분기(`specificity_level`, `config.py`): 광범위한 표현(`"X 공부"`, `"X 준비"`)은 `NEEDS_SUGGESTION`(`< 2.00`)으로 유지하면서 구체적 하위 주제+행동이 있는 목표는 `>= 2.00`으로 분명히 구분되도록 `criteria[2]`/`criteria[3]`을 보강하고, `usable >= 0.85` & `spec >= 2.00` 구간의 `clear_ordinal_confidence_min`을 `0.40 → 0.20`으로 보정해 2·3점 확률 분산으로 명확한 목표가 `NEEDS_QUESTION`으로 강등되는 현상을 해소한다(`clear_specificity_min = 2.00` 유지).
 - 목표 보조 생성·검증은 한국어·한영 혼합 2~40자, 영어 전용 2~100자를 적용한다. 내부 수신 스키마는 100자까지 받는다.
-- 서비스 감사 #4 반영: `POST /internal/v1/goals/clarify`에 내부 인증(`dependencies=[Security(require_backend)]`)을 추가해 나머지 내부 경로 3개와 통일한다(`AI/src/api/auth.py`, `AI/src/api/goal_routes.py`, `AI/src/api/routes.py`).
+- clarify 내부 인증은 PR #575를 선행 적용한다.
 - 서비스 감사 #8 반영: 운영 불필요 코드(`AI/streamlit_app.py`, `AI/demos/`, `AI/src/models/laya_client.py`, `AI/tests/test_streamlit_app.py`, `AI/tests/test_learning_summary_streamlit.py`)를 정리하고 `AI/requirements.txt`에서 `streamlit`·`laya`를 평가용 `AI/requirements-eval.txt`로 분리한다.
 - 수정 범위는 `AI/` 내부로 제한하며, `AI/src/models/screen_activity/`(팀원 담당, P0 비-IT `OFF_TASK` 완화 작업)는 별도 작업으로 남겨 이번 변경에서는 수정하지 않는다. 루프 프로필은 `ai`다.
 
@@ -25,8 +25,8 @@
    - 모든 생성·복구 프롬프트와 후보·프로필 검증, 원문 보존 및 폴백에서 한국어·한영 혼합 2~40자, 영어 전용 2~100자를 적용한다.
    - `SessionGoal.text`, `ScreenAnalysisRequest.goal_snapshot`(`relevance_contract.py`), `ConfirmedProfileRequest.goal_text`, `LearningSummaryRequest.goal_snapshot`(`routes.py`), `learning_summary_demo.py`, `learning_summary_openai.py` 모두 최대 100자로 정렬한다.
    - 입력 요청의 `goal_text_max_length` 기본값(200자)은 유지한다.
-4. **내부 인증 통일 (`AI/src/api/auth.py`, `AI/src/api/goal_routes.py`, `AI/src/api/routes.py`)**
-   - `require_backend`를 `AI/src/api/auth.py`로 분리해 순환 참조 없이 `routes.py`와 `goal_routes.py`가 공유하고, `POST /internal/v1/goals/clarify`에 `dependencies=[Security(require_backend)]`를 적용해 미인증·오류 토큰 요청에 HTTP 401 `UNAUTHORIZED`를 반환한다.
+4. **clarify 인증 선행 조건**
+   - PR #575와 동일한 인증 코드와 테스트를 사용하며 #585에서 중복을 만들지 않는다.
 5. **운영 불필요 코드·의존성 정리**
    - `AI/streamlit_app.py`, `AI/demos/`, `AI/src/models/laya_client.py`, `AI/tests/test_streamlit_app.py`, `AI/tests/test_learning_summary_streamlit.py`를 제거하고, `AI/requirements.txt`에서 `streamlit`·`laya`를 제거해 `AI/requirements-eval.txt`로 분리한다.
 
