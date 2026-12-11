@@ -70,7 +70,7 @@ export function RecordPatterns({ range, onRange }: { range: PatternRange; onRang
   return <div className="fo-patterns">
     <div className="fo-pattern-top">
       {data && data.sessionCount >= 3 && <div className="fo-pattern-hero">
-        <Image src="/design/poki-writing.png" alt="" width={112} height={112} />
+        <Image src="/design/poki-writing.webp" alt="" width={112} height={112} />
         <div>
           {best && <p className="fo-pattern-bubble">{WEEKDAYS[best.weekday - 1]}요일 {SLOTS[best.slot][0]}에 제일 잘 집중해!</p>}
           <p className="fo-pattern-meta">최근 {range}일 · {data.sessionCount}번 집중</p>
@@ -86,7 +86,7 @@ export function RecordPatterns({ range, onRange }: { range: PatternRange; onRang
         ? <div className="fo-pattern-message" role="status">이 환경에서는 아직 패턴을 볼 수 없어요.</div>
         : <LoadError code={result.error.code} what="패턴을" onRetry={() => { setResponse(null); setAttempt((value) => value + 1) }} />
       : result.data.sessionCount < 3 ? <div className="fo-pattern-message">
-        <Image src="/design/poki-floating-sleepy-v7.png" alt="" width={160} height={160} />
+        <Image src="/design/poki-floating-sleepy-v7.webp" alt="" width={160} height={160} />
         <h2>{result.data.sessionCount === 0 ? `최근 ${range}일 동안 집중한 기록이 없어요` : '몇 번 더 집중하면 알려 드릴게요'}</h2>
         <p>이 기간에 집중 {result.data.sessionCount}번 · 3번부터 패턴이 보여요</p>
         {range === 7

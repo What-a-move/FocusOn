@@ -193,6 +193,10 @@ export class AuthApiClient {
       return trace.fail(NETWORK_UNAVAILABLE, undefined, isTimeout(error) ? 'timeout' : 'network')
     }
   }
+
+  deleteAccount(accessToken: string): Promise<ApiResult<{ deleted: true }>> {
+    return this.call('/api/v1/users/me', 'DELETE', 204, () => ({ deleted: true as const }), undefined, accessToken)
+  }
 }
 
 function isTimeout(error: unknown): boolean {

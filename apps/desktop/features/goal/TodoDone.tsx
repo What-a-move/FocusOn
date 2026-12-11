@@ -68,7 +68,7 @@ export function TodoDone() {
         <div className="todo-wrap done-wrap">
           <div className="todo-speaker">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img className="poki" src="/design/poki-celebrate.png" alt="축하하는 포키" />
+            <img className="poki" src="/design/poki-celebrate.webp" alt="축하하는 포키" />
             <h1>수고했어요!<br />끝낸 할 일이 <span className="hl">있나요</span>?</h1>
           </div>
           <ul className="done-list" aria-label="이번 집중의 할 일">

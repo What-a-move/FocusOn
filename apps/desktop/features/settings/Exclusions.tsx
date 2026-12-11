@@ -3,8 +3,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
-// Pretendard 웹 글꼴(@font-face)이 여기 있다. 예전엔 온보딩·집중 준비 코드를 거쳐 함께 불려 왔다(#183).
-import '../../shared/styles/onboarding-window.css'
 import { DOMAIN, MAX_SITES, normalizeDomain } from '../../shared/lib/domain'
 import { analysisApi, type ExcludedApp, type InstalledApp } from '../../shared/api/onboarding-api'
 import { LoadError, SettingsShell, ToastView, failText, useToast, type Toast } from '../../shared/ui/SettingsShell'
@@ -250,7 +248,7 @@ function ExclusionList<T>({ view, saving, justAdded, title, sub, empty, toItems,
 
   const items = toItems(view.data)
   if (items.length === 0) return <div className="fo-ex-empty">
-    <Image src="/design/poki-floating-excluded-v2.png" alt="" width={96} height={96} />{empty}
+    <Image src="/design/poki-floating-excluded-v2.webp" alt="" width={96} height={96} />{empty}
   </div>
 
   return <>

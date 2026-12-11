@@ -55,7 +55,7 @@ export function SessionRetrospective() {
     <form className="flow" aria-labelledby="retrospective-heading" onSubmit={(event) => { event.preventDefault(); void save() }}>
       <div className="body">
         <div className="retro-content">
-          <header><Image src="/design/poki-celebrate.png" width={88} height={88} alt="" /><h1 id="retrospective-heading">이번 집중은 어땠어?</h1></header>
+          <header><Image src="/design/poki-celebrate.webp" width={88} height={88} alt="" /><h1 id="retrospective-heading">이번 집중은 어땠어?</h1></header>
           <fieldset disabled={busy} className="retro-ratings">
             <legend className="retro-visually-hidden">이번 집중 평가</legend>
             {(Object.keys(RATINGS) as Array<keyof typeof RATINGS>).map((value) =>

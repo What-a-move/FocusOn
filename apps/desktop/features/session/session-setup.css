@@ -18,6 +18,7 @@
 .d-setup .stepper { width: 40px; height: 40px; border: 1.5px solid var(--line); border-radius: 50%; background: var(--surface); color: var(--ink); font-size: 20px; line-height: 1; cursor: pointer; }
 .d-setup .custom input { width: 84px; height: 40px; border: 1.5px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); font-size: 16px; text-align: center; outline: none; -moz-appearance: textfield; }
 .d-setup .custom input:focus { border-color: var(--ink); }
+.d-setup .custom input:focus-visible { box-shadow: 0 0 0 3px var(--focus); }
 .d-setup .custom input[aria-invalid="true"] { border-color: var(--danger); color: var(--danger); }
 .d-setup .custom input::-webkit-inner-spin-button, .d-setup .custom input::-webkit-outer-spin-button { margin: 0; -webkit-appearance: none; }
 .d-setup .tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
@@ -67,7 +68,7 @@
 .d-scope::backdrop { background: var(--scrim); }
 .d-scope[open] { display: flex; flex-direction: column; animation: d-scope-in .4s var(--ease) both; }
 @keyframes d-scope-in { from { opacity: 0; transform: translateY(10px); } }
-.d-scope .scope-body { flex: 1; min-height: 0; overflow-y: auto; padding: 28px 32px 8px; }
+.d-scope .scope-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 28px 32px 8px; }
 .d-scope .scope-head { display: flex; align-items: center; gap: 12px; }
 .d-scope .scope-head h2 { flex: 1; min-width: 0; font-size: 22px; font-weight: 600; letter-spacing: -.02em; overflow-wrap: anywhere; }
 .d-scope .label { margin-top: 24px; color: var(--muted); font-size: 14px; font-weight: 600; }
@@ -84,6 +85,7 @@
 .d-scope .add-inline:hover:not(:disabled) { color: var(--ink); }
 .d-scope .add-inline:disabled { display: none; }
 .d-scope .add-input { display: block; width: 220px; max-width: 100%; height: 36px; margin-top: 4px; padding: 0 12px; border: 1.5px solid var(--ink); border-radius: 9px; background: var(--surface); color: var(--ink); font-size: 15px; outline: none; }
+.d-scope .add-input:focus-visible { box-shadow: 0 0 0 3px var(--focus); }
 .d-scope .add-note { margin-top: 6px; color: var(--muted); font-size: 13px; }
 .d-scope .missing { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 20px; }
 .d-scope .missing strong, .d-scope .scope-error strong { display: block; font-size: 16px; font-weight: 600; }

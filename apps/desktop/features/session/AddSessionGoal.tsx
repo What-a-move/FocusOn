@@ -1,5 +1,5 @@
 import { useRef, useState, type RefObject } from 'react'
-import { goalApi, goalLength } from '../../shared/api/goal-api'
+import { goalApi, goalLength, MAX_GOAL_LENGTH } from '../../shared/api/goal-api'
 import { sessionApi, type SessionSnapshot } from '../../shared/api/session-api'
 import { errorText } from '../../shared/lib/error-text'
 import { useOpenGoals } from '../../shared/api/useOpenGoals'
@@ -29,6 +29,7 @@ export function AddSessionGoal({ session, onClose, onAdded, submittingRef }: {
     if (submittingRef.current || (full && !replaceGoalId) || session.status !== 'RUNNING' || !goalVersion) return
     const value = text.trim()
     if (goalLength(value) < 2) return setFailure({ title: '2자 이상 적어 주세요.' })
+    if (goalLength(value) > MAX_GOAL_LENGTH) return setFailure({ title: `2~${MAX_GOAL_LENGTH}자로 적어 주세요.` })
     if (current.some((goal) => norm(goal.goalText) === norm(value))) return setFailure({ title: '이미 고른 할 일이에요.' })
 
     submittingRef.current = true
@@ -43,7 +44,7 @@ export function AddSessionGoal({ session, onClose, onAdded, submittingRef }: {
           const created = await goalApi.create({ goalText: value, confirmationSource: 'MANUAL_CONFIRMED', idempotencyKey: saved.current.key })
           if (!created.success) {
             return setFailure(created.error.code === 'GOAL_TEXT_INVALID'
-              ? { title: '2~40자로 적어 주세요.' }
+              ? { title: `2~${MAX_GOAL_LENGTH}자로 적어 주세요.` }
               : { title: failureTitle, body: errorText(created.error) })
           }
           saved.current.goalId = created.data.goalId
@@ -66,11 +67,11 @@ export function AddSessionGoal({ session, onClose, onAdded, submittingRef }: {
     <h2 id="dialog-title">{full ? '어떤 할 일을 바꿀까요?' : '할 일 추가'}</h2>
     <div className="add-field">
       <label className="sr-only" htmlFor="add-input">추가할 할 일</label>
-      <input id="add-input" className="add-input" type="text" maxLength={40} autoComplete="off" autoFocus placeholder="예: 자료구조 과제 정리하기"
+      <input id="add-input" className="add-input" type="text" maxLength={MAX_GOAL_LENGTH} autoComplete="off" autoFocus placeholder="예: 자료구조 과제 정리하기"
         value={text} disabled={busy} aria-invalid={invalid} aria-describedby={failure ? 'add-error' : undefined}
         onChange={(event) => { setText(event.target.value); setFailure(null) }}
         onKeyDown={(event) => { if (event.key === 'Enter' && (event.repeat || event.nativeEvent.isComposing)) event.preventDefault() }} />
-      <span className="add-count">{goalLength(text)}/40</span>
+      <span className="add-count">{goalLength(text)}/{MAX_GOAL_LENGTH}</span>
     </div>
     {full && <fieldset className="add-field replace-field">
       <legend className="replace-head">할 일은 3개까지라 하나를 바꿔요</legend>

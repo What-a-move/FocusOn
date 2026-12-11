@@ -199,7 +199,7 @@ function DayRecords({ date, today, report }: { date: string; today: string; repo
     </div>
     {report.flow && <DayFlow flow={report.flow} />}
     {sessions.length === 0 ? <div className="fo-records-empty">
-      <Image src="/design/poki-looking.png" alt="두리번거리는 포키" width={240} height={240} />
+      <Image src="/design/poki-looking.webp" alt="두리번거리는 포키" width={240} height={240} />
       <h2>이날은 기록이 없어요</h2>
       <Link className="fo-button fo-button-primary" href="/todo/">집중 시작하기</Link>
     </div> : <ol className="fo-timeline" aria-label="이날의 집중 회차">
@@ -212,7 +212,7 @@ function DayRecords({ date, today, report }: { date: string; today: string; repo
           <Link className="fo-entry" href={item.endedAt ? `/session-result/?session=${encodeURIComponent(item.sessionId)}` : '/session/'}
             aria-label={`${item.goal}, ${minutes}분 집중, ${item.endedAt ? '회차 리포트 보기' : '진행 중인 집중 보기'}`}>
             <span className="fo-entry-main">
-              <span className="fo-entry-goal">{item.goal}</span>
+              <span className="fo-entry-goal" title={item.goal}>{item.goal}</span>
               <span className="fo-entry-sub">{item.endedAt ? `~ ${clock.format(new Date(item.endedAt))}` : '진행 중'}</span>
             </span>
             <span className="fo-entry-time">{minutes}분</span>

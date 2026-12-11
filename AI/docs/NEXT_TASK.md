@@ -1,3 +1,13 @@
+## MVP 배포 전 clarify 인증 확인 (#573)
+
+- PR #575 반영 후 EC2에서 Backend의 기존 서비스 키로 목표 구체화가 성공하는지 통합 QA에서 확인한다.
+
+## 수정 라벨 MLP(`e5-base-activity-38864`) 배포 확인과 후속 (#574)
+
+- `dev` 병합 후 EC2 자동 반영을 확인한다: `/health`의 `modelVersion: e5-base-activity-38864`, 동시 부하의 `stage1Ms`·`stage2Ms`·`timedOut: false`. 헤드 크기는 이전과 같다(약 3.7MB).
+- 시험셋 A 딴짓 탐지 감소(480 → 457건)와 프론트·백엔드 탭 제목 판정 하락(87.8 → 84.1%) 원인을 분석한다. 학습 데이터 라벨은 맞으므로 평가셋에 맞춘 보강이 아니라 학습 구성 기준으로 접근한다.
+- 실제 사용 분포로 판정 문턱을 맞출 별도 조정셋(실제 페이지)을 모은다. 평가셋으로는 문턱을 고르지 않는다.
+
 ## #564 `combined_v13` 및 동시요청 마이크로 배칭 EC2 배포 확인
 
 - 본 브랜치(`fix/564-ai-disambig-midbody-batch-lock`)가 `dev`에 병합되면 EC2 `focuson-ai` 재배포 후 `/health`, `modelVersion: e5-base-activity-39384` 응답과 동시 부하 시 `stage1Ms`·`stage2Ms`·`timedOut: false` 로그를 확인한다.

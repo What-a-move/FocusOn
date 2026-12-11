@@ -14,7 +14,7 @@ import './focus-session.css'
 
 const CIRCUMFERENCE = 2 * Math.PI * 90
 const EXTEND_OPTIONS = [10, 25, 50]
-const POKI = { excluded: '/design/poki-floating-excluded-v2.png', focus: '/design/poki-floating-master-v3.png', paused: '/design/poki-floating-paused-v3.png', thinking: '/design/poki-thinking.png', worried: '/design/poki-worried.png', looking: '/design/poki-looking.png', timeUp: '/design/poki-time-up.png' }
+const POKI = { excluded: '/design/poki-floating-excluded-v2.webp', focus: '/design/poki-floating-master-v3.webp', paused: '/design/poki-floating-paused-v3.webp', thinking: '/design/poki-thinking.webp', worried: '/design/poki-worried.webp', looking: '/design/poki-looking.webp', timeUp: '/design/poki-time-up.webp' }
 
 function formatClock(ms: number): string {
   const seconds = Math.max(0, Math.floor(ms / 1000))

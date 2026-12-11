@@ -224,7 +224,7 @@ export function SessionSetup() {
 
       <aside className="p2-side" aria-label="이번 집중">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img className="poki" src="/design/poki-main-planning.png" alt="" />
+        <img className="poki" src="/design/poki-main-planning.webp" alt="" />
         <h2>이번에 할 일 <Link href="/todo/">바꾸기</Link></h2>
         <ol className="order">
           {selectedGoals.map((goal, index) => <li key={goal.goalId}>

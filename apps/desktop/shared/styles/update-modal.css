@@ -1,0 +1,145 @@
+:root {
+  --fo-update-shadow: rgba(0, 0, 0, .18);
+  --fo-update-scrim: rgba(23, 23, 23, .42);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --fo-update-shadow: rgba(0, 0, 0, .55);
+    --fo-update-scrim: rgba(0, 0, 0, .62);
+  }
+}
+
+.fo-update-dialog {
+  width: min(440px, calc(100% - 48px));
+  max-height: min(640px, calc(100dvh - 48px));
+  overflow: auto;
+  padding: 28px;
+  border: 1px solid var(--fo-line);
+  border-radius: 22px;
+  background: var(--fo-surface);
+  color: var(--fo-ink);
+  box-shadow: 0 24px 64px var(--fo-update-shadow);
+}
+
+.fo-update-dialog:focus {
+  outline: none;
+}
+
+.fo-update-dialog::backdrop {
+  background: var(--fo-update-scrim);
+  backdrop-filter: blur(3px);
+}
+
+.fo-update-dialog[open] {
+  animation: fo-update-pop .32s cubic-bezier(.22, 1, .36, 1) both;
+}
+
+.fo-update-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.fo-update-poki {
+  width: 116px;
+  height: 116px;
+  object-fit: contain;
+}
+
+.fo-update-version {
+  display: inline-flex;
+  align-items: center;
+  margin-top: 12px;
+  padding: 5px 12px;
+  border: 1px solid var(--fo-ghost-edge);
+  border-radius: 999px;
+  background: var(--fo-gold-soft);
+  color: var(--fo-brand);
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.fo-update-dialog h2 {
+  margin: 14px 0 0;
+  color: var(--fo-ink);
+  font-family: var(--fo-font-display);
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.fo-update-copy {
+  max-width: 340px;
+  margin: 8px 0 0;
+  color: var(--fo-muted);
+  font-size: 14px;
+  line-height: 1.65;
+  word-break: keep-all;
+  text-wrap: balance;
+}
+
+.fo-update-copy.is-error {
+  color: var(--fo-danger);
+}
+
+.fo-update-progress-wrap {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  margin-top: 20px;
+}
+
+.fo-update-progress-track {
+  height: 10px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--fo-track);
+}
+
+.fo-update-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--fo-brand);
+  transition: width .2s ease-out;
+}
+
+.fo-update-progress-percent {
+  min-width: 40px;
+  color: var(--fo-ink);
+  font-size: 14px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.fo-update-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  width: 100%;
+  margin-top: 24px;
+}
+
+.fo-update-actions.single {
+  grid-template-columns: 1fr;
+}
+
+.fo-update-actions .fo-button {
+  min-width: 0;
+  width: 100%;
+}
+
+@keyframes fo-update-pop {
+  from { opacity: 0; transform: translateY(8px) scale(.98); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fo-update-dialog[open] { animation: none; }
+  .fo-update-progress-fill { transition: none; }
+}

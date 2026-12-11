@@ -107,7 +107,7 @@ export function ExtensionStep() {
   return (
     <OnboardingShell
       currentStep={1}
-      poki="/design/poki-plug.png"
+      poki="/design/poki-plug.webp"
       prompt={prompt.text}
       promptError={prompt.error}
       backHref="/onboarding/"

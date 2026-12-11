@@ -47,6 +47,7 @@ export function AccountPanel({ showToast }: { showToast: ShowToast }) {
   const [draft, setDraft] = useState('')
   const [nameError, setNameError] = useState('')
   const [saving, setSaving] = useState(false)
+  const [deleting, setDeleting] = useState(false)
   const [consents, setConsents] = useState<Load<ConsentList>>({ status: 'loading' })
   const docsRef = useRef<HTMLDialogElement>(null)
   const [confirm, confirmDialog] = useConfirm()
@@ -94,6 +95,15 @@ export function AccountPanel({ showToast }: { showToast: ShowToast }) {
     router.replace('/')
   }
 
+  async function deleteAccount() {
+    if (deleting) return
+    setDeleting(true)
+    const result = await window.focusOn?.auth.deleteAccount()
+    setDeleting(false)
+    if (!result?.success) return showToast({ error: true, text: failText(result?.error.code ?? 'LOCAL_APP_ERROR', '계정을 삭제하지') })
+    router.replace('/')
+  }
+
   const screen = consents.status === 'ready' ? consents.data.items.find((item) => item.type === 'SCREEN_ANALYSIS') : undefined
 
   return <>
@@ -135,12 +145,16 @@ export function AccountPanel({ showToast }: { showToast: ShowToast }) {
     <div className="fo-card">
       <div className="fo-row">
         <div className="fo-row-copy"><strong>로그아웃</strong></div>
-        <button className="fo-small-btn" type="button" onClick={() => confirm({ title: '로그아웃할까요?', body: '다시 쓰려면 Google로 로그인해야 해요.', action: '로그아웃', run: logout })}>로그아웃</button>
+        <button className="fo-small-btn" type="button" disabled={deleting} onClick={() => confirm({ title: '로그아웃할까요?', body: '다시 쓰려면 Google로 로그인해야 해요.', action: '로그아웃', run: logout })}>로그아웃</button>
       </div>
       <div className="fo-row">
-        {/* 서버에 계정 삭제 API가 아직 없어 버튼을 막아 둔다(PM 결정, 2026-11-02). */}
-        <div className="fo-row-copy"><strong>계정 삭제<span className="fo-tag">준비 중</span></strong></div>
-        <button className="fo-small-btn" type="button" disabled>계정 삭제</button>
+        <div className="fo-row-copy"><strong>계정 삭제</strong></div>
+        <button className="fo-small-btn" type="button" disabled={deleting} onClick={() => confirm({
+          title: '계정을 삭제할까요?',
+          body: '모든 기기에서 로그아웃되고 닉네임이 해제돼요. 학습 기록은 24시간 뒤 삭제되며 동의 이력은 3년간 보관돼요. 같은 Google 계정으로 다시 로그인하면 새 계정으로 시작해요.',
+          action: '삭제하기',
+          run: deleteAccount,
+        })}>{deleting ? '삭제 중…' : '계정 삭제'}</button>
       </div>
     </div>
 
@@ -232,7 +246,7 @@ export function DevicesPanel({ showToast }: { showToast: ShowToast }) {
   return <>
     <div className="fo-card fo-device-card">
       <div className="fo-device">
-        <Image className="fo-device-icon is-app" src="/design/focuson-app-icon.png" alt="" width={56} height={56} />
+        <Image className="fo-device-icon is-app" src="/design/focuson-app-icon.webp" alt="" width={56} height={56} />
         <div className="fo-row-copy">
           <strong>Chrome 확장 프로그램</strong>
           {view.status === 'loading' ? <small role="status">확인하고 있어요</small>

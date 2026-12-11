@@ -1,9 +1,12 @@
 package com.capstone.backend.session;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -23,10 +26,13 @@ import com.capstone.backend.common.api.RequestIdFilter;
 import com.capstone.backend.report.dto.LearningSummaryResponse;
 import com.capstone.backend.report.persistence.LearningSummaryEntity;
 import com.capstone.backend.session.persistence.LearningSessionRepository;
+import com.capstone.backend.session.persistence.SessionStatus;
 import com.capstone.backend.session.service.SessionHeartbeatCleanup;
+import com.capstone.backend.user.service.DeletedAccountPurge;
 import com.capstone.backend.user.service.OnboardingReadinessService;
 import com.capstone.backend.user.service.OnboardingReadinessService.Readiness;
 import com.capstone.backend.user.service.OnboardingReadinessService.Steps;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -65,6 +71,7 @@ class SessionApiTests {
   @Autowired private LearningSessionRepository sessions;
   @Autowired private JdbcTemplate jdbc;
   @Autowired private SessionHeartbeatCleanup heartbeatCleanup;
+  @Autowired private DeletedAccountPurge deletedAccountPurge;
   @Autowired private DataSource dataSource;
   @Autowired private org.springframework.transaction.support.TransactionTemplate transactions;
   @MockitoBean private GoogleOauthClient google;
@@ -469,6 +476,55 @@ class SessionApiTests {
     org.junit.jupiter.api.Assertions.assertEquals("ABANDONED", stored.getStatus().name());
     org.junit.jupiter.api.Assertions.assertEquals(5000, stored.getAccumulatedActiveMs());
     org.junit.jupiter.api.Assertions.assertEquals("HEARTBEAT_TIMEOUT", stored.getEndReason());
+  }
+
+  @Test
+  void deletionRevokesRunningSessionHeartbeatAndCleanupPreservesRecordedTime() throws Exception {
+    var owner = desktop("delete-session-owner-" + UUID.randomUUID());
+    var other = desktop("delete-session-other-" + UUID.randomUUID());
+    String id = startForHeartbeat(owner);
+    final long otherSessionId = Long.parseLong(startForHeartbeat(other));
+    long sessionId = Long.parseLong(id);
+    String token = "Bearer " + owner.accessToken();
+    String path = "/api/v1/sessions/" + id + "/heartbeats";
+    jdbc.update("UPDATE learning_sessions SET last_resumed_at = ? WHERE id = ?",
+        Timestamp.from(Instant.now().minusSeconds(30)), sessionId);
+    mvc.perform(post(path).header("Authorization", token)
+            .header("X-Device-Id", owner.device().deviceId())
+            .contentType(MediaType.APPLICATION_JSON).content(heartbeatBody(Instant.now(), 5000)))
+        .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("RUNNING"));
+    mvc.perform(delete("/api/v1/users/me").header("Authorization", token))
+        .andExpect(status().isNoContent());
+    mvc.perform(post(path).header("Authorization", token)
+            .header("X-Device-Id", owner.device().deviceId())
+            .contentType(MediaType.APPLICATION_JSON).content(heartbeatBody(Instant.now(), 9000)))
+        .andExpect(status().isUnauthorized())
+        .andExpect(jsonPath("$.code").value("AUTH_RELOGIN_REQUIRED"));
+    jdbc.update("UPDATE learning_sessions SET last_resumed_at = ?, last_heartbeat_at = ? "
+            + "WHERE id = ?", Timestamp.from(Instant.now().minusSeconds(300)),
+        Timestamp.from(Instant.now().minusSeconds(120)), sessionId);
+    heartbeatCleanup.cleanup();
+    assertEquals(SessionStatus.RUNNING, sessions.findById(sessionId).orElseThrow().getStatus());
+    transactions.executeWithoutResult(status -> {
+      // 예약 작업이 임시로 조정한 만료 시각을 먼저 읽지 않도록 정리까지 함께 확정한다.
+      jdbc.update("UPDATE learning_sessions SET last_heartbeat_at = ? WHERE id = ?",
+          Timestamp.from(Instant.now().minusSeconds(181)), sessionId);
+      heartbeatCleanup.cleanup();
+    });
+    var abandoned = sessions.findById(sessionId).orElseThrow();
+    assertEquals(SessionStatus.ABANDONED, abandoned.getStatus());
+    assertEquals("HEARTBEAT_TIMEOUT", abandoned.getEndReason());
+    assertEquals(5000, abandoned.getAccumulatedActiveMs());
+    assertTrue(summaries.findById(sessionId).isEmpty());
+
+    var deletedAt = jdbc.queryForObject("SELECT deleted_at FROM users WHERE id = ?",
+        Timestamp.class, Long.parseLong(owner.user().userId())).toInstant();
+    var purgeAt = deletedAt.plusSeconds(86_400);
+    deletedAccountPurge.purgeDue(purgeAt.minusSeconds(1));
+    assertTrue(sessions.findById(sessionId).isPresent());
+    deletedAccountPurge.purgeDue(purgeAt.plusSeconds(1));
+    assertTrue(sessions.findById(sessionId).isEmpty());
+    assertTrue(sessions.findById(otherSessionId).isPresent());
   }
 
   @Test
