@@ -1,10 +1,10 @@
-## 2026-12-10 목표 100자·내부 인증·정리 반영 후 남은 작업 (`fix/ai-goal-nonstudy-en100`)
+## 2026-12-11 목표 길이 및 MVP 통합 QA (PR #585)
 
-AI 내부 경로(`/internal/v1/goals/clarify`, `/internal/v1/goals/profile`, `/internal/v1/analysis-runs`, `/internal/v1/learning-summaries`)는 모두 목표 2~100자 상한과 `require_backend` 인증을 맞췄고, 운영 불필요 코드(`streamlit_app.py`, `demos/`, `laya_client.py`) 정리를 완료했다. 아래는 이번 범위 밖의 후속 작업이다.
+목표 보조 생성·검증은 한국어·한영 혼합 2~40자, 영어 전용 2~100자다. 화면 분석·프로필·학습 정리의 내부 수신 상한은 100자다.
 
 - **P0 — 1단계 비-IT 공부 `OFF_TASK` 오판 해결 (`AI/src/models/screen_activity/`, 담당자 작업)**: 로컬 E5 목표 유사도로 `OFF_TASK → UNCERTAIN` 완화 기준 검토 및 평가(외부 JEV 전송 범위 변경 필요 시 `docs/DATA_PRIVACY.md` 및 Desktop #524 동의 고지 협의 선행).
-- **Backend (`AI/` 외 경로, Server 담당)**: DB 및 서비스 검증 40자 → 100자 상향 (`GoalEntity.java`, `GoalClarificationSession.java`, `GoalClarificationService.java`, `GoalService.java`).
-- **Desktop (`AI/` 외 경로, Frontend 담당)**: `apps/desktop/features/goal/GoalSetting.tsx` `INVALID` 안내 문구 개발·CS 학습 목표 기준 보강 검토.
+- **Backend 담당**은 `GoalClarificationService.java`와 `GoalService.java`의 40자 고정 검증 및 DB 수용 길이를 확정 정책에 맞춘다. BE 반영·배포 확인 뒤 PR #585를 머지한다.
+- **Desktop 담당**은 현재 dev의 `electron/shared/goal-contract.cts`와 목표 입력 UI에 남아 있는 공통 100자 상한을 확인한다. 통합 QA에서 한국어·한영 혼합 40/41자와 영어 100/101자를 각각 확인한다.
 - **배포 검증·후속**: #564 EC2 재배포 확인, #526 100자 영어 목표 실계정 확인, 이슈 #566 마무리.
 
 ## MVP 배포 전 clarify 인증 확인 (#573)

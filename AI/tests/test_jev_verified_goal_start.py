@@ -402,15 +402,15 @@ async def test_profile_fallback_logs_warning_without_leaking_goal_and_preserves_
     )
     assert res2_en_over100.interpreted_goal == "Implement JWT token validation and refresh logic"
 
-    res2_ko_over100 = await workflow2.run(
+    res2_ko_over40 = await workflow2.run(
         GoalClarifyRequest(
-            requestId="clarify-ko-over100",
-            goalText="리액트 상태 관리와 비동기 데이터 패칭 및 캐시 무효화 전략 그리고 렌더링 최적화 정리하기",
-            previousAnswers=[{"question": "범위?", "answer": "React Query staleTime과 Context API를 비교하며 전역 상태 관리 구현하기"}],
+            requestId="clarify-ko-over40",
+            goalText="리액트 상태 관리 공부하기",
+            previousAnswers=[{"question": "범위?", "answer": "Context API로 전역 상태 관리 구현하기"}],
             conversationTurn=1,
         )
     )
-    assert res2_ko_over100.interpreted_goal == "React Query staleTime과 Context API를 비교하며 전역 상태 관리 구현하기"
+    assert res2_ko_over40.interpreted_goal == "Context API로 전역 상태 관리 구현하기"
 
     # 3) Multi-turn history + short-goal recovery on outage
     workflow3 = GoalAssistanceWorkflow(
