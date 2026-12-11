@@ -607,7 +607,7 @@ def test_repair_prompt_includes_existing_titles_when_supplied():
         candidate_prompt(request, ClarityStatus.NEEDS_SUGGESTION)
     )
     candidate_reqs = " ".join(candidate_payload["requirements"])
-    assert "2 to 100 characters" in candidate_reqs
+    assert "2 to 40 characters" in candidate_reqs
     assert "haeyoche" in candidate_reqs
     assert "clearly different" in candidate_reqs
 
