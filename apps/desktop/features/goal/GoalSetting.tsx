@@ -123,7 +123,7 @@ export function GoalSetting() {
         if (result.goalCandidates.length >= 2) {
           toReview(result.goalCandidates[0], '나눈 할 일', 'MANUAL_CONFIRMED', result.goalCandidates)
         } else if (!result.clarificationSessionId || !isValidGoalText(result.normalizedGoalText)) {
-          // AI가 다듬은 문구가 저장 길이(DR-031)를 넘으면 사용자가 적은 문구로 저장한다.
+          // AI가 다듬은 문구가 저장 길이(결정 055)를 넘으면 사용자가 적은 문구로 저장한다.
           toReview(goalText, '직접 정한 목표', 'MANUAL_CONFIRMED')
         } else {
           toReview(result.normalizedGoalText, '확인한 목표', 'AI_CONFIRMED', undefined, result.clarificationSessionId)
