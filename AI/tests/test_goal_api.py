@@ -273,6 +273,30 @@ def test_confirmed_profile_uses_locale_and_does_not_require_goal_assessment(monk
     assert generator.generate_profile.await_args.args[0].locale == "ko-KR"
 
 
+def test_confirmed_profile_enforces_100_char_max_length(monkeypatch):
+    from fastapi.testclient import TestClient
+    import src.models.llm_client
+
+    key = "local-test-key-only-0123456789abcdef"
+    generator = FakeGoalGenerationClient()
+    generator.aclose = AsyncMock()
+    monkeypatch.setattr(src.models.llm_client, "ClaudeGoalGenerationClient", lambda _: generator)
+    app = create_app(api_key=key, classifier_factory=lambda: None)
+    headers = {"Authorization": f"Bearer {key}"}
+    path = "/internal/v1/goals/profile"
+
+    english_100 = "A" * 100
+    english_101 = "A" * 101
+    korean_100 = "가" * 100
+    korean_101 = "가" * 101
+
+    with TestClient(app) as client:
+        assert client.post(path, json={"goalText": english_100, "locale": "ko-KR"}, headers=headers).status_code == 200
+        assert client.post(path, json={"goalText": english_101, "locale": "ko-KR"}, headers=headers).status_code == 422
+        assert client.post(path, json={"goalText": korean_100, "locale": "ko-KR"}, headers=headers).status_code == 200
+        assert client.post(path, json={"goalText": korean_101, "locale": "ko-KR"}, headers=headers).status_code == 422
+
+
 @pytest.mark.asyncio
 async def test_unexpected_validation_error_in_workflow_returns_502_not_500():
     from src.api.schemas import RecommendedGoal, RecommendedGoalBatch

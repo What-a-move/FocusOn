@@ -50,9 +50,6 @@ class Settings(BaseSettings):
     claude_question_parallelism: int = Field(default=2, ge=1, le=2)
     claude_question_deadline_seconds: float = Field(default=10.0, ge=10)
 
-    laya_comparison_enabled: bool = True
-    laya_comparison_model: str = "convaiinnovations/laya-multilingual"
-
     goal_assistance_timeout_seconds: float = Field(default=10.0, gt=0)
     goal_assistance_max_retries: int = Field(default=2, ge=0, le=5)
 
@@ -63,7 +60,7 @@ class Settings(BaseSettings):
     clear_specificity_min: float = Field(default=2.00, ge=0, le=3)
     suggestion_specificity_min: float = Field(default=1.00, ge=0, le=3)
     specificity_confidence_min: float = Field(default=0.45, ge=0, le=1)
-    clear_ordinal_confidence_min: float = Field(default=0.40, ge=0, le=1)
+    clear_ordinal_confidence_min: float = Field(default=0.20, ge=0, le=1)
     clear_ordinal_usable_min: float = Field(default=0.85, ge=0, le=1)
     generated_result_pass_min: float = Field(default=0.70, ge=0, le=1)
 

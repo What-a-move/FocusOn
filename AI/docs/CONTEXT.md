@@ -1,5 +1,17 @@
 # AI 작업 컨텍스트
 
+## 2026-12-11 목표 보조 개발자 전용 차단 및 언어별 목표 상한 (PR #585)
+
+- **개발자 전용 목표 차단·약어·구체성 분기 보강 (`AI/src/analysis/goal_assessment_contract.py`, `AI/src/config.py`, `AI/src/prompts/goal_prompt.py`, `AI/src/workflow/goal_assistance.py`)**:
+  - `is_usable_goal`을 개발·CS·IT·AI/데이터 엔지니어링·엑셀/컴활·개발자 커리어(이력서/README/기술 블로그 회고/Figma 컴포넌트)·코드 구현이 명시된 자동매매·개발/AI 맥락이 명시된 수학으로 한정하고, 순수 수학/통계·어학·비IT 자격증·일반 투자/수익화·개인 가계부/여행 노션·요리·엔터테인먼트·게임 공략은 `INVALID`로 차단했다(`invalid_reason`도 개발·CS 학습 목표 수정 안내로 통일).
+  - `has_unclear_term`에서 `SQLD`·`ADsP`·`AWS SAA`·`CKA`·`DP`·`BFS`·`DFS`·`코테`·`컴활`은 바로 통과시키고 `ds`·`rq`·`fe`·`be`·`자구`·`컴네`·`운체` 같은 비표준 줄임말만 `UNRECOGNIZED_TERM`으로 분기하도록 보강했다.
+  - `clear_specificity_min = 2.00`을 유지한 채 `specificity_level` `criteria[2]`/`criteria[3]`을 보강하고 `clear_ordinal_confidence_min`을 `0.40 → 0.20`으로 보정해 광범위한 목표(`React 공부`, `자료구조 공부하기` 등)의 `NEEDS_SUGGESTION`을 유지하면서 구체적 목표(`ADsP`, `OpenAI API`, `Unity C# 셰이더`, `깃허브 README` 등)가 `CLEAR`로 판정되도록 개선했다.
+  - Live JEV 100건 적대적·경계 실측에서 96/100 통과(3건은 2개 절 포함 입력의 `NEEDS_SELECTION`, 1건 `노션으로 여행 일정표 꾸미기` `0.21`은 문구 보강 후 재측정에서 `0.05 INVALID`, 8/8 경계 재검증 통과).
+- **목표 보조 생성·검증과 폴백**은 한국어·한영 혼합 2~40자, 영어 전용 2~100자를 적용한다. 화면 분석·프로필·학습 정리의 내부 수신 스키마는 100자까지 받는다.
+- clarify 서비스 키 검증은 [PR #575](https://github.com/What-a-move/FocusOn/pull/575)의 구현을 사용한다.
+- **운영 불필요 코드·의존성 정리**: `AI/streamlit_app.py`, `AI/demos/`, `AI/src/models/laya_client.py`, `AI/tests/test_streamlit_app.py`, `AI/tests/test_learning_summary_streamlit.py`를 제거하고 `AI/requirements.txt`에서 `streamlit`·`laya`를 `AI/requirements-eval.txt`로 분리했다.
+- 계획: [goal-nonstudy-filter-and-en100.md](plans/goal-nonstudy-filter-and-en100.md). 상세 결정: [DECISION_RECORD.md](DECISION_RECORD.md).
+
 ## 2026-12-09 목표 구체화 내부 API 서비스 키 인증 적용 (#573, `fix/573-ai-clarify-auth`)
 
 - `POST /internal/v1/goals/clarify`에 인증이 없어 키 없이 Claude 호출을 유발할 수 있던 문제를 고쳤다. `require_backend`를 `AI/src/api/auth.py`로 옮겨 `routes.py`와 `goal_routes.py`가 함께 쓰고, clarify 전용 라우트가 본문 검증 전에 서비스 키를 확인한다.

@@ -217,3 +217,32 @@ def test_desktop_cannot_substitute_for_chrome_or_an_excluded_target(source, app,
     row = compare_graphless(goal, cases, Forbidden())["rows"][0]
     assert row["reasonCode"] == reason and row["relevanceLabel"] == "UNCERTAIN"
     assert row["nextContentSource"] is None
+
+
+def test_screen_analysis_contract_allows_100_char_goals_and_rejects_101():
+    base = {
+        "sessionId": "session-1",
+        "clientRunId": "11111111-1111-4111-8111-111111111111",
+        "observedAt": "2026-12-10T00:00:00Z",
+        "sequence": 1,
+        "contentSource": "TAB_META",
+        "metadata": {"pageTitle": "FastAPI docs"},
+        "guardStatus": None,
+    }
+    accepted = ScreenAnalysisRequest.parse_safe({
+        **base,
+        "goalSnapshot": "G" * 100,
+        "goalVersion": 1,
+        "goals": [{"goalId": "goal-1", "goalText": "가" * 100}],
+    })
+    assert len(accepted.goal_snapshot) == 100
+    assert len(accepted.goals[0].text) == 100
+
+    with pytest.raises(SafeInputError):
+        ScreenAnalysisRequest.parse_safe({**base, "goalSnapshot": "G" * 101})
+    with pytest.raises(SafeInputError):
+        ScreenAnalysisRequest.parse_safe({
+            **base,
+            "goalVersion": 1,
+            "goals": [{"goalId": "goal-1", "goalText": "가" * 101}],
+        })

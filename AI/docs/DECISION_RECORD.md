@@ -1,5 +1,16 @@
 # AI 결정 기록
 
+## 2026-12-10 개발자 전용 목표 차단·약어·구체성 분기 보강 및 영어 목표 최대 길이 100자 (`fix/ai-goal-nonstudy-en100`)
+
+- **개발자 전용 목표 범위 확정 (`goal_assessment_contract.py`, `goal_prompt.py`, `goal_assistance.py`)**: 5라운드 Live JEV 100건 실측과 사용자 기준 확인을 거쳐 허용/차단 경계를 확정했다.
+  - **허용**: 소프트웨어 개발·CS·IT·AI/데이터 엔지니어링·엑셀/컴활·개발자 커리어(이력서 트러블슈팅·깃허브 README·기술 블로그 회고·Figma 컴포넌트 설계)·코드 구현이 명시된 자동매매 봇·개발/AI 맥락이 명시된 수학(`PyTorch 선형대수`, `머신러닝용 PCA`, `알고리즘 그래프 이론`).
+  - **차단(`INVALID`)**: 비개발 일반 교과·순수 수학/통계(`이차함수`, `확률과 통계`, `미적분`, `이산수학`)·어학(`토익`, `JLPT`, `영어 문법/회화`)·비IT 자격증(`한식조리기능사`, `공인중개사`)·비코딩 취미(`영상 편집`, `포토샵`, `블렌더 3D`)·코드 없는 투자/수익화(`비트코인 자동매매 수익 분석`, `주식 차트`, `ETF`, `GPT 애드센스`)·개인 가계부/여행 일정표(엑셀·노션 포함)·요리·애니·게임 공략·쇼핑.
+- **IT 자격증·개발 일상어 약어 분리 (`has_unclear_term`)**: `SQLD`, `ADsP`, `AWS SAA`, `CKA`, `DP`, `BFS`, `DFS`, `코테`, `컴활`은 확인 질문 없이 통과시키고, `ds`, `rq`, `fe`, `be`, `자구`, `컴구`, `컴네`, `운체`, `알고` 같은 비표준 줄임말만 `UNRECOGNIZED_TERM`으로 확인 질문한다.
+- **구체성 기준 보강 및 서열 확신도 보정 (`goal_assessment_contract.py`, `config.py`)**: `clear_specificity_min`을 `1.90`으로 낮추면 `자료구조 공부하기`(`1.97`), `React 공부`(`1.98`), `백엔드 공부`(`1.93`) 같은 광범위 목표까지 `CLEAR`로 오통과하는 회귀를 실측으로 확인했다. 따라서 `clear_specificity_min = 2.00`을 유지하고, 대신 `specificity_level` `criteria[2]`(광범위 주제 + `"공부/준비"` 일반 동사)와 `criteria[3]`(구체적 하위 주제/산출물 + 구체 행동)을 구분해 광범위 목표는 `1.90~1.98`(`NEEDS_SUGGESTION`), 구체 목표(`Unity C# 셰이더`, `깃허브 README`, `ADsP`, `OpenAI API`)는 `2.39~2.94`(`CLEAR`)로 분리했다. 아울러 `usable >= 0.85` & `spec >= 2.00` 구간에서 2·3점 확률 분산으로 `specificity_confidence`가 `0.21~0.34`로 내려가 `NEEDS_QUESTION`으로 강등되던 문제를 막기 위해 `clear_ordinal_confidence_min`을 `0.40 → 0.20`으로 보정했다.
+- **언어별 목표 생성·검증 상한**: 한국어·한영 혼합은 2~40자, 영어 전용은 2~100자다. 후보·프로필 프롬프트, 자동 복구, 검증, 원문 보존 및 폴백이 이 상한을 공유한다. 화면 분석·목표 프로필·학습 정리의 내부 수신 상한은 100자다.
+- clarify 내부 인증은 [PR #575](https://github.com/What-a-move/FocusOn/pull/575)에서 먼저 반영한다.
+- **운영 불필요 코드·의존성 정리**: 서비스 감사 #8에 따라 `AI/streamlit_app.py`, `AI/demos/`, `AI/src/models/laya_client.py` 및 관련 테스트를 제거하고, `AI/requirements.txt`의 `streamlit`·`laya`를 `AI/requirements-eval.txt`로 분리했다.
+
 ## 2026-12-09 화면 활동 분류기 학습 데이터를 수정 라벨로 교체하고 합성 증강 제외 (#574)
 
 - 1단계 분류기는 `label-policy-2026-12-08`로 고친 `FocusOn_relabel_v3`에서 학습한다. 구조·특징·게이트는 #564와 같다.
