@@ -39,17 +39,38 @@
 /* 흐름: 포키 핀 → 이어진 띠 → 범례 */
 .fo-report-flow h2 { margin: 0; font-size: 16px; font-weight: 600; }
 .fo-report-pins { position: relative; height: 48px; margin-top: 10px; }
-.fo-report-pins .face { position: absolute; bottom: 6px; left: calc(var(--at) * 100%); width: 32px; height: 32px; border-radius: 50%; background: var(--fo-gold-soft, #fff4e3) url('/design/poki-floating-logo-base-v1.webp') 50% 62% / 165% no-repeat; box-shadow: 0 0 0 2px var(--fo-surface); transform: translateX(-50%); animation: fo-report-drop .5s var(--fo-pop) 1s both; }
+.fo-report-pins .face { position: absolute; padding: 0; border: 0; cursor: pointer; font: inherit; bottom: 6px; left: calc(var(--at) * 100%); width: 32px; height: 32px; border-radius: 50%; background: var(--fo-gold-soft, #fff4e3) url('/design/poki-floating-logo-base-v1.webp') 50% 62% / 165% no-repeat; box-shadow: 0 0 0 2px var(--fo-surface); transform: translateX(-50%); animation: fo-report-drop .5s var(--fo-pop) 1s both; }
 .fo-report-pins .face::after { position: absolute; left: 50%; top: 36px; height: 8px; border-left: 2px solid var(--fo-ink); content: ''; }
 @keyframes fo-report-drop { from { opacity: 0; transform: translate(-50%, -8px); } }
 .fo-report-band { display: flex; height: clamp(44px, 8vh, 64px); overflow: hidden; border-radius: 14px; animation: fo-report-grow 1s var(--fo-pop) both; }
-.fo-report-band i { flex: var(--m) 0 0px; background: var(--f-on); transition: filter .15s ease; }
-.fo-report-band i.u { background: var(--f-mid); }
-.fo-report-band i.o { background: var(--f-off); }
-.fo-report-band i.x { background: var(--f-none); }
-.fo-report-band i.n { background: repeating-linear-gradient(135deg, var(--f-none) 0 6px, var(--fo-surface) 6px 11px); }
-.fo-report-band i:hover { filter: brightness(.92); }
+.fo-report-band button { flex: var(--m) 0 0px; min-width: 0; padding: 0; border: 0; border-radius: 0; background: var(--f-on); cursor: pointer; transition: filter .15s ease; }
+.fo-report-band button.u { background: var(--f-mid); }
+.fo-report-band button.o { background: var(--f-off); }
+.fo-report-band button.x { background: var(--f-none); }
+.fo-report-band button.n { background: repeating-linear-gradient(135deg, var(--f-none) 0 6px, var(--fo-surface) 6px 11px); }
+.fo-report-band button:hover { filter: brightness(.92); }
 .fo-report-band.is-loading { background: var(--fo-track); animation: none; }
+/* 띠 칸·포키 핀을 가리키면 바로 뜨는 팝오버(WCAG 1.4.13: 올려도 유지, Esc로 닫기). 트랙 안에 있어 포인터가 팝오버로 옮겨 가도 닫히지 않는다. */
+.fo-report-track { position: relative; }
+.fo-report-band button:focus-visible { position: relative; z-index: 1; outline: 2px solid var(--fo-focus); outline-offset: -3px; }
+.fo-report-pins .face:hover, .fo-report-pins .face:focus-visible { box-shadow: 0 0 0 2px var(--fo-surface), 0 0 0 4px var(--fo-gold); }
+.fo-timeline-popover { position: absolute; bottom: 100%; z-index: 5; display: flex; align-items: center; gap: 10px; width: max-content; max-width: min(320px, 90%); margin: 0; padding: 10px 14px; border: 1.5px solid var(--fo-line); border-radius: 12px; background: var(--fo-surface); color: var(--fo-ink); box-shadow: 0 6px 18px var(--fo-shadow, rgba(0, 0, 0, .18)); font-size: 14px; line-height: 1.4; transform: translateX(-50%); animation: fo-tip-in .12s ease-out both; }
+.fo-timeline-popover::before { position: absolute; left: 50%; bottom: -8px; width: 0; height: 0; border: 8px solid transparent; border-top-color: var(--fo-line); border-bottom: 0; content: ''; transform: translateX(-50%); }
+.fo-timeline-popover::after { position: absolute; left: 50%; bottom: -6px; width: 0; height: 0; border: 7px solid transparent; border-top-color: var(--fo-surface); border-bottom: 0; content: ''; transform: translateX(-50%); }
+.fo-timeline-popover > span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.fo-timeline-popover b { font-weight: 700; }
+.fo-timeline-popover .num { color: var(--fo-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.fo-tip-swatch { flex: none; width: 14px; height: 14px; border-radius: 4px; background: var(--f-on); }
+.fo-tip-swatch.u { background: var(--f-mid); }
+.fo-tip-swatch.o { background: var(--f-off); }
+.fo-tip-swatch.x { background: var(--f-none); }
+.fo-tip-swatch.n { border: 1px solid var(--f-none); background: repeating-linear-gradient(135deg, var(--f-none) 0 3px, var(--fo-surface) 3px 5px); }
+.fo-tip-swatch.is-poki { width: 24px; height: 24px; border-radius: 50%; background: var(--fo-gold-soft) url('/design/poki-floating-logo-base-v1.webp') 50% 62% / 165% no-repeat; }
+@keyframes fo-tip-in { from { opacity: 0; transform: translateX(-50%) translateY(3px); } }
+@media (prefers-reduced-motion: reduce) {
+  .fo-timeline-popover { animation: none; }
+  .fo-report-band button { transition: none; }
+}
 @keyframes fo-report-grow { from { clip-path: inset(0 100% 0 0 round 14px); } to { clip-path: inset(0 0 0 0 round 14px); } }
 .fo-report-legend { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); row-gap: 16px; margin: clamp(22px, 4.4vh, 40px) 0 0; padding: 0; list-style: none; }
 .fo-report-legend li { display: flex; flex-direction: column; gap: 6px; padding-left: 20px; border-left: 1.5px solid var(--fo-line); }

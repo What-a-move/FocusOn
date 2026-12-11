@@ -5,10 +5,16 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { AppSidebar } from '../../shared/ui/AppSidebar'
-import { sessionApi } from '../../shared/api/session-api'
+import {
+  clearLastSessionPreset, currentUserId, formatMinutes, readLastSessionPreset, sessionApi,
+  type LastSessionPreset,
+} from '../../shared/api/session-api'
+import { writePicked } from '../../shared/api/goal-api'
+import { errorText } from '../../shared/lib/error-text'
+import { CHANNELS } from '../../shared/lib/intervention-options'
 import { useOngoingSession } from '../../shared/api/useOngoingSession'
 import { dashboardApi, dayKey, loadRecentSessions, monthKey, type CalendarMonth, type DailySession } from '../../shared/api/dashboard-api'
-import type { FocusProgress } from '../../electron/shared/report-contract.cjs'
+import type { CalendarDay, FocusProgress } from '../../electron/shared/report-contract.cjs'
 import { LoadError } from '../../shared/ui/LoadError'
 import './dashboard.css'
 
@@ -45,8 +51,7 @@ function Calendar({ today, month, view, onMove, onRetry }: {
   today: Date; month: Date; view: CalendarView; onMove: (delta: number) => void; onRetry: () => void
 }) {
   const data = view.status === 'ready' ? view.data : view.status === 'offline' ? view.cached?.data ?? null : null
-  const active = new Set(data?.days.filter((day) => day.hasStudyActivity).map((day) => day.date))
-  const achieved = new Set(data?.days.filter((day) => day.dailyTargetAchieved).map((day) => day.date))
+  const byDate = new Map<string, CalendarDay>((data?.days ?? []).map((day) => [day.date, day]))
   const isCurrentMonth = monthKey(month) === monthKey(today)
   const offset = (month.getDay() + 6) % 7
   const days = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate()
@@ -70,17 +75,25 @@ function Calendar({ today, month, view, onMove, onRetry }: {
         const key = dayKey(date)
         const future = date > today
         // [주의] 미래 날짜와 확인되지 않은 날에는 포키를 표시하지 않는다.
-        const studied = !future && active.has(key)
-        const reached = !future && achieved.has(key)
+        const record = byDate.get(key)
+        const studied = !future && !!record?.hasStudyActivity
+        const reached = !future && !!record?.dailyTargetAchieved
         const classes = ['fo-calendar-day', key === dayKey(today) ? 'today' : '', future ? 'future' : '', studied ? 'completed' : '', reached ? 'goal-achieved' : ''].filter(Boolean).join(' ')
         const style = studied ? { animationDelay: `${0.3 + order++ * 0.07}s` } : undefined
-        const label = `${date.getMonth() + 1}월 ${date.getDate()}일${studied ? ', 집중 기록 있음' : ', 기록 없음'}${reached ? ', 하루 목표 달성' : ''}`
+        // 공부량을 4단계로 나눠 칸의 음영에 쓴다(1~29분 · 30~59분 · 60~119분 · 120분 이상).
+        const studiedMinutes = studied && record ? Math.floor(record.totalActiveMs / 60000) : 0
+        const level = studiedMinutes >= 120 ? 4 : studiedMinutes >= 60 ? 3 : studiedMinutes >= 30 ? 2 : 1
+        const duration = studied ? formatMinutes(Math.max(1, studiedMinutes)) : ''
+        const label = `${date.getMonth() + 1}월 ${date.getDate()}일${studied ? `, ${duration} 집중` : ', 기록 없음'}${reached ? ', 하루 목표 달성' : ''}`
         const content = studied ? <span className="fo-poki-face" aria-hidden="true" /> : date.getDate()
         // 오늘까지의 날짜는 그날 집중 기록으로 간다.
         return future
           ? <span className={classes} key={key} aria-label={label}>{content}</span>
-          : <Link className={classes} style={style} key={key} href={`/records/?date=${key}`} aria-label={label}>{content}{reached && <span className="fo-achieved-mark" aria-hidden="true">✓</span>}</Link>
+          : <Link className={classes} style={style} key={key} href={`/records/?date=${key}`} aria-label={label} data-level={studied ? level : undefined} title={studied ? `${duration} 집중` : undefined}>{content}{reached && <span className="fo-achieved-mark" aria-hidden="true">✓</span>}</Link>
       })}
+    </div>}
+    {(view.status === 'ready' || (view.status === 'offline' && view.cached)) && <div className="fo-calendar-legend" aria-hidden="true">
+      <span>적음</span>{[1, 2, 3, 4].map((level) => <i key={level} data-level={level} />)}<span>많음</span>
     </div>}
     {view.status === 'loading' && <div className="fo-calendar-state" role="status"><strong>집중 달력을 불러오고 있어요.</strong><span>잠시만 기다려 주세요.</span></div>}
     {view.status === 'error' && <LoadError compact code={view.code} what="집중 달력을" onRetry={onRetry} />}
@@ -122,6 +135,11 @@ export function HomeDashboard({ name, onLogout, busy, message }: { name: string;
   const latestSummary = useRef(0)
   const shownDay = useRef('')
   const ongoing = useOngoingSession()
+  const [lastPreset, setLastPreset] = useState<LastSessionPreset | null>(null)
+  const [restarting, setRestarting] = useState(false)
+  const [restartNotice, setRestartNotice] = useState<{ kind: 'info' | 'error'; title: string; body: string } | null>(null)
+  const userIdRef = useRef<string | null>(null)
+  const restartAttemptRef = useRef<{ fingerprint: string; key: string } | null>(null)
   const [progress, setProgress] = useState<FocusProgress | null>(null)
   const [runningTime, setRunningTime] = useState<{ sessionId: string; ms: number } | null>(null)
   const ongoingId = ongoing?.sessionId
@@ -211,6 +229,66 @@ export function HomeDashboard({ name, onLogout, busy, message }: { name: string;
   const streak = currentProgress?.streak
   const monthDays = current && current !== 'error' ? current.studyDayCount : null
 
+  // 지난 집중 설정은 계정별로 읽는다. 진행 중인 집중이 끝날 때마다 다시 읽어 방금 저장한 값을 반영한다.
+  const hasOngoing = !!ongoing
+  useEffect(() => {
+    let active = true
+    void currentUserId().then((id) => {
+      if (!active) return
+      userIdRef.current = id
+      setLastPreset(id ? readLastSessionPreset(id) : null)
+    })
+    return () => { active = false }
+  }, [hasOngoing])
+
+  const quickRestart = async () => {
+    const userId = userIdRef.current
+    if (!lastPreset || !userId || restarting) return
+    const preset = lastPreset
+    setRestarting(true)
+    setRestartNotice(null)
+    try {
+      // 바뀐 설정이 있으면 그걸 쓰고, 못 받으면 지난번 값으로 시작한다.
+      const settings = await sessionApi.getFocusSettings()
+      const level = settings.success ? settings.data.interventionLevel : preset.level
+      const channels = settings.success ? settings.data.notificationChannels : preset.channels
+      const camera = settings.success ? settings.data.cameraAnalysisEnabled : preset.camera
+      const payload = {
+        ...(preset.goals.length === 1 ? { goalId: preset.goals[0].goalId } : { goalIds: preset.goals.map(({ goalId }) => goalId) }),
+        goalText: preset.goals[0].goalText,
+        targetDurationMs: preset.minutes * 60_000,
+        timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        sessionOptions: { interventionLevel: level, notificationChannels: CHANNELS.map(({ key }) => key).filter((key) => channels.includes(key)), cameraAnalysisEnabled: camera },
+      }
+      // 같은 설정으로 다시 누르면 같은 Idempotency-Key를 보내 세션이 두 번 만들어지지 않게 한다.
+      const fingerprint = `${userId}:${JSON.stringify(payload)}`
+      if (restartAttemptRef.current?.fingerprint !== fingerprint) restartAttemptRef.current = { fingerprint, key: crypto.randomUUID() }
+      const result = await sessionApi.start({ ...payload, idempotencyKey: restartAttemptRef.current.key })
+      if (result.success || result.error.code === 'SESSION_ACTIVE_EXISTS') {
+        restartAttemptRef.current = null
+        router.push('/session/')
+        return
+      }
+      if (result.error.code === 'GOAL_NOT_FOUND') {
+        restartAttemptRef.current = null
+        clearLastSessionPreset(userId)
+        setLastPreset(null)
+        setRestartNotice({ kind: 'info', title: '', body: '지난 목표가 이미 완료되었거나 삭제되었어요. 새 할 일을 골라 주세요.' })
+        return
+      }
+      if (result.error.code === 'LOCAL_NOTIFICATION_NOT_CONFIRMED' || result.error.code === 'SESSION_START_REQUIREMENT_MISSING') {
+        // 알림·권한 확인은 집중 준비 화면에 있어, 지난 할 일을 담아 그리로 보낸다.
+        writePicked(preset.goals)
+        router.push('/session-setup/')
+        return
+      }
+      setRestartNotice({ kind: 'error', title: '집중을 바로 시작하지 못했어요.', body: errorText(result.error) })
+    } finally {
+      setRestarting(false)
+    }
+  }
+  const goalSummary = lastPreset ? lastPreset.goals.length > 1 ? `${lastPreset.goals[0].goalText} 외 ${lastPreset.goals.length - 1}개` : lastPreset.goals[0].goalText : ''
+
   return <main className="fo-home-window">
     <AppSidebar active="home" name={name} onLogout={onLogout} busy={busy} />
     <div className="fo-home-content">
@@ -226,6 +304,9 @@ export function HomeDashboard({ name, onLogout, busy, message }: { name: string;
       </header>
       <div className="fo-dashboard">
         {message && <div className="fo-notice" role="alert"><strong>로그아웃하지 못했어요.</strong><span>{message}</span></div>}
+        {restartNotice && !ongoing && (restartNotice.kind === 'error'
+          ? <div className="fo-notice" role="alert"><strong>{restartNotice.title}</strong><span>{restartNotice.body}</span></div>
+          : <div className="fo-notice is-info" role="status"><span>{restartNotice.body}</span></div>)}
         <section className="fo-hero" aria-labelledby="focus-title">
           <div className="fo-poki-stage"><Image src="/design/poki-main-planning.webp" alt="체크리스트를 든 포키" width={220} height={220} priority /></div>
           <div>
@@ -236,7 +317,15 @@ export function HomeDashboard({ name, onLogout, busy, message }: { name: string;
               <button className="fo-button fo-button-primary fo-goal-button fo-rise" style={{ animationDelay: '.35s' }} type="button" onClick={() => router.push('/session/')}>집중 화면으로 <span aria-hidden="true">→</span></button>
             </> : <>
               <h1 className="fo-rise" style={{ animationDelay: '.15s' }} id="focus-title">오늘은 뭐에 <span className="fo-hl">집중</span>할까요?</h1>
-              <button className="fo-button fo-button-primary fo-goal-button fo-rise" style={{ animationDelay: '.35s' }} type="button" onClick={() => router.push('/todo/')}>할 일 고르기 <span aria-hidden="true">→</span></button>
+              {lastPreset ? <>
+                <div className="fo-hero-actions fo-rise" style={{ animationDelay: '.35s' }}>
+                  <button className="fo-button fo-button-primary fo-goal-button" type="button" onClick={() => router.push('/todo/')}>할 일 고르기 <span aria-hidden="true">→</span></button>
+                  <button className="fo-button fo-button-ghost fo-restart-button" type="button" disabled={restarting} aria-label={`${goalSummary}, ${formatMinutes(lastPreset.minutes)} 바로 다시 시작`} onClick={() => { void quickRestart() }}>
+                    {restarting ? '시작하는 중…' : <><span aria-hidden="true">↺</span> {formatMinutes(lastPreset.minutes)} 다시 시작</>}
+                  </button>
+                </div>
+                <p className="fo-restart-meta fo-rise" style={{ animationDelay: '.4s' }} title={goalSummary}>방금 목표: {goalSummary}</p>
+              </> : <button className="fo-button fo-button-primary fo-goal-button fo-rise" style={{ animationDelay: '.35s' }} type="button" onClick={() => router.push('/todo/')}>할 일 고르기 <span aria-hidden="true">→</span></button>}
             </>}
           </div>
         </section>

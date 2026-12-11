@@ -1,4 +1,5 @@
-import type { AddSessionGoalInput, FocusSettings, InterventionLevel, NotificationChannel, SessionSnapshot, StartSessionInput, StartedSession } from '../../electron/shared/session-contract.cjs'
+import type { AddSessionGoalInput, FocusSettings, InterventionLevel, NotificationChannel, SessionGoal, SessionSnapshot, StartSessionInput, StartedSession } from '../../electron/shared/session-contract.cjs'
+import { isValidGoalText } from './goal-api'
 
 export type ApiError = { code: string; retryable: boolean }
 export type ApiResult<T> = { success: true; data: T } | { success: false; error: ApiError }
@@ -51,6 +52,66 @@ export const sessionApi = {
 
 /** 5~720분(12시간), 정수만 허용한다. */
 export const isValidMinutes = (value: number) => Number.isInteger(value) && value >= MIN_MINUTES && value <= MAX_MINUTES
+
+/** 홈의 '다시 시작'이 쓰는 지난 집중 설정. 계정마다 따로 저장해 다른 계정의 할 일이 섞이지 않게 한다. */
+export type LastSessionPreset = {
+  goals: SessionGoal[]
+  minutes: number
+  level: InterventionLevel
+  channels: NotificationChannel[]
+  camera: boolean
+}
+
+const PRESET_KEY = (userId: string) => `focuson.lastSessionPreset:${userId}`
+const PRESET_LEVELS: readonly string[] = ['GENTLE', 'NORMAL', 'ACTIVE']
+const PRESET_CHANNELS: readonly string[] = ['MOLE_UI', 'MACOS_NOTIFICATION', 'SOUND']
+
+/** 현재 로그인한 계정의 id. 확인하지 못하면 null. */
+export async function currentUserId(): Promise<string | null> {
+  try {
+    const result = await window.focusOn?.auth.getSession()
+    return result?.success ? result.data.user?.userId ?? null : null
+  } catch {
+    return null
+  }
+}
+
+export function writeLastSessionPreset(userId: string, preset: LastSessionPreset): void {
+  if (typeof window === 'undefined' || !userId) return
+  try { window.localStorage.setItem(PRESET_KEY(userId), JSON.stringify(preset)) } catch { /* 저장하지 못해도 집중은 그대로 시작한다. */ }
+}
+
+export function readLastSessionPreset(userId: string): LastSessionPreset | null {
+  if (typeof window === 'undefined' || !userId) return null
+  try {
+    const raw: unknown = JSON.parse(window.localStorage.getItem(PRESET_KEY(userId)) ?? 'null')
+    if (!raw || typeof raw !== 'object') return null
+    const preset = raw as Record<string, unknown>
+    const { goals, minutes, level, channels, camera } = preset
+    if (!Array.isArray(goals) || goals.length < 1 || goals.length > 3) return null
+    const validGoals = goals.every((goal) => !!goal && typeof goal === 'object'
+      && typeof (goal as SessionGoal).goalId === 'string' && !!(goal as SessionGoal).goalId.trim()
+      && typeof (goal as SessionGoal).goalText === 'string' && !!(goal as SessionGoal).goalText.trim()
+      && isValidGoalText((goal as SessionGoal).goalText))
+    if (!validGoals) return null
+    if (typeof minutes !== 'number' || !isValidMinutes(minutes)) return null
+    if (typeof level !== 'string' || !PRESET_LEVELS.includes(level)) return null
+    if (!Array.isArray(channels) || channels.length === 0 || new Set(channels).size !== channels.length
+      || !channels.every((channel) => typeof channel === 'string' && PRESET_CHANNELS.includes(channel))) return null
+    if (typeof camera !== 'boolean') return null
+    return {
+      goals: (goals as SessionGoal[]).map(({ goalId, goalText }) => ({ goalId, goalText })),
+      minutes, level: level as InterventionLevel, channels: channels as NotificationChannel[], camera,
+    }
+  } catch {
+    return null
+  }
+}
+
+export function clearLastSessionPreset(userId: string): void {
+  if (typeof window === 'undefined' || !userId) return
+  try { window.localStorage.removeItem(PRESET_KEY(userId)) } catch { /* 지우지 못해도 다음에 다시 검사한다. */ }
+}
 
 export function formatMinutes(minutes: number): string {
   const hours = Math.floor(minutes / 60)
