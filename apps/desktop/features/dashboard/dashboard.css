@@ -137,3 +137,47 @@ a.fo-recent-item:hover { background: var(--fo-field); }
 .fo-calendar-day.goal-achieved { position: relative; overflow: visible; }
 .fo-calendar-day .fo-achieved-mark { position: absolute; right: -4px; bottom: -3px; display: grid; place-items: center; width: 17px; height: 17px; border-radius: 50%; background: var(--fo-ink); color: var(--fo-surface); font-size: 11px; }
 .fo-topbar ul { flex-wrap: wrap; }
+.fo-topbar-right { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 10px 18px; }
+.fo-guide-trigger { display: inline-flex; align-items: center; gap: 5px; height: 34px; padding: 0 12px; border: 1px solid var(--fo-ghost-edge); border-radius: 999px; background: var(--fo-surface); color: var(--fo-muted); font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer; transition: border-color .15s ease, background-color .15s ease, color .15s ease; }
+.fo-guide-trigger svg { width: 15px; height: 15px; flex: 0 0 15px; }
+.fo-guide-trigger:hover { border-color: var(--fo-gold); background: var(--fo-gold-soft); color: var(--fo-brand); }
+.fo-guide-trigger:focus-visible { outline: 3px solid var(--fo-focus); outline-offset: 2px; }
+
+/* 홈 원클릭 재시작: 주 버튼 옆에 보조 버튼을 두고 지난 목표는 한 줄로 줄여 높이를 늘리지 않는다. */
+.fo-hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 26px; }
+.fo-hero-actions .fo-goal-button { margin-top: 0; }
+.fo-restart-button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 56px; padding: 0 22px; font-size: 16px; white-space: nowrap; }
+.fo-restart-button:disabled { cursor: default; opacity: .6; }
+.fo-restart-meta { max-width: 100%; margin: 10px 0 0; overflow: hidden; color: var(--fo-muted); font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
+.fo-dashboard > .fo-notice.is-info { margin: 0; }
+
+/* 달력 공부량 4단계 음영(포키는 그대로 두고 칸 배경·테두리만 짙어진다). */
+.fo-calendar-day.completed[data-level="1"] { border-color: #f0dcb8; background: #fff8ec; }
+.fo-calendar-day.completed[data-level="2"] { border-color: #e8c98f; background: #fdeccb; }
+.fo-calendar-day.completed[data-level="3"] { border-color: #dba95c; background: #f8d899; }
+.fo-calendar-day.completed[data-level="4"] { border-color: #c98a2e; background: #f0bd62; }
+.fo-calendar-legend { display: flex; align-items: center; justify-content: flex-end; gap: 5px; height: 18px; margin-top: 8px; color: var(--fo-muted); font-size: 12px; line-height: 1; }
+.fo-calendar-legend span:first-child { margin-right: 3px; }
+.fo-calendar-legend span:last-child { margin-left: 3px; }
+.fo-calendar-legend i { width: 14px; height: 14px; border: 1.5px solid transparent; border-radius: 50%; }
+.fo-calendar-legend i[data-level="1"] { border-color: #f0dcb8; background: #fff8ec; }
+.fo-calendar-legend i[data-level="2"] { border-color: #e8c98f; background: #fdeccb; }
+.fo-calendar-legend i[data-level="3"] { border-color: #dba95c; background: #f8d899; }
+.fo-calendar-legend i[data-level="4"] { border-color: #c98a2e; background: #f0bd62; }
+@media (prefers-color-scheme: dark) {
+  .fo-calendar-day.completed[data-level="1"], .fo-calendar-legend i[data-level="1"] { border-color: #4a3d28; background: #2b2418; }
+  .fo-calendar-day.completed[data-level="2"], .fo-calendar-legend i[data-level="2"] { border-color: #6b5530; background: #3d311e; }
+  .fo-calendar-day.completed[data-level="3"], .fo-calendar-legend i[data-level="3"] { border-color: #98773e; background: #57431f; }
+  .fo-calendar-day.completed[data-level="4"], .fo-calendar-legend i[data-level="4"] { border-color: #cda577; background: #7a5a26; }
+}
+@media (max-height: 760px) {
+  .fo-restart-button { height: 52px; }
+  .fo-hero-actions { margin-top: 18px; }
+  .fo-calendar-legend { margin-top: 4px; }
+}
+@media (max-height: 600px) {
+  .fo-calendar-legend { display: none; }
+}
+@media (max-width: 760px) {
+  .fo-restart-button, .fo-hero-actions .fo-goal-button { flex: 1 1 100%; }
+}

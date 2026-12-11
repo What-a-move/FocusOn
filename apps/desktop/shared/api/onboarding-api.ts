@@ -98,6 +98,8 @@ export const onboardingApi = {
   ),
   saveExcludedSites: (domains: string[]) => viaOnboarding((api) => api.saveExcludedDomains({ domains }), same),
   getSummary: () => viaOnboarding((api) => api.getSummary(), same),
+  /** 확장 프로그램 .zip(개발자 모드 설치용) 받기. Main이 정한 https 주소만 기본 브라우저로 연다. */
+  openExtensionDownload: () => viaOnboarding((api) => api.openExtensionDownload(), same),
 }
 
 // 분석 제외 앱은 서버가 아니라 이 기기(Desktop Main)에만 저장한다(결정 024).

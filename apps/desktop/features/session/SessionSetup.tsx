@@ -7,7 +7,7 @@ import type { SessionGoal } from '../../electron/shared/session-contract.cjs'
 import type { GoalProfile } from '../../electron/shared/goal-contract.cjs'
 import { readPicked, readPickedProfiles, writePickedProfiles } from '../../shared/api/goal-api'
 import {
-  formatMinutes, isValidMinutes, MAX_MINUTES, MIN_MINUTES, sessionApi,
+  currentUserId, formatMinutes, isValidMinutes, MAX_MINUTES, MIN_MINUTES, sessionApi, writeLastSessionPreset,
   type InterventionLevel, type NotificationChannel,
 } from '../../shared/api/session-api'
 import { CHANNELS, LEVELS } from '../../shared/lib/intervention-options'
@@ -67,17 +67,42 @@ export function SessionSetup() {
   // [주의] 같은 선택으로 다시 누르면 같은 Idempotency-Key를 보내 서버가 세션을 두 번 만들지 않게 한다.
   const attempt = useRef<{ fingerprint: string; key: string } | null>(null)
   const customRef = useRef<HTMLInputElement>(null)
+  // 지난 집중 설정은 계정마다 따로 저장한다.
+  const userIdRef = useRef<string | null>(null)
   // [주의] 기본값 응답이 늦게 와도 사용자가 이미 바꾼 항목은 덮어쓰지 않는다.
   const touched = useRef({ level: false, channels: false })
 
   useEffect(() => {
-    const unsubscribe = window.focusOn?.auth.onSessionChanged((snapshot) => { if (snapshot.status === 'SIGNED_OUT') router.replace('/') })
+    const unsubscribe = window.focusOn?.auth.onSessionChanged((snapshot) => {
+      if (snapshot.user?.userId !== userIdRef.current && snapshot.status !== 'OFFLINE') userIdRef.current = null
+      if (snapshot.status === 'SIGNED_OUT') router.replace('/')
+    })
     return () => unsubscribe?.()
   }, [router])
 
   useEffect(() => {
+    let active = true
+    void currentUserId().then((userId) => { if (active) userIdRef.current = userId })
+    return () => { active = false }
+  }, [])
+
+  useEffect(() => {
     // 고른 할 일 없이 들어오면 할 일 고르기로 보낸다.
-    queueMicrotask(() => { const picked = readPicked(); if (!picked.length) { router.replace('/todo/'); return } setSelectedGoals(picked); setProfiles(readPickedProfiles()); setNow(new Date()) })
+    queueMicrotask(() => {
+      const picked = readPicked()
+      if (!picked.length) {
+        router.replace('/todo/')
+        return
+      }
+      setSelectedGoals(picked)
+      setProfiles(readPickedProfiles())
+      setNow(new Date())
+      const previousMinutes = Number(new URLSearchParams(window.location.search).get('minutes'))
+      if (!isValidMinutes(previousMinutes)) return
+      const preset = DURATIONS.find(({ key }) => Number(key) === previousMinutes)
+      setDuration(preset?.key ?? 'custom')
+      if (!preset) setCustom(String(previousMinutes))
+    })
     const timer = setInterval(() => setNow(new Date()), 30_000)
     void sessionApi.getFocusSettings().then((result) => {
       if (!result.success) return
@@ -145,6 +170,13 @@ export function SessionSetup() {
       return
     }
     attempt.current = null
+    const userId = userIdRef.current
+    if (userId) {
+      const preset = { goals: selectedGoals, minutes, level, channels: payload.sessionOptions.notificationChannels, camera: camera === true }
+      void currentUserId().then((activeUserId) => {
+        if (activeUserId === userId && userIdRef.current === userId) writeLastSessionPreset(userId, preset)
+      })
+    }
     // 시작한 세션은 Main 타이머(SessionRuntime)가 이어 센다.
     setStarted(true)
     router.push('/session/')

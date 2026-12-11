@@ -4,7 +4,10 @@ import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import type { ConfirmationSource, CreatedGoal, PreviousAnswer } from '../../electron/shared/goal-contract.cjs'
-import { goalApi, readPicked, reconcilePicked, writePicked, goalLength, MAX_GOAL_LENGTH, MAX_QUESTIONS, MAX_TODO_PICK, TODO_SAVED_KEY, type ClarifyResult } from '../../shared/api/goal-api'
+import {
+  goalApi, readPicked, reconcilePicked, writePicked, goalLength, goalMaxLength, isValidGoalText, goalLengthOverText, goalLengthFullText, goalLengthRangeText,
+  GOAL_LENGTH_HINT, MAX_GOAL_LENGTH, MAX_GOAL_LENGTH_ENGLISH, MAX_QUESTIONS, MAX_TODO_PICK, TODO_SAVED_KEY, type ClarifyResult,
+} from '../../shared/api/goal-api'
 import { useOpenGoals } from '../../shared/api/useOpenGoals'
 import { errorText } from '../../shared/lib/error-text'
 import '../../shared/styles/onboarding-window.css'
@@ -38,7 +41,7 @@ export function GoalSetting() {
   const { goals: openGoals, loading: loadingGoals, failed: goalsFailed, nextCursor } = useOpenGoals()
   const [view, setView] = useState<View>('entry')
   const [draft, setDraft] = useState('')
-  const [hint, setHint] = useState<{ text: string; error: boolean }>({ text: `2~${MAX_GOAL_LENGTH}자`, error: false })
+  const [hint, setHint] = useState<{ text: string; error: boolean }>({ text: GOAL_LENGTH_HINT, error: false })
   const [line, setLine] = useState<Line>({ text: ASK })
   const [feedback, setFeedback] = useState<Feedback>(null)
   const [busy, setBusy] = useState(false)
@@ -119,7 +122,8 @@ export function GoalSetting() {
       case 'CLEAR':
         if (result.goalCandidates.length >= 2) {
           toReview(result.goalCandidates[0], '나눈 할 일', 'MANUAL_CONFIRMED', result.goalCandidates)
-        } else if (!result.clarificationSessionId || !result.normalizedGoalText || goalLength(result.normalizedGoalText) < 2 || goalLength(result.normalizedGoalText) > MAX_GOAL_LENGTH) {
+        } else if (!result.clarificationSessionId || !isValidGoalText(result.normalizedGoalText)) {
+          // AI가 다듬은 문구가 저장 길이(결정 055)를 넘으면 사용자가 적은 문구로 저장한다.
           toReview(goalText, '직접 정한 목표', 'MANUAL_CONFIRMED')
         } else {
           toReview(result.normalizedGoalText, '확인한 목표', 'AI_CONFIRMED', undefined, result.clarificationSessionId)
@@ -166,7 +170,7 @@ export function GoalSetting() {
         return
       }
       setManual('error')
-      toEntry(`2~${MAX_GOAL_LENGTH}자`)
+      toEntry(GOAL_LENGTH_HINT)
       setFeedback({ title: '할 일을 살펴보지 못했어요.', body: offline ? errorText(result.error) : '입력한 그대로 저장할 수 있어요.' })
       return
     }
@@ -189,8 +193,9 @@ export function GoalSetting() {
 
   const save = async (target = review) => {
     if (!target || saving.current) return
-    if (goalLength(target.goal) < 2 || goalLength(target.goal) > MAX_GOAL_LENGTH) {
-      setFeedback({ title: '할 일 길이를 확인해 주세요.', body: `할 일은 2~${MAX_GOAL_LENGTH}자로 적어 주세요.` })
+    const badTerm = (target.candidates ?? [target.goal]).find((term) => !isValidGoalText(term))
+    if (badTerm !== undefined) {
+      setFeedback({ title: '할 일 길이를 확인해 주세요.', body: goalLengthRangeText(badTerm) })
       return
     }
     saving.current = true
@@ -212,8 +217,8 @@ export function GoalSetting() {
         if (!result.success) {
           if (result.error.code === 'GOAL_TEXT_INVALID' && !target.candidates) {
             setDraft(target.goal)
-            toEntry(`할 일은 2~${MAX_GOAL_LENGTH}자로 적어 주세요.`)
-            setHint({ text: `할 일은 2~${MAX_GOAL_LENGTH}자로 적어 주세요.`, error: true })
+            toEntry(goalLengthRangeText(target.goal))
+            setHint({ text: goalLengthRangeText(target.goal), error: true })
           } else {
             if (!target.candidates) setLine({ text: ASK })
             setFeedback({ title: '할 일을 저장하지 못했어요.', body: errorText(result.error) })
@@ -235,16 +240,19 @@ export function GoalSetting() {
 
   const validDraft = () => {
     const length = goalLength(draft)
-    if (length >= 2) return true
-    setHint({ text: length === 0 ? '할 일을 입력해 주세요.' : '2자 이상 입력해 주세요.', error: true })
-    setLine({ text: '한 줄만 적어 주시면 돼요!', error: true })
+    const over = length > goalMaxLength(draft)
+    if (length >= 2 && !over) return true
+    setHint({ text: length === 0 ? '할 일을 입력해 주세요.' : over ? goalLengthOverText(draft) : '2자 이상 입력해 주세요.', error: true })
+    setLine({ text: over ? '조금만 짧게 줄여 주시면 돼요!' : '한 줄만 적어 주시면 돼요!', error: true })
     inputRef.current?.focus()
     return false
   }
 
+  const matchingGoal = (text: string) => openGoals.find((goal) => same(goal.goalText, text.trim()))
+  const existing = matchingGoal(draft)
+  const displayedHint = existing ? { text: '이미 있는 할 일이에요. 저장을 누르면 그 할 일을 골라요.', error: false } : hint
   // 이미 적어 둔 할 일이면 새로 만들지 않고 그 할 일을 골라 둔다.
   const reuse = () => {
-    const existing = openGoals.find((goal) => same(goal.goalText, draft.trim()))
     if (!existing) return false
     backToPick([{ goalId: existing.goalId, goalText: existing.goalText }], (picked) => picked
       ? `같은 할 일 ‘${existing.goalText}’이(가) 이미 있어서 그걸 골라 뒀어요.`
@@ -252,13 +260,16 @@ export function GoalSetting() {
     return true
   }
 
-  const ready = view === 'entry' ? goalLength(draft) >= 2
+  // 길이 상한은 문구에 따라 바뀐다(한국어·한영 혼합 40자, 영어 전용 100자).
+  const len = goalLength(draft)
+  const maxLen = existing ? MAX_GOAL_LENGTH_ENGLISH : goalMaxLength(draft)
+  const ready = view === 'entry' ? !!existing || isValidGoalText(draft)
     : view === 'questions' && question?.mode === 'scope' ? goalLength(scopeAnswer) >= 2
     : view === 'questions' || view === 'candidates' ? selected >= 0 : true
 
   const primary = () => {
     if (busy) return
-    if (view === 'entry') { if (validDraft() && !reuse()) void clarify(draft.trim(), answers); return }
+    if (view === 'entry') { if (!reuse() && validDraft()) void clarify(draft.trim(), answers); return }
     if (view === 'questions' && question) {
       if (question.mode === 'scope') {
         if (goalLength(scopeAnswer) < 2) { setFeedback({ title: '답을 적어 주세요.', body: '이번에 할 부분을 2자 이상으로 적어 주세요.', info: true }); return }
@@ -287,13 +298,13 @@ export function GoalSetting() {
   const showSecondary = !(view === 'entry' && !manual)
   const secondary = () => {
     if (busy) return
-    if ((view === 'entry' && validDraft() && !reuse()) || (view === 'questions' && asked >= MAX_QUESTIONS)) {
+    if ((view === 'entry' && !reuse() && validDraft()) || (view === 'questions' && asked >= MAX_QUESTIONS)) {
       toReview(draft.trim(), '직접 정한 할 일', 'MANUAL_CONFIRMED')
       return
     }
     if (view === 'entry') return
     resetClarification()
-    toEntry(`2~${MAX_GOAL_LENGTH}자`)
+    toEntry(GOAL_LENGTH_HINT)
   }
 
   const onDraft = (value: string) => {
@@ -303,11 +314,23 @@ export function GoalSetting() {
     setDraft(value)
     setAsked(0)
     if (clarificationSessionId || answers.length) resetClarification()
-    setHint({ text: goalLength(value) >= MAX_GOAL_LENGTH ? `${MAX_GOAL_LENGTH}자까지 입력할 수 있어요.` : `2~${MAX_GOAL_LENGTH}자`, error: false })
+    // 너무 짧은 건 적는 도중에 오류로 보이지 않는다(저장할 때 validDraft가 알린다). 상한을 넘으면 바로 알리고, 줄이면 지운다.
+    const length = goalLength(value)
+    const limit = goalMaxLength(value)
+    setHint(matchingGoal(value) ? { text: '이미 있는 할 일이에요. 저장을 누르면 그 할 일을 골라요.', error: false }
+      : length > limit ? { text: goalLengthOverText(value), error: true }
+      : { text: length === limit ? goalLengthFullText(value) : GOAL_LENGTH_HINT, error: false })
     setManual(null)
     setFeedback(null)
   }
-  const onEnter = (event: React.KeyboardEvent<HTMLInputElement>) => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) primary() }
+  const onEnter = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === 'Enter') {
+      event.preventDefault()
+      // 한글 조합 중 Enter(isComposing·keyCode 229)는 글자 확정용이라 제출하지 않는다.
+      if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return
+      primary()
+    }
+  }
 
   const stage = STAGE[view]
   const primaryLabel = { entry: manual === 'error' ? 'AI 확인 다시 시도' : '저장', questions: '다음', candidates: '이 할 일로', review: '할 일 저장하기' }[view]
@@ -337,12 +360,13 @@ export function GoalSetting() {
           <div className="goal-fields">
             {view === 'entry' && <div className="panel">
               <div className="input-wrap">
-                <input className={`goal-input${hint.error ? ' is-error' : ''}`} id="goal-input" ref={inputRef} type="text" maxLength={MAX_GOAL_LENGTH} autoComplete="off"
-                  placeholder="예: 로그인 API 오류 고치기" aria-label="할 일" aria-describedby="goal-hint" aria-invalid={hint.error} value={draft} disabled={busy}
+                {/* [주의] maxLength는 고정 100자다. 문구별 상한(40/100)을 넣으면 빈 칸에 영어 문구를 붙여넣을 때 40자에서 잘린다. */}
+                <input className={`goal-input${displayedHint.error ? ' is-error' : ''}`} id="goal-input" ref={inputRef} type="text" maxLength={MAX_GOAL_LENGTH_ENGLISH} autoComplete="off"
+                  placeholder="예: 로그인 API 오류 고치기" aria-label="할 일" aria-describedby="goal-hint" aria-invalid={displayedHint.error} value={draft} disabled={busy}
                   onChange={(event) => onDraft(event.target.value)} onKeyDown={onEnter} autoFocus />
-                <span className={`counter${goalLength(draft) >= MAX_GOAL_LENGTH ? ' is-full' : ''}`} aria-hidden="true">{goalLength(draft)}/{MAX_GOAL_LENGTH}</span>
+                <span className={`counter${len > maxLen ? ' is-over' : len === maxLen ? ' is-full' : ''}`} aria-hidden="true">{len}/{maxLen}</span>
               </div>
-              <p className={`hint${hint.error ? ' is-error' : ''}`} id="goal-hint" aria-live="polite">{hint.text}</p>
+              <p className={`hint${displayedHint.error ? ' is-error' : ''}`} id="goal-hint" aria-live="polite">{displayedHint.text}</p>
             </div>}
 
             {view === 'questions' && question && <div className="panel">

@@ -1,6 +1,7 @@
 /* 집중 리포트 — FocusOn-design/redesign/d-rich.html `.s-report`(D안)을 옮겼다. 사이드바·색 토큰은 .fo-settings 틀과 같다.
    연한 배경 패널 없이 위 요약 → 이어진 흐름 띠 → 기록 한 줄. 세로 간격은 창 높이(vh)에 맞춰 늘고 준다. */
-.fo-report-standalone { height: 100dvh; }
+.fo-report-standalone { min-height: 100dvh; overflow-y: auto; }
+.fo-report-standalone .fo-report { min-height: 100dvh; }
 .fo-report {
   --gap: clamp(18px, 3.4vh, 34px); --pb: clamp(44px, 7.5vh, 64px);
   --f-on: #c9975c; --f-mid: #dfc196; --f-off: #efe2cc; --f-none: #e6e1d8;
@@ -38,17 +39,38 @@
 /* 흐름: 포키 핀 → 이어진 띠 → 범례 */
 .fo-report-flow h2 { margin: 0; font-size: 16px; font-weight: 600; }
 .fo-report-pins { position: relative; height: 48px; margin-top: 10px; }
-.fo-report-pins .face { position: absolute; bottom: 6px; left: calc(var(--at) * 100%); width: 32px; height: 32px; border-radius: 50%; background: var(--fo-gold-soft, #fff4e3) url('/design/poki-floating-logo-base-v1.webp') 50% 62% / 165% no-repeat; box-shadow: 0 0 0 2px var(--fo-surface); transform: translateX(-50%); animation: fo-report-drop .5s var(--fo-pop) 1s both; }
+.fo-report-pins .face { position: absolute; padding: 0; border: 0; cursor: pointer; font: inherit; bottom: 6px; left: calc(var(--at) * 100%); width: 32px; height: 32px; border-radius: 50%; background: var(--fo-gold-soft, #fff4e3) url('/design/poki-floating-logo-base-v1.webp') 50% 62% / 165% no-repeat; box-shadow: 0 0 0 2px var(--fo-surface); transform: translateX(-50%); animation: fo-report-drop .5s var(--fo-pop) 1s both; }
 .fo-report-pins .face::after { position: absolute; left: 50%; top: 36px; height: 8px; border-left: 2px solid var(--fo-ink); content: ''; }
 @keyframes fo-report-drop { from { opacity: 0; transform: translate(-50%, -8px); } }
 .fo-report-band { display: flex; height: clamp(44px, 8vh, 64px); overflow: hidden; border-radius: 14px; animation: fo-report-grow 1s var(--fo-pop) both; }
-.fo-report-band i { flex: var(--m) 0 0px; background: var(--f-on); transition: filter .15s ease; }
-.fo-report-band i.u { background: var(--f-mid); }
-.fo-report-band i.o { background: var(--f-off); }
-.fo-report-band i.x { background: var(--f-none); }
-.fo-report-band i.n { background: repeating-linear-gradient(135deg, var(--f-none) 0 6px, var(--fo-surface) 6px 11px); }
-.fo-report-band i:hover { filter: brightness(.92); }
+.fo-report-band button { flex: var(--m) 0 0px; min-width: 0; padding: 0; border: 0; border-radius: 0; background: var(--f-on); cursor: pointer; transition: filter .15s ease; }
+.fo-report-band button.u { background: var(--f-mid); }
+.fo-report-band button.o { background: var(--f-off); }
+.fo-report-band button.x { background: var(--f-none); }
+.fo-report-band button.n { background: repeating-linear-gradient(135deg, var(--f-none) 0 6px, var(--fo-surface) 6px 11px); }
+.fo-report-band button:hover { filter: brightness(.92); }
 .fo-report-band.is-loading { background: var(--fo-track); animation: none; }
+/* 띠 칸·포키 핀을 가리키면 바로 뜨는 팝오버(WCAG 1.4.13: 올려도 유지, Esc로 닫기). 트랙 안에 있어 포인터가 팝오버로 옮겨 가도 닫히지 않는다. */
+.fo-report-track { position: relative; }
+.fo-report-band button:focus-visible { position: relative; z-index: 1; outline: 2px solid var(--fo-focus); outline-offset: -3px; }
+.fo-report-pins .face:hover, .fo-report-pins .face:focus-visible { box-shadow: 0 0 0 2px var(--fo-surface), 0 0 0 4px var(--fo-gold); }
+.fo-timeline-popover { position: absolute; bottom: 100%; z-index: 5; display: flex; align-items: center; gap: 10px; width: max-content; max-width: min(320px, 90%); margin: 0; padding: 10px 14px; border: 1.5px solid var(--fo-line); border-radius: 12px; background: var(--fo-surface); color: var(--fo-ink); box-shadow: 0 6px 18px var(--fo-shadow, rgba(0, 0, 0, .18)); font-size: 14px; line-height: 1.4; transform: translateX(-50%); animation: fo-tip-in .12s ease-out both; }
+.fo-timeline-popover::before { position: absolute; left: 50%; bottom: -8px; width: 0; height: 0; border: 8px solid transparent; border-top-color: var(--fo-line); border-bottom: 0; content: ''; transform: translateX(-50%); }
+.fo-timeline-popover::after { position: absolute; left: 50%; bottom: -6px; width: 0; height: 0; border: 7px solid transparent; border-top-color: var(--fo-surface); border-bottom: 0; content: ''; transform: translateX(-50%); }
+.fo-timeline-popover > span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.fo-timeline-popover b { font-weight: 700; }
+.fo-timeline-popover .num { color: var(--fo-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.fo-tip-swatch { flex: none; width: 14px; height: 14px; border-radius: 4px; background: var(--f-on); }
+.fo-tip-swatch.u { background: var(--f-mid); }
+.fo-tip-swatch.o { background: var(--f-off); }
+.fo-tip-swatch.x { background: var(--f-none); }
+.fo-tip-swatch.n { border: 1px solid var(--f-none); background: repeating-linear-gradient(135deg, var(--f-none) 0 3px, var(--fo-surface) 3px 5px); }
+.fo-tip-swatch.is-poki { width: 24px; height: 24px; border-radius: 50%; background: var(--fo-gold-soft) url('/design/poki-floating-logo-base-v1.webp') 50% 62% / 165% no-repeat; }
+@keyframes fo-tip-in { from { opacity: 0; transform: translateX(-50%) translateY(3px); } }
+@media (prefers-reduced-motion: reduce) {
+  .fo-timeline-popover { animation: none; }
+  .fo-report-band button { transition: none; }
+}
 @keyframes fo-report-grow { from { clip-path: inset(0 100% 0 0 round 14px); } to { clip-path: inset(0 0 0 0 round 14px); } }
 .fo-report-legend { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); row-gap: 16px; margin: clamp(22px, 4.4vh, 40px) 0 0; padding: 0; list-style: none; }
 .fo-report-legend li { display: flex; flex-direction: column; gap: 6px; padding-left: 20px; border-left: 1.5px solid var(--fo-line); }
@@ -104,4 +126,52 @@
   .fo-report-pins { height: 40px; margin-top: 6px; }
   .fo-report-meta { margin-bottom: 4px; }
   .fo-report-foot { padding-top: 12px; }
+}
+
+/* 세션 직후 마무리: 끝낸 할 일 체크 · 한 줄 회고 */
+.fo-wrapup { margin: clamp(12px, 2.4vh, 24px) 0 0; padding-top: clamp(14px, 2.6vh, 24px); border-top: 1.5px solid var(--fo-line); }
+.fo-wrapup-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.fo-wrapup-head h2 { margin: 0; font-size: 18px; font-weight: 700; }
+.fo-wrapup-head .fo-text-button { color: var(--fo-muted); font-size: 14px; }
+.fo-wrapup-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+@media (min-width: 860px) { .fo-wrapup-grid.is-two { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.fo-wrapup-card { display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 16px 18px; border: 1.5px solid var(--fo-line); border-radius: 14px; background: var(--fo-surface); }
+.fo-wrapup-card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.fo-wrapup-card-head h3 { margin: 0; font-size: 16px; font-weight: 700; }
+.fo-wrapup-goals { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.fo-wrapup-goal-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.fo-wrapup-goal-row > span { flex: 1; min-width: 0; overflow: hidden; font-size: 15px; text-overflow: ellipsis; white-space: nowrap; }
+.fo-wrapup-toggle { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 6px; min-height: 36px; padding: 0 14px; border: 1.5px solid var(--fo-line); border-radius: 999px; background: transparent; color: var(--fo-ink); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.fo-wrapup-toggle[aria-pressed='true'] { border-color: var(--fo-success); background: var(--fo-success-soft); color: var(--fo-success); }
+.fo-wrapup-toggle:disabled { opacity: .55; cursor: default; }
+.fo-wrapup-ratings { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.fo-wrapup-ratings button { min-height: 40px; padding: 0 8px; border: 1.5px solid var(--fo-line); border-radius: 12px; background: transparent; color: var(--fo-ink); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.fo-wrapup-ratings button[aria-pressed='true'] { border-color: var(--fo-ink); background: var(--fo-gold-soft); }
+.fo-wrapup-reasons { display: flex; flex-direction: column; gap: 10px; animation: fo-settings-fade .2s ease both; }
+.fo-wrapup-chips { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+.fo-wrapup-chips fieldset { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.fo-wrapup-chips legend { float: left; margin-right: 6px; padding: 0; color: var(--fo-muted); font-size: 13px; }
+.fo-wrapup-chips label { cursor: pointer; }
+.fo-wrapup-chips input { position: absolute; opacity: 0; pointer-events: none; }
+.fo-wrapup-chips label span { display: inline-block; padding: 5px 12px; border: 1.5px solid var(--fo-line); border-radius: 999px; font-size: 13px; }
+.fo-wrapup-chips input:checked + span { border-color: var(--fo-ink); background: var(--fo-gold-soft); font-weight: 600; }
+.fo-wrapup-chips input:focus-visible + span { outline: 2px solid var(--fo-focus); outline-offset: 2px; }
+.fo-wrapup-note { display: flex; flex-direction: column; gap: 4px; }
+.fo-wrapup-note label { color: var(--fo-muted); font-size: 13px; }
+.fo-wrapup-note textarea { box-sizing: border-box; width: 100%; min-height: 56px; resize: vertical; padding: 8px 10px; border: 1.5px solid var(--fo-line); border-radius: 10px; background: var(--fo-field); color: var(--fo-ink); font: inherit; font-size: 14px; }
+.fo-wrapup-note textarea[aria-invalid='true'] { border-color: var(--fo-danger); }
+.fo-wrapup-note small { align-self: flex-end; color: var(--fo-muted); font-size: 12px; }
+.fo-wrapup-reasons > .fo-wrapup-toggle { align-self: flex-start; }
+.fo-wrapup-error { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 4px 0 0; color: var(--fo-danger); font-size: 13px; }
+.fo-wrapup-error .fo-text-button { color: var(--fo-ink); font-size: 13px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.fo-wrapup-status { min-height: 1em; color: var(--fo-muted); font-size: 13px; }
+.fo-wrapup :is(a, button, textarea):focus-visible { outline: 2px solid var(--fo-focus); outline-offset: 2px; }
+@media (max-width: 900px) {
+  .fo-wrapup-ratings { grid-template-columns: minmax(0, 1fr); }
+  .fo-wrapup-card { padding: 14px; }
+}
+@media (max-height: 760px) {
+  .fo-wrapup { margin-top: 8px; padding-top: 12px; }
+  .fo-wrapup-head { margin-bottom: 8px; }
+  .fo-wrapup-card { gap: 8px; padding: 12px 14px; }
 }

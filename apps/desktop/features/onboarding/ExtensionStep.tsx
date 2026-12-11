@@ -1,9 +1,10 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { OnboardingShell } from './OnboardingShell'
 import { describeError, onboardingApi, type Notice } from '../../shared/api/onboarding-api'
+import { reportRendererWarning } from '../../shared/lib/renderer-warning'
 import { settingsApi } from '../../shared/api/settings-api'
 
 const CODE_TTL_MS = 5 * 60 * 1000
@@ -20,6 +21,10 @@ export function ExtensionStep() {
   const [hint, setHint] = useState<{ kind: '' | 'error' | 'success'; text: string }>({ kind: '', text: defaultHint })
   const [feedback, setFeedback] = useState<Notice | null>(null)
   const [copied, setCopied] = useState(false)
+  const [downloadState, setDownloadState] = useState<'idle' | 'busy' | 'opened'>('idle')
+  const [downloadError, setDownloadError] = useState<Notice | null>(null)
+  const [pathCopied, setPathCopied] = useState<'idle' | 'copied' | 'failed'>('idle')
+  const guideRef = useRef<HTMLDialogElement>(null)
 
   const issue = useCallback(async () => {
     setStatus('loading')
@@ -94,6 +99,40 @@ export function ExtensionStep() {
     }
   }
 
+  async function downloadExtension() {
+    if (downloadState === 'busy') return
+    setDownloadState('busy')
+    setDownloadError(null)
+    const result = await onboardingApi.openExtensionDownload()
+    if (!result.success || !result.data.opened) {
+      setDownloadState('idle')
+      const notice = { title: '다운로드 페이지를 열지 못했어요.', body: '브라우저에서 FocusOn 릴리스 페이지로 이동해 주세요.', info: true }
+      if (guideRef.current?.open) setDownloadError(notice)
+      else setFeedback(notice)
+      return
+    }
+    setFeedback(null)
+    setDownloadState('opened')
+    setTimeout(() => setDownloadState('idle'), 2500)
+  }
+
+  async function copyExtensionsPath() {
+    try {
+      await navigator.clipboard.writeText('chrome://extensions')
+      setPathCopied('copied')
+    } catch {
+      reportRendererWarning('EXTENSION_PATH_COPY_FAILED')
+      setPathCopied('failed')
+    }
+    setTimeout(() => setPathCopied('idle'), 2500)
+  }
+
+  function closeGuideOnBackdrop(event: React.MouseEvent<HTMLDialogElement>) {
+    if (event.target === event.currentTarget) guideRef.current?.close()
+  }
+
+  const downloadLabel = downloadState === 'busy' ? '여는 중…' : downloadState === 'opened' ? '열었어요' : '확장 파일 받기'
+
   function goNext() {
     if (status !== 'connected') {
       setFeedback(status === 'expired'
@@ -143,6 +182,64 @@ export function ExtensionStep() {
         <li>Chrome 오른쪽 위의 <b>FocusOn 아이콘</b>을 눌러 주세요.</li>
         <li>위 코드를 <code>ABC-123</code> 형식 그대로 입력해 주세요.</li>
       </ol>
+
+      <div className="ext-install-bar">
+        <div className="ext-install-copy">
+          <strong>아직 확장 프로그램이 없나요?</strong>
+          <span>개발자 모드로 1분 만에 추가할 수 있어요.</span>
+        </div>
+        <div className="ext-install-actions">
+          <button className="btn btn-ghost ext-install-btn" type="button" disabled={downloadState === 'busy'} onClick={() => { void downloadExtension() }} aria-live="polite">{downloadLabel}</button>
+          <button className="btn btn-ghost ext-install-btn" type="button" onClick={() => guideRef.current?.showModal()}>설치 방법 보기</button>
+        </div>
+      </div>
+
+      <dialog className="consent-dialog guide-dialog" ref={guideRef} aria-labelledby="ext-guide-title" onClick={closeGuideOnBackdrop} onClose={() => setDownloadError(null)}>
+        <div className="guide-head">
+          <h2 id="ext-guide-title">Chrome 확장 프로그램 설치 방법</h2>
+          <span className="guide-pill">3단계 · 약 1분</span>
+        </div>
+        <svg className="guide-visual" viewBox="0 0 360 132" role="img" aria-label="Chrome의 확장 프로그램 화면 그림입니다. 오른쪽 위에서 개발자 모드 스위치를 켜는 곳이 1번, 왼쪽 위의 압축해제된 확장 프로그램을 로드합니다 버튼이 2번입니다.">
+          <rect className="gv-window" x="2" y="2" width="356" height="128" rx="12" />
+          <circle className="gv-dot" cx="18" cy="16" r="4" />
+          <circle className="gv-dot" cx="31" cy="16" r="4" />
+          <circle className="gv-dot" cx="44" cy="16" r="4" />
+          <rect className="gv-field" x="62" y="8" width="200" height="16" rx="8" />
+          <text className="gv-text" x="74" y="20">chrome://extensions</text>
+          <line className="gv-line" x1="2" y1="32" x2="358" y2="32" />
+          <text className="gv-title" x="16" y="54">확장 프로그램</text>
+          <text className="gv-text" x="232" y="54">개발자 모드</text>
+          <rect className="gv-switch-on" x="306" y="43" width="34" height="18" rx="9" />
+          <circle className="gv-knob" cx="331" cy="52" r="7" />
+          <rect className="gv-ring" x="224" y="39" width="124" height="26" rx="13" />
+          <circle className="gv-badge" cx="214" cy="52" r="9" />
+          <text className="gv-badge-text" x="214" y="56">①</text>
+          <rect className="gv-btn" x="16" y="80" width="196" height="26" rx="8" />
+          <text className="gv-btn-text" x="28" y="97">압축해제된 확장 프로그램을 로드합니다</text>
+          <rect className="gv-ring" x="10" y="75" width="208" height="36" rx="12" />
+          <circle className="gv-badge" cx="232" cy="93" r="9" />
+          <text className="gv-badge-text" x="232" y="97">②</text>
+        </svg>
+        <ol className="guide-steps">
+          <li>
+            <span className="guide-step-copy"><strong><code>focuson-extension.zip</code> 받기 및 압축 풀기</strong><small>내려받은 ZIP 파일을 더블클릭해 폴더로 풀어 주세요.</small></span>
+          </li>
+          <li>
+            <span className="guide-step-copy"><strong>Chrome에서 <code>chrome://extensions</code> 열기 → 개발자 모드 켜기</strong><small>주소창에 붙여 넣고 오른쪽 위 <b>개발자 모드</b> 스위치를 켜 주세요.</small></span>
+            <button className="btn btn-ghost guide-copy" type="button" onClick={() => { void copyExtensionsPath() }} aria-live="polite">
+              {pathCopied === 'copied' ? '복사했어요' : pathCopied === 'failed' ? '직접 입력해 주세요' : 'chrome://extensions 복사'}
+            </button>
+          </li>
+          <li>
+            <span className="guide-step-copy"><strong>‘압축해제된 확장 프로그램을 로드합니다’로 폴더 선택</strong><small>압축을 푼 폴더를 선택하면 Chrome 오른쪽 위에 FocusOn 아이콘이 나타나요. 위 6자리 코드를 입력해 연결해 주세요.</small></span>
+          </li>
+        </ol>
+        {downloadError && <p role="alert"><strong>{downloadError.title}</strong> {downloadError.body}</p>}
+        <div className="guide-dialog-actions">
+          <button className="btn btn-primary" type="button" disabled={downloadState === 'busy'} onClick={() => { void downloadExtension() }}>{downloadLabel}</button>
+          <button className="btn btn-ghost" type="button" onClick={() => guideRef.current?.close()}>닫기</button>
+        </div>
+      </dialog>
     </OnboardingShell>
   )
 }
