@@ -73,7 +73,10 @@ export function SessionSetup() {
   const touched = useRef({ level: false, channels: false })
 
   useEffect(() => {
-    const unsubscribe = window.focusOn?.auth.onSessionChanged((snapshot) => { if (snapshot.status === 'SIGNED_OUT') router.replace('/') })
+    const unsubscribe = window.focusOn?.auth.onSessionChanged((snapshot) => {
+      if (snapshot.user?.userId !== userIdRef.current && snapshot.status !== 'OFFLINE') userIdRef.current = null
+      if (snapshot.status === 'SIGNED_OUT') router.replace('/')
+    })
     return () => unsubscribe?.()
   }, [router])
 
@@ -85,7 +88,21 @@ export function SessionSetup() {
 
   useEffect(() => {
     // 고른 할 일 없이 들어오면 할 일 고르기로 보낸다.
-    queueMicrotask(() => { const picked = readPicked(); if (!picked.length) { router.replace('/todo/'); return } setSelectedGoals(picked); setProfiles(readPickedProfiles()); setNow(new Date()) })
+    queueMicrotask(() => {
+      const picked = readPicked()
+      if (!picked.length) {
+        router.replace('/todo/')
+        return
+      }
+      setSelectedGoals(picked)
+      setProfiles(readPickedProfiles())
+      setNow(new Date())
+      const previousMinutes = Number(new URLSearchParams(window.location.search).get('minutes'))
+      if (!isValidMinutes(previousMinutes)) return
+      const preset = DURATIONS.find(({ key }) => Number(key) === previousMinutes)
+      setDuration(preset?.key ?? 'custom')
+      if (!preset) setCustom(String(previousMinutes))
+    })
     const timer = setInterval(() => setNow(new Date()), 30_000)
     void sessionApi.getFocusSettings().then((result) => {
       if (!result.success) return
@@ -153,8 +170,12 @@ export function SessionSetup() {
       return
     }
     attempt.current = null
-    if (userIdRef.current) {
-      writeLastSessionPreset(userIdRef.current, { goals: selectedGoals, minutes, level, channels: payload.sessionOptions.notificationChannels, camera: camera === true })
+    const userId = userIdRef.current
+    if (userId) {
+      const preset = { goals: selectedGoals, minutes, level, channels: payload.sessionOptions.notificationChannels, camera: camera === true }
+      void currentUserId().then((activeUserId) => {
+        if (activeUserId === userId && userIdRef.current === userId) writeLastSessionPreset(userId, preset)
+      })
     }
     // 시작한 세션은 Main 타이머(SessionRuntime)가 이어 센다.
     setStarted(true)

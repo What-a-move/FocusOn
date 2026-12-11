@@ -20,6 +20,7 @@ import { getDesktopDeviceName, getInstallationId } from './desktop-identity.cjs'
 import { AuthService } from './auth-service.cjs'
 import { mediaStatus, registerPermissionIpc } from './permission-ipc.cjs'
 import { OnboardingService } from './onboarding-service.cjs'
+import { registerRendererWarningIpc } from './renderer-warning-ipc.cjs'
 import { registerOnboardingIpc } from './onboarding-ipc.cjs'
 import { ReportService, registerReportIpc } from './report-ipc.cjs'
 import { ProgressSurfaces, progressMenuLines } from './progress-surfaces.cjs'
@@ -280,6 +281,7 @@ if (!hasSingleInstanceLock) {
     const screenReady = () => mediaStatus('screen') === 'granted'
     const onboarding = authService ? new OnboardingService(authService, screenReady) : null
     registerOnboardingIpc(() => mainWindow, rendererUrl, onboarding)
+    registerRendererWarningIpc(() => mainWindow, rendererUrl)
     registerAuthIpc(() => mainWindow, rendererUrl, authStore, oauthFlow, authService)
     const reportService = authService ? new ReportService(authService) : null
     registerReportIpc(() => mainWindow, rendererUrl, reportService)

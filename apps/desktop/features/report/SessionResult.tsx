@@ -5,6 +5,7 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { ENDED_GOALS_KEY } from '../../shared/api/goal-api'
 import type { SessionGoal } from '../../electron/shared/session-contract.cjs'
+import { reportRendererWarning } from '../../shared/lib/renderer-warning'
 import { PostSessionWrapUp } from './PostSessionWrapUp'
 import { sessionResultApi, type SessionPause, type SessionSummary } from '../../shared/api/session-result-api'
 import { flowOf, pauseRecord, projectTimeline } from '../../electron/shared/report-timeline'
@@ -29,6 +30,8 @@ type ActiveTip =
   | { kind: 'seg'; label: string; detail: string; relation: Relation; at: number }
   | { kind: 'pin'; label: string; detail: string; at: number }
 
+type EndedGoals = { goals: SessionGoal[]; doneIds: string[] }
+
 type View = { kind: 'loading' } | { kind: 'error'; code: string } | { kind: 'ready'; summary: SessionSummary }
 
 const minutes = (ms: number) => Math.round(ms / 60000)
@@ -43,7 +46,7 @@ function timeRange(startedAt: string, endedAt: string) {
 
 /** D17·D18 집중 리포트. 점수 없이 시간·흐름·멈춤을 한 화면에 보여 준다. */
 export function SessionResult() {
-  const [entry, setEntry] = useState<{ id: string | null; fromSession: boolean; showRetro: boolean; endedGoals: SessionGoal[] } | null>(null)
+  const [entry, setEntry] = useState<{ id: string | null; fromSession: boolean; showRetro: boolean; endedGoals: EndedGoals } | null>(null)
   const [view, setView] = useState<View>({ kind: 'loading' })
 
   const load = useCallback(async (id: string) => {
@@ -57,7 +60,7 @@ export function SessionResult() {
     const id = params.get('session')
     const fromSession = params.get('from') === 'session'
     const showRetro = params.get('retro') === '1'
-    const endedGoals = fromSession && id ? readEndedGoals(id) : []
+    const endedGoals = fromSession && id ? readEndedGoals(id) : { goals: [], doneIds: [] }
     let active = true
     queueMicrotask(() => {
       if (!active) return
@@ -106,21 +109,42 @@ function activeOffset(at: number, start: number, pauses: SessionPause[], endedAt
 }
 
 /** 세션이 끝난 순간 저장해 둔 할 일을 읽는다. 다른 세션 것이거나 깨졌으면 비운다. */
-function readEndedGoals(sessionId: string): SessionGoal[] {
+function readEndedGoals(sessionId: string): EndedGoals {
+  const empty: EndedGoals = { goals: [], doneIds: [] }
   try {
-    const saved: unknown = JSON.parse(sessionStorage.getItem(ENDED_GOALS_KEY) ?? 'null')
-    const record = saved as { sessionId?: unknown; goals?: unknown } | null
-    if (!record || record.sessionId !== sessionId || !Array.isArray(record.goals)) return []
-    return record.goals.filter((goal): goal is SessionGoal => !!goal && typeof goal.goalId === 'string'
+    const record = JSON.parse(sessionStorage.getItem(ENDED_GOALS_KEY) ?? 'null') as { sessionId?: unknown; goals?: unknown; doneIds?: unknown } | null
+    if (record?.sessionId !== sessionId || !Array.isArray(record.goals)) return empty
+    const goals = record.goals.filter((goal): goal is SessionGoal => !!goal && typeof goal.goalId === 'string'
       && typeof goal.goalText === 'string' && !!goal.goalText.trim()).slice(0, 3)
+    const doneIds = Array.isArray(record.doneIds) ? record.doneIds : []
+    return { goals, doneIds: goals.filter(({ goalId }) => doneIds.includes(goalId)).map(({ goalId }) => goalId) }
   } catch {
-    return []
+    reportRendererWarning('SESSION_REPORT_STORAGE_FAILED')
+    return empty
   }
 }
 
-const clearEndedGoals = () => { try { sessionStorage.removeItem(ENDED_GOALS_KEY) } catch { /* 지우지 못해도 리포트 이동은 계속한다. */ } }
+function rememberGoalStatus(sessionId: string, goalId: string, completed: boolean): void {
+  const { goals, doneIds } = readEndedGoals(sessionId)
+  if (!goals.some((goal) => goal.goalId === goalId)) return
+  const next = doneIds.filter((id) => id !== goalId)
+  if (completed) next.push(goalId)
+  try {
+    sessionStorage.setItem(ENDED_GOALS_KEY, JSON.stringify({ sessionId, goals, doneIds: next }))
+  } catch {
+    reportRendererWarning('SESSION_REPORT_STORAGE_FAILED')
+  }
+}
 
-function ReportBody({ summary, fromSession, showRetro, endedGoals }: { summary: SessionSummary; fromSession: boolean; showRetro: boolean; endedGoals: SessionGoal[] }) {
+function clearEndedGoals(): void {
+  try {
+    sessionStorage.removeItem(ENDED_GOALS_KEY)
+  } catch {
+    reportRendererWarning('SESSION_REPORT_STORAGE_FAILED')
+  }
+}
+
+function ReportBody({ summary, fromSession, showRetro, endedGoals }: { summary: SessionSummary; fromSession: boolean; showRetro: boolean; endedGoals: EndedGoals }) {
   const { pauses, retryPauses } = useReportPauses(summary.sessionId)
   const [activeTip, setActiveTip] = useState<ActiveTip | null>(null)
 
@@ -177,7 +201,6 @@ function ReportBody({ summary, fromSession, showRetro, endedGoals }: { summary: 
     return { relation, ms, at, label, detail }
   })
   // 팝오버는 마우스·키보드가 트랙 안에 있는 동안만 둔다. 트랙 밖으로 나가거나 Esc를 누르면 닫는다.
-  const toggleTip = (tip: ActiveTip) => setActiveTip((current) => current && current.kind === tip.kind && current.at === tip.at && current.detail === tip.detail ? null : tip)
   const openTip = (tip: ActiveTip) => setActiveTip((current) => current && current.kind === tip.kind && current.at === tip.at && current.detail === tip.detail ? current : tip)
   const leaveTrack = (event: FocusEvent<HTMLDivElement> | React.MouseEvent<HTMLDivElement>) => {
     if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setActiveTip(null)
@@ -220,7 +243,7 @@ function ReportBody({ summary, fromSession, showRetro, endedGoals }: { summary: 
                 {pins.map(({ id, at, minute }) => {
                   const tip: ActiveTip = { kind: 'pin', label: '포키 알림', detail: `${minute}분째 · 포키 알림`, at }
                   return <button key={id} type="button" className="face" style={{ '--at': at } as CSSProperties} aria-label={`${minute}분째 포키 알림`}
-                    onMouseEnter={() => openTip(tip)} onFocus={() => openTip(tip)} onClick={() => toggleTip(tip)} />
+                    onMouseEnter={() => openTip(tip)} onFocus={() => openTip(tip)} onClick={() => openTip(tip)} />
                 })}
               </div>
               {pauses === null ? <div className="fo-report-band is-loading" />
@@ -228,7 +251,7 @@ function ReportBody({ summary, fromSession, showRetro, endedGoals }: { summary: 
                   {segments.map(({ relation, ms, at, label, detail }, index) => {
                     const tip: ActiveTip = { kind: 'seg', label, detail, relation, at }
                     return <button key={index} type="button" className={BAND[relation].cls} style={{ '--m': ms } as CSSProperties} aria-label={`${label}, ${detail}`}
-                      onMouseEnter={() => openTip(tip)} onFocus={() => openTip(tip)} onClick={() => toggleTip(tip)} />
+                      onMouseEnter={() => openTip(tip)} onFocus={() => openTip(tip)} onClick={() => openTip(tip)} />
                   })}
                 </div>}
               {activeTip && <div className="fo-timeline-popover" role="tooltip" style={{ left: `${Math.min(0.88, Math.max(0.12, activeTip.at)) * 100}%` }}>
@@ -249,7 +272,8 @@ function ReportBody({ summary, fromSession, showRetro, endedGoals }: { summary: 
         <div><dt>자동 멈춤</dt><dd title={autoPauseReasons.length ? [...new Set(autoPauseReasons.map((reason) => AUTO_PAUSE_LABEL[reason] ?? '시스템'))].join(', ') : undefined}>{autoPauseCount === null ? <span className="is-empty">기록 없음</span> : autoPauseCount === 0 ? '없음' : <>{autoPauseCount}<small>번</small></>}</dd></div>
         <div><dt>포키가 부름</dt><dd>{called === null ? <span className="is-empty">기록 없음</span> : called === 0 ? '없음' : <>{called}<small>번</small></>}</dd></div>
       </dl>
-      {fromSession && <PostSessionWrapUp sessionId={summary.sessionId} showRetro={showRetro} goals={endedGoals} />}
+      {fromSession && <PostSessionWrapUp sessionId={summary.sessionId} showRetro={showRetro} goals={endedGoals.goals}
+        completedGoalIds={endedGoals.doneIds} onGoalStatus={(goalId, completed) => rememberGoalStatus(summary.sessionId, goalId, completed)} />}
     </div>
     <div className="fo-report-foot">
       <Link className="fo-text-button" href={`/notes/?session=${encodeURIComponent(summary.sessionId)}`} onClick={fromSession ? clearEndedGoals : undefined}>학습 노트에서 보기</Link>

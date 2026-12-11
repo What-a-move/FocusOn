@@ -4,6 +4,7 @@ import type { IpcResult } from '../shared/auth-contract.cjs'
 import { ONBOARDING_CHANNELS, isValidConsentList, isValidDomainList, isValidNickname } from '../shared/onboarding-contract.cjs'
 import type { ApiResult } from './auth-api.cjs'
 import { isTrustedAuthSender } from './auth-ipc.cjs'
+import { log } from './logger.cjs'
 import type { OnboardingService } from './onboarding-service.cjs'
 
 const INVALID_REQUEST = { success: false, error: { code: 'VALIDATION_ERROR', retryable: false } } as const
@@ -17,10 +18,12 @@ export function resolveExtensionDownloadUrl(raw?: string): string {
   if (typeof raw !== 'string' || raw.trim() === '') return DEFAULT_EXTENSION_DOWNLOAD_URL
   try {
     const url = new URL(raw.trim())
-    return url.protocol === 'https:' && !url.username && !url.password ? url.href : DEFAULT_EXTENSION_DOWNLOAD_URL
+    if (url.protocol === 'https:' && !url.username && !url.password) return url.href
   } catch {
-    return DEFAULT_EXTENSION_DOWNLOAD_URL
+    // 입력 원문과 파싱 오류는 로그에 남기지 않는다.
   }
+  log('WARN', 'state.transition', { component: 'onboarding', code: 'LOCAL_EXTENSION_DOWNLOAD_URL_INVALID' })
+  return DEFAULT_EXTENSION_DOWNLOAD_URL
 }
 
 function onlyKeys(value: unknown, keys: string[]): value is Record<string, unknown> {
@@ -51,7 +54,7 @@ export function registerOnboardingIpc(getMainWindow: () => BrowserWindow | null,
       await shell.openExternal(resolveExtensionDownloadUrl(process.env.FOCUSON_EXTENSION_DOWNLOAD_URL))
       return { success: true, data: { opened: true } }
     } catch {
-      // [주의] 내부 오류 메시지는 Renderer로 보내지 않는다.
+      log('WARN', 'state.transition', { component: 'onboarding', code: 'LOCAL_EXTENSION_DOWNLOAD_OPEN_FAILED' })
       return LOCAL_APP_ERROR
     }
   })

@@ -13,6 +13,8 @@
 - 예정 Branch: `feat/569-desktop-goal-100-chars`
 - 관련 Notion·Figma: 출시 로드맵 4-2단계 (소프트웨이브 피드백 영어 목표 40자 초과 대응)
 
+> [결정 054](../DECISION_RECORD.md#결정-054---신규-목표-길이를-한글한영-혼합-40자-영어-100자로-정렬한다)가 이 초기 계획의 일괄 100자 규칙을 대체한다. 신규 입력은 한글·한영 혼합 2~40자와 영어 2~100자이며, 기존 저장 목표는 계속 2~100자를 허용한다.
+
 ## 기능 목적
 
 - 사용자의 문제: 영어 목표(예: `Complete backend REST API refactoring and write integration tests for payment module`)를 입력할 때 기존 `2~40자` 제한 때문에 문장이 도중에 잘리거나 저장이 거부된다.

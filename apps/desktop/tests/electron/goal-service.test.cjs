@@ -37,7 +37,7 @@ test('Renderer 입력은 목표 길이(한국어 2~40자·영어 2~100자)·질�
   assert.equal(parseCreatedGoal({ goalId: '13', goalText: goal100, confirmationSource: 'AI_CONFIRMED' }).goalText, goal100)
 })
 
-// DR-031 길이 규칙 경계값
+// 결정 054 길이 규칙 경계값
 const goal100 = 'Build end-to-end authentication flow and write integration tests on token refresh handling in client'
 const goal101 = `${goal100}!`
 const korean40 = '가'.repeat(40)
@@ -47,7 +47,7 @@ const mixed41 = `React${'캡'.repeat(36)}`
 const symbols40 = '1234567890'.repeat(4)
 const symbols41 = `${symbols40}!`
 
-test('목표 길이는 한국어·한영 혼합·숫자/기호만은 40자, 영어 전용은 100자까지다 (DR-031)', () => {
+test('목표 길이는 한국어·한영 혼합·숫자/기호만은 40자, 영어 전용은 100자까지다 (결정 054)', () => {
   for (const [text, length] of [[goal100, 100], [korean40, 40], [mixed40, 40], [symbols40, 40], [mixed41, 41], [symbols41, 41]]) assert.equal([...text].length, length)
   assert.equal(MAX_GOAL_LENGTH_KOREAN, 40)
   assert.equal(MAX_GOAL_LENGTH_ENGLISH, 100)

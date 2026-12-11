@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { OnboardingShell } from './OnboardingShell'
 import { describeError, onboardingApi, type Notice } from '../../shared/api/onboarding-api'
+import { reportRendererWarning } from '../../shared/lib/renderer-warning'
 import { settingsApi } from '../../shared/api/settings-api'
 
 const CODE_TTL_MS = 5 * 60 * 1000
@@ -21,6 +22,7 @@ export function ExtensionStep() {
   const [feedback, setFeedback] = useState<Notice | null>(null)
   const [copied, setCopied] = useState(false)
   const [downloadState, setDownloadState] = useState<'idle' | 'busy' | 'opened'>('idle')
+  const [downloadError, setDownloadError] = useState<Notice | null>(null)
   const [pathCopied, setPathCopied] = useState<'idle' | 'copied' | 'failed'>('idle')
   const guideRef = useRef<HTMLDialogElement>(null)
 
@@ -100,10 +102,13 @@ export function ExtensionStep() {
   async function downloadExtension() {
     if (downloadState === 'busy') return
     setDownloadState('busy')
+    setDownloadError(null)
     const result = await onboardingApi.openExtensionDownload()
     if (!result.success || !result.data.opened) {
       setDownloadState('idle')
-      setFeedback({ title: '다운로드 페이지를 열지 못했어요.', body: '브라우저에서 FocusOn 릴리스 페이지로 이동해 주세요.', info: true })
+      const notice = { title: '다운로드 페이지를 열지 못했어요.', body: '브라우저에서 FocusOn 릴리스 페이지로 이동해 주세요.', info: true }
+      if (guideRef.current?.open) setDownloadError(notice)
+      else setFeedback(notice)
       return
     }
     setFeedback(null)
@@ -116,6 +121,7 @@ export function ExtensionStep() {
       await navigator.clipboard.writeText('chrome://extensions')
       setPathCopied('copied')
     } catch {
+      reportRendererWarning('EXTENSION_PATH_COPY_FAILED')
       setPathCopied('failed')
     }
     setTimeout(() => setPathCopied('idle'), 2500)
@@ -188,7 +194,7 @@ export function ExtensionStep() {
         </div>
       </div>
 
-      <dialog className="consent-dialog guide-dialog" ref={guideRef} aria-labelledby="ext-guide-title" onClick={closeGuideOnBackdrop}>
+      <dialog className="consent-dialog guide-dialog" ref={guideRef} aria-labelledby="ext-guide-title" onClick={closeGuideOnBackdrop} onClose={() => setDownloadError(null)}>
         <div className="guide-head">
           <h2 id="ext-guide-title">Chrome 확장 프로그램 설치 방법</h2>
           <span className="guide-pill">3단계 · 약 1분</span>
@@ -228,6 +234,7 @@ export function ExtensionStep() {
             <span className="guide-step-copy"><strong>‘압축해제된 확장 프로그램을 로드합니다’로 폴더 선택</strong><small>압축을 푼 폴더를 선택하면 Chrome 오른쪽 위에 FocusOn 아이콘이 나타나요. 위 6자리 코드를 입력해 연결해 주세요.</small></span>
           </li>
         </ol>
+        {downloadError && <p role="alert"><strong>{downloadError.title}</strong> {downloadError.body}</p>}
         <div className="guide-dialog-actions">
           <button className="btn btn-primary" type="button" disabled={downloadState === 'busy'} onClick={() => { void downloadExtension() }}>{downloadLabel}</button>
           <button className="btn btn-ghost" type="button" onClick={() => guideRef.current?.close()}>닫기</button>

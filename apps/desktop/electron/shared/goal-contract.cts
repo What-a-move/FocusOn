@@ -58,7 +58,7 @@ export type GoalsApi = {
 }
 
 export const MAX_QUESTIONS = 2
-// DR-031: 한국어·한영 혼합(영문자 없는 숫자·기호만도 포함)은 2~40자, 한글 없이 영문자가 있는 영어 전용 문구는 2~100자.
+// 결정 054: 한국어·한영 혼합(영문자 없는 숫자·기호만도 포함)은 2~40자, 한글 없이 영문자가 있는 영어 전용 문구는 2~100자.
 // [주의] 같은 규칙을 Renderer용 shared/api/goal-api.ts에도 둔다(Renderer는 .cjs 값을 못 가져온다). 바꾸면 둘 다 바꾼다.
 const HAS_HANGUL = /[\uAC00-\uD7A3\u1100-\u11FF\u3130-\u318F]/u
 const HAS_LATIN = /[A-Za-z]/
@@ -85,7 +85,10 @@ const isText = (value: unknown, min: number, max: number): value is string => {
 const isStringList = (value: unknown): value is string[] => Array.isArray(value) && value.every((item) => typeof item === 'string' && item.trim().length > 0)
 const isId = (value: unknown): value is string => typeof value === 'string' && /^[A-Za-z0-9_-]{1,64}$/u.test(value)
 
-/** 목표는 앞뒤 공백을 뺀 2~40자(한국어·한영 혼합) 또는 2~100자(영어 전용)다 (DR-031). */
+/** 목록에서 읽고 기존 목표 ID와 함께 쓰는 문구는 이전 100자 저장 규칙을 유지한다. */
+export const isValidStoredGoalText = (value: unknown): value is string => isText(value, 2, MAX_GOAL_LENGTH)
+
+/** 목표는 앞뒤 공백을 뺀 2~40자(한국어·한영 혼합) 또는 2~100자(영어 전용)다 (결정 054). */
 export const isValidGoalText = (value: unknown): value is string => typeof value === 'string' && isText(value, 2, goalMaxLength(value.trim()))
 
 export function isValidClarifyInput(value: unknown): value is ClarifyInput {
@@ -158,9 +161,9 @@ export function parseClarifyResult(value: unknown): ClarifyResult | null {
 }
 
 export function parseCreatedGoal(value: unknown): CreatedGoal | null {
-  // [호환] 저장된 할 일은 40자 규칙(DR-031) 전에 100자까지 받던 때(PR #577)의 한국어 문구가 서버 DB에 남아 있다.
+  // [호환] 저장된 할 일은 40자 규칙(결정 054) 전에 100자까지 받던 때(PR #577)의 한국어 문구가 서버 DB에 남아 있다.
   // listOpen·listDone이 그 할 일 때문에 목록 전체를 거부하지 않도록 읽을 때는 100자 상한만 본다.
-  if (!isRecord(value) || !isId(value.goalId) || !isText(value.goalText, 2, MAX_GOAL_LENGTH) || !SOURCES.includes(value.confirmationSource as ConfirmationSource)) return null
+  if (!isRecord(value) || !isId(value.goalId) || !isValidStoredGoalText(value.goalText) || !SOURCES.includes(value.confirmationSource as ConfirmationSource)) return null
   return { goalId: value.goalId, goalText: value.goalText, confirmationSource: value.confirmationSource as ConfirmationSource,
     ...(isGoalProfile(value.goalProfile) ? { goalProfile: value.goalProfile } : {}) }
 }

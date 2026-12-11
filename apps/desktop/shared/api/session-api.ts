@@ -1,5 +1,6 @@
 import type { AddSessionGoalInput, FocusSettings, InterventionLevel, NotificationChannel, SessionGoal, SessionSnapshot, StartSessionInput, StartedSession } from '../../electron/shared/session-contract.cjs'
-import { isValidGoalText } from './goal-api'
+import { reportRendererWarning } from '../lib/renderer-warning'
+import { isValidStoredGoalText } from './goal-api'
 
 export type ApiError = { code: string; retryable: boolean }
 export type ApiResult<T> = { success: true; data: T } | { success: false; error: ApiError }
@@ -62,7 +63,8 @@ export type LastSessionPreset = {
   camera: boolean
 }
 
-const PRESET_KEY = (userId: string) => `focuson.lastSessionPreset:${userId}`
+const PRESET_PREFIX = 'focuson.lastSessionPreset:'
+const PRESET_KEY = (userId: string) => PRESET_PREFIX + userId
 const PRESET_LEVELS: readonly string[] = ['GENTLE', 'NORMAL', 'ACTIVE']
 const PRESET_CHANNELS: readonly string[] = ['MOLE_UI', 'MACOS_NOTIFICATION', 'SOUND']
 
@@ -78,7 +80,11 @@ export async function currentUserId(): Promise<string | null> {
 
 export function writeLastSessionPreset(userId: string, preset: LastSessionPreset): void {
   if (typeof window === 'undefined' || !userId) return
-  try { window.localStorage.setItem(PRESET_KEY(userId), JSON.stringify(preset)) } catch { /* 저장하지 못해도 집중은 그대로 시작한다. */ }
+  try {
+    window.localStorage.setItem(PRESET_KEY(userId), JSON.stringify(preset))
+  } catch {
+    reportRendererWarning('SESSION_PRESET_ACCESS_FAILED')
+  }
 }
 
 export function readLastSessionPreset(userId: string): LastSessionPreset | null {
@@ -91,8 +97,7 @@ export function readLastSessionPreset(userId: string): LastSessionPreset | null 
     if (!Array.isArray(goals) || goals.length < 1 || goals.length > 3) return null
     const validGoals = goals.every((goal) => !!goal && typeof goal === 'object'
       && typeof (goal as SessionGoal).goalId === 'string' && !!(goal as SessionGoal).goalId.trim()
-      && typeof (goal as SessionGoal).goalText === 'string' && !!(goal as SessionGoal).goalText.trim()
-      && isValidGoalText((goal as SessionGoal).goalText))
+      && isValidStoredGoalText((goal as SessionGoal).goalText))
     if (!validGoals) return null
     if (typeof minutes !== 'number' || !isValidMinutes(minutes)) return null
     if (typeof level !== 'string' || !PRESET_LEVELS.includes(level)) return null
@@ -104,13 +109,32 @@ export function readLastSessionPreset(userId: string): LastSessionPreset | null 
       minutes, level: level as InterventionLevel, channels: channels as NotificationChannel[], camera,
     }
   } catch {
+    reportRendererWarning('SESSION_PRESET_ACCESS_FAILED')
     return null
   }
 }
 
 export function clearLastSessionPreset(userId: string): void {
   if (typeof window === 'undefined' || !userId) return
-  try { window.localStorage.removeItem(PRESET_KEY(userId)) } catch { /* 지우지 못해도 다음에 다시 검사한다. */ }
+  try {
+    window.localStorage.removeItem(PRESET_KEY(userId))
+  } catch {
+    reportRendererWarning('SESSION_PRESET_ACCESS_FAILED')
+  }
+}
+
+/** 계정별 세션 설정만 정리한다. 앱의 테마 등 공용 설정은 그대로 둔다. */
+export function clearOtherSessionPresets(activeUserId: string | null): void {
+  try {
+    const storage = window.localStorage
+    const activeKey = activeUserId ? PRESET_KEY(activeUserId) : null
+    for (let index = storage.length - 1; index >= 0; index--) {
+      const key = storage.key(index)
+      if (key?.startsWith(PRESET_PREFIX) && key !== activeKey) storage.removeItem(key)
+    }
+  } catch {
+    reportRendererWarning('SESSION_PRESET_ACCESS_FAILED')
+  }
 }
 
 export function formatMinutes(minutes: number): string {

@@ -12,8 +12,11 @@ IPC는 Electron의 Renderer와 Main이 대화하는 통로다. Renderer가 임�
 | --- | --- | --- |
 | Renderer → Main → Renderer | 요청 후 결과가 필요한 작업 | `invoke` / `handle` |
 | Main → Renderer | 권한·세션·Window 상태 변경 알림 | 제한된 Event 구독 |
+| Renderer → Main | 클립보드·임시 저장소 실패 진단 | `send` / `on` |
 
 응답이 필요한 작업에 `send`와 임시 Reply Channel을 만들지 않는다.
+
+`desktop:renderer:warn`은 신뢰된 앱의 메인 프레임에서 정해진 진단 코드 하나를 보낸다. Main은 각 코드를 실행 중 한 번만 기록한다. 원문, 저장소 키, 오류 메시지는 받지 않는다.
 
 ## Channel 이름
 

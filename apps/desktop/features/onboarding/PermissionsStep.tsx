@@ -140,9 +140,17 @@ export function PermissionsStep() {
 
   async function openNotifyFromGuide() {
     closeGuide()
+    if (perms.notify.state === 'idle') {
+      await runPerm('notify')
+      return
+    }
     setFeedback(null)
     const result = await onboardingApi.openNotificationSettings()
-    if (!result.success || !result.data.opened) return failPerm('notify', 'opened', SETTINGS_NOT_OPENED.notify)
+    if (!result.success || !result.data.opened) {
+      if (perms.notify.state === 'granted') setFeedback(SETTINGS_NOT_OPENED.notify)
+      else failPerm('notify', 'opened', SETTINGS_NOT_OPENED.notify)
+      return
+    }
     if (perms.notify.state === 'granted') return
     setPerm('notify', { state: 'opened', error: null })
     setPrompt({ text: '설정에서 켜고 돌아와 줘!', error: false })
@@ -487,7 +495,9 @@ export function PermissionsStep() {
               <li><span className="guide-step-copy"><strong>앱으로 돌아와 <b>‘다시 보내기’</b>를 누른 뒤 알림이 보이면 <b>‘보였어요’</b>를 눌러 주세요.</strong></span></li>
             </ol>
             <div className="guide-dialog-actions">
-              <button className="btn btn-primary" type="button" onClick={() => { void openNotifyFromGuide() }}>알림 설정 열기</button>
+              <button className="btn btn-primary" type="button" onClick={() => { void openNotifyFromGuide() }}>
+                {perms.notify.state === 'idle' ? '시험 알림 보내기' : '알림 설정 열기'}
+              </button>
               <button className="btn btn-ghost" type="button" onClick={closeGuide}>닫기</button>
             </div>
           </>

@@ -18,6 +18,7 @@ export function AddSessionGoal({ session, onClose, onAdded, submittingRef }: {
   const [failure, setFailure] = useState<Failure | null>(null)
   // 할 일은 만들었는데 세션에 붙이지 못했을 때, 다시 시도하면 같은 할 일을 다시 만들지 않는다.
   const saved = useRef<{ goalText: string; goalId: string; key: string } | null>(null)
+  const existingGoalId = openGoals.find((goal) => norm(goal.goalText) === norm(text))?.goalId
   const current = session.goals ?? []
   const full = current.length >= 3
   const replaceGoalId = full ? current.find(({ goalId }) => goalId === replace)?.goalId : undefined
@@ -29,7 +30,7 @@ export function AddSessionGoal({ session, onClose, onAdded, submittingRef }: {
     if (submittingRef.current || (full && !replaceGoalId) || session.status !== 'RUNNING' || !goalVersion) return
     const value = text.trim()
     if (goalLength(value) < 2) return setFailure({ title: '2자 이상 적어 주세요.' })
-    if (!isValidGoalText(value)) return setFailure({ title: goalLengthOverText(value) })
+    if (!existingGoalId && !isValidGoalText(value)) return setFailure({ title: goalLengthOverText(value) })
     if (current.some((goal) => norm(goal.goalText) === norm(value))) return setFailure({ title: '이미 고른 할 일이에요.' })
 
     submittingRef.current = true
@@ -37,7 +38,7 @@ export function AddSessionGoal({ session, onClose, onAdded, submittingRef }: {
     setFailure(null)
     try {
       // 적어 둔 할 일과 같은 글이면 새로 만들지 않고 그 할 일을 붙인다.
-      let goalId = openGoals.find((goal) => norm(goal.goalText) === norm(value))?.goalId
+      let goalId = existingGoalId
       if (!goalId) {
         if (saved.current?.goalText !== value) saved.current = { goalText: value, goalId: '', key: crypto.randomUUID() }
         if (!saved.current.goalId) {
@@ -63,9 +64,9 @@ export function AddSessionGoal({ session, onClose, onAdded, submittingRef }: {
   }
 
   const invalid = !!failure && !failure.body
-  // 길이 상한은 문구에 따라 바뀐다(DR-031: 한국어·한영 혼합 40자, 영어 전용 100자).
+  // 길이 상한은 문구에 따라 바뀐다(결정 054: 한국어·한영 혼합 40자, 영어 전용 100자).
   const length = goalLength(text)
-  const limit = goalMaxLength(text)
+  const limit = existingGoalId ? MAX_GOAL_LENGTH_ENGLISH : goalMaxLength(text)
   const over = length > limit
   return <form className="add-goal-form" noValidate onSubmit={(event) => { event.preventDefault(); void add() }}>
     <h2 id="dialog-title">{full ? '어떤 할 일을 바꿀까요?' : '할 일 추가'}</h2>

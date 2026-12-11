@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import Image from 'next/image'
+import { reportRendererWarning } from '../../shared/lib/renderer-warning'
 import './service-guide.css'
 
 const GUIDE_SEEN_KEY = (userId: string) => `focuson.serviceGuideSeen:${userId}`
@@ -12,6 +13,7 @@ export function hasSeenServiceGuide(userId: string): boolean {
   try {
     return window.localStorage.getItem(GUIDE_SEEN_KEY(userId)) === '1'
   } catch {
+    reportRendererWarning('SERVICE_GUIDE_ACCESS_FAILED')
     return false
   }
 }
@@ -22,7 +24,7 @@ export function markServiceGuideSeen(userId: string): void {
   try {
     window.localStorage.setItem(GUIDE_SEEN_KEY(userId), '1')
   } catch {
-    /* 저장소에 쓰지 못해도 안내 모달 닫기 동작은 그대로 진행한다. */
+    reportRendererWarning('SERVICE_GUIDE_ACCESS_FAILED')
   }
 }
 

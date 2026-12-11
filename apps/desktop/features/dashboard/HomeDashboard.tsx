@@ -296,7 +296,7 @@ export function HomeDashboard({ name, onLogout, busy, message }: { name: string;
       if (result.error.code === 'LOCAL_NOTIFICATION_NOT_CONFIRMED' || result.error.code === 'SESSION_START_REQUIREMENT_MISSING') {
         // 알림·권한 확인은 집중 준비 화면에 있어, 지난 할 일을 담아 그리로 보낸다.
         writePicked(preset.goals)
-        router.push('/session-setup/')
+        router.push(`/session-setup/?minutes=${preset.minutes}`)
         return
       }
       setRestartNotice({ kind: 'error', title: '집중을 바로 시작하지 못했어요.', body: errorText(result.error) })

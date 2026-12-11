@@ -19,9 +19,12 @@ const NO_FAILURE = { message: '', sensitive: false }
 const SENSITIVE_TEXT = '전화번호·이메일 같은 개인정보는 적을 수 없어요. 그 부분만 지워 주세요.'
 
 /** 리포트 안에서 끝낸 할 일을 체크하고 한 줄 회고를 남긴다. 실패해도 리포트 이동은 막지 않는다. */
-export function PostSessionWrapUp({ sessionId, showRetro, goals }: { sessionId: string; showRetro: boolean; goals: SessionGoal[] }) {
+export function PostSessionWrapUp({ sessionId, showRetro, goals, completedGoalIds, onGoalStatus }: {
+  sessionId: string; showRetro: boolean; goals: SessionGoal[]; completedGoalIds: string[]
+  onGoalStatus: (goalId: string, completed: boolean) => void
+}) {
   const [dismissed, setDismissed] = useState(false)
-  const [doneIds, setDoneIds] = useState<ReadonlySet<string>>(new Set())
+  const [doneIds, setDoneIds] = useState<ReadonlySet<string>>(() => new Set(completedGoalIds))
   const [busyGoalIds, setBusyGoalIds] = useState<ReadonlySet<string>>(new Set())
   const [goalErrors, setGoalErrors] = useState<Record<string, string>>({})
   const [rating, setRating] = useState<Rating | null>(null)
@@ -29,7 +32,8 @@ export function PostSessionWrapUp({ sessionId, showRetro, goals }: { sessionId: 
   const [note, setNote] = useState('')
   const [saveState, setSaveState] = useState<SaveState>('idle')
   const [failure, setFailure] = useState(NO_FAILURE)
-  const requestSeq = useRef(0)
+  const saveInFlight = useRef(false)
+  const saving = saveState === 'saving'
 
   if (dismissed || (!showRetro && goals.length === 0)) return null
 
@@ -52,6 +56,7 @@ export function PostSessionWrapUp({ sessionId, showRetro, goals }: { sessionId: 
       setGoalErrors((current) => ({ ...current, [goalId]: wasDone ? '완료 취소를 저장하지 못했어요.' : '‘다 했어요’를 저장하지 못했어요.' }))
       return
     }
+    onGoalStatus(goalId, !wasDone)
     setDoneIds((current) => {
       const next = new Set(current)
       if (wasDone) next.delete(goalId); else next.add(goalId)
@@ -59,30 +64,35 @@ export function PostSessionWrapUp({ sessionId, showRetro, goals }: { sessionId: 
     })
   }
 
-  async function save(nextRating: Rating, nextReasons: Reason[] = reasons, nextNote: string = note) {
-    const seq = ++requestSeq.current
+  async function save(nextRating: Rating) {
+    if (saveInFlight.current) return
+    saveInFlight.current = true
     setSaveState('saving')
     setFailure(NO_FAILURE)
-    const result = await sessionResultApi.saveRetrospective({
-      sessionId, rating: nextRating, ...(nextRating === 'BAD' ? { reasonCodes: nextReasons, note: nextNote.trim() } : {}),
-    })
-    if (seq !== requestSeq.current) return
-    if (result.success) { setSaveState('saved'); return }
-    setSaveState('idle')
-    const sensitive = result.error.code === 'RETROSPECTIVE_NOTE_SENSITIVE'
-    setFailure({ sensitive, message: sensitive ? SENSITIVE_TEXT : errorText(result.error) })
+    try {
+      const result = await sessionResultApi.saveRetrospective({
+        sessionId, rating: nextRating, ...(nextRating === 'BAD' ? { reasonCodes: reasons, note: note.trim() } : {}),
+      })
+      if (result.success) {
+        setSaveState('saved')
+        return
+      }
+      setSaveState('idle')
+      const sensitive = result.error.code === 'RETROSPECTIVE_NOTE_SENSITIVE'
+      setFailure({ sensitive, message: sensitive ? SENSITIVE_TEXT : errorText(result.error) })
+    } finally {
+      saveInFlight.current = false
+    }
   }
 
   function pickRating(value: Rating) {
-    setFailure(NO_FAILURE)
+    if (saveInFlight.current) return
+    setRating(value)
     if (value === 'BAD') {
-      // 이유를 고르고 저장하기 전까지 이전 저장 표시와 늦게 오는 응답을 버린다.
-      requestSeq.current++
-      setRating('BAD')
+      setFailure(NO_FAILURE)
       setSaveState('idle')
       return
     }
-    setRating(value)
     void save(value)
   }
 
@@ -122,14 +132,15 @@ export function PostSessionWrapUp({ sessionId, showRetro, goals }: { sessionId: 
         </div>
         <div className="fo-wrapup-ratings" role="group" aria-label="이번 집중 평가">
           {(Object.keys(RATINGS) as Rating[]).map((value) =>
-            <button key={value} type="button" aria-pressed={rating === value} onClick={() => pickRating(value)}>{RATINGS[value]}</button>)}
+            <button key={value} type="button" aria-pressed={rating === value} disabled={saving} onClick={() => pickRating(value)}>{RATINGS[value]}</button>)}
         </div>
         {rating === 'BAD' && <div className="fo-wrapup-reasons">
           <div className="fo-wrapup-chips">
-            {Object.entries(REASONS).map(([group, choices]) => <fieldset key={group}>
+            {Object.entries(REASONS).map(([group, choices]) => <fieldset key={group} disabled={saving}>
               <legend>{group}</legend>
               {choices.map(([code, label]) => <label key={code}>
                 <input type="checkbox" checked={reasons.includes(code)} onChange={(event) => {
+                  if (saveInFlight.current) return
                   const checked = event.target.checked
                   setReasons((current) => checked ? [...current, code] : current.filter((reason) => reason !== code))
                   setSaveState('idle')
@@ -140,11 +151,16 @@ export function PostSessionWrapUp({ sessionId, showRetro, goals }: { sessionId: 
           <div className="fo-wrapup-note">
             <label htmlFor="wrapup-note">더 남길 말</label>
             <textarea id="wrapup-note" maxLength={100} rows={2} value={note} placeholder="더 남길 말이 있으면 적어 줘 (선택)"
-              aria-invalid={failure.sensitive} aria-describedby={failure.sensitive ? 'wrapup-error' : undefined}
-              onChange={(event) => { setNote(event.target.value); setFailure(NO_FAILURE); setSaveState('idle') }} />
+              disabled={saving} aria-invalid={failure.sensitive} aria-describedby={failure.sensitive ? 'wrapup-error' : undefined}
+              onChange={(event) => {
+                if (saveInFlight.current) return
+                setNote(event.target.value)
+                setFailure(NO_FAILURE)
+                setSaveState('idle')
+              }} />
             <small>{note.length}/100</small>
           </div>
-          <button type="button" className="fo-wrapup-toggle" disabled={saveState === 'saving'} onClick={() => void save('BAD')}>회고 저장</button>
+          <button type="button" className="fo-wrapup-toggle" disabled={saving} onClick={() => void save('BAD')}>회고 저장</button>
         </div>}
         {failure.message && <p id="wrapup-error" className="fo-wrapup-error" role="alert">{failure.message}
           {!failure.sensitive && <button type="button" className="fo-text-button" onClick={retry}>다시 시도</button>}
