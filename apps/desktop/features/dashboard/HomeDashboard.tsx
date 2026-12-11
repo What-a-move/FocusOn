@@ -16,6 +16,7 @@ import { useOngoingSession } from '../../shared/api/useOngoingSession'
 import { dashboardApi, dayKey, loadRecentSessions, monthKey, type CalendarMonth, type DailySession } from '../../shared/api/dashboard-api'
 import type { CalendarDay, FocusProgress } from '../../electron/shared/report-contract.cjs'
 import { LoadError } from '../../shared/ui/LoadError'
+import { hasSeenServiceGuide, markServiceGuideSeen, ServiceGuideModal } from './ServiceGuideModal'
 import './dashboard.css'
 
 const WEEKDAYS = ['월', '화', '수', '목', '금', '토', '일']
@@ -142,8 +143,14 @@ export function HomeDashboard({ name, onLogout, busy, message }: { name: string;
   const restartAttemptRef = useRef<{ fingerprint: string; key: string } | null>(null)
   const [progress, setProgress] = useState<FocusProgress | null>(null)
   const [runningTime, setRunningTime] = useState<{ sessionId: string; ms: number } | null>(null)
+  const [guideOpen, setGuideOpen] = useState(false)
   const ongoingId = ongoing?.sessionId
   const running = ongoing?.status === 'RUNNING'
+
+  const closeGuide = useCallback(() => {
+    if (userIdRef.current) markServiceGuideSeen(userIdRef.current)
+    setGuideOpen(false)
+  }, [])
 
   useEffect(() => {
     if (!running || !ongoingId) return
@@ -229,14 +236,24 @@ export function HomeDashboard({ name, onLogout, busy, message }: { name: string;
   const streak = currentProgress?.streak
   const monthDays = current && current !== 'error' ? current.studyDayCount : null
 
-  // 지난 집중 설정은 계정별로 읽는다. 진행 중인 집중이 끝날 때마다 다시 읽어 방금 저장한 값을 반영한다.
+  // 지난 집중 설정과 첫 진입 사용법 안내는 계정별로 읽는다. 진행 중인 집중이 있으면 안내를 자동으로 띄우지 않는다.
   const hasOngoing = !!ongoing
   useEffect(() => {
     let active = true
-    void currentUserId().then((id) => {
+    void Promise.all([
+      currentUserId(),
+      hasOngoing ? Promise.resolve(null) : sessionApi.getCurrent(),
+    ]).then(([id, currentSession]) => {
       if (!active) return
       userIdRef.current = id
       setLastPreset(id ? readLastSessionPreset(id) : null)
+      const ongoingNow = hasOngoing || (
+        !!currentSession?.success
+        && !!currentSession.data
+        && currentSession.data.status !== 'ENDED'
+        && currentSession.data.status !== 'ABANDONED'
+      )
+      if (!ongoingNow && id && !hasSeenServiceGuide(id)) setGuideOpen(true)
     })
     return () => { active = false }
   }, [hasOngoing])
@@ -294,13 +311,23 @@ export function HomeDashboard({ name, onLogout, busy, message }: { name: string;
     <div className="fo-home-content">
       <header className="fo-topbar">
         <div className="fo-rise"><span>{today ? new Intl.DateTimeFormat('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' }).format(today) : '오늘'}</span><p><strong>{name}</strong>님, 안녕하세요</p></div>
-        <ul className="fo-rise" style={{ animationDelay: '.1s' }} role="list" aria-label="오늘 요약">
-          <li><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#f2b632"/><circle cx="12" cy="12" r="7" fill="#fff6dc"/><path d="M12 8v4.2l2.8 1.8" fill="none" stroke="#8a5a3b" strokeWidth="2" strokeLinecap="round"/></svg><span>오늘 {todayMinutes === null ? <b>–</b> : <CountUp value={todayMinutes} />}분{currentProgress && (currentProgress.today.totalActiveMs + activeMs >= currentProgress.today.dailyTargetMs ? ' · 목표 달성' : ` / ${currentProgress.today.dailyTargetMs / 60000}분`)}</span></li>
-          {streak && <li>
-            <span>연속 <b>{streak.currentDays}</b>일{streak.currentDays > 0 && <span aria-hidden="true"> 🔥</span>}</span>          </li>}
-          {currentProgress?.week.weeklyTargetMs != null && <li><span>이번 주 <b>{Math.floor((currentProgress.week.totalActiveMs + activeMs) / 60000)}</b> / {currentProgress.week.weeklyTargetMs / 60000}분</span></li>}
-          <li><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="16" rx="4" fill="#8a5a3b"/><rect x="5" y="9" width="14" height="9.5" rx="2" fill="#fff6dc"/><path d="M9 13.8l2 2 4-4" fill="none" stroke="#e0a52a" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"/></svg><span>이번 달 {monthDays === null ? <b>–</b> : <CountUp value={monthDays} />}일</span></li>
-        </ul>
+        <div className="fo-topbar-right fo-rise" style={{ animationDelay: '.1s' }}>
+          <ul role="list" aria-label="오늘 요약">
+            <li><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#f2b632"/><circle cx="12" cy="12" r="7" fill="#fff6dc"/><path d="M12 8v4.2l2.8 1.8" fill="none" stroke="#8a5a3b" strokeWidth="2" strokeLinecap="round"/></svg><span>오늘 {todayMinutes === null ? <b>–</b> : <CountUp value={todayMinutes} />}분{currentProgress && (currentProgress.today.totalActiveMs + activeMs >= currentProgress.today.dailyTargetMs ? ' · 목표 달성' : ` / ${currentProgress.today.dailyTargetMs / 60000}분`)}</span></li>
+            {streak && <li>
+              <span>연속 <b>{streak.currentDays}</b>일{streak.currentDays > 0 && <span aria-hidden="true"> 🔥</span>}</span>          </li>}
+            {currentProgress?.week.weeklyTargetMs != null && <li><span>이번 주 <b>{Math.floor((currentProgress.week.totalActiveMs + activeMs) / 60000)}</b> / {currentProgress.week.weeklyTargetMs / 60000}분</span></li>}
+            <li><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="16" rx="4" fill="#8a5a3b"/><rect x="5" y="9" width="14" height="9.5" rx="2" fill="#fff6dc"/><path d="M9 13.8l2 2 4-4" fill="none" stroke="#e0a52a" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"/></svg><span>이번 달 {monthDays === null ? <b>–</b> : <CountUp value={monthDays} />}일</span></li>
+          </ul>
+          <button type="button" className="fo-guide-trigger" onClick={() => setGuideOpen(true)}>
+            <svg viewBox="0 0 20 20" aria-hidden="true">
+              <circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" strokeWidth="1.7" />
+              <path d="M8.1 7.6a2 2 0 1 1 3.2 1.6c-.7.5-1.3.9-1.3 1.9" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+              <circle cx="10" cy="14.2" r="1" fill="currentColor" />
+            </svg>
+            사용법 보기
+          </button>
+        </div>
       </header>
       <div className="fo-dashboard">
         {message && <div className="fo-notice" role="alert"><strong>로그아웃하지 못했어요.</strong><span>{message}</span></div>}
@@ -346,5 +373,6 @@ export function HomeDashboard({ name, onLogout, busy, message }: { name: string;
         </div>
       </div>
     </div>
+    <ServiceGuideModal open={guideOpen} onClose={closeGuide} />
   </main>
 }
