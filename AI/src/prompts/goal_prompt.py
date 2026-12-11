@@ -10,23 +10,22 @@ from src.api.schemas import ClarityStatus, GoalClarifyRequest
 
 GoalLanguage = Literal["English", "Korean"]
 HANGUL = re.compile(r"[\u1100-\u11ff\u3130-\u318f\ua960-\ua97f\uac00-\ud7ff\uffa0-\uffdc]")
-GOAL_TITLE_MAX_LENGTH = 100
-GOAL_TITLE_MAX_LENGTH_KOREAN = GOAL_TITLE_MAX_LENGTH
-GOAL_TITLE_MAX_LENGTH_ENGLISH = GOAL_TITLE_MAX_LENGTH
+GOAL_TITLE_MAX_LENGTH_KOREAN = 40
+GOAL_TITLE_MAX_LENGTH_ENGLISH = 100
 
 
-def goal_title_max_length(_language: GoalLanguage = "Korean") -> int:
-    return GOAL_TITLE_MAX_LENGTH
+def goal_title_max_length(language: GoalLanguage) -> int:
+    return GOAL_TITLE_MAX_LENGTH_ENGLISH if language == "English" else GOAL_TITLE_MAX_LENGTH_KOREAN
 
 
-def goal_title_length_requirement(_language: GoalLanguage = "Korean") -> str:
+def goal_title_length_requirement(language: GoalLanguage) -> str:
     return (
-        f"Write each goal title in 2 to {GOAL_TITLE_MAX_LENGTH} characters, "
+        f"Write each goal title in 2 to {goal_title_max_length(language)} characters, "
         "including internal spaces, with at least two non-whitespace characters."
     )
 
 
-GOAL_TITLE_LENGTH = goal_title_length_requirement()
+GOAL_TITLE_LENGTH = goal_title_length_requirement("Korean")
 SYSTEM_PROMPT = """You generate structured copy for FocusOn's developer learning-goal assistant.
 Use the outputLanguage specified outside the input context for all generated natural-language fields.
 Use polite, natural Korean haeyoche (~해요, ~나요?, ~인가요?, ~할까요?) for all user-facing Korean sentences. Never use formal hapsyoche endings (~습니다, ~습니까).
@@ -51,31 +50,19 @@ def is_direct_user_goal(request: GoalClarifyRequest) -> bool:
 
 
 def goal_text_language(text: str) -> GoalLanguage:
-    """Use Korean when text contains Hangul; otherwise English if Latin appears."""
-    if HANGUL.search(text):
-        return "Korean"
-    if any(char.isalpha() and "LATIN" in name(char, "") for char in text):
+    """Only text with Latin letters and no other scripts uses English output."""
+    letters = [char for char in text if char.isalpha()]
+    if not HANGUL.search(text) and letters and all("LATIN" in name(char, "") for char in letters):
         return "English"
     return "Korean"
 
 
 def goal_language(request: GoalClarifyRequest) -> GoalLanguage:
-    """Use Korean whenever the active goal or its answers contain Hangul; otherwise English if Latin appears."""
+    """Use the active text and, when no candidate is selected, its answers."""
     target = confirmed_user_goal_text(request)
-    answers = (
-        " ".join(item.answer for item in request.clarification_answers)
-        if request.selected_goal_text is None
-        else ""
-    )
-    if HANGUL.search(target) or HANGUL.search(answers):
-        return "Korean"
-    if any(
-        char.isalpha() and "LATIN" in name(char, "")
-        for text in (target, answers)
-        for char in text
-    ):
-        return "English"
-    return "Korean"
+    if request.selected_goal_text is not None:
+        return goal_text_language(target)
+    return goal_text_language(" ".join([target, *(item.answer for item in request.clarification_answers)]))
 
 
 def request_context(request: GoalClarifyRequest) -> dict[str, Any]:

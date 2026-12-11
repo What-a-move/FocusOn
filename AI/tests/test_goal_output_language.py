@@ -48,6 +48,7 @@ def client_for(*results):
     ("자료구조 B-Tree", None, "Korean"),
     ("리액트 공부", "Practice React hooks", "English"),
     ("React hooks", "React hooks 익히기", "Korean"),
+    ("React 状態", None, "Korean"),
 ])
 def test_generation_prompts_use_the_goal_language(goal, selected, expected):
     request = request_for(goal, selected)
@@ -60,7 +61,8 @@ def test_generation_prompts_use_the_goal_language(goal, selected, expected):
     )
     assert [json.loads(prompt)["outputLanguage"] for prompt in prompts] == [expected] * 4
     for prompt in (prompts[0], prompts[1], prompts[3]):
-        assert any("2 to 100 characters" in item for item in json.loads(prompt)["requirements"])
+        maximum = 100 if expected == "English" else 40
+        assert any(f"2 to {maximum} characters" in item for item in json.loads(prompt)["requirements"])
 
 
 @pytest.mark.asyncio
@@ -90,23 +92,24 @@ async def test_english_candidate_is_retried_in_english_and_accepts_100_character
 
 
 @pytest.mark.asyncio
-async def test_korean_candidate_enforces_100_character_limit():
-    overlong_korean = "리액트 " + "가" * 97  # 101 chars
-    assert len(overlong_korean) == 101
-    valid_korean = "리액트 " + "가" * 96  # 100 chars
-    assert len(valid_korean) == 100
+@pytest.mark.parametrize("goal", ["리액트 공부하기", "React 훅 공부하기"])
+async def test_korean_and_mixed_candidates_enforce_40_character_limit(goal):
+    valid_korean = "React 훅 " + "가" * 32
+    overlong_korean = valid_korean + "기"
+    assert len(valid_korean) == 40
+    assert len(overlong_korean) == 41
     second_candidate = {"id": "g2", "title": "리액트 훅 정리하기", "reason": "핵심 개념을 정리해요."}
 
     def batch(title):
         return {"goals": [{"id": "g1", "title": title, "reason": "하나의 범위에 집중해요."}, second_candidate]}
 
     client = client_for(response(batch(overlong_korean)), response(batch(valid_korean)))
-    result = await client.generate_candidates(request_for("리액트 공부하기"), ClarityStatus.NEEDS_SUGGESTION)
+    result = await client.generate_candidates(request_for(goal), ClarityStatus.NEEDS_SUGGESTION)
     assert result.goals[0].title == valid_korean
     parse = client._client.messages.parse
     assert parse.await_count == 2
     repair = parse.await_args.kwargs["messages"][-1]["content"]
-    assert "2 to 100 characters" in repair
+    assert "2 to 40 characters" in repair
 
 
 @pytest.mark.asyncio
@@ -179,14 +182,18 @@ async def test_overlong_synthesized_final_goal_is_not_returned_after_retry():
     )
     overlong_korean_profile = {
         "originalText": "리액트 공부",
-        "interpretedGoal": "리액트 " + "가" * 97,  # 101 chars
+        "interpretedGoal": "리액트 " + "가" * 37,
         "mainTopic": "React useEffect",
         "purpose": "CONCEPT_LEARNING",
         "coreTopics": ["useEffect 클린업"],
         "supportingTopics": ["의존성 배열"],
         "expectedActivities": ["예제 코드 실행하기"],
     }
-    assert len(overlong_korean_profile["interpretedGoal"]) > 100
+    assert len(overlong_korean_profile["interpretedGoal"]) == 41
+    accepted = await client_for(response({
+        **overlong_korean_profile, "interpretedGoal": overlong_korean_profile["interpretedGoal"][:-1],
+    })).generate_profile(korean_qa)
+    assert len(accepted.interpreted_goal) == 40
     korean_client = client_for(response(overlong_korean_profile), response(overlong_korean_profile))
     with pytest.raises(InvalidModelResponseError):
         await korean_client.generate_profile(korean_qa)
