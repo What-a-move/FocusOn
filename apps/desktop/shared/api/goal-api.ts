@@ -7,7 +7,7 @@ export type { ClarifyResult, CreatedGoal }
 // [주의] Renderer는 electron/shared/*.cts에서 타입만 가져온다. 값은 Next 빌드가 .cjs를 찾지 못한다.
 // 아래 값·길이 규칙은 electron/shared/goal-contract.cts와 같다. 바꾸면 둘 다 바꾼다.
 export const MAX_QUESTIONS = 2
-// 결정 054: 한국어·한영 혼합(영문자 없는 숫자·기호만도 포함)은 2~40자, 한글 없이 영문자가 있는 영어 전용 문구는 2~100자.
+// 결정 055: 한국어·한영 혼합(영문자 없는 숫자·기호만도 포함)은 2~40자, 한글 없이 영문자가 있는 영어 전용 문구는 2~100자.
 const HAS_HANGUL = /[\uAC00-\uD7A3\u1100-\u11FF\u3130-\u318F]/u
 const HAS_LATIN = /[A-Za-z]/
 export const MAX_GOAL_LENGTH_KOREAN = 40
@@ -56,7 +56,7 @@ export const isValidStoredGoalText = (value: unknown): value is string => {
   return length >= 2 && length <= MAX_GOAL_LENGTH
 }
 
-/** 할 일 문구가 저장할 수 있는 길이인지 본다 (결정 054). Main의 isValidGoalText와 같다. */
+/** 할 일 문구가 저장할 수 있는 길이인지 본다 (결정 055). Main의 isValidGoalText와 같다. */
 export const isValidGoalText = (value: unknown): value is string => {
   if (typeof value !== 'string') return false
   const length = goalLength(value)

@@ -874,7 +874,7 @@ Notion에 조회 응답 필드와 목표 도달 전이 방법이 없어 앱 재�
 - `auth:account:delete` IPC는 `AuthService.deleteAccount()`에서 토큰 만료 시 1회 refresh 재시도를 거친 뒤, 서버 `204` 확인 시에만 Keychain 정리·`SIGNED_OUT` 전환·`{ deleted: true }`를 반환한다. `AUTH_RELOGIN_REQUIRED` 등은 로컬 세션은 비우되 삭제 성공으로 취급하지 않는다.
 - 영향받는 파일: `electron/shared/auth-contract.cts`, `electron/main/auth-api.cts`, `electron/main/auth-service.cts`, `electron/main/auth-ipc.cts`, `electron/preload/index.cts`, `features/settings/AccountPanels.tsx`, `docs/IPC_CONTRACT.md`, `tests/electron/auth-service.test.cjs`
 
-## 결정 052 - 목표 문구 최대 길이를 100자로 늘린다 (신규 입력은 결정 054로 대체)
+## 결정 052 - 목표 문구 최대 길이를 100자로 늘린다 (신규 입력은 결정 055로 대체)
 
 - 상태: 확정 (2026-12-09, [#569](https://github.com/What-a-move/FocusOn/issues/569), 소프트웨이브 영어 목표 피드백)
 - 영어 목표 입력 시 40자 제한으로 문장이 잘리는 문제를 해결하기 위해 목표 문구 최대 길이를 공백 포함 `2~40자`에서 코드 포인트 기준 `2~100자`로 상향한다(BE·AI와 동일 기준).
@@ -890,7 +890,7 @@ Notion에 조회 응답 필드와 목표 도달 전이 방법이 없어 앱 재�
 - 인앱 모달(`shared/ui/UpdateModal.tsx`)은 `app/layout.tsx`에 전역 마운트하되 `/floating` 경로에서는 `usePathname()` 가드로 구독·표시하지 않는다. 사용자가 `지금 업데이트`를 누르면 진행률을 보여 주고, 다운로드 완료 뒤 `prepareForQuit()`로 `isQuitting = true`를 먼저 세팅해 `window.on('close')` 숨김 가드에 막히지 않고 `quitAndInstall(false, true)`로 자동 재시작한다.
 - 영향받는 파일: `apps/desktop/package.json`, `apps/desktop/electron-builder.yml`, `.github/workflows/desktop-release.yml`, `electron/shared/update-contract.cts`, `electron/shared/auth-contract.cts`, `electron/main/app-updater.cts`, `electron/main/update-ipc.cts`, `electron/main/index.cts`, `electron/preload/index.cts`, `shared/api/update-api.ts`, `shared/ui/UpdateModal.tsx`, `shared/styles/update-modal.css`, `app/layout.tsx`, `tests/electron/app-updater.test.cjs`, `tests/electron/preload-settings.test.cjs`, `docs/IPC_CONTRACT.md`
 
-## 결정 054 - 신규 목표 길이를 한글·한영 혼합 40자, 영어 100자로 정렬한다
+## 결정 055 - 신규 목표 길이를 한글·한영 혼합 40자, 영어 100자로 정렬한다
 
 - 상태는 확정이다 (2026-12-10 배포 로드맵과 [목표 설정 정본](https://app.notion.com/p/3de0b6e5e64c80b6b067f5547e7dbcfd), [#569](https://github.com/What-a-move/FocusOn/issues/569), [PR #590](https://github.com/What-a-move/FocusOn/pull/590)).
 - 목표 확인·생성은 앞뒤 공백을 뺀 코드 포인트 기준으로 한국어·한영 혼합과 영문자가 없는 문구는 2~40자, 한글 없이 영문자가 있는 문구는 2~100자를 허용한다.

@@ -64,7 +64,7 @@ export function AddSessionGoal({ session, onClose, onAdded, submittingRef }: {
   }
 
   const invalid = !!failure && !failure.body
-  // 길이 상한은 문구에 따라 바뀐다(결정 054: 한국어·한영 혼합 40자, 영어 전용 100자).
+  // 길이 상한은 문구에 따라 바뀐다(결정 055: 한국어·한영 혼합 40자, 영어 전용 100자).
   const length = goalLength(text)
   const limit = existingGoalId ? MAX_GOAL_LENGTH_ENGLISH : goalMaxLength(text)
   const over = length > limit
