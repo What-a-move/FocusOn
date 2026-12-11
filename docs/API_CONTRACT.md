@@ -233,7 +233,7 @@ POST   /api/v1/goals/{goalId}/profile
 POST   /api/v1/goals/clarify
 ```
 
-목표 응답(`POST`·`GET`·`PATCH`)은 `{ goalId, goalText, confirmationSource, todoStatus, goalProfile }`다. 프로필은 없으면 null이다. `todoStatus`는 사용자가 직접 표시하는 할 일 상태 `OPEN`·`DONE`이며 새 목표는 `OPEN`이다(2026-11-23 #313, 재설계 1차). 서버가 완료를 판정하지 않는다.
+목표 응답(`POST`·`GET`·`PATCH`)은 `{ goalId, goalText, confirmationSource, todoStatus, goalProfile, createdAt }`다. 프로필은 없으면 null이다. `createdAt`(#545)은 할 일을 만든 ISO-8601 시각이다. 배포 전에 저장한 생성 요청을 같은 멱등 키로 다시 보낸 응답에서만 null일 수 있다. `todoStatus`는 사용자가 직접 표시하는 할 일 상태 `OPEN`·`DONE`이며 새 목표는 `OPEN`이다(2026-11-23 #313, 재설계 1차). 서버가 완료를 판정하지 않는다.
 
 `GET /api/v1/goals`(할 일 목록, #313): 삭제하지 않은 본인 목표를 최신순(`goalId DESC`)으로 반환한다. `todoStatus`로 거를 수 있고, 없으면 전체다. `limit` 기본 20·1~50. 응답은 `{items:[목표 응답], nextCursor}`이며 마지막 페이지면 `nextCursor=null`이다. `nextCursor`는 불투명 문자열이므로 그대로 `cursor`로 보낸다. 잘못된 `todoStatus`·`limit`·`cursor`는 400 `VALIDATION_ERROR`다.
 
@@ -393,12 +393,13 @@ GET /api/v1/learning-summaries?cursor=&limit=
 
 `GET /api/v1/learning-summaries`(학습 노트 목록, 2026-11-19 #289 구현): Desktop 전용(Extension 403 `SESSION_QUERY_FORBIDDEN`). 본인 `READY` 정리만 세션 `endedAt DESC, sessionId DESC`로 반환한다. `limit` 기본 20·1~50. 응답은 `{items:[{sessionId,goalSnapshot,studyDate,startedAt,endedAt,accumulatedActiveMs,overview,keyConcepts,goalCount}],nextCursor}`(#419: `goalSnapshot`은 대표 할 일, `goalCount`는 회차 할 일 수 1~3)이며 마지막 페이지면 `nextCursor=null`이다. `nextCursor`는 불투명 문자열이므로 그대로 `cursor`로 보낸다. 잘못된 limit·cursor는 400 `VALIDATION_ERROR`다. `nextStartPrompt`는 목록에 없고 회차 단건 조회에서 본다. 검증에 실패한 정리는 목록에서 빠지므로 한 페이지 항목 수가 `limit`보다 적어도 `nextCursor`가 있으면 계속 이어서 조회한다.
 
-`GET /api/v1/sessions/{sessionId}/summary` 응답 필드는 다음과 같다(2026-11-02 확정). 제목 필드만 `goalSnapshot`이다. 필수: `sessionId`, `goalSnapshot`, `targetDurationMs`, `accumulatedActiveMs`. 선택(없으면 화면에 `기록 없음`): `status`(`ENDED`·`ABANDONED`), `startedAt`, `endedAt`, `totalPausedMs`, `pauseCount`, `autoPauseCount`, `autoPauseReasons[]`, `relatedDurationMs`, `unrelatedDurationMs`, `uncertainDurationMs`, `excludedDurationMs`, `extensionCount`, `extendedDurationMs`, `interventionCount`.
+`GET /api/v1/sessions/{sessionId}/summary` 응답 필드는 다음과 같다(2026-11-02 확정). 제목 필드만 `goalSnapshot`이다. 필수: `sessionId`, `goalSnapshot`, `targetDurationMs`, `accumulatedActiveMs`. 선택(없으면 화면에 `기록 없음`): `status`(`ENDED`·`ABANDONED`), `startedAt`, `endedAt`, `totalPausedMs`, `pauseCount`, `autoPauseCount`, `autoPauseReasons[]`, `relatedDurationMs`, `unrelatedDurationMs`, `uncertainDurationMs`, `excludedDurationMs`, `privacyBlockedDurationMs`, `extensionCount`, `extendedDurationMs`, `interventionCount`.
 
 - #477 구현: `waitingIntervals: [{startedAt, endedAt}]`는 목표 시간에 닿은 뒤 연장하거나 종료하기까지 기다린 구간이다. 항상 배열이며 없으면 빈 배열이다. 이 구간은 활동 시간이 아니므로 판정별 시간·`activityTimeline`·할 일별 시간·누적 패턴에서 빠진다. 일시정지 목록(`/pauses`)과 멈춤 횟수에는 넣지 않는다. 시작은 해당 실행 구간의 확정 활동 시간이 끝난 시각이다. 이 기능 배포 전에 지나간 대기는 구간이 없고, 응답하지 않는 구버전 서버도 같다.
 - #417 구현: `relatedDurationMs`·`unrelatedDurationMs`·`uncertainDurationMs`와 선택 `activityTimeline: [{startedAt, endedAt, relation}]`, `goalFocusTimes: [{goalId, goalTextSnapshot, matchedActiveMs}]`를 돌려준다. 분석 기록이 없는 회차는 판정별 시간과 `activityTimeline`·`goalFocusTimes`를 생략한다.
   - 한 판정은 다음 관측·멈춤·종료까지 이어진다(클라이언트는 화면이 바뀔 때만 관측을 보낸다). 순서가 밀린 관측은 쓰지 않는다.
   - `excludedDurationMs`는 서버에 `EXCLUDED / SKIPPED`로 확정된 활성 시간이다. 분석 기록이 있고 제외 시간이 없으면 0이다. 해당 구간은 `activityTimeline`에서 `relation: EXCLUDED`로 반환한다.
+  - `privacyBlockedDurationMs`(#545)는 `PRIVACY_BLOCKED / SKIPPED`로 확정된 활성 시간이다. 분석 기록이 있고 보호한 시간이 없으면 0이다. "분석 안 됨" 시간의 일부이며 `activityTimeline`에는 넣지 않는다. 필수 동의가 없어 서버가 보호 처리한 관측도 포함하고, 미등록 메신저를 이탈로 센 시간은 뺀다.
   - 보호·분석 실패·처리 중과 첫 관측 전은 "분석 안 됨"인 빈 구간이다. 멈춘 시간은 빠지며, 제외 시간은 관련·무관·판단 보류나 할 일별 시간에 합산하지 않는다. 미등록 보호 메신저는 #383과 같이 무관 시간으로 센다.
   - 현재 Extension은 사용자가 제외한 사이트만 `EXCLUDED`로 보내고, 내부 페이지·사이트 권한 없음은 `PRIVACY_BLOCKED`다(#470·#476). 그 변경 전에 저장된 판정에는 두 경우가 `EXCLUDED`로 남아 있어 제외 사이트 시간에 포함될 수 있다.
   - 제목·앱 이름만 본 무관 판정(`APP_META`·`TAB_META`)은 실시간 이탈 정책처럼 `UNCERTAIN`으로 센다.
@@ -486,10 +487,11 @@ GET /api/v1/learning-summaries?cursor=&limit=
 
 `GET /api/v1/reports/progress?date=YYYY-MM-DD`(#374, Desktop·`X-Device-Id`): `date`가 없으면 가장 최근 세션의 시간대(없으면 Asia/Seoul) 기준 오늘이다. 응답 `{ date, today: { totalActiveMs, dailyTargetMs, achieved }, week: { weekStart(월요일), totalActiveMs, weeklyTargetMs | null, dailyTotals: [{ date, totalActiveMs }] × 7 }, streak: { currentDays, longestDays } }`. 확정 ENDED·ABANDONED 세션만 집계하고 진행 중 세션은 Desktop이 더해 보여 준다. `today.dailyTargetMs`는 그날 첫 세션의 고정 목표, 그날 기록이 없으면 지금 설정값이다. 연속 기록은 어제까지 이어진 달성 일수에 오늘 달성을 더하고, 최장 기록은 기준일까지 전체다. 잘못된 date 400 `VALIDATION_ERROR`, Extension 403 `SESSION_QUERY_FORBIDDEN`.
 
-`GET /api/v1/reports/patterns?days=7|30&timeZone=Asia/Seoul`(#420, Desktop·`X-Device-Id`): 응답 `{ sessionCount, timeSlots: [{ weekday 1(월)~7(일), slot 0~6, relatedMs, judgedMs }], goalTypes: [{ label, relatedMs, judgedMs }], firstOffTaskMs: (ms|null)[], previousFirstOffTaskMs: (ms|null)[] }`.
+`GET /api/v1/reports/patterns?days=7|30&timeZone=Asia/Seoul`(#420, Desktop·`X-Device-Id`): 응답 `{ sessionCount, timeSlots: [{ weekday 1(월)~7(일), slot 0~6, relatedMs, judgedMs }], goalTypes: [{ label, relatedMs, judgedMs }], firstOffTaskMs: (ms|null)[], previousFirstOffTaskMs: (ms|null)[], firstOffTaskHistogram: [{ minute, count }] }`.
 - 기간은 `timeZone`의 오늘을 포함한 `days`일, 비교 기간은 그 앞의 같은 길이다. 세션은 고정 `studyDate`로 기간에 넣고 확정 ENDED·ABANDONED만 센다(`sessionCount`는 현재 기간).
 - `slot`은 0–6·6–9·9–12·12–15·15–18·18–21·21–24시. 판정 구간을 `timeZone` 현지 경계에서 나눈다. `judgedMs`는 관련+무관이며 판단 보류·분석 안 됨·멈춤은 빠진다. 시간이 있는 칸만 한 행씩 준다. 표시 하한(30분)은 Desktop이 적용한다.
 - 첫 이탈 표본: 분석 기록이 있는 회차 중 최근 최대 10회, 오래된 순. 첫 무관 구간 시작까지의 활성 경과(멈춤 제외)이고, 무관 판정이 없으면 `null`, 분석 기록이 없는 회차는 생략한다.
+- `firstOffTaskHistogram`(#545)은 현재 기간의 분석 기록이 있는 모든 회차를 센다. `minute`은 첫 이탈까지의 활성 경과(ms)를 60000으로 나눠 반올림한 값, `count`는 그 분에 처음 이탈한 회차 수다. 이탈이 없는 회차는 빼고 `minute` 오름차순이며 없으면 `[]`다.
 - `goalTypes`(#478)는 회차의 첫 번째 할 일 문장을 서버의 단어 규칙으로 `문제 풀이`·`강의·영상`·`읽기·정리`·`코딩`·`기타` 중 하나로 나눠 `relatedMs`·`judgedMs`를 합친 것이다. 판정 시간이 있는 종류만 `judgedMs`가 큰 순서로 주고, 분류 결과는 저장하지 않는다. 표시 하한(1분)은 Desktop이 적용한다. `reminder`는 아직 내려주지 않는다. 세션 ID·목표 원문·화면 정보는 넣지 않는다.
 - 잘못된 days·timeZone 또는 누락 400 `VALIDATION_ERROR`, Extension 403 `SESSION_QUERY_FORBIDDEN`.
 

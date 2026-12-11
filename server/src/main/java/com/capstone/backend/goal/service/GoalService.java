@@ -409,6 +409,6 @@ public class GoalService {
     GoalProfile profile = goal.getProfileJson() == null ? null
         : GoalProfile.fromDraft(json.readTree(goal.getProfileJson()));
     return new GoalResponse(goal.getId().toString(), goal.getGoalText(),
-        goal.getConfirmationSource(), goal.getTodoStatus(), profile);
+        goal.getConfirmationSource(), goal.getTodoStatus(), profile, goal.getCreatedAt());
   }
 }
