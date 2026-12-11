@@ -36,6 +36,7 @@ from src.prompts.goal_prompt import (
     goal_language,
     goal_title_max_length,
     is_direct_user_goal,
+    preservable_user_goal_text,
 )
 from src.utils.logger import log_event
 
@@ -339,13 +340,8 @@ class GoalAssistanceWorkflow:
             return {"profile": _fallback_profile(request)}
 
         updates: dict[str, Any] = {"original_text": request.original_text}
-        confirmed = confirmed_user_goal_text(request)
-        max_len = goal_title_max_length(goal_language(request))
-        if (
-            is_direct_user_goal(request)
-            and len(confirmed) <= max_len
-            and sum(not char.isspace() for char in confirmed) >= 2
-        ):
+        confirmed = preservable_user_goal_text(request, goal_language(request))
+        if confirmed is not None:
             updates["interpreted_goal"] = confirmed
         return {"profile": profile.model_copy(update=updates)}
 

@@ -39,11 +39,10 @@ from src.prompts.goal_prompt import (
     SYSTEM_PROMPT,
     GoalLanguage,
     candidate_prompt,
-    confirmed_user_goal_text,
     goal_language,
     goal_title_length_requirement,
     goal_title_max_length,
-    is_direct_user_goal,
+    preservable_user_goal_text,
     profile_prompt,
     question_prompt,
     repair_prompt,
@@ -217,15 +216,10 @@ class ClaudeGoalGenerationClient:
         elif isinstance(validated, GoalProfileDraft):
             updates: dict[str, Any] = {}
             direct_goal = False
-            max_length = goal_title_max_length(language)
             if request is not None:
                 updates["original_text"] = request.original_text
-                confirmed = confirmed_user_goal_text(request)
-                if (
-                    is_direct_user_goal(request)
-                    and len(confirmed) <= max_length
-                    and sum(not char.isspace() for char in confirmed) >= 2
-                ):
+                confirmed = preservable_user_goal_text(request, language)
+                if confirmed is not None:
                     updates["interpreted_goal"] = confirmed
                     direct_goal = True
             if updates:

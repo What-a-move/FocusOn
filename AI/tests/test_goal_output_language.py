@@ -122,6 +122,38 @@ async def test_generated_title_whitespace_is_normalized_before_length_check():
     assert result.goals[0].title == "A" * 100
 
 
+@pytest.mark.parametrize(("title", "maximum", "short_title", "topic", "activity"), [
+    ("가" * 40, 40, "리액트 훅 정리하기", "리액트 훅", "예제 코드 실행하기"),
+    ("React " + "가" * 34, 40, "React 훅 정리하기", "React 훅", "예제 코드 실행하기"),
+    ("A" * 100, 100, "Study React hooks", "React hooks", "Build an example"),
+])
+@pytest.mark.asyncio
+async def test_direct_profile_preserves_valid_title_and_shortens_overlong_title(
+    title, maximum, short_title, topic, activity,
+):
+    profile = {
+        "originalText": title,
+        "interpretedGoal": short_title,
+        "mainTopic": topic,
+        "purpose": "CONCEPT_LEARNING",
+        "coreTopics": [topic],
+        "expectedActivities": [activity],
+    }
+    valid_request = request_for(title)
+    assert len(title) == maximum
+    assert "exact confirmed user goal text" in profile_prompt(valid_request)
+    valid = await client_for(response(profile)).generate_profile(valid_request)
+    assert valid.interpreted_goal == title
+
+    overlong = title + title[-1]
+    overlong_request = request_for(overlong)
+    assert "write a concise interpretedGoal" in profile_prompt(overlong_request)
+    assert "exact confirmed user goal text" not in profile_prompt(overlong_request)
+    accepted = await client_for(response(profile)).generate_profile(overlong_request)
+    assert accepted.interpreted_goal == short_title
+    assert accepted.original_text == overlong
+
+
 @pytest.mark.asyncio
 async def test_english_profile_retries_when_an_activity_is_korean():
     profile = {
