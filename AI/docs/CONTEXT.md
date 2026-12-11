@@ -1,5 +1,9 @@
 # AI 작업 컨텍스트
 
+## 2026-12-09 목표 구체화 내부 API 서비스 키 인증 적용 (#573, `fix/573-ai-clarify-auth`)
+
+- `POST /internal/v1/goals/clarify`에 인증이 없어 키 없이 Claude 호출을 유발할 수 있던 문제를 고쳤다. `require_backend`를 `AI/src/api/auth.py`로 옮겨 `routes.py`와 `goal_routes.py`가 함께 쓰고, clarify 전용 라우트가 본문 검증 전에 서비스 키를 확인한다.
+- Backend `GoalAiClient`는 이미 같은 `FOCUSON_AI_API_KEY`로 Bearer를 보내므로 Backend 변경은 없다. 키 없음·틀린 키 401 테스트를 추가했고 AI 테스트 651건이 통과했다.
 ## 2026-12-09 보류→딴짓 오판 감소: 수정 라벨 MLP(`e5-base-activity-38864`)로 교체 (#574, `chore/574-ai-e5-mlp-relabel`)
 
 - **모델 교체**: `combined_v13`(39,384건, 수정 전 라벨 + 동음이의·긴 본문 합성 증강 528건)을 같은 Two-Branch MLP 구조·9,530차원 특징·학습 설정(seed 42)으로 **`FocusOn_relabel_v3`(라벨 기준 `label-policy-2026-12-08`) 38,864건**에 다시 학습한 헤드(`a4d95ff8`)로 바꿨다. 합성 증강은 넣지 않았고, 시험셋 A와 URL이 겹치는 학습 행 102건은 데이터셋을 만들기 전에 뺐다. `relabel_v2`는 v1에서 R2(IT 업계 뉴스 → 보류)를 놓친 AI 합성 뉴스 12행을 고친 판이다(같은 제목이 다른 행에서는 이미 보류였다). `relabel_v3`는 여기에 R2로 공부→보류가 된 본문(CHROME_DOM) 100행을 "본문 대부분이 구현·설계·장애 대응 설명이면 공부" 기준으로 다시 판정해 11행을 공부로 되돌린 판이다(TaxJiKim·RE:LIFE 회고, Rust 소유권, jcenter 이전 등). 같은 글의 탭 제목 행은 제목만으로는 알 수 없어 보류로 둔다. 판정 코드·특징·게이트(딴짓 문턱 0.60 포함)는 바꾸지 않았다.

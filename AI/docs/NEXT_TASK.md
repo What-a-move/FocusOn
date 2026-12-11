@@ -1,3 +1,7 @@
+## MVP 배포 전 clarify 인증 확인 (#573)
+
+- PR #575 반영 후 EC2에서 Backend의 기존 서비스 키로 목표 구체화가 성공하는지 통합 QA에서 확인한다.
+
 ## 수정 라벨 MLP(`e5-base-activity-38864`) 배포 확인과 후속 (#574)
 
 - `dev` 병합 후 EC2 자동 반영을 확인한다: `/health`의 `modelVersion: e5-base-activity-38864`, 동시 부하의 `stage1Ms`·`stage2Ms`·`timedOut: false`. 헤드 크기는 이전과 같다(약 3.7MB).

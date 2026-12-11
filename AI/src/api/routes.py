@@ -3,17 +3,16 @@ import asyncio
 import json
 import logging
 import re
-import secrets
 from time import monotonic, perf_counter
 from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Header, HTTPException, Request, Security
 from pydantic import Field, ValidationError
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from starlette.concurrency import run_in_threadpool
 from starlette.requests import ClientDisconnect
 
+from .auth import require_backend
 from .reception import (
     REVIEW_CONCEPT_MAX_LENGTH,
     AnalysisDecisionResponse,
@@ -43,15 +42,7 @@ MODEL_VERSION = "e5-base-activity-38864"
 DECISION_VERSION = "e5-activity-v1-uncalibrated"
 MAX_REQUEST_BYTES = 65_536
 DEFAULT_ANALYSIS_TOTAL_BUDGET_SECONDS = 4.2
-bearer = HTTPBearer(auto_error=False, scheme_name="BackendServiceKey")
 router = APIRouter()
-
-
-def require_backend(request: Request,
-                    credentials: HTTPAuthorizationCredentials | None = Security(bearer)) -> None:
-    key = request.app.state.backend_api_key
-    if credentials is None or not secrets.compare_digest(credentials.credentials.encode(), key.encode()):
-        raise HTTPException(401, "UNAUTHORIZED", headers={"WWW-Authenticate": "Bearer"})
 
 
 def _unique_object(pairs):

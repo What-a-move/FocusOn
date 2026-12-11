@@ -205,6 +205,7 @@ def test_clarify_route_returns_clear_with_direct_input_profile_when_claude_profi
     with TestClient(app) as client:
         response = client.post(
             "/internal/v1/goals/clarify",
+            headers={"Authorization": f"Bearer {KEY}"},
             json={
                 "requestId": "req-fallback-profile",
                 "goalText": "이차함수 그래프 문제 5개 풀기",
