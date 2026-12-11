@@ -63,7 +63,7 @@ class SwaggerApiTests {
     assertEquals("google-authorization-code-from-pkce-tool",
         doc.at("/components/schemas/GoogleExchangeRequest/properties/authorizationCode/example")
             .asText());
-    assertEquals("2026-09-17", doc.at(
+    assertEquals("2026-12-05", doc.at(
         "/components/schemas/UpdateConsentRequest/properties/consentVersion/example").asText());
     assertEquals("youtube.com", doc.at(
         "/components/schemas/ReplaceExcludedDomainsRequest/properties/domains/items/example")

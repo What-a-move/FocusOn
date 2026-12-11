@@ -101,7 +101,7 @@ class UserConfigurationApiTests {
   @Test
   void concurrentFirstWrites() throws Exception {
     LoginResponse first = desktop("concon-first-write");
-    String consentBody = "{\"isGranted\":true,\"consentVersion\":\"2026-09-17\","
+    String consentBody = "{\"isGranted\":true,\"consentVersion\":\"2026-12-05\","
         + "\"consentSource\":\"ONBOARDING\"}";
     assertEquals(List.of(200, 200), concurrentPut("/api/v1/users/me/consents/PRIVACY_POLICY",
         consentBody, first.accessToken(), first.accessToken()));
@@ -236,7 +236,7 @@ class UserConfigurationApiTests {
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.code").value("PROFILE_NICKNAME_INVALID"));
     String consent = "/api/v1/users/me/consents/SCREEN_ANALYSIS";
-    String granted = "{\"isGranted\":true,\"consentVersion\":\"2026-09-17\","
+    String granted = "{\"isGranted\":true,\"consentVersion\":\"2026-12-05\","
         + "\"consentSource\":\"DESKTOP\"}";
     String withdrawn = granted.replace("true", "false").replace("DESKTOP", "SETTINGS");
     mvc.perform(put(consent).header("Authorization", "Bearer " + first.accessToken())
@@ -256,6 +256,41 @@ class UserConfigurationApiTests {
     mvc.perform(get("/api/v1/users/me/consents")
             .header("Authorization", "Bearer " + second.accessToken()))
         .andExpect(status().isOk()).andExpect(jsonPath("$.data.consents.length()").value(0));
+  }
+
+  /**
+   * 동의 문서 버전이 바뀌어도(2026-09-17 → 2026-12-05, #479) 옛 버전으로 저장된 동의는 그대로 유효하고,
+   * 새 동의는 새 버전으로만 받는다. 재동의를 강제하는 것은 서버가 아니라 앱의 몫이다.
+   */
+  @Test
+  void consentSavedUnderAnOlderVersionStaysGrantedAndNewConsentNeedsTheCurrentVersion()
+      throws Exception {
+    LoginResponse owner = desktop("old-consent-" + UUID.randomUUID());
+    long userId = Long.parseLong(owner.user().userId());
+    var user = entityManager.getReference(com.capstone.backend.auth.persistence.UserEntity.class,
+        userId);
+    consents.saveAndFlush(com.capstone.backend.user.persistence.UserConsentEntity.create(user,
+        ConsentType.SCREEN_ANALYSIS, true, "2026-09-17", "ONBOARDING",
+        java.time.Instant.now()));
+    mvc.perform(get("/api/v1/users/me/consents")
+            .header("Authorization", "Bearer " + owner.accessToken()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.currentVersion").value("2026-12-05"))
+        .andExpect(jsonPath("$.data.consents[0].isGranted").value(true))
+        .andExpect(jsonPath("$.data.consents[0].consentVersion").value("2026-09-17"));
+    String oldBody = "{\"isGranted\":true,\"consentVersion\":\"2026-09-17\","
+        + "\"consentSource\":\"ONBOARDING\"}";
+    mvc.perform(put("/api/v1/users/me/consents/PRIVACY_POLICY")
+            .header("Authorization", "Bearer " + owner.accessToken())
+            .contentType(MediaType.APPLICATION_JSON).content(oldBody))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+    mvc.perform(put("/api/v1/users/me/consents/PRIVACY_POLICY")
+            .header("Authorization", "Bearer " + owner.accessToken())
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(oldBody.replace("2026-09-17", "2026-12-05")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.consentVersion").value("2026-12-05"));
   }
 
   @Test
