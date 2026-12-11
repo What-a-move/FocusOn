@@ -65,6 +65,15 @@ def goal_language(request: GoalClarifyRequest) -> GoalLanguage:
     return goal_text_language(" ".join([target, *(item.answer for item in request.clarification_answers)]))
 
 
+def preservable_user_goal_text(request: GoalClarifyRequest, language: GoalLanguage) -> str | None:
+    if not is_direct_user_goal(request):
+        return None
+    confirmed = confirmed_user_goal_text(request)
+    if len(confirmed) <= goal_title_max_length(language) and sum(not char.isspace() for char in confirmed) >= 2:
+        return confirmed
+    return None
+
+
 def request_context(request: GoalClarifyRequest) -> dict[str, Any]:
     return {
         "originalText": request.original_text,
@@ -133,13 +142,20 @@ def question_prompt(request: GoalClarifyRequest, status: ClarityStatus) -> str:
 
 def profile_prompt(request: GoalClarifyRequest) -> str:
     language = goal_language(request)
-    direct = is_direct_user_goal(request)
-    confirmed = confirmed_user_goal_text(request)
-    interpreted_requirement = (
-        f"Keep originalText unchanged and set interpretedGoal to the exact confirmed user goal text ({confirmed!r}) without rewriting it."
-        if direct
-        else "Keep originalText unchanged, and write interpretedGoal as the final goal in the output language after applying clarificationAnswers."
-    )
+    confirmed = preservable_user_goal_text(request, language)
+    if confirmed is not None:
+        interpreted_requirement = (
+            f"Keep originalText unchanged and set interpretedGoal to the exact confirmed user goal text ({confirmed!r}) without rewriting it."
+        )
+    elif is_direct_user_goal(request):
+        interpreted_requirement = (
+            "Keep originalText unchanged and write a concise interpretedGoal in the output language "
+            "within the stated title limit while preserving the confirmed goal's intent."
+        )
+    else:
+        interpreted_requirement = (
+            "Keep originalText unchanged, and write interpretedGoal as the final goal in the output language after applying clarificationAnswers."
+        )
     return json.dumps(
         {
             "task": "Create a GoalProfile draft for this already-clear single developer/CS learning goal.",

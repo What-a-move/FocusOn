@@ -35,12 +35,12 @@
 - JEV 호출 횟수(1차 1회) 및 Claude 호출 예산(생성 1회, 스키마 오류 시 복구 최대 1회, FastAPI SDK 재시도 0회)은 유지한다.
 - JEV `CLEAR` 이후 프로필 생성 실패 시 `_fallback_profile`은 언어별 상한(한국어·한영 혼합 40자, 영어 전용 100자)에 맞춰 결정적 `DIRECT_INPUT` 프로필을 반환한다.
 - 로그·오류 응답에 목표 원문이나 API 키·민감정보를 기록하지 않는다.
-- 독립 검증자(`project-verifier`) 검증은 최대 5회(연속 2회 개선 없을 시 중단)로 제한하며, Live JEV 실측에서 정상 개발자 학습 사례 오차단이 발생하면 기준을 보정 후 재검증한다.
+- 독립 검증자(`project-verifier`) 검증은 최대 3회(연속 2회 개선 없을 시 중단)로 제한하며, Live JEV 실측에서 정상 개발자 학습 사례 오차단이 발생하면 기준을 보정 후 재검증한다.
 
 ## 기계가 판별 가능한 완료 조건
 
 1. `AI/src/analysis/goal_assessment_contract.py`의 `is_usable_goal`·`has_unclear_term`·`specificity_level` 기준과 `AI/src/config.py`의 `clear_ordinal_confidence_min = 0.20`이 반영되고, Live JEV 100건 실측 및 경계 재검증에서 비개발·비학습 입력(순수 수학·투자 수익 분석·개인 가계부/여행 노션·요리·애니·게임 공략·비IT 자격증·어학 등)이 `INVALID`로 차단되며, 개발자·엑셀/컴활·자동매매 코딩·ML수학·커리어 학습 입력은 오차단 0건 및 광범위 목표 `NEEDS_SUGGESTION` 유지로 정상 분기한다.
-2. 후보·프로필·복구 프롬프트와 응답 검사에서 한글·한영 혼합 40자 및 영어 100자는 허용하고 각각 41자 및 101자는 거절한다. 모델 실패 시 결정적 폴백도 같은 상한을 지킨다. AI 변경분은 Backend의 언어별 목표 길이 기준 반영 및 배포가 확인된 뒤 머지한다.
+2. 후보·프로필·복구 프롬프트와 응답 검사에서 한글·한영 혼합 40자 및 영어 100자는 허용하고 각각 41자 및 101자는 거절한다. 모델 실패 시 결정적 폴백도 같은 상한을 지킨다. 직접 입력이 상한을 넘으면 프로필 프롬프트는 원문을 보존하고 해석된 제목을 줄이도록 지시한다. AI 변경분은 Backend의 언어별 목표 길이 기준 반영 및 배포가 확인된 뒤 머지한다.
 3. `POST /internal/v1/goals/profile`, `POST /internal/v1/learning-summaries`, `ScreenAnalysisRequest`(`relevance_contract.py`), `learning_summary_demo.py`, `learning_summary_openai.py`가 모두 100자 목표를 허용하고 101자 목표를 거절한다.
 4. `POST /internal/v1/goals/clarify`가 인증 헤더 없이 호출 시 HTTP 401을 반환하고 유효한 `FOCUSON_AI_API_KEY` Bearer 토큰으로 정상 동작한다.
 5. `AI/streamlit_app.py`, `AI/demos/`, `AI/src/models/laya_client.py`가 제거되고 `AI/requirements.txt`에 `streamlit`·`laya`가 없으며 `AI/requirements-eval.txt`로 분리되어 있다.
