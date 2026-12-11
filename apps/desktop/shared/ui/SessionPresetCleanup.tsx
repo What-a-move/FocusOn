@@ -20,9 +20,9 @@ export function SessionPresetCleanup() {
       else if (snapshot.status === 'SIGNED_IN' && snapshot.user) clearOtherSessionPresets(snapshot.user.userId)
     }
     const unsubscribe = auth.onSessionChanged(clear)
-    // 첫 조회의 SIGNED_OUT은 Keychain 복구 전일 수 있다. 로그아웃 이벤트가 왔을 때만 비운다.
+    // getSession은 Keychain 복구가 끝난 뒤의 상태를 반환한다.
     void auth.getSession().then((result) => {
-      if (result.success && result.data.status === 'SIGNED_IN') clear(result.data)
+      if (result.success) clear(result.data)
     }).catch(() => {})
     return () => {
       active = false

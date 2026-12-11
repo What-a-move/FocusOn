@@ -232,7 +232,10 @@ export function PermissionsStep() {
   async function openScreenSettingsAgain() {
     setFeedback(null)
     const result = await onboardingApi.openScreenRecordingSettings()
-    if (!result.success || !result.data.opened) failPerm('screen', 'opened', SETTINGS_NOT_OPENED.screen)
+    if (!result.success || !result.data.opened) {
+      setPerms((current) => current.screen.state === 'granted' ? current : { ...current, screen: { state: 'opened', error: SETTINGS_NOT_OPENED.screen.title + ' ' + SETTINGS_NOT_OPENED.screen.body } })
+      setFeedback(SETTINGS_NOT_OPENED.screen)
+    }
   }
 
   // 이미 반영됐으면 다시 켜지 않는다. 아니면 앱을 다시 켜고, 돌아오면 이 화면에서 다시 확인한다.

@@ -250,6 +250,7 @@ export function GoalSetting() {
 
   const matchingGoal = (text: string) => openGoals.find((goal) => same(goal.goalText, text.trim()))
   const existing = matchingGoal(draft)
+  const displayedHint = existing ? { text: '이미 있는 할 일이에요. 저장을 누르면 그 할 일을 골라요.', error: false } : hint
   // 이미 적어 둔 할 일이면 새로 만들지 않고 그 할 일을 골라 둔다.
   const reuse = () => {
     if (!existing) return false
@@ -261,7 +262,7 @@ export function GoalSetting() {
 
   // 길이 상한은 문구에 따라 바뀐다(한국어·한영 혼합 40자, 영어 전용 100자).
   const len = goalLength(draft)
-  const maxLen = existing ? MAX_GOAL_LENGTH : goalMaxLength(draft)
+  const maxLen = existing ? MAX_GOAL_LENGTH_ENGLISH : goalMaxLength(draft)
   const ready = view === 'entry' ? !!existing || isValidGoalText(draft)
     : view === 'questions' && question?.mode === 'scope' ? goalLength(scopeAnswer) >= 2
     : view === 'questions' || view === 'candidates' ? selected >= 0 : true
@@ -360,12 +361,12 @@ export function GoalSetting() {
             {view === 'entry' && <div className="panel">
               <div className="input-wrap">
                 {/* [주의] maxLength는 고정 100자다. 문구별 상한(40/100)을 넣으면 빈 칸에 영어 문구를 붙여넣을 때 40자에서 잘린다. */}
-                <input className={`goal-input${hint.error ? ' is-error' : ''}`} id="goal-input" ref={inputRef} type="text" maxLength={MAX_GOAL_LENGTH_ENGLISH} autoComplete="off"
-                  placeholder="예: 로그인 API 오류 고치기" aria-label="할 일" aria-describedby="goal-hint" aria-invalid={hint.error} value={draft} disabled={busy}
+                <input className={`goal-input${displayedHint.error ? ' is-error' : ''}`} id="goal-input" ref={inputRef} type="text" maxLength={MAX_GOAL_LENGTH_ENGLISH} autoComplete="off"
+                  placeholder="예: 로그인 API 오류 고치기" aria-label="할 일" aria-describedby="goal-hint" aria-invalid={displayedHint.error} value={draft} disabled={busy}
                   onChange={(event) => onDraft(event.target.value)} onKeyDown={onEnter} autoFocus />
                 <span className={`counter${len > maxLen ? ' is-over' : len === maxLen ? ' is-full' : ''}`} aria-hidden="true">{len}/{maxLen}</span>
               </div>
-              <p className={`hint${hint.error ? ' is-error' : ''}`} id="goal-hint" aria-live="polite">{hint.text}</p>
+              <p className={`hint${displayedHint.error ? ' is-error' : ''}`} id="goal-hint" aria-live="polite">{displayedHint.text}</p>
             </div>}
 
             {view === 'questions' && question && <div className="panel">

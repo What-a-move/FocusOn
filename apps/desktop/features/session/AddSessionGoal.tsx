@@ -30,7 +30,6 @@ export function AddSessionGoal({ session, onClose, onAdded, submittingRef }: {
     if (submittingRef.current || (full && !replaceGoalId) || session.status !== 'RUNNING' || !goalVersion) return
     const value = text.trim()
     if (goalLength(value) < 2) return setFailure({ title: '2자 이상 적어 주세요.' })
-    if (!existingGoalId && !isValidGoalText(value)) return setFailure({ title: goalLengthOverText(value) })
     if (current.some((goal) => norm(goal.goalText) === norm(value))) return setFailure({ title: '이미 고른 할 일이에요.' })
 
     submittingRef.current = true
@@ -39,6 +38,16 @@ export function AddSessionGoal({ session, onClose, onAdded, submittingRef }: {
     try {
       // 적어 둔 할 일과 같은 글이면 새로 만들지 않고 그 할 일을 붙인다.
       let goalId = existingGoalId
+      if (!goalId && !isValidGoalText(value)) {
+        let cursor: string | undefined
+        do {
+          const result = await goalApi.listOpen(cursor)
+          if (!result.success) return setFailure({ title: failureTitle, body: errorText(result.error) })
+          goalId = result.data.items.find((goal) => norm(goal.goalText) === norm(value))?.goalId
+          cursor = result.data.nextCursor ?? undefined
+        } while (!goalId && cursor)
+        if (!goalId) return setFailure({ title: goalLengthOverText(value) })
+      }
       if (!goalId) {
         if (saved.current?.goalText !== value) saved.current = { goalText: value, goalId: '', key: crypto.randomUUID() }
         if (!saved.current.goalId) {
