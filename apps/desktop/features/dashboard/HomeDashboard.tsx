@@ -351,7 +351,6 @@ export function HomeDashboard({ name, onLogout, busy, message }: { name: string;
                     {restarting ? '시작하는 중…' : <><span aria-hidden="true">↺</span> {formatMinutes(lastPreset.minutes)} 다시 시작</>}
                   </button>
                 </div>
-                <p className="fo-restart-meta fo-rise" style={{ animationDelay: '.4s' }} title={goalSummary}>방금 목표: {goalSummary}</p>
               </> : <button className="fo-button fo-button-primary fo-goal-button fo-rise" style={{ animationDelay: '.35s' }} type="button" onClick={() => router.push('/todo/')}>할 일 고르기 <span aria-hidden="true">→</span></button>}
             </>}
           </div>

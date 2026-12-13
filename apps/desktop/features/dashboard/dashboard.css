@@ -148,7 +148,6 @@ a.fo-recent-item:hover { background: var(--fo-field); }
 .fo-hero-actions .fo-goal-button { margin-top: 0; }
 .fo-restart-button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 56px; padding: 0 22px; font-size: 16px; white-space: nowrap; }
 .fo-restart-button:disabled { cursor: default; opacity: .6; }
-.fo-restart-meta { max-width: 100%; margin: 10px 0 0; overflow: hidden; color: var(--fo-muted); font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
 .fo-dashboard > .fo-notice.is-info { margin: 0; }
 
 /* 달력 공부량 4단계 음영(포키는 그대로 두고 칸 배경·테두리만 짙어진다). */

@@ -87,7 +87,12 @@
 .fo-level-tile img { width: auto; max-width: 100%; height: clamp(64px, 13vh, 120px); margin-bottom: 4px; object-fit: contain; }
 .fo-level-tile b { font-size: 16px; font-weight: 700; }
 .fo-level-tile span { color: var(--fo-muted); font-size: 13px; line-height: 1.5; word-break: keep-all; }
-.fo-level-tile[aria-checked="true"] { border: 2px solid var(--fo-gold); box-shadow: 0 3px 0 var(--fo-gold); }
+.fo-level-tile { position: relative; }
+/* 고른 타일: 진한 테두리 + 오른쪽 위 체크 아이콘 + 굵은 이름. 배경색은 바꾸지 않는다. */
+.fo-level-tile[aria-checked="true"] { border: 2px solid var(--fo-ink); box-shadow: 0 3px 0 var(--fo-ink); }
+.fo-level-tile[aria-checked="true"] b { font-weight: 800; }
+.fo-level-tile[aria-checked="true"]::before { position: absolute; top: 10px; right: 10px; width: 22px; height: 22px; border-radius: 50%; background: var(--fo-ink); content: ""; animation: fo-settings-pop .4s var(--fo-pop); }
+.fo-level-tile[aria-checked="true"]::after { position: absolute; top: 15px; right: 17px; width: 5px; height: 9px; border: solid var(--fo-surface); border-width: 0 2.4px 2.4px 0; transform: rotate(45deg); content: ""; animation: fo-settings-pop .4s var(--fo-pop); }
 
 /* 목표·기록: 큰 숫자 카드 두 장 */
 .fo-goal-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
