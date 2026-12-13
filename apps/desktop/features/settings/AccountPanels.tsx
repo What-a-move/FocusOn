@@ -7,6 +7,7 @@ import { errorText } from '../../shared/lib/error-text'
 import { requiredConsents, screenAnalysisSummary } from '../../shared/lib/consent-docs'
 import { ConsentDocument } from '../../shared/ui/ConsentDocument'
 import { onboardingApi } from '../../shared/api/onboarding-api'
+import { Skel, SkelStatus } from './SettingsSkeleton'
 import { LoadError, failText, knownNickname, type Toast } from '../../shared/ui/SettingsShell'
 import { settingsApi, type ConsentList, type DeviceStatus } from '../../shared/api/settings-api'
 
@@ -127,16 +128,19 @@ export function AccountPanel({ showToast }: { showToast: ShowToast }) {
       <div className="fo-card">
         <div className="fo-row">
           <div className="fo-row-copy"><strong>동의 내역</strong></div>
-          <span className="fo-row-value">{consents.status === 'loading' ? '불러오고 있어요' : screen?.granted ? '필수 3개 모두 동의' : '화면 분석 철회함'}</span>
+          <span className="fo-row-value">{consents.status === 'loading' ? <><SkelStatus text="동의 내역을 불러오고 있어요." /><Skel w={120} h={18} /></> : screen?.granted ? '필수 3개 모두 동의' : '화면 분석 철회함'}</span>
           <button className="fo-small-btn" type="button" onClick={() => { docsRef.current?.showModal(); docsRef.current?.scrollTo(0, 0) }}>전문 보기</button>
         </div>
         <div className="fo-row">
-          {screen?.granted === false ? <>
+          {consents.status === 'loading' ? <>
+            <div className="fo-row-copy"><strong>화면 분석 동의</strong></div>
+            <Skel w={62} h={38} />
+          </> : screen?.granted === false ? <>
             <div className="fo-row-copy"><strong>화면 분석 동의</strong><span className="fo-error-line">{screen.withdrawnAt ? `${dateText(screen.withdrawnAt)}에 철회 · ` : ''}다시 동의해야 새 집중을 시작할 수 있어요</span></div>
             <button className="fo-small-btn" type="button" onClick={() => confirm({ title: '화면 분석에 다시 동의할까요?', body: screenAnalysisSummary, action: '동의하기', run: () => setScreenConsent(true) })}>다시 동의</button>
           </> : <>
             <div className="fo-row-copy"><strong>화면 분석 동의</strong></div>
-            <button className="fo-small-btn" type="button" disabled={consents.status !== 'ready'} onClick={() => confirm({ title: '화면 분석 동의를 철회할까요?', body: '다시 동의할 때까지 새 집중을 시작할 수 없고, 홈 대신 동의 화면이 열려요. 이미 남은 집중 기록은 그대로예요.', action: '철회하기', run: () => setScreenConsent(false) })}>철회</button>
+            <button className="fo-small-btn" type="button" onClick={() => confirm({ title: '화면 분석 동의를 철회할까요?', body: '다시 동의할 때까지 새 집중을 시작할 수 없고, 홈 대신 동의 화면이 열려요. 이미 남은 집중 기록은 그대로예요.', action: '철회하기', run: () => setScreenConsent(false) })}>철회</button>
           </>}
         </div>
       </div>
@@ -249,7 +253,7 @@ export function DevicesPanel({ showToast }: { showToast: ShowToast }) {
         <Image className="fo-device-icon is-app" src="/design/focuson-app-icon.webp" alt="" width={56} height={56} />
         <div className="fo-row-copy">
           <strong>Chrome 확장 프로그램</strong>
-          {view.status === 'loading' ? <small role="status">확인하고 있어요</small>
+          {view.status === 'loading' ? <><SkelStatus text="연결 상태를 확인하고 있어요." /><Skel w={150} h={21} round /></>
             : <span className={`fo-badge ${extension ? 'ok' : 'bad'}`}>{extension ? (extension.lastUsedAt ? `연결됨 · ${checkedText(extension.lastUsedAt)} 확인` : '연결됨') : '연결 안 됨'}</span>}
         </div>
         <button className="fo-button fo-button-primary" type="button" onClick={() => { void issue() }} disabled={issuing || view.status !== 'ready'}>{issuing ? '받는 중…' : code ? '새 코드 받기' : '코드 받기'}</button>

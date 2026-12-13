@@ -15,6 +15,7 @@ import { errorText } from '../../shared/lib/error-text'
 import '../../shared/styles/onboarding-window.css'
 import '../../shared/styles/d-flow.css'
 import { ScopeDialog } from './ScopeDialog'
+import { ScopeEdits } from './scope-edit-queue'
 import './session-setup.css'
 
 // 시간 선택지는 Notion 계약(30분·1시간·2시간·직접)을 따른다. MVP에 종료 없는 세션은 없다.
@@ -51,6 +52,13 @@ export function SessionSetup() {
   const [selectedGoals, setSelectedGoals] = useState<SessionGoal[]>([])
   const [profiles, setProfiles] = useState<Record<string, GoalProfile>>({})
   const [scopeOf, setScopeOf] = useState<number | null>(null)
+  // 범위 저장의 주인. 화면에는 바로 보이는 값을, 저장소에는 서버가 받은 값만 둔다.
+  const [edits] = useState(() => new ScopeEdits({
+    view: (goalId, next) => setProfiles((current) => ({ ...current, [goalId]: next })),
+    saved: (goalId, next) => writePickedProfiles({ ...readPickedProfiles(), [goalId]: next }),
+  }))
+  // 화면을 떠나면 아직 안 보낸 변경은 버리고 저장소에도 쓰지 않는다. 이미 나간 요청 하나는 서버가 끝낸다.
+  useEffect(() => { edits.revive(); return () => edits.dispose() }, [edits])
   const [duration, setDuration] = useState<string>('60')
   const [custom, setCustom] = useState('40')
   const [level, setLevel] = useState<InterventionLevel>('NORMAL')
@@ -117,7 +125,6 @@ export function SessionSetup() {
   const validMinutes = isValidMinutes(minutes)
   const end = validMinutes && now ? timeFormat.format(new Date(now.getTime() + minutes * 60_000)) : null
   const chooseLevel = (key: InterventionLevel) => { touched.current.level = true; setLevel(key); setFeedback(null) }
-  const saveProfile = (goalId: string, next: GoalProfile) => setProfiles((current) => { const all = { ...current, [goalId]: next }; writePickedProfiles(all); return all })
 
   const moveSegment = <T extends string>(event: React.KeyboardEvent, keys: readonly T[], current: T, choose: (key: T) => void) => {
     if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
@@ -155,6 +162,16 @@ export function SessionSetup() {
       sessionOptions: { interventionLevel: level, notificationChannels: CHANNELS.map(({ key }) => key).filter((key) => channels.includes(key)), cameraAnalysisEnabled: camera === true },
     }
     const fingerprint = JSON.stringify(payload)
+    // 서버는 시작할 때 저장된 범위를 쓴다. 보내는 중인 범위 변경과 재생성이 끝난 뒤에 시작한다.
+    if (edits.busy) {
+      setBusy(true)
+      setFeedback(null)
+      await edits.settled()
+      // 기다리는 사이 화면을 떠났으면 시작하지 않는다.
+      if (edits.disposed) return
+      setBusy(false)
+    }
+    if (edits.failure) { setFeedback({ title: '바꾼 범위를 저장하지 못했어요.', body: `${errorText(edits.failure)} 범위를 확인한 뒤 다시 시작해 주세요.` }); edits.clearFailure(); return }
     if (attempt.current?.fingerprint !== fingerprint) attempt.current = { fingerprint, key: crypto.randomUUID() }
     setBusy(true)
     setFeedback(null)
@@ -260,7 +277,7 @@ export function SessionSetup() {
         <h2>이번에 할 일 <Link href="/todo/">바꾸기</Link></h2>
         <ol className="order">
           {selectedGoals.map((goal, index) => <li key={goal.goalId}>
-            <button type="button" title={goal.goalText} onClick={() => setScopeOf(index)} aria-haspopup="dialog">
+            <button type="button" title={goal.goalText} disabled={busy || started} onClick={() => setScopeOf(index)} aria-haspopup="dialog">
               <span className={`k k${index + 1}`} aria-hidden="true">{index + 1}</span><span className="txt">{goal.goalText}</span><span className="go">범위</span>
             </button>
           </li>)}
@@ -286,6 +303,6 @@ export function SessionSetup() {
       </aside>
     </div>
     {scopeGoal && <ScopeDialog key={scopeGoal.goalId} goal={scopeGoal} order={(scopeOf ?? 0) + 1} profile={profiles[scopeGoal.goalId]}
-      onSaved={(next) => saveProfile(scopeGoal.goalId, next)} onClose={() => setScopeOf(null)} />}
+      edits={edits} onClose={() => setScopeOf(null)} />}
   </main>
 }

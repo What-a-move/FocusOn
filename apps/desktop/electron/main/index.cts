@@ -86,7 +86,12 @@ if (!hasSingleInstanceLock) {
     openBrowser: (url) => shell.openExternal(url),
     onOutcome: (outcome) => {
       if (authService) {
-        void authService.handleOAuthOutcome(outcome)
+        // 브라우저에서 돌아온 로그인이 성공했을 때만 앱 창을 앞으로 가져온다. 실패·취소·시작 복구에서는 포커스를 뺏지 않는다.
+        void authService.handleOAuthOutcome(outcome).then((signedIn) => {
+          if (!signedIn) return
+          app.focus({ steal: true })
+          showMainWindow()
+        })
       } else {
         // [주의] API 설정이 없으면 callback 수신만으로 로그인 성공을 만들지 않는다.
         authStore.publish({
