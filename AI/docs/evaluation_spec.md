@@ -1,5 +1,11 @@
 # AI 평가와 회귀 검증 명세
 
+## #526 목표 언어와 영어 화면 매칭 회귀
+
+- `AI/tests/test_goal_output_language.py`에서 영어·한국어·혼합 목표, 목표 재선택, 질문·후보·프로필 생성, 잘못된 언어 수정, 40자 경계와 영어 질문 fallback을 검증한다.
+- `AI/tests/test_goal_match_jev_e5.py`에서 영어 목표·영어 화면을 기존 E5/JEV 결합 경로에 전달해 관련 학습은 올바른 목표와 `MATCHED`, 다른 공부 화면은 `FAR`인지 고정 응답으로 점검한다.
+- 로컬 고정 가중치 E5와 실제 TypeSafe JEV로 합성 영어 화면 3건을 확인했다. React hooks와 Spring 로그인 화면은 각각의 목표와 `MATCHED`였고, SQL 인덱스 화면은 `FAR`였다. 자동 회귀 593개와 서브테스트 29개가 통과했다.
+
 # AI 평가와 회귀 검증 명세
 
 ## #29 MVP 형식 회귀: 2026-10-27

@@ -1,5 +1,6 @@
 import type { SessionStatus } from '@focuson/shared-types'
 import type { IpcResult } from './auth-contract.cjs'
+import { isValidStoredGoalText } from './goal-contract.cjs'
 
 // IPC_CONTRACT.md 세션 Channel. 세션 설정(D09)·집중 화면(D10)이 쓴다.
 export const SESSION_CHANNELS = {
@@ -75,7 +76,7 @@ export type SessionsApi = {
 const LEVELS: readonly InterventionLevel[] = ['GENTLE', 'NORMAL', 'ACTIVE']
 const CHANNELS: readonly NotificationChannel[] = ['MOLE_UI', 'MACOS_NOTIFICATION', 'SOUND']
 export const MIN_MINUTES = 5
-export const MAX_MINUTES = 300
+export const MAX_MINUTES = 720
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 const isId = (value: unknown): value is string => typeof value === 'string' && /^[A-Za-z0-9_-]{1,64}$/u.test(value)
@@ -96,13 +97,14 @@ export function isValidTimeZone(value: unknown): value is string {
   try { new Intl.DateTimeFormat('en-US', { timeZone: value }); return true } catch { return false }
 }
 
-/** 집중 시간은 5~300분, 분 단위다 (로그인 설계서 7.1). MVP에는 종료 없는 세션이 없다. */
+/** 집중 시간은 5~720분(12시간), 분 단위다. MVP에는 종료 없는 세션이 없다. */
 export function isValidStartInput(value: unknown): value is StartSessionInput {
   if (!isRecord(value) || Object.keys(value).length !== 6 || !isUuid(value.idempotencyKey)) return false
   if (value.goalIds === undefined ? !isId(value.goalId) : value.goalId !== undefined
     || !Array.isArray(value.goalIds) || value.goalIds.length < 1 || value.goalIds.length > 3
     || ![...value.goalIds].every(isId) || new Set(value.goalIds).size !== value.goalIds.length) return false
-  if (typeof value.goalText !== 'string' || value.goalText.trim().length < 2 || [...value.goalText].length > 40) return false
+  // 이미 저장된 목표의 문구는 표시용이다. 서버는 목표 ID로 저장된 내용을 읽는다.
+  if (!isValidStoredGoalText(value.goalText)) return false
   const ms = value.targetDurationMs
   return typeof ms === 'number' && Number.isInteger(ms) && ms % 60000 === 0 && ms >= MIN_MINUTES * 60000 && ms <= MAX_MINUTES * 60000
     && isValidTimeZone(value.timeZone) && isSessionOptions(value.sessionOptions)
@@ -201,5 +203,5 @@ export function isSessionSnapshot(value: unknown): value is SessionSnapshot {
     && (value.pauseReason === null || typeof value.pauseReason === 'string') && optionalGoalState(value) !== null
 }
 
-/** 연장은 5~300분 (로그인 설계서 7.1과 같은 범위). */
+/** 연장도 5~720분(12시간)이다. */
 export const isValidExtendMinutes = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= MIN_MINUTES && (value as number) <= MAX_MINUTES

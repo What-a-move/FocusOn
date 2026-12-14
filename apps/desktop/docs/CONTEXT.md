@@ -1,5 +1,29 @@
 # Desktop 작업 컨텍스트
 
+- Desktop UX 보완 [PR #590](https://github.com/What-a-move/FocusOn/pull/590)은 기존 저장 목표의 집중 시작·추가·재시작 호환을 유지한다(결정 055). 회고 저장 중 중복 요청을 막고, 같은 리포트에서 완료한 할 일을 새로고침해도 복원한다. 확장 설치 오류와 알림 가이드를 보완했고 로그아웃 시 계정별 재시작 설정을 지운다.
+- 2026-12-09 [#579](https://github.com/What-a-move/FocusOn/issues/579) 로드맵 6-2단계(Electron 자동 업데이트 + `v*` 태그 GitHub Actions 릴리스 CI/CD)를 완료해 푸시했다(PR #578 기반 스택 브랜치, 디자인 확인 대기 · `auto-update-REPORT.md` / 결정 053).
+- 2026-12-09 [#569](https://github.com/What-a-move/FocusOn/issues/569) 영어 목표 대응을 위해 목표 문구·질문 답변·세션 시작/추가 최대 길이를 `2~40자 → 2~100자`로 상향하고 말줄임 `title` 툴팁을 보완했다(결정 052). [기획](features/goal-length-100-PLAN.md) · [결과](features/goal-length-100-REPORT.md)
+- 2026-12-09 [#567](https://github.com/What-a-move/FocusOn/issues/567) 배포 전 9개 영역 전 기능 점검 및 서비스 감사 Desktop 항목 1·6을 완료했다: ① Preload `saveFocusSettings` `preDistractionReminderEnabled` 누락 수정, ② 설정 › 계정 삭제(`auth:account:delete` → `DELETE /api/v1/users/me`) 종단 연결(결정 051), ③ 메인 창 `render-process-gone` 크래시 복구(`main-window-recovery.cts`), ④ `SettingsShell` 사이드바 로그아웃 실패 시 홈 이동 차단·오류 토스트 표시, ⑤ `retained-notification.cts`로 `PreDistractionReminder`·`GOAL_ADD` 알림 참조 유지. [결과](features/pre-release-full-audit-REPORT.md)
+- [#561](https://github.com/What-a-move/FocusOn/issues/561) 패턴 첫 이탈 막대는 선택 기간 전체 집계를 사용하고, 누락·오형식이면 최근 10회 표본을 사용한다. [결과](features/first-off-task-histogram-REPORT.md)
+- 2026-12-08 [#555](https://github.com/What-a-move/FocusOn/issues/555): 학습 노트 상세의 ‘한눈에 보기’ 아래에 ‘다음에 할 일’을 표시하고 근거 부족 제목을 수정했다. 목표 입력을 바꿀 때 확인 질문 횟수와 소진 상태를 초기화한다(결정 050). [결과](features/team-feedback-notes-goal-REPORT.md)
+- [#560](https://github.com/What-a-move/FocusOn/issues/560) 자정 이후 조회에 실패하면 같은 계정의 전날 위젯 기록을 마지막 날짜 표시용으로 유지한다. 계정 전환과 로그아웃은 기존처럼 비운다.
+
+- 2026-12-07 확정 시안을 반영했다(#531): 설정 카드 레이아웃·포키 제거·빨간 저장 실패 토스트, 메신저 안내 두 줄(설정·온보딩 공용 `MessengerEffect`), 기록 달력 팝업. 동작·API는 그대로다. [결과](features/design-comp-apply-REPORT.md)
+
+- 2026-12-07 집중 화면과 그 안의 창에 D안을 적용했다(#542). 상태·전환 규칙은 그대로다. [결과](features/session-screen-d-REPORT.md)
+
+- 집중 중 끝내기 실패 안내(제목·타이머 아래 문구)와 카메라 멈춤 `설정에서 확인`을 넣었다(#535). [결과](features/session-end-camera-REPORT.md)
+
+- 2026-12-07 할 일 고르기·집중 준비에 D안을 적용했다(#541). 공부로 볼 범위는 집중 준비의 `이번에 할 일`에서 보고 고친다(결정 048). [결과](features/pick-setup-d-REPORT.md)
+
+- 할 일 고르기에서 끝낸 할 일을 볼 수 있다(#533). 다시 하기는 `goal:reopen`(PATCH OPEN), 지우기는 5초 뒤 DELETE이며 둘 다 되돌릴 수 있다. [결과](features/finished-todos-REPORT.md)
+
+- 2026-12-07 [#537](https://github.com/What-a-move/FocusOn/issues/537) 집중 리포트·회고 D안 작업에서 집중 직후의 리포트는 사이드바 없이, 홈·기록·노트 진입은 기록 사이드바와 함께 표시한다. [결과](features/report-layout-d-REPORT.md)
+
+- 2026-12-07 [#538](https://github.com/What-a-move/FocusOn/issues/538) 학습 노트 목록·상세와 패턴에 D안을 적용했다. 패턴은 7개 시간대와 첫 이탈 표본으로 그리며 화면에서 미리 알림을 저장할 수 있다. [결과](features/notes-pattern-d-REPORT.md)
+
+- 2026-12-05: 집중 시작·연장 최대값을 12시간(720분)으로 늘렸다. 서버의 12시간 지원은 #528에서 반영했다(결정 049).
+
 - 2026-12-05 배포용 전환: 소프트웨이브 시연 기능(시연 시작·시연 코드·Chrome 자동 연결·10초 포키·⌘⇧D)을 지웠다(결정 046).
 
 - 포키가 macOS 알림 배너를 가리는 문제를 줄이도록 일반 포키 창을 낮은 높이로 표시한다. 일반 세션과 전체 화면 앱에서는 실기기 확인이 필요하다. [#520](https://github.com/What-a-move/FocusOn/issues/520)

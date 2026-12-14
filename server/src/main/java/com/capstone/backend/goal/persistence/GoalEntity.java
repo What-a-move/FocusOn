@@ -43,7 +43,7 @@ public class GoalEntity {
   @JoinColumn(name = "clarification_session_id")
   private GoalClarificationSession clarificationSession;
 
-  @Column(name = "goal_text", nullable = false, length = 40)
+  @Column(name = "goal_text", nullable = false, length = 100)
   private String goalText;
 
   @Column(name = "normalized_goal_text", length = 200)

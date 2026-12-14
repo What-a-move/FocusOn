@@ -3,17 +3,16 @@ import asyncio
 import json
 import logging
 import re
-import secrets
 from time import monotonic, perf_counter
 from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Header, HTTPException, Request, Security
 from pydantic import Field, ValidationError
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from starlette.concurrency import run_in_threadpool
 from starlette.requests import ClientDisconnect
 
+from .auth import require_backend
 from .reception import (
     REVIEW_CONCEPT_MAX_LENGTH,
     AnalysisDecisionResponse,
@@ -27,6 +26,7 @@ from ..preprocessing.adapter import observation_is_current
 from ..preprocessing.models import ContentSource, ExtractionStatus
 from ..preprocessing.validator import contains_sensitive_data
 from ..models.screen_activity.beta_decision import beta_decision
+from ..models.screen_activity.deadline_lock import REQUEST_DEADLINE
 from ..models.screen_activity.goal_match import (
     GoalMatchOutcome,
     MIN_STAGE_BUDGET_SECONDS,
@@ -38,19 +38,11 @@ from ..models.screen_activity.goal_match import (
 from ..utils.logger import log_event
 
 logger = logging.getLogger(__name__)
-MODEL_VERSION = "e5-activity-10168"
+MODEL_VERSION = "e5-base-activity-38864"
 DECISION_VERSION = "e5-activity-v1-uncalibrated"
 MAX_REQUEST_BYTES = 65_536
 DEFAULT_ANALYSIS_TOTAL_BUDGET_SECONDS = 4.2
-bearer = HTTPBearer(auto_error=False, scheme_name="BackendServiceKey")
 router = APIRouter()
-
-
-def require_backend(request: Request,
-                    credentials: HTTPAuthorizationCredentials | None = Security(bearer)) -> None:
-    key = request.app.state.backend_api_key
-    if credentials is None or not secrets.compare_digest(credentials.credentials.encode(), key.encode()):
-        raise HTTPException(401, "UNAUTHORIZED", headers={"WWW-Authenticate": "Bearer"})
 
 
 def _unique_object(pairs):
@@ -150,18 +142,37 @@ def _build_payload(content) -> dict:
     }
 
 
+def _predict_activity_batch(
+    classifier,
+    items: list[tuple[dict, ExtractionStatus]],
+) -> list[dict]:
+    """Batched Stage-1 classification across coalesced concurrent requests."""
+    payloads = [payload for payload, _ in items]
+    precomputed_views = None
+    if hasattr(classifier, "predict_with_embeddings"):
+        predictions, precomputed_views = classifier.predict_with_embeddings(payloads)
+    else:
+        predictions = classifier.predict(payloads)
+    outputs: list[dict] = []
+    for (payload, extraction_status), prediction in zip(items, predictions, strict=True):
+        result = beta_decision(payload, prediction, extraction_status.value)
+        ranked = sorted((prediction.get("scores") or {}).items(), key=lambda item: item[1], reverse=True)
+        outputs.append(
+            {
+                "label": result["label"],
+                "reasonCode": result["reasonCode"],
+                "rule": result["decisionSource"],
+                "ranked": ranked[:2],
+                "marginPp": prediction.get("marginPp"),
+                "precomputedViews": precomputed_views,
+            }
+        )
+    return outputs
+
+
 def _predict_activity(classifier, payload: dict, extraction_status: ExtractionStatus) -> dict:
     """Classifier output plus the gate that decided it (scores stay internal, never confidence)."""
-    prediction = classifier.predict([payload])[0]
-    result = beta_decision(payload, prediction, extraction_status.value)
-    ranked = sorted((prediction.get("scores") or {}).items(), key=lambda item: item[1], reverse=True)
-    return {
-        "label": result["label"],
-        "reasonCode": result["reasonCode"],
-        "rule": result["decisionSource"],
-        "ranked": ranked[:2],
-        "marginPp": prediction.get("marginPp"),
-    }
+    return _predict_activity_batch(classifier, [(payload, extraction_status)])[0]
 
 
 def _extract_review_evidence(classifier, content, payload: dict, goals, goal_id: str | None) -> list[ReviewEvidence]:
@@ -240,6 +251,8 @@ async def run_analysis_async(
     budget = DEFAULT_ANALYSIS_TOTAL_BUDGET_SECONDS if budget_seconds is None else max(0.0, budget_seconds)
     started = perf_counter()
     deadline = monotonic() + budget
+    # DeadlineLock serves E5 waiters by this deadline so in-flight requests finish first (#558).
+    deadline_token = REQUEST_DEADLINE.set(deadline)
     stage1_ms = 0.0
     stage2_ms = 0.0
     timed_out = False
@@ -258,14 +271,24 @@ async def run_analysis_async(
         payload = _build_payload(content)
         stage1_started = perf_counter()
         try:
-            activity = await _run_locked_budgeted(
-                activity_lock,
-                deadline,
-                _predict_activity,
-                classifier,
-                payload,
-                content.extraction_status,
-            )
+            if activity_lock is not None and hasattr(activity_lock, "run_batched"):
+                activity = await activity_lock.run_batched(
+                    deadline,
+                    ("stage1", id(classifier)),
+                    lambda items: _predict_activity_batch(classifier, items),
+                    (payload, content.extraction_status),
+                    allow_fast_fail=True,
+                )
+            else:
+                activity = await _run_locked_budgeted(
+                    activity_lock,
+                    deadline,
+                    _predict_activity,
+                    classifier,
+                    payload,
+                    content.extraction_status,
+                    allow_fast_fail=True,
+                )
         except (TimeoutError, asyncio.TimeoutError):
             timed_out = True
             rule = "stage1_timeout"
@@ -303,6 +326,7 @@ async def run_analysis_async(
                                 short_video=screen_type == "SHORT_VIDEO",
                                 budget_seconds=remaining,
                                 timings=stage2_meta,
+                                precomputed_views=activity.get("precomputedViews"),
                             ),
                             timeout=remaining,
                         )
@@ -370,6 +394,7 @@ async def run_analysis_async(
         )
     else:
         log_event(logger, "ai.call.ok", **final_fields)
+    REQUEST_DEADLINE.reset(deadline_token)
     return response
 
 

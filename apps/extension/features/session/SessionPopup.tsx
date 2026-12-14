@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { getActiveSession, unlinkThisBrowser } from '../../shared/api/session-api'
 import { LogCopy } from '../../shared/ui/LogCopy'
-import { displayActiveMs, formatClock, keepForward, type ActiveSession } from '../../shared/lib/session-model'
+import { ExtensionLogo } from '../../shared/ui/ExtensionLogo'
+import { displayActiveMs, formatClock, formatDurationLabel, keepForward, progressPercent, type ActiveSession } from '../../shared/lib/session-model'
 import '../../shared/styles/pairing.css'
 import './session-popup.css'
 
@@ -22,7 +23,7 @@ type View =
 // 상황별 포키는 Desktop과 같다(#179 poki-swap-PLAN, #236). name은 public/design의 파일 이름이다.
 function Poki({ name, alt }: { name: string; alt: string }) {
   // eslint-disable-next-line @next/next/no-img-element
-  return <img className="poki" src={`/design/${name}.png`} alt={alt} />
+  return <img className="poki" src={`/design/${name}.webp`} alt={alt} width={96} height={96} />
 }
 
 /** E02 세션 없음 · E03 세션 진행 중(표시 전용) · E06 서버 연결 불가 (FocusOn-design/extension-popup.html). */
@@ -91,8 +92,7 @@ export function SessionPopup({ onRelink }: { onRelink: () => void }) {
   return <main className="pairing-stage">
     <section className="pairing-popup" aria-label="FocusOn">
       <header className="p-head">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/design/focuson-logo.png" alt="FocusOn" />
+        <ExtensionLogo />
         <span className="conn" data-tone={offline ? 'bad' : 'ok'}>{failure ? failure.pill : '연결됨'}</span>
       </header>
       <div className="p-body session-body">
@@ -123,12 +123,15 @@ export function SessionPopup({ onRelink }: { onRelink: () => void }) {
 
         {view.kind === 'offline' && <>
           <div className="notice is-error" role="alert"><strong>{failure?.title}</strong>{failure?.lines.map((line) => <span key={line}>{line}</span>)}<span>타이머는 데스크톱 앱이 계속 재고 있어요.</span></div>
-          {last && <div>
-            <span className="label">마지막으로 확인한 남은 시간</span>
-            <div className="timer-row"><span className="timer is-dim">{formatClock(last.session.targetDurationMs - last.session.accumulatedActiveMs)}</span></div>
-            <div className="progress is-dim"><i style={{ width: `${Math.min(100, (last.session.accumulatedActiveMs / last.session.targetDurationMs) * 100)}%` }} /></div>
-            <p className="small muted">{timeFormat.format(last.at)} 기준이라 지금과 다를 수 있어요.</p>
-          </div>}
+          {last && (() => {
+            const offlineClock = formatClock(Math.max(0, last.session.targetDurationMs - last.session.accumulatedActiveMs))
+            return <div>
+              <span className="label">마지막으로 확인한 남은 시간</span>
+              <div className="timer-row"><span className={`timer is-dim${offlineClock.length >= 7 ? ' is-long' : ''}`}>{offlineClock}</span></div>
+              <div className="progress is-dim"><i style={{ width: `${progressPercent(last.session.accumulatedActiveMs, last.session.targetDurationMs)}%` }} /></div>
+              <p className="small muted">{timeFormat.format(last.at)} 기준이라 지금과 다를 수 있어요.</p>
+            </div>
+          })()}
           {retry === 'failed' && <p className="small muted center" role="status">다시 시도했지만 아직 연결되지 않았어요.</p>}
           <button className="btn btn-primary" type="button" disabled={retry === 'busy'} onClick={() => { void reconnect() }}>{retry === 'busy' ? '연결하는 중…' : '다시 연결'}</button>
         </>}
@@ -140,24 +143,25 @@ export function SessionPopup({ onRelink }: { onRelink: () => void }) {
 
 function SessionView({ session, activeMs }: { session: ActiveSession; activeMs: number }) {
   const remaining = Math.max(0, session.targetDurationMs - activeMs)
-  const percent = Math.min(100, (activeMs / session.targetDurationMs) * 100)
-  const minutes = Math.round(session.targetDurationMs / 60000)
+  const percent = progressPercent(activeMs, session.targetDurationMs)
+  const durationLabel = formatDurationLabel(session.targetDurationMs)
+  const clock = formatClock(remaining)
   const paused = session.status !== 'RUNNING'
 
   if (session.status === 'AWAITING_END_CONFIRMATION') {
     return <>
-      <div className="center"><Poki name="poki-time-up" alt="알람을 든 포키" /><h1>목표한 {minutes}분이 지났어요</h1></div>
+      <div className="center"><Poki name="poki-time-up" alt="알람을 든 포키" /><h1>목표한 {durationLabel}이 지났어요</h1></div>
       <p className="center muted">데스크톱 앱에서 끝내거나 시간을 늘려 주세요.</p>
     </>
   }
 
   return <>
-    <div className="goal">{session.goalText}</div>
+    <div className="goal" title={session.goalText}>{session.goalText}</div>
     {session.status === 'AUTO_PAUSED' && <div className="notice is-error" role="alert"><strong>집중이 자동으로 멈췄어요.</strong><span>데스크톱 앱에서 확인한 뒤 직접 재개해 주세요.</span></div>}
     <div className="timer-row">
       <div>
-        <span className={`timer${paused ? ' is-dim' : ''}`} role="timer" aria-live="off">{formatClock(remaining)}</span>
-        <span className="timer-cap">{paused ? '잠시 멈췄어요 · 분석도 쉬는 중' : `${minutes}분 중`}</span>
+        <span className={`timer${paused ? ' is-dim' : ''}${clock.length >= 7 ? ' is-long' : ''}`} role="timer" aria-live="off">{clock}</span>
+        <span className="timer-cap">{paused ? '잠시 멈췄어요 · 분석도 쉬는 중' : `${durationLabel} 중`}</span>
       </div>
       <Poki name={session.status === 'AUTO_PAUSED' ? 'poki-worried' : paused ? 'poki-floating-paused-v3' : 'poki-floating-master-v3'} alt={paused ? '쉬고 있는 포키' : '함께 집중하는 포키'} />
     </div>

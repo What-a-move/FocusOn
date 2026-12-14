@@ -38,7 +38,7 @@ export function FloatingPoki() {
     {/* 포키가 먼저 화면 아래에서 고개를 내밀어 표정으로 알리고, 카드는 그 뒤에 포키 옆에 뜬다(2026-11-08 사용자 확정). */}
     <div className="stack" key={show.interventionId} style={{ '--lift': `${lift}px` } as React.CSSProperties}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img className="poki" {...hover} src="/design/poki-peek-chrome-disconnected.png" alt="" />
+      <img className="poki" {...hover} src="/design/poki-peek-chrome-disconnected.webp" alt="" />
       <div {...hover} className="card is-error" role="alert" aria-live="assertive">
         <div className="card-body">
           <em className="who">FocusOn</em>
@@ -76,7 +76,7 @@ function GoalAddAlert({ show, lift }: { show: FloatingShow; lift: number }) {
   }
   return <div className="stack" style={{ '--lift': `${lift}px` } as React.CSSProperties}>
     {/* eslint-disable-next-line @next/next/no-img-element */}
-    <img className="poki" {...hover} src="/design/poki-peek-chrome-disconnected.png" alt="" />
+    <img className="poki" {...hover} src="/design/poki-peek-chrome-disconnected.webp" alt="" />
     <div {...hover} className="card" role="status">
       <div className="card-body">
         <span>{show.say}</span>
@@ -136,7 +136,7 @@ function BreakAlert({ show, lift }: { show: FloatingShow; lift: number }) {
     <button className="poki-hit" type="button" aria-label={`포키: ${show.say} 누르면 잠깐 쉬어요`} disabled={ducking}
       onPointerEnter={enter} onPointerMove={move} onPointerLeave={leave} onClick={() => { void sendBack() }}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img className="poki" src="/design/poki-peek-take-a-break.png" alt="" />
+      <img className="poki" src="/design/poki-peek-take-a-break.webp" alt="" />
     </button>
   </div>
 }

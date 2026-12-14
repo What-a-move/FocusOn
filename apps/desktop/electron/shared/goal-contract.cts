@@ -5,6 +5,8 @@ export const GOAL_CHANNELS = {
   clarify: 'goal:clarify',
   create: 'goal:create',
   listOpen: 'goal:listOpen',
+  listDone: 'goal:listDone',
+  reopen: 'goal:reopen',
   remove: 'goal:remove',
   complete: 'goal:complete',
   updateProfile: 'goal:updateProfile',
@@ -43,6 +45,10 @@ export type GoalsApi = {
   clarify(input: ClarifyInput): Promise<IpcResult<ClarifyResult>>
   create(input: CreateGoalInput): Promise<IpcResult<CreatedGoal>>
   listOpen(cursor?: string): Promise<IpcResult<OpenGoalList>>
+  /** 끝낸 할 일 목록(todoStatus=DONE). 형식은 열린 목록과 같다. */
+  listDone(cursor?: string): Promise<IpcResult<OpenGoalList>>
+  /** 끝낸 할 일을 다시 열린 할 일로 바꾼다. */
+  reopen(goalId: string): Promise<IpcResult<Record<string, never>>>
   remove(goalId: string): Promise<IpcResult<Record<string, never>>>
   complete(goalId: string): Promise<IpcResult<Record<string, never>>>
   /** 범위를 통째로 바꾼다. 응답은 저장된 할 일(범위 포함)이다. */
@@ -52,6 +58,16 @@ export type GoalsApi = {
 }
 
 export const MAX_QUESTIONS = 2
+// 결정 055: 한국어·한영 혼합(영문자 없는 숫자·기호만도 포함)은 2~40자, 한글 없이 영문자가 있는 영어 전용 문구는 2~100자.
+// [주의] 같은 규칙을 Renderer용 shared/api/goal-api.ts에도 둔다(Renderer는 .cjs 값을 못 가져온다). 바꾸면 둘 다 바꾼다.
+const HAS_HANGUL = /[\uAC00-\uD7A3\u1100-\u11FF\u3130-\u318F]/u
+const HAS_LATIN = /[A-Za-z]/
+export const MAX_GOAL_LENGTH_KOREAN = 40
+export const MAX_GOAL_LENGTH_ENGLISH = 100
+/** 어떤 문구든 넘을 수 없는 상한(영어 전용 기준). 자유 답변·기존 저장 문구 읽기에 쓴다. */
+export const MAX_GOAL_LENGTH = MAX_GOAL_LENGTH_ENGLISH
+export const isEnglishGoalText = (text: string): boolean => !HAS_HANGUL.test(text) && HAS_LATIN.test(text)
+export const goalMaxLength = (text: string): number => (isEnglishGoalText(text) ? MAX_GOAL_LENGTH_ENGLISH : MAX_GOAL_LENGTH_KOREAN)
 const DECISIONS: readonly GoalDecision[] = ['CLEAR', 'AMBIGUOUS', 'MULTI_GOAL', 'UNKNOWN_TERM', 'INVALID']
 const CLARITY_TO_DECISION = new Map<string, GoalDecision>([
   ['CLEAR', 'CLEAR'], ['NEEDS_SUGGESTION', 'AMBIGUOUS'], ['NEEDS_QUESTION', 'AMBIGUOUS'],
@@ -69,8 +85,11 @@ const isText = (value: unknown, min: number, max: number): value is string => {
 const isStringList = (value: unknown): value is string[] => Array.isArray(value) && value.every((item) => typeof item === 'string' && item.trim().length > 0)
 const isId = (value: unknown): value is string => typeof value === 'string' && /^[A-Za-z0-9_-]{1,64}$/u.test(value)
 
-/** 목표는 공백을 뺀 2~40자다 (로그인 설계서 6.1). */
-export const isValidGoalText = (value: unknown): value is string => isText(value, 2, 40)
+/** 목록에서 읽고 기존 목표 ID와 함께 쓰는 문구는 이전 100자 저장 규칙을 유지한다. */
+export const isValidStoredGoalText = (value: unknown): value is string => isText(value, 2, MAX_GOAL_LENGTH)
+
+/** 목표는 앞뒤 공백을 뺀 2~40자(한국어·한영 혼합) 또는 2~100자(영어 전용)다 (결정 055). */
+export const isValidGoalText = (value: unknown): value is string => typeof value === 'string' && isText(value, 2, goalMaxLength(value.trim()))
 
 export function isValidClarifyInput(value: unknown): value is ClarifyInput {
   if (!isRecord(value) || !isValidGoalText(value.goalText)) return false
@@ -79,7 +98,7 @@ export function isValidClarifyInput(value: unknown): value is ClarifyInput {
   if (!Number.isInteger(value.conversationTurn) || (value.conversationTurn as number) < 0 || (value.conversationTurn as number) > MAX_QUESTIONS) return false
   if (value.clarificationSessionId !== undefined && !isId(value.clarificationSessionId)) return false
   return Array.isArray(value.previousAnswers) && value.previousAnswers.length <= MAX_QUESTIONS
-    && value.previousAnswers.every((item) => isRecord(item) && Object.keys(item).length === 2 && isText(item.question, 1, 200) && isText(item.answer, 1, 40))
+    && value.previousAnswers.every((item) => isRecord(item) && Object.keys(item).length === 2 && isText(item.question, 1, 200) && isText(item.answer, 1, MAX_GOAL_LENGTH))
 }
 
 function isProfileList(value: unknown): value is string[] {
@@ -122,7 +141,7 @@ export function parseClarifyResult(value: unknown): ClarifyResult | null {
   if (!isStringList(suggestions) || !isStringList(goalCandidates) || !Number.isInteger(conversationTurn)) return null
   // clarificationSessionId는 2026-10-24 확정 필드다(결정 020). 첫 응답 전에는 없으므로 없으면 null로 읽는다.
   if (!(clarificationSessionId === undefined || clarificationSessionId === null || isId(clarificationSessionId))) return null
-  // 화면에 보여 줄 수 있는(2~40자) 선택지만 남긴 뒤 개수를 센다.
+  // 화면에서 저장할 수 있는(한국어 2~40자·영어 2~100자) 선택지만 남긴 뒤 개수를 센다.
   const choices = suggestions.filter(isValidGoalText).slice(0, 3)
   const candidates = [...new Set(goalCandidates.filter(isValidGoalText).map((goal) => goal.trim()))].slice(0, 3)
   // [주의] 결정에 필요한 값이 없으면 화면에서 할 수 있는 일이 없으므로 계약 위반으로 본다.
@@ -142,7 +161,9 @@ export function parseClarifyResult(value: unknown): ClarifyResult | null {
 }
 
 export function parseCreatedGoal(value: unknown): CreatedGoal | null {
-  if (!isRecord(value) || !isId(value.goalId) || !isValidGoalText(value.goalText) || !SOURCES.includes(value.confirmationSource as ConfirmationSource)) return null
+  // [호환] 저장된 할 일은 40자 규칙(결정 055) 전에 100자까지 받던 때(PR #577)의 한국어 문구가 서버 DB에 남아 있다.
+  // listOpen·listDone이 그 할 일 때문에 목록 전체를 거부하지 않도록 읽을 때는 100자 상한만 본다.
+  if (!isRecord(value) || !isId(value.goalId) || !isValidStoredGoalText(value.goalText) || !SOURCES.includes(value.confirmationSource as ConfirmationSource)) return null
   return { goalId: value.goalId, goalText: value.goalText, confirmationSource: value.confirmationSource as ConfirmationSource,
     ...(isGoalProfile(value.goalProfile) ? { goalProfile: value.goalProfile } : {}) }
 }

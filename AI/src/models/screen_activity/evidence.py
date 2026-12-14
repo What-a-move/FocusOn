@@ -22,13 +22,54 @@ CUES = [
     r"\b(def|assert|import|class|select|from|join|async|await)\s+[a-z_]|\b(const|let|var|func|return)\s+[a-z_]|=>|torch\.|np\.|pd\.|\.fit\(|\.predict\(",
 ]
 PATTERNS = [re.compile(x, re.IGNORECASE) for x in CUES]
+STUDY_PATTERNS = (PATTERNS[11], PATTERNS[12], PATTERNS[13])
+
+# Multi-referent disambiguation / index pages (language- and site-agnostic structural cues).
+DISAMBIGUATION_PATTERN = re.compile(
+    r"\((?:disambiguation|동음이의(?:어)?)\)|"
+    r"\b(?:may|can|might|also)\s+refer\s+to\b|"
+    r"\brefer(?:s)?\s+to\s+one\s+of\b|"
+    r"\bmay\s+represent\s*:|"
+    r"\btopics\s+referred\s+to\s+by\s+the\s+same\s+term\b|"
+    r"\bThere\s+are\s+many\s+[^.\n]{1,60},\s+including\s*:|"
+    r"동음이의어\s*문서|모든\s*동음이의어|"
+    r"다음(?:과\s*같은|\s*여러|\s*의)?\s*(?:뜻|의미)(?:이|가|로|을|를)?\s*(?:있다|있으며|쓰인다)|"
+    r"에는\s*다음\s*뜻이\s*있다|"
+    r"다음을\s*(?:가리킨다|의미한다|일컫는다|뜻한다)|"
+    r"다른\s*뜻은\s*다음과\s*같다|"
+    r"(?:은|는)\s*다음과\s*같다\s*[:.]",
+    re.IGNORECASE,
+)
+
+# Interior leisure/commerce cues checked inside the middle half of long bodies (>=750 chars).
+INTERIOR_LEISURE_PATTERN = re.compile(
+    r"장바구니\s*(?:담기|추가|결제|이동)|바로\s*구매|구매하기|무료배송|결제하기|add to (?:cart|bag)|buy now|"
+    r"득점|실점|승점|홈런|타율|방어율|경기\s*결과|플레이오프|경기\s*하이라이트|역전골|scoreboard|box score|touchdown|match highlights|"
+    r"공식\s*뮤직비디오|뮤직비디오|직캠|댄스\s*커버|게임\s*플레이|스피드런|패치\s*노트|스팀\s*할인|official (?:music video|trailer)|fancam|gameplay|speedrun|"
+    r"웹툰\s*\d+\s*화|웹소설|먹방|아이돌\s*컴백|연예\s*가십|예능\s*레전드|배당률|승부\s*예측|celebrity gossip|loot box|gacha",
+    re.IGNORECASE,
+)
 
 
-def features(titles_and_full):
+def features(titles_and_full, *, include_extended=True):
     rows = []
     for title, full in titles_and_full:
         body = full[len(title) :] if title and full.startswith(title) else full
-        rows.append(
-            [math.log1p(min(8, len(rx.findall(text)))) for text in (title, body) for rx in PATTERNS]
-        )
+        base = [math.log1p(min(8, len(rx.findall(text)))) for text in (title, body) for rx in PATTERNS]
+        if include_extended:
+            t_dis = math.log1p(min(8, len(DISAMBIGUATION_PATTERN.findall(title))))
+            b_dis = math.log1p(min(8, len(DISAMBIGUATION_PATTERN.findall(body))))
+            if len(body) >= 750:
+                q1, q3 = len(body) // 4, (3 * len(body)) // 4
+                mid_body = body[q1:q3]
+                outer_body = body[:q1] + " " + body[q3:]
+                mid_hits = len(INTERIOR_LEISURE_PATTERN.findall(mid_body))
+                mid_off = math.log1p(min(8, mid_hits))
+                outer_study = sum(len(rx.findall(outer_body)) for rx in STUDY_PATTERNS)
+                conflict = math.log1p(min(8, mid_hits)) if (mid_hits > 0 and outer_study > 0) else 0.0
+            else:
+                mid_off = 0.0
+                conflict = 0.0
+            base.extend((t_dis, b_dis, mid_off, conflict))
+        rows.append(base)
     return np.array(rows, dtype=np.float32)

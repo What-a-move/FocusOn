@@ -17,11 +17,55 @@ import src.api.goal_routes as routes
 PASS = GeneratedResultVerification(0.95, 0.95, 0.95)
 
 
-async def post(app, payload):
+KEY = "local-test-key-only-0123456789abcdef"
+
+
+async def post(app, payload, token=KEY):
+    # ASGITransport does not run lifespan, so set the service key the lifespan would load.
+    app.state.backend_api_key = KEY
+    headers = {} if token is None else {"Authorization": f"Bearer {token}"}
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app), base_url="http://test"
     ) as client:
-        return await client.post("/internal/v1/goals/clarify", json=payload)
+        return await client.post("/internal/v1/goals/clarify", json=payload, headers=headers)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("token", [None, "wrong-key-0123456789abcdef-0123456789"])
+async def test_clarify_requires_backend_service_key(token):
+    app = create_app(classifier_factory=lambda: None)
+    workflow = Mock()
+    workflow.run = AsyncMock()
+    factory = Mock(return_value=workflow)
+    app.dependency_overrides[get_goal_workflow] = factory
+
+    response = await post(app, {"requestId": "req-auth", "originalText": "캐싱 원리 학습"}, token=token)
+
+    assert response.status_code == 401
+    assert response.headers["www-authenticate"] == "Bearer"
+    factory.assert_not_called()
+    workflow.run.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("token", "status"), [(None, 401), ("wrong-key", 401), (KEY, 422)])
+async def test_clarify_authenticates_before_parsing_malformed_body(token, status):
+    app = create_app(classifier_factory=lambda: None)
+    app.state.backend_api_key = KEY
+    factory = Mock()
+    app.dependency_overrides[get_goal_workflow] = factory
+    headers = {"Content-Type": "application/json"}
+    if token is not None:
+        headers["Authorization"] = f"Bearer {token}"
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        response = await client.post("/internal/v1/goals/clarify", content="{", headers=headers)
+
+    assert response.status_code == status
+    if status == 401:
+        assert response.headers["www-authenticate"] == "Bearer"
+    factory.assert_not_called()
 
 
 @pytest.mark.asyncio

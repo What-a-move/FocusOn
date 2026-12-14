@@ -169,6 +169,13 @@ def test_game_lecture_is_unrelated_even_when_classifier_calls_it_study(base):
         "UNRELATED", "SEMANTIC_GOAL_MISMATCH", None)
 
 
+def test_game_guide_with_different_topic_is_not_far(base):
+    # #558: JEV calls it a different topic (0.69) but not study material (0.04): no RELATED/FAR leak.
+    result = analyze(screen(base, title=GAME_TITLE, body=GAME_BODY), jev=FixedJev(match=.01, different=.69, study=.04))
+    assert (result["decision"], result["reasonCode"], result["matchStatus"]) == (
+        "UNRELATED", "SEMANTIC_GOAL_MISMATCH", None)
+
+
 @pytest.mark.parametrize("study", [.99, .36, float("nan")])
 def test_unmatched_study_material_is_held_not_unrelated(base, study):
     # A nearby topic (cookies for a JWT login goal) or a missing answer is weak evidence only.

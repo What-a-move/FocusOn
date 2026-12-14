@@ -4,6 +4,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { isLinked } from '../../shared/api/extension-auth'
 import { describePairingError, submitPairing, type PairingNotice } from '../../shared/api/pairing-api'
 import { LogCopy } from '../../shared/ui/LogCopy'
+import { ExtensionLogo } from '../../shared/ui/ExtensionLogo'
 import '../../shared/styles/pairing.css'
 
 function formatPairingCode(value: string) {
@@ -49,14 +50,15 @@ export function PairingStep({ onLinked, initialNotice = null }: { onLinked?: () 
     <main className="pairing-stage">
       <section className="pairing-popup" aria-label="FocusOn 연결">
         <header className="p-head">
-          <img src="/design/focuson-logo.png" alt="FocusOn" />
+          <ExtensionLogo />
           <span className="conn" data-tone={linked ? 'ok' : 'none'}>{linked ? '연결됨' : '연결 전'}</span>
         </header>
 
         {linked ? (
           <div className="p-body" role="status">
             <div className="center">
-              <img className="poki" src="/design/poki-celebrate.png" alt="축하하는 포키" />
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img className="poki" src="/design/poki-celebrate.webp" alt="축하하는 포키" width={96} height={96} />
               <h1>연결됐어요!</h1>
             </div>
             {/* 팝업에서는 사이트 접근 허용(E01b)으로 이어진다. */}
@@ -68,7 +70,8 @@ export function PairingStep({ onLinked, initialNotice = null }: { onLinked?: () 
         ) : (
           <div className="p-body">
             <div className="center">
-              <img className="poki" src="/design/poki-plug.png" alt="플러그를 든 포키" />
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img className="poki" src="/design/poki-plug.webp" alt="플러그를 든 포키" width={96} height={96} />
               <h1>데스크톱 앱과 연결해요</h1>
             </div>
             <p className="center muted">앱의 온보딩 화면에 표시된 코드를 입력해 주세요.</p>

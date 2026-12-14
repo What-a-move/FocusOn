@@ -1,9 +1,10 @@
 from typing import Annotated, AsyncIterator
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Security
 from fastapi.responses import JSONResponse
 from pydantic import ValidationError
 
+from src.api.auth import BackendAuthenticatedRoute, bearer
 from src.api.schemas import (
     ErrorResponse,
     GoalClarifyRequest,
@@ -21,7 +22,11 @@ from src.models.llm_client import ClaudeGoalGenerationClient
 from src.workflow.goal_assistance import GoalAssistanceWorkflow
 
 
-router = APIRouter(prefix="/internal/v1/goals", tags=["goal-assistance"])
+router = APIRouter(
+    prefix="/internal/v1/goals",
+    tags=["goal-assistance"],
+    route_class=BackendAuthenticatedRoute,
+)
 
 
 async def get_goal_workflow() -> AsyncIterator[GoalAssistanceWorkflow]:
@@ -71,7 +76,8 @@ def _error_response(
 @router.post(
     "/clarify",
     response_model=GoalClarifyResponse,
-    responses={422: {"model": ErrorResponse}, 502: {"model": ErrorResponse}, 503: {"model": ErrorResponse}},
+    dependencies=[Security(bearer)],
+    responses={401: {"description": "UNAUTHORIZED"}, 422: {"model": ErrorResponse}, 502: {"model": ErrorResponse}, 503: {"model": ErrorResponse}},
 )
 async def clarify_goal(
     request: GoalClarifyRequest,

@@ -1,0 +1,42 @@
+/* 집중 준비 흐름(사이드바 없음) 공용 — FocusOn-design/redesign/d-rich.html(D안) `.flowbar`·`.steps`·`.say`·`.k`·`.btn-text`.
+   색 토큰은 .onboarding-window가 준다. 할 일 고르기 → 집중 준비 → 집중이 같은 위쪽 줄을 쓴다. */
+.d-flow { --pb: clamp(44px, 7.5vh, 64px); --todo-1: var(--fo-todo-1); --todo-2: var(--fo-todo-2); --todo-3: var(--fo-todo-3); }
+.d-flow .num { font-variant-numeric: tabular-nums; }
+
+.d-flow .btn-text { display: inline-flex; align-items: center; justify-content: center; height: 40px; padding: 0 6px; border: 0; background: none; color: var(--muted); font-size: 15px; font-weight: 700; white-space: nowrap; text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 4px; cursor: pointer; transition: color .2s ease, text-decoration-color .2s ease; }
+.d-flow .btn-text:hover:not(:disabled) { color: var(--ink); text-decoration-color: currentColor; }
+.d-flow .btn-text:focus-visible { border-radius: 8px; outline: 3px solid var(--focus); outline-offset: 2px; }
+.d-flow .btn-text:disabled { color: var(--faint); cursor: default; }
+.d-flow a.btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+
+/* 위쪽 줄: 나가기 · 단계 · 오른쪽 자리 */
+.d-flow .flowbar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: clamp(18px, 3vh, 28px) clamp(28px, 4vw, 48px) 0; }
+.d-flow .flowbar > :first-child { justify-self: start; margin-left: -6px; }
+.d-flow .flowbar > :last-child { justify-self: end; margin-right: -6px; }
+.d-flow .steps { display: flex; align-items: center; gap: 12px; margin: 0; padding: 0; color: var(--faint); font-size: 15px; font-weight: 500; list-style: none; }
+.d-flow .steps li { display: flex; align-items: center; gap: 8px; }
+.d-flow .steps li b { display: inline-grid; place-items: center; width: 26px; height: 26px; border: 1.5px solid var(--line); border-radius: 50%; font-size: 13px; font-weight: 600; }
+.d-flow .steps li.on { color: var(--ink); }
+.d-flow .steps li.on b { border: 0; background: var(--brand); color: var(--on-brand); }
+.d-flow .steps li.done { color: var(--muted); }
+.d-flow .steps li.done b { border-color: var(--gold); color: var(--ink); }
+.d-flow .steps .bar { width: 48px; height: 2px; border-radius: 1px; background: var(--line); }
+
+/* 포키 말풍선(꼬리 아래) */
+.d-flow .say { position: relative; padding: 13px 22px; border: 1.5px solid var(--line); border-radius: 18px; background: var(--surface); font-size: 18px; font-weight: 600; letter-spacing: -.01em; white-space: nowrap; animation: d-flow-fade .25s ease both; }
+.d-flow .say::before, .d-flow .say::after { position: absolute; left: 50%; border-style: solid; content: ''; transform: translateX(-50%); }
+.d-flow .say::before { bottom: -12px; border-width: 12px 9px 0; border-color: var(--line) transparent transparent; }
+.d-flow .say::after { bottom: -9px; border-width: 10px 7.5px 0; border-color: var(--surface) transparent transparent; }
+
+/* 순서 배지 1·2·3: 같은 금색 연한 것 → 진한 것 */
+.d-flow .k { display: inline-grid; place-items: center; width: 28px; height: 28px; flex: 0 0 28px; border-radius: 50%; color: #2a1d14; font-size: 13px; font-weight: 600; line-height: 1; }
+.d-flow .k1 { background: var(--todo-1); }
+.d-flow .k2 { background: var(--todo-2); }
+.d-flow .k3 { background: var(--todo-3); color: #fff; }
+.d-flow .k0 { border: 1.5px dashed var(--dim); }
+
+@keyframes d-flow-fade { from { opacity: 0; } }
+@keyframes d-flow-float { 50% { transform: translateY(-5px); } }
+@keyframes d-flow-hop { 40% { transform: translateY(-8px); } }
+@keyframes d-flow-sk { 50% { opacity: .5; } }
+@media (prefers-reduced-motion: reduce) { .d-flow *, .d-flow *::before, .d-flow *::after { animation: none !important; transition: none !important; } }

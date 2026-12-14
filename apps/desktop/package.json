@@ -12,10 +12,11 @@
         "build": "tsc --noEmit && pnpm build:electron && next build --webpack",
         "test:electron": "pnpm build:electron && node --test tests/electron/*.test.cjs",
         "lint": "eslint .",
-        "dist": "pnpm build && node scripts/write-build-config.cjs && electron-builder --mac"
+        "dist": "pnpm build && node scripts/write-build-config.cjs && electron-builder --mac --publish never"
     },
     "dependencies": {
-        "@napi-rs/keyring": "^2.1.1"
+        "@napi-rs/keyring": "^2.1.1",
+        "electron-updater": "^6.8.11"
     },
     "devDependencies": {
         "@eslint/js": "^9.39.1",

@@ -9,6 +9,8 @@ import { SESSION_CHANNELS, isSessionSnapshot } from '../shared/session-contract.
 import { ANALYSIS_CHANNELS } from '../shared/analysis-contract.cjs'
 import { SETTINGS_CHANNELS } from '../shared/settings-contract.cjs'
 import { INTERVENTION_CHANNELS, isFloatingShow, type FloatingShow } from '../shared/intervention-contract.cjs'
+import { RENDERER_WARNING_CHANNEL } from '../shared/renderer-warning.cjs'
+import { UPDATE_CHANNELS, parseUpdateSnapshot } from '../shared/update-contract.cjs'
 
 // 포키 창이 구독하기 전에 첫 알림이 도착해도 잃지 않도록 마지막 알림을 보관했다가 구독할 때 다시 전달한다.
 let lastShow: FloatingShow | null = null
@@ -28,11 +30,13 @@ ipcRenderer.on(INTERVENTION_CHANNELS.lift, (_event, px: unknown) => {
 
 // [주의] 채널 문자열이나 ipcRenderer 자체를 Renderer에 넘기면 허용하지 않은 기능도 호출할 수 있다.
 const focusOnApi: FocusOnApi = {
+  reportWarning: (code) => ipcRenderer.send(RENDERER_WARNING_CHANNEL, code),
   auth: {
     getSession: () => ipcRenderer.invoke(AUTH_CHANNELS.getSession),
     retrySession: () => ipcRenderer.invoke(AUTH_CHANNELS.retrySession),
     startGoogleLogin: () => ipcRenderer.invoke(AUTH_CHANNELS.startGoogleLogin),
     logout: () => ipcRenderer.invoke(AUTH_CHANNELS.logout),
+    deleteAccount: () => ipcRenderer.invoke(AUTH_CHANNELS.deleteAccount),
     onSessionChanged(callback: (snapshot: AuthSessionSnapshot) => void): () => void {
       const listener = (_event: Electron.IpcRendererEvent, payload: unknown): void => {
         const snapshot = parseAuthSessionSnapshot(payload)
@@ -66,6 +70,7 @@ const focusOnApi: FocusOnApi = {
     savePermissionsStep: (input) => ipcRenderer.invoke(ONBOARDING_CHANNELS.savePermissionsStep, { consents: input.consents, cameraConsent: input.cameraConsent }),
     saveExcludedDomains: (input) => ipcRenderer.invoke(ONBOARDING_CHANNELS.saveExcludedDomains, { domains: input.domains }),
     getSummary: () => ipcRenderer.invoke(ONBOARDING_CHANNELS.summary),
+    openExtensionDownload: () => ipcRenderer.invoke(ONBOARDING_CHANNELS.openExtensionDownload),
   },
   reports: {
     getReminderEstimate: () => ipcRenderer.invoke(REPORT_CHANNELS.reminderEstimate),
@@ -97,8 +102,10 @@ const focusOnApi: FocusOnApi = {
       ...(input.idempotencyKey ? { idempotencyKey: input.idempotencyKey } : {}),
     }),
     listOpen: (cursor) => ipcRenderer.invoke(GOAL_CHANNELS.listOpen, cursor ?? null),
+    listDone: (cursor) => ipcRenderer.invoke(GOAL_CHANNELS.listDone, cursor ?? null),
     remove: (goalId) => ipcRenderer.invoke(GOAL_CHANNELS.remove, goalId),
     complete: (goalId) => ipcRenderer.invoke(GOAL_CHANNELS.complete, goalId),
+    reopen: (goalId) => ipcRenderer.invoke(GOAL_CHANNELS.reopen, goalId),
     updateProfile: (input) => ipcRenderer.invoke(GOAL_CHANNELS.updateProfile, { goalId: input.goalId, goalProfile: input.goalProfile }),
     regenerateProfile: (goalId) => ipcRenderer.invoke(GOAL_CHANNELS.regenerateProfile, goalId),
   },
@@ -142,6 +149,7 @@ const focusOnApi: FocusOnApi = {
       ...(input.dailyTargetMs === undefined ? {} : { dailyTargetMs: input.dailyTargetMs }),
       ...(input.weeklyTargetMs === undefined ? {} : { weeklyTargetMs: input.weeklyTargetMs }),
       ...(input.retrospectiveEnabled === undefined ? {} : { retrospectiveEnabled: input.retrospectiveEnabled }),
+      ...(input.preDistractionReminderEnabled === undefined ? {} : { preDistractionReminderEnabled: input.preDistractionReminderEnabled }),
       ...(input.learningMessengers === undefined ? {} : { learningMessengers: input.learningMessengers }),
     }),
     getExcludedDomains: () => ipcRenderer.invoke(SETTINGS_CHANNELS.excludedDomainsGet),
@@ -170,6 +178,21 @@ const focusOnApi: FocusOnApi = {
     },
     setInteractive(interactive) {
       ipcRenderer.send(INTERVENTION_CHANNELS.interactive, interactive === true)
+    },
+  },
+  updates: {
+    getState: () => ipcRenderer.invoke(UPDATE_CHANNELS.getState),
+    checkForUpdates: () => ipcRenderer.invoke(UPDATE_CHANNELS.check),
+    downloadUpdate: () => ipcRenderer.invoke(UPDATE_CHANNELS.download),
+    installUpdate: () => ipcRenderer.invoke(UPDATE_CHANNELS.install),
+    dismiss: () => ipcRenderer.invoke(UPDATE_CHANNELS.dismiss),
+    onStateChanged(listener) {
+      const handler = (_event: Electron.IpcRendererEvent, payload: unknown): void => {
+        const snapshot = parseUpdateSnapshot(payload)
+        if (snapshot) listener(snapshot)
+      }
+      ipcRenderer.on(UPDATE_CHANNELS.stateChanged, handler)
+      return () => ipcRenderer.removeListener(UPDATE_CHANNELS.stateChanged, handler)
     },
   },
 }

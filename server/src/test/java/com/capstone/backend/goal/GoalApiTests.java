@@ -4,6 +4,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -78,7 +79,11 @@ class GoalApiTests {
   @Test
   void goalLengthAndUnverifiedAiConfirmationAreRejected() throws Exception {
     LoginResponse owner = desktop("goal-validation");
-    for (String text : new String[] {"a", "a".repeat(41)}) {
+    String[] invalid = {"a", "😀", "a".repeat(101), "가".repeat(41), "a".repeat(40) + "ᄀ",
+        "a".repeat(40) + "ㄱ", "a".repeat(40) + Character.toString(0xA960),
+        "a".repeat(40) + Character.toString(0xD7B0),
+        "a".repeat(40) + Character.toString(0xFFA1), "1".repeat(41)};
+    for (String text : invalid) {
       mvc.perform(post("/api/v1/goals").header("Authorization", "Bearer " + owner.accessToken())
               .contentType(MediaType.APPLICATION_JSON)
               .content("{\"goalText\":\"" + text
@@ -94,12 +99,14 @@ class GoalApiTests {
     mvc.perform(post("/api/v1/goals").header("Authorization", "Bearer " + owner.accessToken())
             .contentType(MediaType.APPLICATION_JSON).content("{\"goalText\":\"목표\"}"))
         .andExpect(status().isBadRequest());
-    for (String text : new String[] {"ab", "a".repeat(40)}) {
+    String[] valid = {"ab", "a".repeat(41), "a".repeat(100), "가".repeat(40),
+        "a".repeat(39) + "ㄱ", "1".repeat(40), "a😀"};
+    for (String text : valid) {
       mvc.perform(post("/api/v1/goals").header("Authorization", "Bearer " + owner.accessToken())
               .contentType(MediaType.APPLICATION_JSON)
               .content("{\"goalText\":\"" + text
                   + "\",\"confirmationSource\":\"MANUAL_CONFIRMED\"}"))
-          .andExpect(status().isCreated());
+          .andExpect(status().isCreated()).andExpect(jsonPath("$.data.goalText").value(text));
     }
     mvc.perform(post("/api/v1/goals").header("Authorization", "Bearer " + owner.accessToken())
             .contentType(MediaType.APPLICATION_JSON)
@@ -122,6 +129,29 @@ class GoalApiTests {
     mvc.perform(get("/api/v1/goals/" + manualId)
             .header("Authorization", "Bearer " + owner.accessToken()))
         .andExpect(status().isOk()).andExpect(jsonPath("$.data.goalText").value("수동 목표"));
+  }
+
+  @Test
+  void updateAcceptsEnglishBoundaryAndRejectsMixedTextAboveForty() throws Exception {
+    LoginResponse owner = desktop("goal-length-update");
+    String token = "Bearer " + owner.accessToken();
+    String created = mvc.perform(post("/api/v1/goals").header("Authorization", token)
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"goalText\":\"기존 목표\",\"confirmationSource\":\"MANUAL_CONFIRMED\"}"))
+        .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+    String goalId = json.readTree(created).path("data").path("goalId").asText();
+    String path = "/api/v1/goals/" + goalId;
+    String english = "a".repeat(100);
+    mvc.perform(patch(path).header("Authorization", token).contentType(MediaType.APPLICATION_JSON)
+            .content("{\"goalText\":\" " + english + " \"}"))
+        .andExpect(status().isOk()).andExpect(jsonPath("$.data.goalText").value(english));
+    String mixed = "a".repeat(40) + "한";
+    mvc.perform(patch(path).header("Authorization", token).contentType(MediaType.APPLICATION_JSON)
+            .content("{\"goalText\":\"" + mixed + "\"}"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("GOAL_TEXT_INVALID"));
+    mvc.perform(get(path).header("Authorization", token))
+        .andExpect(status().isOk()).andExpect(jsonPath("$.data.goalText").value(english));
   }
 
   private LoginResponse desktop(String installationId) {

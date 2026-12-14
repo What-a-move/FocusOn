@@ -41,7 +41,15 @@ def route_goal_assessment(
         return ClarityStatus.NEEDS_SELECTION
     if assessment.is_usable_goal < settings.usable_confident_min:
         return ClarityStatus.NEEDS_QUESTION
-    if assessment.specificity_confidence < settings.specificity_confidence_min:
+    min_confidence = (
+        settings.clear_ordinal_confidence_min
+        if (
+            assessment.specificity_level >= settings.clear_specificity_min
+            and assessment.is_usable_goal >= settings.clear_ordinal_usable_min
+        )
+        else settings.specificity_confidence_min
+    )
+    if assessment.specificity_confidence < min_confidence:
         return ClarityStatus.NEEDS_QUESTION
     if assessment.specificity_level >= settings.clear_specificity_min:
         return ClarityStatus.CLEAR

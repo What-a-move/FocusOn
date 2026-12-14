@@ -15,6 +15,7 @@ export function SettingsShell({ children, active = 'settings' }: { children: Rea
   const router = useRouter()
   const [name, setName] = useState(knownNickname)
   const [busy, setBusy] = useState(false)
+  const [logoutToast, showLogoutToast, hideLogoutToast] = useToast()
 
   useEffect(() => {
     const auth = window.focusOn?.auth
@@ -32,18 +33,23 @@ export function SettingsShell({ children, active = 'settings' }: { children: Rea
     const auth = window.focusOn?.auth
     if (!auth) return
     setBusy(true)
-    await auth.logout()
+    const result = await auth.logout()
     setBusy(false)
+    if (!result.success) {
+      showLogoutToast({ error: true, text: failText(result.error.code, '로그아웃하지') })
+      return
+    }
     router.replace('/')
   }
 
   return <main className="fo-home-window">
     <AppSidebar active={active} name={name} onLogout={() => { void logout() }} busy={busy} />
     <div className="fo-settings">{children}</div>
+    <ToastView toast={logoutToast} onHide={hideLogoutToast} />
   </main>
 }
 
-export type Toast = { text: string; undo?: () => void }
+export type Toast = { text: string; undo?: () => void; error?: boolean }
 
 /** 아래쪽 안내 한 줄. 되돌리기가 있으면 5초, 없으면 2초 보인다 (exclusions.html 토스트). */
 export function useToast(): [Toast | null, (toast: Toast) => void, () => void] {
@@ -60,7 +66,7 @@ export function useToast(): [Toast | null, (toast: Toast) => void, () => void] {
 }
 
 export function ToastView({ toast, onHide }: { toast: Toast | null; onHide: () => void }) {
-  return <div className={`fo-toast${toast ? ' is-visible' : ''}`} role="status" aria-live="polite">
+  return <div className={`fo-toast${toast ? ' is-visible' : ''}${toast?.error ? ' is-error' : ''}`} role="status" aria-live="polite">
     <span>{toast?.text}</span>
     {toast?.undo && <button type="button" onClick={() => { toast.undo?.(); onHide() }}>되돌리기</button>}
   </div>
