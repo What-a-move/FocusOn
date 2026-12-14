@@ -12,8 +12,11 @@ IPC는 Electron의 Renderer와 Main이 대화하는 통로다. Renderer가 임�
 | --- | --- | --- |
 | Renderer → Main → Renderer | 요청 후 결과가 필요한 작업 | `invoke` / `handle` |
 | Main → Renderer | 권한·세션·Window 상태 변경 알림 | 제한된 Event 구독 |
+| Renderer → Main | 클립보드·임시 저장소 실패 진단 | `send` / `on` |
 
 응답이 필요한 작업에 `send`와 임시 Reply Channel을 만들지 않는다.
+
+`desktop:renderer:warn`은 신뢰된 앱의 메인 프레임에서 정해진 진단 코드 하나를 보낸다. Main은 각 코드를 실행 중 한 번만 기록한다. 원문, 저장소 키, 오류 메시지는 받지 않는다.
 
 ## Channel 이름
 
@@ -110,6 +113,13 @@ type AuthSessionSnapshot = {
 | `auth:session:retry` | Renderer → Main | `void` | `AuthSessionSnapshot` |
 | `auth:google-login:start` | Renderer → Main | `void` | `{ started: boolean }` |
 | `auth:logout` | Renderer → Main | `void` | `{ loggedOut: true }` |
+| `auth:account:delete` | Renderer → Main | `void` | `{ deleted: true }` |
+| `app:update:get-state` | Renderer → Main | `void` | `UpdateSnapshot` |
+| `app:update:check` | Renderer → Main | `void` | `UpdateSnapshot` |
+| `app:update:download` | Renderer → Main | `void` | `UpdateSnapshot` |
+| `app:update:install` | Renderer → Main | `void` | `{ restarting: boolean }` |
+| `app:update:dismiss` | Renderer → Main | `void` | `UpdateSnapshot` |
+| `app:update:state-changed` | Main → Renderer (Event) | — | `UpdateSnapshot` |
 
 실제 Channel을 추가하면 입력·출력 Type을 `electron/shared/`에 정의하고 이 표를 갱신한다.
 
@@ -165,7 +175,7 @@ type AuthSessionChangedPayload = AuthSessionSnapshot
 | `report:learning-summary:get` | `{ sessionId }` | `{ status: QUEUED·GENERATING·READY·INSUFFICIENT_DATA·FAILED, overview, keyConcepts: [{ name, briefExplanation, sessionEvidence }] (최대 5), nextStartPrompt }` | `GET /api/v1/sessions/{id}/learning-summary` (핵심 개념·다음 시작 지점은 Issue #129에서 추가) |
 | `report:learning-notes:list` | `{ cursor: string \| null }` | `{ items: [{ sessionId, goalText, studyDate, accumulatedActiveMs, keyConcepts, goalCount? }], nextCursor }` | `GET /api/v1/learning-summaries?cursor=` (READY 노트만, endedAt 최신순, 형식이 다른 항목만 버림) |
 | `report:daily:get` | `{ date: 'YYYY-MM-DD' }` | `{ date, totalActiveMs, sessions[{ sessionId, goal, startedAt, endedAt, activeMs }], flow? }` | `GET /api/v1/reports/daily` |
-| `report:patterns:get` | `{ days: 7 \| 30 }` | 검증한 시간대·종류별 비율, 첫 이탈 표본 | 제안 `GET /api/v1/reports/patterns?days=…&timeZone=…` |
+| `report:patterns:get` | `{ days: 7 \| 30 }` | 검증한 시간대·종류별 비율, 첫 이탈 표본, 선택 `firstOffTaskHistogram: [{ minute, count }]` | 제안 `GET /api/v1/reports/patterns?days=…&timeZone=…` |
 
 - Preload는 `window.focusOn.reports.getCalendar()`, `getDaily()`로 노출한다. Main은 실제로 있는 월·날짜만 받고, `AuthService.authorizedRequest`(X-Device-Id, GET 재시도)로 조회한다.
 - 일간 리포트 `sessions[]` 항목 필드는 Notion에 없어 `{ sessionId, goalTextSnapshot, startedAt, endedAt, accumulatedActiveMs }`로 읽는다(2026-10-24 확정, 결정 020). 형식이 다르면 `INVALID_RESPONSE`로 실패를 보여 준다.
@@ -179,6 +189,8 @@ type AuthSessionChangedPayload = AuthSessionSnapshot
 | `goal:listOpen` | 커서 또는 `null` | `{ items, nextCursor }` (항목에 `goalProfile` 선택) | `GET /api/v1/goals?todoStatus=OPEN` |
 | `goal:remove` | `goalId` | `{}` | `DELETE /api/v1/goals/{goalId}` (204, 진행 중 세션이 쓰면 409 `GOAL_UPDATE_BLOCKED`) |
 | `goal:complete` | `goalId` | `{}` | `PATCH /api/v1/goals/{goalId}` `{ todoStatus: DONE }` (200, 세션 중에도 가능) |
+| `goal:listDone` | 커서 또는 `null` | `{ items, nextCursor }` (`goal:listOpen`과 같은 형식) | `GET /api/v1/goals?todoStatus=DONE` |
+| `goal:reopen` | `goalId` | `{}` | `PATCH /api/v1/goals/{goalId}` `{ todoStatus: OPEN }` (200) |
 | `goal:updateProfile` | `{ goalId, goalProfile }` (목록 각 최대 5개·100자·중복 불가) | 저장된 할 일 | `PATCH /api/v1/goals/{goalId}` `{ goalProfile }` (통째 덮어쓰기, 409 `GOAL_UPDATE_BLOCKED`) — 서버 #336 |
 | `goal:regenerateProfile` | `goalId` | 저장된 할 일 | `POST /api/v1/goals/{goalId}/profile` (503·504면 기존 범위 유지) — 서버 #336 |
 
@@ -193,7 +205,7 @@ type AuthSessionChangedPayload = AuthSessionSnapshot
 | Channel | 입력 | 성공 data | Backend |
 | --- | --- | --- | --- |
 | `session:focus-settings:get` | `void` | `{ interventionLevel, notificationChannels, cameraAnalysisEnabled, breakSuggestionEnabled }` (2026-10-27 휴식 제안 추가, 4개 모두 필수) | `GET /api/v1/users/me/focus-settings` |
-| `session:start` | `{ goalId 또는 goalIds(1~3), goalText(화면 표시용, 서버로 안 보냄), targetDurationMs(5~300분, 분 단위), timeZone(IANA), sessionOptions: { interventionLevel, notificationChannels(1개 이상·중복 없음), cameraAnalysisEnabled }, idempotencyKey(UUID v4) }` | `{ sessionId, status, version, targetDurationMs, accumulatedActiveMs, startedAt, interventionPolicyVersion, goals?, goalVersion? }` | `POST /api/v1/sessions` |
+| `session:start` | `{ goalId 또는 goalIds(1~3), goalText(화면 표시용, 서버로 안 보냄), targetDurationMs(5~720분, 분 단위), timeZone(IANA), sessionOptions: { interventionLevel, notificationChannels(1개 이상·중복 없음), cameraAnalysisEnabled }, idempotencyKey(UUID v4) }` | `{ sessionId, status, version, targetDurationMs, accumulatedActiveMs, startedAt, interventionPolicyVersion, goals?, goalVersion? }` | `POST /api/v1/sessions` |
 
 - Main은 `Authorization`(Bearer Access Token, 모든 인증 요청 공통)·`Idempotency-Key`·`X-Device-Id` 헤더를 붙이고, `startReadiness: { screenAnalysisReady }`는 Main이 macOS 권한을 직접 확인해 넣는다(Renderer 입력 아님). POST라 자동 재전송하지 않는다. Renderer는 같은 선택으로 다시 누르면 같은 키를 보낸다.
 - `session:start`는 알림 확인 기록이 없으면 서버에 요청하지 않고 `LOCAL_NOTIFICATION_NOT_CONFIRMED`를 돌려준다(결정 022).
@@ -208,7 +220,7 @@ type AuthSessionChangedPayload = AuthSessionSnapshot
 | `session:addGoal` | `{ sessionId, goalId, goalVersion }` | `SessionSnapshot` | `POST /api/v1/sessions/{id}/goals` |
 | `session:pause` | `void` | `SessionSnapshot` | `POST /sessions/{id}/pause` `{ pauseReason: USER, accumulatedActiveMs }` |
 | `session:resume` | `void` | `SessionSnapshot` | `POST /sessions/{id}/resume` `{ readiness: { screenAnalysisReady } }` |
-| `session:extend` | `{ minutes: 5~300 }` | `SessionSnapshot` | `POST /sessions/{id}/extend` `{ additionalDurationMs }` |
+| `session:extend` | `{ minutes: 5~720 }` | `SessionSnapshot` | `POST /sessions/{id}/extend` `{ additionalDurationMs }` |
 | `session:end` | `void` | `SessionSnapshot` | `POST /sessions/{id}/end` |
 | `session:changed` (Event) | — | `SessionSnapshot \| null` | — |
 
@@ -289,7 +301,7 @@ Notification은 Renderer가 임의의 문장을 보내는 방식이 아니라 Ma
 - 같은 Window 재실행으로 Listener가 중복 등록되지 않게 한다.
 - Main은 닫히거나 파괴된 Window에 Event를 보내지 않는다.
 
-초기 Event 이름은 `permission:changed`, `session:changed`, `analysis:activity-changed`, `window:floating:visibility-changed`, `auth:session:changed`로 사용한다. Event Payload도 `electron/shared/`의 Type으로 제한한다.
+초기 Event 이름은 `permission:changed`, `session:changed`, `analysis:activity-changed`, `window:floating:visibility-changed`, `auth:session:changed`, `app:update:state-changed`로 사용한다. Event Payload도 `electron/shared/`의 Type으로 제한한다.
 
 ## 공식 참고
 

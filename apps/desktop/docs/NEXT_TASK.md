@@ -1,5 +1,27 @@
 # Desktop 다음 작업
 
+- [PR #590](https://github.com/What-a-move/FocusOn/pull/590) 통합 QA에서 기존 한글 41~100자 목표 재사용, 새 영어 100자 목표의 서버·AI 연동, 첫 설치 macOS 알림 및 회고 저장 중 상태를 확인한다. 가이드 디자인은 후속 확인한다.
+- [#579](https://github.com/What-a-move/FocusOn/issues/579) 자동 업데이트 모달 디자인 확인 · PR `#578` 병합 후 `#579` PR 생성, 릴리스 시크릿 등록(`FOCUSON_API_BASE_URL` · `FOCUSON_GOOGLE_CLIENT_ID` · `CSC_*` · `APPLE_*`) 뒤 단계 7 QA 진행
+- [#569](https://github.com/What-a-move/FocusOn/issues/569) 디자인 확인 후 `dev` 병합(결정 052). BE·AI 100자 상향 반영 뒤 통합 QA(7단계)에서 41~100자 영어 목표의 명확화·저장·세션 시작·세션 중 할 일 추가를 함께 확인한다. [결과](features/goal-length-100-REPORT.md)
+- [#567](https://github.com/What-a-move/FocusOn/issues/567) PR #568 병합 완료. 통합 QA(7단계)에서 실계정 탈퇴(204·재로그인 시 새 계정 생성), 설정·패턴 `미리 알림` 끄기 저장·재조회, 사이드바 로그아웃 오프라인 토스트, 미리 알림 배너 클릭 포커스를 확인한다. [결과](features/pre-release-full-audit-REPORT.md)
+- [#561](https://github.com/What-a-move/FocusOn/issues/561) 디자인 확인(2026-12-08). 통합 QA에서 서버 #546 응답과 7일·30일 실제 값을 확인한다.
+- [#555](https://github.com/What-a-move/FocusOn/issues/555) 디자인 확인(2026-12-08). 통합 QA에서 실제 계정의 다음에 할 일과 목표 질문 횟수를 확인한다.
+- [#523](https://github.com/What-a-move/FocusOn/pull/523) 위젯 디자인 확인(2026-12-08). 서명된 통합 QA에서 App Group 읽기·발행, 자정, 파일 없음, 주간 목표 없음, 로그아웃·계정 전환을 확인한다. [절차](features/progress-surfaces-REPORT.md)
+
+- [#531](https://github.com/What-a-move/FocusOn/issues/531) 패키지 앱에서 새 설정 화면과 기록 달력 팝업을 실계정으로 확인한다. 설정 새 행(이 Mac·메뉴 막대 남은 시간·자동 실행·언어)은 별도 기능 Issue로 진행한다.
+
+- [#542](https://github.com/What-a-move/FocusOn/issues/542) D안 집중 화면의 실제 앱 확인 뒤 병합한다(#536 먼저). [결과](features/session-screen-d-REPORT.md)
+
+- [#535](https://github.com/What-a-move/FocusOn/issues/535) 실제 앱에서 끝내기 실패(오프라인)·카메라 멈춤 안내를 확인한다. 다음은 회고·리포트 재배치(C)다.
+
+- [#541](https://github.com/What-a-move/FocusOn/issues/541) D안 고르기·집중 준비의 실제 앱 확인 뒤 병합한다(#534 먼저). [결과](features/pick-setup-d-REPORT.md)
+
+- [#533](https://github.com/What-a-move/FocusOn/issues/533) 실제 계정에서 끝낸 할 일 목록·다시 하기·지우기를 확인한다. 다음은 집중 준비·집중 중 상태와 문구(B), 회고·리포트 재배치(C)다.
+
+- [#537](https://github.com/What-a-move/FocusOn/issues/537) 리포트·회고 D안 디자인은 확정했다. 집중 화면 D안과 합칠 때 `FocusSession.tsx`의 직접 리포트 진입에 `from=session`이 남는지 확인한다. [결과](features/report-layout-d-REPORT.md)
+
+- [#538](https://github.com/What-a-move/FocusOn/issues/538) 학습 노트·패턴 D안을 실제 앱에서 확인하고 병합한다. 첫 이탈 전체 집계는 후속 계약으로 검토한다. [결과](features/notes-pattern-d-REPORT.md)
+
 - [#520](https://github.com/What-a-move/FocusOn/issues/520) 일반 세션의 강도별 포키와 전체 화면 앱 위 표시, macOS 알림과 소리를 실제 Mac에서 확인한다.
 
 - #503: 서명된 패키지 앱에서 목표 시간 도달·연장·알림 클릭과 실제 소리를 확인한다.

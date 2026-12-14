@@ -14,7 +14,7 @@ dialog.consent-dialog:not(.app-dialog)[open], dialog.fo-docs-dialog[open] { disp
 .fo-doc-head { padding-bottom: 20px; border-bottom: 1px solid var(--fo-line); }
 .fo-doc .fo-doc-head h2 { margin: 12px 0 0; font-size: 24px; font-weight: 700; letter-spacing: -.02em; }
 .fo-doc .fo-doc-summary { margin: 8px 0 0; color: var(--fo-ink); font-size: 16px; line-height: 1.6; word-break: keep-all; text-wrap: pretty; }
-.fo-doc-body { flex: 1; min-height: 0; margin-right: -8px; padding-right: 8px; overflow-y: auto; animation: fo-doc-in .3s ease both; }
+.fo-doc-body { flex: 1; min-height: 0; margin-right: -8px; padding-right: 8px; overflow-y: auto; overscroll-behavior: contain; animation: fo-doc-in .3s ease both; }
 /* 넓은 창: 소제목은 왼쪽, 내용은 오른쪽에 둔다. */
 .fo-doc-body section { display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: 24px; padding: 20px 0; }
 .fo-doc-body section + section { border-top: 1px solid var(--fo-line); }

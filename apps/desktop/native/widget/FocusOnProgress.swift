@@ -9,8 +9,9 @@ private struct ProgressEntry: TimelineEntry {
 
 private struct ProgressProvider: TimelineProvider {
     func placeholder(in context: Context) -> ProgressEntry {
-        ProgressEntry(date: Date(), progress: ProgressSnapshot(
-            date: "",
+        let now = Date()
+        return ProgressEntry(date: now, progress: ProgressSnapshot(
+            date: ProgressSnapshot.localDay(now),
             today: .init(totalActiveMs: 1_920_000, dailyTargetMs: 3_600_000, achieved: false),
             week: .init(totalActiveMs: 9_600_000, weeklyTargetMs: 18_000_000),
             streak: .init(currentDays: 3, longestDays: 3)
@@ -25,7 +26,7 @@ private struct ProgressProvider: TimelineProvider {
         let current = currentEntry()
         let midnight = Calendar.current.dateInterval(of: .day, for: current.date)?.end
             ?? current.date.addingTimeInterval(3600)
-        let expired = ProgressEntry(date: midnight, progress: nil)
+        let expired = ProgressEntry(date: midnight, progress: current.progress)
         completion(Timeline(entries: [current, expired], policy: .after(midnight)))
     }
 
@@ -35,10 +36,9 @@ private struct ProgressProvider: TimelineProvider {
             guard let group = Bundle.main.object(forInfoDictionaryKey: "FocusOnWidgetAppGroup") as? String,
                   !group.isEmpty,
                   let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group),
-                  let data = try? Data(contentsOf: container.appendingPathComponent(ProgressSnapshot.fileName)),
-                  let snapshot = try? JSONDecoder().decode(ProgressSnapshot.self, from: data),
-                  snapshot.date == ProgressSnapshot.localDay(now) else { return nil }
-            return snapshot
+                  let data = try? Data(contentsOf: container.appendingPathComponent(ProgressSnapshot.fileName))
+            else { return nil }
+            return try? JSONDecoder().decode(ProgressSnapshot.self, from: data)
         }()
         return ProgressEntry(date: now, progress: progress)
     }
@@ -51,7 +51,7 @@ private struct FocusOnProgressView: View {
 
     var body: some View {
         Group {
-            if let data = entry.progress {
+            if let data = entry.progress, data.isCurrent(on: entry.date) {
                 HStack(spacing: 14) {
                     VStack(alignment: .leading, spacing: 7) {
                         target("오늘", total: data.today.totalActiveMs, goal: data.today.dailyTargetMs,
@@ -64,39 +64,52 @@ private struct FocusOnProgressView: View {
                     if family == .systemMedium {
                         Divider()
                         VStack(alignment: .leading, spacing: 7) {
-                            target("이번 주", total: data.week.totalActiveMs, goal: data.week.weeklyTargetMs)
+                            if let goal = data.week.weeklyTargetMs, goal > 0 {
+                                target("이번 주", total: data.week.totalActiveMs, goal: goal)
+                            } else {
+                                Text("이번 주 \(duration(data.week.totalActiveMs))")
+                                    .font(.headline).lineLimit(1).minimumScaleFactor(0.8)
+                            }
                             Spacer(minLength: 0)
                         }
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
                 .privacySensitive()
+            } else if let day = entry.progress?.recordDayLabel {
+                appPrompt("마지막 기록 \(day)", message: "앱을 열면 오늘 기록이 보여요")
+                    .privacySensitive()
             } else {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("FocusOn").font(.headline)
-                    Text("앱을 열어 집중 목표를 확인해 주세요.").font(.caption).foregroundStyle(.secondary)
-                    Spacer(minLength: 0)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                appPrompt("FocusOn", message: "앱을 열어 주세요")
             }
         }
         .containerBackground(.background, for: .widget)
     }
 
-    private func target(_ label: String, total: Int, goal: Int?, achieved: Bool = false) -> some View {
+    private func appPrompt(_ title: String, message: String) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).font(.headline)
+            Text(message).font(.caption)
+            Spacer(minLength: 0)
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func target(_ label: String, total: Int, goal: Int, achieved: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(label).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
             Text(duration(total))
                 .font(.system(size: 23, weight: .bold, design: .rounded))
                 .monospacedDigit().lineLimit(1).minimumScaleFactor(0.8)
-            if let goal, goal > 0 {
+            if goal > 0 {
                 Text(achieved ? "하루 목표 달성" : "목표 \(duration(goal))")
                     .font(.caption2).foregroundStyle(.secondary)
                 ProgressView(value: Double(max(0, min(total, goal))), total: Double(goal))
                     .progressViewStyle(GoalProgressBar(fill: gold))
                     .accessibilityLabel("\(label) 집중 목표 진행률")
                     .accessibilityValue("\(Int(Double(max(0, min(total, goal))) / Double(goal) * 100))%")
-            } else {
-                Text("주간 목표 미설정").font(.caption2).foregroundStyle(.secondary)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

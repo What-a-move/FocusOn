@@ -277,3 +277,30 @@ test('제외 목록 확인이나 서버 전경 조회를 기다리는 사이 탭
     assert.deepEqual(t.sent, [], changeAt)
   }
 })
+
+test('미연결 또는 토큰 폐기(UNLINKED)면 추적을 비우고 30초 재시도를 예약하지 않는다', async () => {
+  const timers: number[] = []
+  let clock = 1_000_000
+  let tracking: Tracking | null = null
+  const analyzer = new TabAnalyzer({
+    now: () => clock,
+    uuid: () => 'id-1',
+    currentTarget: async () => docs,
+    activeSession: async () => 'UNLINKED',
+    excludedDomains: async () => [],
+    hasSiteAccess: async () => true,
+    inspect: async () => ({ sensitive: false, text: '' }),
+    post: async () => ({ ok: true, relation: 'RELATED', matchStatus: 'MATCHED' }),
+    loadTracking: async () => tracking,
+    saveTracking: async (value) => { tracking = value },
+    loadSequences: async () => null,
+    saveSequences: async () => {},
+    schedule: (ms) => { timers.push(ms) },
+  })
+  await analyzer.onChange()
+  assert.deepEqual(timers, [DWELL_MS])
+  clock += DWELL_MS
+  await analyzer.check('id-1')
+  assert.equal(tracking, null)
+  assert.deepEqual(timers, [DWELL_MS])
+})

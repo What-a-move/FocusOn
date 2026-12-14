@@ -43,8 +43,12 @@ def test_sanitize_text_redacts_secrets_and_pii_while_keeping_study_context():
     assert "FastAPI에서 SQLAlchemy와 PostgreSQL을 연동" in res.text
 
 
+def _fake_pem_header(key_type: str) -> str:
+    return f"-----BEGIN {key_type} PRIVATE KEY-----"
+
+
 def test_sanitize_blocks_pem_private_key_and_excessive_env_dump():
-    pem = "서버 인증서 설정 방법\n-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEA..."
+    pem = f"서버 인증서 설정 방법\n{_fake_pem_header('RSA')}\nTEST-ONLY"
     pem_res = sanitize_text_for_cloud(pem)
     assert pem_res.blocked is True
     assert pem_res.reason == "PEM_PRIVATE_KEY"
@@ -86,7 +90,7 @@ def test_jev_matcher_never_calls_api_when_blocked_and_redacts_both_state_and_que
         asyncio.run(
             matcher.judge(
                 title="SSH 키",
-                body="-----BEGIN OPENSSH PRIVATE KEY-----\n" + "A" * 120,
+                body=_fake_pem_header("OPENSSH") + "\n" + "A" * 120,
                 content_source="CHROME_DOM",
                 goals=[_goal("g1", "SSH 인증 공부")],
             )
@@ -123,7 +127,7 @@ def test_match_goal_async_returns_not_enough_when_cloud_sanitizer_blocks():
         system_one=lambda **kwargs: (_ for _ in ()).throw(AssertionError("should not be called")),
         aclose=lambda: None,
     )
-    pem_body = "SSH 키 설정 방법\n-----BEGIN RSA PRIVATE KEY-----\n" + "X" * 100
+    pem_body = f"SSH 키 설정 방법\n{_fake_pem_header('RSA')}\n" + "X" * 100
     content = _content(text=pem_body, page_title="SSH 키")
     payload = {"contentSource": "CHROME_DOM", "metadata": {"pageTitle": "SSH 키"}, "contentPayload": {"text": pem_body}}
     classifier = FakeClassifier({"SSH 인증": 0.90})

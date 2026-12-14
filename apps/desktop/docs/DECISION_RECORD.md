@@ -838,3 +838,61 @@ Notion에 조회 응답 필드와 목표 도달 전이 방법이 없어 앱 재�
 - 서버의 시연 로그인 API·티켓 테이블·시연 계정 정리는 서버 담당이 진행한다.
 - 영향받는 파일: `app/page.tsx`, `app/globals.css`, `electron/main/index.cts`, `electron/main/auth-*.cts`, `electron/shared/auth-contract.cts`, `electron/shared/intervention-contract.cts`, `electron/preload/index.cts`, `features/floating/OffTaskAlert.tsx`, `shared/lib/error-text.ts`, `scripts/write-build-config.cjs`, Extension `app/demo-connect`
 
+## 결정 047 - 패턴 화면에서 미리 알림을 바꾼다
+
+- 상태: 확정 (2026-12-07, [#538](https://github.com/What-a-move/FocusOn/issues/538))
+- D안 패턴 화면의 스위치로 미리 알림을 켜거나 끈다. 기존 집중 설정 API를 통해 같은 설정값을 저장한다.
+- 저장 전에 최신 설정을 조회하고, 실패하면 기존 스위치 상태를 유지하고 오류를 표시한다.
+- 시간대는 D안대로 7칸이다. 서버가 보내는 slot 0~6을 Electron Main에서 4칸으로 합치던 것을 없앤다. 판정 30분 기준은 칸마다 그대로 적용하며, 서버 계약은 바뀌지 않는다.
+
+## 결정 048 - 공부로 볼 범위는 집중 준비에서 보고 고친다
+
+- 상태: 확정 (2026-12-07, [#541](https://github.com/What-a-move/FocusOn/issues/541))
+- 고르기와 집중 준비 사이의 `공부로 볼 범위` 단계를 없앤다. D안의 흐름은 고르기 → 집중 준비 두 단계다.
+- 범위는 집중 준비의 `이번에 할 일` 항목을 눌러 창에서 보고 고친다. 저장 API는 그대로다.
+
+## 결정 049 - 집중 시간 최대값을 12시간으로 늘린다
+
+- 2026-12-05. 소프트웨이브 피드백("5시간보다 더 길게")을 반영해 집중 시작·연장 최대값을 300분 → 720분(12시간)으로 늘린다. 결정 008·결정 021의 5~300분 기준을 대체한다.
+- 무제한은 앱을 켜 둔 채 잊으면 기록이 망가져서 두지 않는다.
+- 서버 `SessionService.MAX_DURATION_MS`·`SessionCommandService.MAX_EXTENSION_MS`는 #528에서 `43_200_000`으로 변경됐다.
+- 남은 시간이 10시간 이상이면 D안 링 너비와 창 높이에 맞춰 시계 글자 크기를 줄인다.
+- 영향받는 파일: `electron/shared/session-contract.cts`, `shared/api/session-api.ts`, `features/session/SessionSetup.tsx`, `features/session/FocusSession.tsx`, `features/session/focus-session.css`, `tests/electron/session-service.test.cjs`
+
+## 결정 050 - 학습 노트 상세에 다음에 할 일을 표시한다
+
+- 상태: 확정 (2026-12-08, [#555](https://github.com/What-a-move/FocusOn/issues/555))
+- D안에서 생략했던 `nextStartPrompt`를 상세 화면에만 되살린다. 값이 있으면 원 그래프 옆 ‘한눈에 보기’ 아래에 제목과 문단으로 표시한다.
+- 긴 문단은 키보드로 접근할 수 있는 영역에서 읽는다. 문서 전체 스크롤과 줄 수 말줄임은 사용하지 않는다.
+- 목록, 서버 응답, 데이터 저장은 바뀌지 않는다.
+
+## 결정 051 - 설정 계정 탭에서 계정 삭제(DELETE /api/v1/users/me)를 연결한다
+
+- 상태: 확정 (2026-12-09, [#567](https://github.com/What-a-move/FocusOn/issues/567), 서비스 감사 Desktop 항목 1)
+- 결정 034에서 서버 API가 없어 비활성(`준비 중`)으로 두었던 계정 삭제를 활성화한다. 서버 `DELETE /api/v1/users/me`(`204 No Content`, 활성 Desktop Bearer)가 구현됐으므로 결정 034의 비활성화 조항을 대체한다.
+- 철회·해제·삭제는 오류가 아니므로 빨간 버튼 대신 기본 `fo-small-btn`과 `useConfirm()` 확인 모달을 유지한다(결정 031·결정 034). 확인 문구에는 모든 기기 로그아웃·닉네임 해제·학습 기록 24시간 뒤 삭제·동의 이력 3년 보관·같은 Google 계정 재로그인 시 새 계정 시작을 짧고 정확하게 알린다.
+- `auth:account:delete` IPC는 `AuthService.deleteAccount()`에서 토큰 만료 시 1회 refresh 재시도를 거친 뒤, 서버 `204` 확인 시에만 Keychain 정리·`SIGNED_OUT` 전환·`{ deleted: true }`를 반환한다. `AUTH_RELOGIN_REQUIRED` 등은 로컬 세션은 비우되 삭제 성공으로 취급하지 않는다.
+- 영향받는 파일: `electron/shared/auth-contract.cts`, `electron/main/auth-api.cts`, `electron/main/auth-service.cts`, `electron/main/auth-ipc.cts`, `electron/preload/index.cts`, `features/settings/AccountPanels.tsx`, `docs/IPC_CONTRACT.md`, `tests/electron/auth-service.test.cjs`
+
+## 결정 052 - 목표 문구 최대 길이를 100자로 늘린다 (신규 입력은 결정 055로 대체)
+
+- 상태: 확정 (2026-12-09, [#569](https://github.com/What-a-move/FocusOn/issues/569), 소프트웨이브 영어 목표 피드백)
+- 영어 목표 입력 시 40자 제한으로 문장이 잘리는 문제를 해결하기 위해 목표 문구 최대 길이를 공백 포함 `2~40자`에서 코드 포인트 기준 `2~100자`로 상향한다(BE·AI와 동일 기준).
+- Goal 명확화 `previousAnswers.answer`, 질문 중 `scopeAnswer`, 세션 시작 `StartSessionInput.goalText`, 세션 중 할 일 추가(`AddSessionGoal`)까지 동일 상한 `MAX_GOAL_LENGTH = 100`을 적용한다.
+- 말줄임이 적용되는 홈 대시보드·기록 목록의 목표 문구에도 `title` 툴팁을 보완한다.
+- 영향받는 파일: `electron/shared/goal-contract.cts`, `electron/shared/session-contract.cts`, `shared/api/goal-api.ts`, `features/goal/GoalSetting.tsx`, `features/goal/goal.css`, `features/session/AddSessionGoal.tsx`, `features/dashboard/HomeDashboard.tsx`, `features/records/Records.tsx`, `tests/electron/goal-service.test.cjs`, `tests/electron/session-service.test.cjs`
+
+## 결정 053 - GitHub Releases 기반 Electron 인앱 자동 업데이트와 태그 릴리스 CI/CD를 도입한다
+
+- 상태: 확정 (2026-12-09, [#579](https://github.com/What-a-move/FocusOn/issues/579), 출시 로드맵 6-2단계)
+- macOS 자동 업데이트(`electron-updater`)는 `.zip` + `latest-mac.yml` 메타데이터를 사용하므로 `electron-builder.yml`의 `mac.target`에 `dmg(arm64)` 외에 `zip(arm64)`과 GitHub Releases(`What-a-move/FocusOn`) `publish` 설정을 함께 둔다. `.github/workflows/desktop-release.yml`은 `v*` 태그 푸시(및 수동 `workflow_dispatch`) 시 `package.json` 버전 동기화 · 테스트/타입/린트 · Xcode 버전별 아이콘 폴백 · 서명/공증(시크릿 존재 시) · 릴리스 업로드를 자동화한다.
+- 앱 실행 후 5초·4시간 주기 백그라운드 확인은 `app.isPackaged === true`일 때만 동작하며, 백그라운드 확인 실패는 `IDLE`로 조용히 되돌리고 로그에도 `component`/`code`만 남긴다(`autoUpdater.logger = null`).
+- 인앱 모달(`shared/ui/UpdateModal.tsx`)은 `app/layout.tsx`에 전역 마운트하되 `/floating` 경로에서는 `usePathname()` 가드로 구독·표시하지 않는다. 사용자가 `지금 업데이트`를 누르면 진행률을 보여 주고, 다운로드 완료 뒤 `prepareForQuit()`로 `isQuitting = true`를 먼저 세팅해 `window.on('close')` 숨김 가드에 막히지 않고 `quitAndInstall(false, true)`로 자동 재시작한다.
+- 영향받는 파일: `apps/desktop/package.json`, `apps/desktop/electron-builder.yml`, `.github/workflows/desktop-release.yml`, `electron/shared/update-contract.cts`, `electron/shared/auth-contract.cts`, `electron/main/app-updater.cts`, `electron/main/update-ipc.cts`, `electron/main/index.cts`, `electron/preload/index.cts`, `shared/api/update-api.ts`, `shared/ui/UpdateModal.tsx`, `shared/styles/update-modal.css`, `app/layout.tsx`, `tests/electron/app-updater.test.cjs`, `tests/electron/preload-settings.test.cjs`, `docs/IPC_CONTRACT.md`
+
+## 결정 055 - 신규 목표 길이를 한글·한영 혼합 40자, 영어 100자로 정렬한다
+
+- 상태는 확정이다 (2026-12-10 배포 로드맵과 [목표 설정 정본](https://app.notion.com/p/3de0b6e5e64c80b6b067f5547e7dbcfd), [#569](https://github.com/What-a-move/FocusOn/issues/569), [PR #590](https://github.com/What-a-move/FocusOn/pull/590)).
+- 목표 확인·생성은 앞뒤 공백을 뺀 코드 포인트 기준으로 한국어·한영 혼합과 영문자가 없는 문구는 2~40자, 한글 없이 영문자가 있는 문구는 2~100자를 허용한다.
+- 기존 저장 목표는 언어에 관계없이 2~100자를 읽고 선택한다. 기존 목표 ID로 세션을 시작하거나 할 일을 붙일 때도 다시 만들지 않는다. 질문의 자유 답변 상한은 100자다.
+- Desktop 입력 규칙을 배포 로드맵에 맞춘다. Backend·AI 적용과 긴 영어 목표의 실제 연동은 통합 QA에서 확인한다.

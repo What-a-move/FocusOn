@@ -11,7 +11,10 @@ const KEYS = {
   refreshToken: 'focuson.auth.refreshToken',
   access: 'focuson.auth.access',
   deviceId: 'focuson.deviceId',
+  linkSessionId: 'focuson.auth.linkSessionId',
 } as const
+
+export const LINK_SESSION_KEY = KEYS.linkSessionId
 
 export function storage() {
   return typeof chrome === 'undefined' ? undefined : chrome?.storage
@@ -33,7 +36,7 @@ export async function saveTokens(tokens: TokenPair): Promise<void> {
   // [주의] Content Script가 session 저장소를 읽지 못하도록 신뢰된 Extension 화면으로만 제한한다.
   await area.session.setAccessLevel?.({ accessLevel: 'TRUSTED_CONTEXTS' })
   // deviceId는 연결 해제(DELETE /extension-pairings/{extensionDeviceId})에 쓴다. 비밀값이 아니다.
-  await area.local.set({ [KEYS.refreshToken]: tokens.refreshToken, [KEYS.deviceId]: tokens.deviceId })
+  await area.local.set({ [KEYS.refreshToken]: tokens.refreshToken, [KEYS.deviceId]: tokens.deviceId, [KEYS.linkSessionId]: crypto.randomUUID() })
   await area.session.set({ [KEYS.access]: { accessToken: tokens.accessToken, expiresAt: tokens.accessTokenExpiresAt } })
 }
 
@@ -44,11 +47,24 @@ export async function isLinked(): Promise<boolean> {
   return typeof saved === 'string' && saved.length > 0
 }
 
+// 같은 브라우저를 같은 세션에 다시 연결할 때 단조 시퀀스 검증에 막히지 않도록 sequences는 유지한다(TabAnalyzer.send가 세션 변경 시 초기화).
+const ANALYSIS_LOCAL_KEYS = ['focuson.analysis.excludedDomains'] as const
+const ANALYSIS_SESSION_KEYS = ['focuson.analysis.tracking'] as const
+
 export async function clearTokens(): Promise<void> {
   const area = storage()
   if (!area) return
-  await area.local.remove([KEYS.refreshToken, KEYS.deviceId])
-  await area.session.remove(KEYS.access)
+  await area.local.remove([KEYS.refreshToken, KEYS.deviceId, KEYS.linkSessionId, ...ANALYSIS_LOCAL_KEYS])
+  await area.session.remove([KEYS.access, ...ANALYSIS_SESSION_KEYS])
+}
+
+/** 페어링 세대 식별자. 응답이 돌아오는 사이 연결 해제·재연결되면 이전 계정의 캐시 저장을 막는다. */
+export async function getCacheSessionMarker(): Promise<string | null> {
+  const saved = await storage()?.local.get([KEYS.refreshToken, KEYS.linkSessionId])
+  const refresh = saved?.[KEYS.refreshToken]
+  if (typeof refresh !== 'string' || !refresh) return null
+  const linkId = saved?.[KEYS.linkSessionId]
+  return typeof linkId === 'string' && linkId ? `link:${linkId}` : 'legacy'
 }
 
 /** 갱신 요청에 쓰는 저장소 (shared/api/api-client.ts의 TokenStore). */

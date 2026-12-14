@@ -233,6 +233,8 @@ POST   /api/v1/goals/{goalId}/profile
 POST   /api/v1/goals/clarify
 ```
 
+신규 문구를 받는 목표 생성·수정·명확성 확인은 앞뒤 공백을 제외한 코드 포인트 길이를 센다. ASCII 영문자가 있고 한글 음절·자모(확장·반각 포함)가 없는 문구는 2~100자, 나머지는 2~40자다. 배포 중에는 AI가 긴 세션 목표를 분석할 수 있을 때까지 모든 신규 입력의 상한을 40자로 유지한다. 기존 목표의 조회·선택은 언어별 신규 입력 제한을 적용하지 않는다. 길이 위반 시 생성·수정은 `GOAL_TEXT_INVALID`, 명확성 확인은 `VALIDATION_ERROR`를 반환한다. 수정의 소유권 및 활성 세션 참조 오류는 기존 우선순위를 유지한다. [목표 설정 정본 §6.1](https://app.notion.com/p/3de0b6e5e64c80b6b067f5547e7dbcfd)
+
 목표 응답(`POST`·`GET`·`PATCH`)은 `{ goalId, goalText, confirmationSource, todoStatus, goalProfile }`다. 프로필은 없으면 null이다. `todoStatus`는 사용자가 직접 표시하는 할 일 상태 `OPEN`·`DONE`이며 새 목표는 `OPEN`이다(2026-11-23 #313, 재설계 1차). 서버가 완료를 판정하지 않는다.
 
 `GET /api/v1/goals`(할 일 목록, #313): 삭제하지 않은 본인 목표를 최신순(`goalId DESC`)으로 반환한다. `todoStatus`로 거를 수 있고, 없으면 전체다. `limit` 기본 20·1~50. 응답은 `{items:[목표 응답], nextCursor}`이며 마지막 페이지면 `nextCursor=null`이다. `nextCursor`는 불투명 문자열이므로 그대로 `cursor`로 보낸다. 잘못된 `todoStatus`·`limit`·`cursor`는 400 `VALIDATION_ERROR`다.

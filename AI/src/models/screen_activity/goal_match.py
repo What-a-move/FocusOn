@@ -25,6 +25,11 @@ logger = logging.getLogger(__name__)
 from ...analysis.acquisition_policy import METADATA_SOURCES
 from ...preprocessing.models import ContentSource, ExtractionStatus, PassageKind, PreprocessingConfig
 from ...preprocessing.text_cleaner import clean_text, split_text
+from ...utils.bilingual_terms import (
+    PARTICLE_MATCH_SUFFIX as _PARTICLE_MATCH_SUFFIX,
+    strip_trailing_particle as _strip_trailing_particle,
+    token_matches_body as _token_matches_body,
+)
 
 MIN_BODY_CHARS = 80  # below this a body cannot support a task (file name, menu, one line)
 CHUNK_CHARS = 550
@@ -44,6 +49,7 @@ async def _run_locked_budgeted(
     deadline: float | None,
     fn,
     *args,
+    allow_fast_fail: bool = False,
 ):
     """Run synchronous E5/PyTorch work under `lock`, returning at `deadline` while
     keeping `lock` held until the threadpool worker actually finishes."""
@@ -62,6 +68,9 @@ async def _run_locked_budgeted(
     remaining = deadline - time.monotonic()
     if remaining <= MIN_STAGE_BUDGET_SECONDS:
         raise asyncio.TimeoutError("LOCK_BUDGET_EXHAUSTED")
+    if allow_fast_fail and hasattr(lock, "estimated_wait_seconds"):
+        if lock.estimated_wait_seconds(deadline) > remaining:
+            raise asyncio.TimeoutError("LOCK_QUEUE_SATURATED")
     acquired = False
     try:
         async with asyncio.timeout(remaining):
@@ -142,6 +151,10 @@ class MatchConfig:
     e5_min_floor: float = 0.65
     combined_match_floor: float = 0.72
     jev_far_min: float = 0.65
+    # #558: FAR (study of a different subject) also needs JEV to call the screen study material.
+    # A game guide that Stage 1 passed as STUDY scored 0.04 and leaked as RELATED/FAR; real
+    # different-subject study scored 0.9+. A missing answer (NaN) keeps the previous behaviour.
+    far_study_material_min: float = 0.50
     rival_margin: float = RIVAL_MARGIN
     # #497: JEV "is study material" at or below this, with no goal above the veto, is the
     # evidence that a screen is unrelated to the goal. Real entertainment pages scored
@@ -151,6 +164,12 @@ class MatchConfig:
 
 
 DEFAULT_MATCH_CONFIG = MatchConfig()
+
+
+def _far_study_material_ok(jev_result: JevGoalMatchResult, config: MatchConfig) -> bool:
+    """False only when JEV answered that the screen is not study material enough for FAR."""
+    study = jev_result.study_material
+    return not math.isfinite(study) or study >= config.far_study_material_min
 
 
 def goal_terms(goal) -> tuple[str, ...]:
@@ -181,99 +200,15 @@ _CONCEPT_STOPWORDS = frozenset({
     "코드", "문서", "자료",
     "study", "learn", "learning", "using", "use", "guide", "tutorial", "basics",
 })
-_TRAILING_PARTICLE = re.compile(r"(?:은|는|이|가|을|를|의|에|에서|로|으로|와|과|도)$")
-_PARTICLE_MATCH_SUFFIX = r"(?:은|는|이|가|을|를|의|에|에서|로|으로|와|과|도)?"
-
-# Korean concept terms mapped to English equivalents for English documentation matching.
-_BILINGUAL_TERM_ALIASES: dict[str, re.Pattern[str]] = {
-    name: re.compile(pattern, re.IGNORECASE)
-    for name, pattern in (
-        ("인증", r"\b(?:authenticat(?:e|es|ed|ing|ion)|auth)\b"),
-        ("인가", r"\bauthoriz(?:e|es|ed|ing|ation)\b"),
-        ("캐시", r"\bcach(?:e|es|ed|ing)\b"),
-        ("캐싱", r"\bcach(?:e|es|ed|ing)\b"),
-        ("무효화", r"\binvalidat(?:e|es|ed|ing|ion)"),
-        ("의존성", r"\bdependenc(?:y|ies)\b"),
-        ("배열", r"\barrays?\b"),
-        ("상태", r"\bstates?\b"),
-        ("라우팅", r"\brout(?:e|es|ing)\b"),
-        ("미들웨어", r"\bmiddleware\b"),
-        ("집계", r"\baggregat(?:e|es|ed|ing|ion)\b"),
-        ("파이프라인", r"\bpipelines?\b"),
-        ("페이지네이션", r"\bpaginat(?:e|es|ing|ion)\b"),
-        ("페이징", r"\bpag(?:ing|ination)\b"),
-        ("마이그레이션", r"\bmigrat(?:e|es|ed|ing|ion)\b"),
-        ("배포", r"\bdeploy(?:s|ed|ment|ing)?\b"),
-        ("어텐션", r"\battention\b"),
-        ("멀티헤드", r"\bmulti[- ]?head\b"),
-        ("인덱스", r"\bindex(?:es|ing)?\b"),
-        ("인덱싱", r"\bindex(?:es|ing)?\b"),
-        ("복합", r"\b(?:composite|compound)\b"),
-        ("파인튜닝", r"\bfine[- ]?tun(?:e|ed|ing)\b"),
-        ("하이브리드", r"\bhybrid\b"),
-        ("검색", r"\b(?:search(?:ing)?|retriev(?:e|al))\b"),
-        ("역전파", r"\bbackpropagat(?:e|ion)\b"),
-        ("최적화", r"\boptimiz(?:e|ed|ing|ation)\b"),
-        ("트랜잭션", r"\btransactions?\b"),
-        ("직렬화", r"\bserializ(?:e|ed|ing|ation)\b"),
-        ("분산", r"\bdistributed\b"),
-        ("동시성", r"\bconcurrenc(?:y|ies)\b"),
-        ("스레드", r"\bthreads?\b"),
-        ("프로세스", r"\bprocess(?:es)?\b"),
-        ("메모리", r"\bmemory\b"),
-        ("토큰", r"\btokens?\b"),
-        ("서명", r"\b(?:sign(?:ature|ing)?)\b"),
-        ("검증", r"\b(?:verif(?:y|ies|ied|ying|ication)|validat(?:e|es|ed|ing|ion))\b"),
-        ("선형", r"\blinear\b"),
-        ("행렬", r"\bmatrix\b"),
-        ("분해", r"\b(?:decomposition|factorization)\b"),
-        ("정렬", r"\bsort(?:ed|ing)?\b"),
-        ("탐색", r"\b(?:search(?:ing)?|traversal)\b"),
-        ("그래프", r"\bgraphs?\b"),
-        ("스테이지", r"\bstages?\b"),
-        ("필터", r"\bfilters?\b"),
-        ("체인", r"\bchains?\b"),
-        ("만료", r"\bexpir(?:y|e|ed|ing|ation)\b"),
-        ("설정", r"\b(?:config(?:ur(?:e|ed|ing|ation))?|settings?)\b"),
-        ("처리", r"\b(?:handl(?:e|ed|ing)|process(?:ing)?)\b"),
-        ("헤더", r"\bheaders?\b"),
-        ("요청", r"\brequests?\b"),
-        ("응답", r"\bresponses?\b"),
-        ("권한", r"\b(?:authorit(?:y|ies)|permissions?|roles?)\b"),
-        ("핸들러", r"\bhandlers?\b"),
-        ("리액트", r"\breact\b"),
-        ("파이썬", r"\bpython\b"),
-        ("장고", r"\bdjango\b"),
-        ("스프링", r"\bspring\b"),
-        ("도커", r"\bdocker\b"),
-        ("쿠버네티스", r"\bkubernetes\b"),
-        ("타입스크립트", r"\btypescript\b"),
-        ("자바스크립트", r"\bjavascript\b"),
-    )
-}
-_HAS_HANGUL_RE = re.compile(r"[가-힣]")
+_CONJUNCTION_WORDS = frozenset({"및", "그리고", "and", "or", "&", "/"})
+_NON_CONJUNCTION_GWA_WA = frozenset({"인사고과", "백과"})
 _HAS_ASCII_TECH_RE = re.compile(r"[A-Za-z]")
-
-
-def _token_matches_body(token: str, normalized_body: str) -> bool:
-    """Match a single goal token against Korean or English body text."""
-    clean = _TRAILING_PARTICLE.sub("", token.strip()).casefold()
-    if not clean:
-        return True
-    if _HAS_HANGUL_RE.search(clean):
-        if re.search(rf"(?<!\w){re.escape(clean)}{_PARTICLE_MATCH_SUFFIX}(?!\w)", normalized_body):
-            return True
-        alias = _BILINGUAL_TERM_ALIASES.get(clean)
-        return bool(alias and alias.search(normalized_body))
-    # ASCII/tech token: allow hyphen/space flexibility for terms like B-Tree or Multi-Head.
-    escaped = re.escape(clean).replace(r"\-", r"[- ]?")
-    return bool(re.search(rf"(?<!\w){escaped}(?!\w)", normalized_body))
 
 
 def _matches_bilingual_concept(label: str, normalized_body: str) -> bool:
     """Require ALL core tokens in `label` to be observed via direct or bilingual alias match."""
     tokens = [
-        _TRAILING_PARTICLE.sub("", part.strip())
+        _strip_trailing_particle(part)
         for part in unicodedata.normalize("NFC", label).split()
         if part.strip()
     ]
@@ -286,31 +221,76 @@ def _matches_bilingual_concept(label: str, normalized_body: str) -> bool:
     return all(_token_matches_body(tok, normalized_body) for tok in core_tokens)
 
 
-def _concept_candidates(goal) -> tuple[str, ...]:
-    """Extract ordered concept candidates from goal profile and goal text."""
-    candidates: list[str] = []
-    profile = getattr(goal, "profile", None)
-    if profile is not None:
-        candidates.extend(getattr(profile, "core_topics", ()) or ())
-        if getattr(profile, "main_topic", ""):
-            candidates.append(profile.main_topic)
+def _split_compound_goal_clauses(goal_text: str) -> list[str]:
+    """Split explicit conjunction goals (e.g. 'A과 B 정리') into per-subtopic concept clauses."""
+    raw_segments: list[list[tuple[str, bool]]] = [[]]
+    for raw_token in unicodedata.normalize("NFC", goal_text).split():
+        token = raw_token.strip()
+        if not token:
+            continue
+        if token.casefold() in _CONJUNCTION_WORDS:
+            if raw_segments[-1]:
+                raw_segments.append([])
+            continue
+        if "/" in token and "://" not in token and not any(ch.isdigit() for ch in token):
+            parts_slash = [part.strip(",") for part in token.split("/") if part.strip(",")]
+            if len(parts_slash) >= 2:
+                for idx, part in enumerate(parts_slash):
+                    raw_segments[-1].append((part, False))
+                    if idx + 1 < len(parts_slash):
+                        raw_segments.append([])
+                continue
+        if token.endswith(",") and not token[:-1].isdigit():
+            stem = token[:-1].strip()
+            if stem:
+                raw_segments[-1].append((stem, False))
+                raw_segments.append([])
+            continue
+        if (
+            len(token) >= 3
+            and token[-1] in ("과", "와")
+            and token not in _NON_CONJUNCTION_GWA_WA
+            and re.search(r"[가-힣A-Za-z0-9]$", token[:-1])
+        ):
+            raw_segments[-1].append((token[:-1], True))
+            raw_segments.append([])
+            continue
+        raw_segments[-1].append((token, False))
 
-    raw_tokens = [
-        _TRAILING_PARTICLE.sub("", token.strip())
-        for token in unicodedata.normalize("NFC", goal.text).split()
-    ]
-    clean_tokens = [
-        token for token in raw_tokens
-        if token and token.casefold() not in _CONCEPT_STOPWORDS
-    ]
-    # Prefer the full cleaned goal phrase when profile topics are absent,
-    # avoiding false positives on a broad single brand word such as "React".
-    if clean_tokens:
-        candidates.append(" ".join(clean_tokens))
+    cleaned_segments: list[list[str]] = []
+    for seg in raw_segments:
+        cleaned = [
+            tok
+            for raw, already_stripped in seg
+            if (tok := (raw.strip() if already_stripped else _strip_trailing_particle(raw)))
+            and tok.casefold() not in _CONCEPT_STOPWORDS
+        ]
+        if cleaned:
+            cleaned_segments.append(cleaned)
 
+    if len(cleaned_segments) < 2:
+        return []
+
+    clauses: list[str] = []
+    for idx, tokens in enumerate(cleaned_segments):
+        joined = " ".join(tokens)
+        if 2 <= len(joined) <= 40 and (
+            _HAS_ASCII_TECH_RE.search(joined)
+            or len(tokens) >= 2
+            or len(tokens[0]) >= 3
+        ):
+            clauses.append(joined)
+        # Drop shared leading domain prefix from the first segment (e.g. "운영체제 데드락 조건").
+        if idx == 0 and len(tokens) >= 3:
+            trimmed = " ".join(tokens[1:])
+            if 2 <= len(trimmed) <= 40:
+                clauses.append(trimmed)
+    return clauses
+
+
+def _normalize_candidate_tier(items: Sequence[str], seen: set[str]) -> tuple[str, ...]:
     unique: list[str] = []
-    seen: set[str] = set()
-    for item in candidates:
+    for item in items:
         normalized = unicodedata.normalize("NFC", item).strip()
         key = normalized.casefold()
         if len(normalized) < 2 or len(normalized) > 40 or key in _CONCEPT_STOPWORDS or key in seen:
@@ -318,6 +298,35 @@ def _concept_candidates(goal) -> tuple[str, ...]:
         seen.add(key)
         unique.append(normalized)
     return tuple(sorted(unique, key=lambda label: (-len(label), label)))
+
+
+def _concept_candidate_tiers(goal) -> tuple[tuple[str, ...], ...]:
+    """Order candidates from most specific subtopics to broad umbrella goal labels."""
+    seen: set[str] = set()
+    profile = getattr(goal, "profile", None)
+    core_topics = (getattr(profile, "core_topics", ()) or ()) if profile is not None else ()
+    core_tier = _normalize_candidate_tier(core_topics, seen)
+
+    clause_tier = _normalize_candidate_tier(_split_compound_goal_clauses(goal.text), seen)
+
+    umbrella_items: list[str] = []
+    if profile is not None and getattr(profile, "main_topic", ""):
+        umbrella_items.append(profile.main_topic)
+    clean_tokens = [
+        tok
+        for raw in unicodedata.normalize("NFC", goal.text).split()
+        if (tok := _strip_trailing_particle(raw)) and tok.casefold() not in _CONCEPT_STOPWORDS
+    ]
+    if clean_tokens:
+        umbrella_items.append(" ".join(clean_tokens))
+    umbrella_tier = _normalize_candidate_tier(umbrella_items, seen)
+
+    return tuple(tier for tier in (core_tier, clause_tier, umbrella_tier) if tier)
+
+
+def _concept_candidates(goal) -> tuple[str, ...]:
+    """Extract ordered concept candidates from goal profile and goal text."""
+    return tuple(label for tier in _concept_candidate_tiers(goal) for label in tier)
 
 
 # Technical names inside a goal profile: multi-word ASCII phrases ("Spring Security"),
@@ -361,16 +370,16 @@ def review_concept(classifier, content, payload, goal) -> str | None:
         return None
 
     normalized_body = unicodedata.normalize("NFC", body).casefold()
-    candidates = _concept_candidates(goal)
-    for label in candidates:
-        term = label.casefold()
-        if term in normalized_body:
-            pattern = rf"(?<!\w){re.escape(term)}{_PARTICLE_MATCH_SUFFIX}(?!\w)"
-            if re.search(pattern, normalized_body):
+    for tier in _concept_candidate_tiers(goal):
+        for label in tier:
+            term = label.casefold()
+            if term in normalized_body:
+                pattern = rf"(?<!\w){re.escape(term)}{_PARTICLE_MATCH_SUFFIX}(?!\w)"
+                if re.search(pattern, normalized_body):
+                    return label
+        for label in tier:
+            if _matches_bilingual_concept(label, normalized_body):
                 return label
-    for label in candidates:
-        if _matches_bilingual_concept(label, normalized_body):
-            return label
 
     # Fall back only to specific technical names defined in the goal/profile itself,
     # never extracting raw code identifiers from the screen body.
@@ -424,26 +433,130 @@ def prepare_match_input(
     )
 
 
-def compute_e5_scores(classifier, prepared: PreparedMatchInput) -> dict[str, float]:
-    """Compute per-goal max E5 cosine across views with cached query embeddings."""
-    encoder = classifier.encoder
-    all_terms = tuple(dict.fromkeys(term for terms in prepared.terms_by_goal.values() for term in terms))
-    queries = _embed_queries_cached(encoder, all_terms)
+def _all_queries_cached(encoder: Any, terms: tuple[str, ...]) -> bool:
+    if not terms:
+        return True
+    with _QUERY_EMBED_CACHE_LOCK:
+        try:
+            cache = _QUERY_EMBED_CACHES.get(encoder)
+        except TypeError:
+            return False
+        return cache is not None and all(term in cache for term in terms)
+
+
+def _prepare_view_texts(prepared: PreparedMatchInput) -> list[str]:
     body_chunks = () if prepared.metadata_only else split_text(prepared.body, CHUNK_CHARS, CHUNK_OVERLAP, False)
     view_texts = [prepared.title] if prepared.metadata_only else [prepared.text, *body_chunks]
-    views = encoder.embed([item for item in view_texts if item])
+    return [item for item in view_texts if item]
 
-    e5_scores: dict[str, float] = {}
-    for goal_id, terms in prepared.terms_by_goal.items():
-        best_cosine = -math.inf
-        for term in terms:
-            q_vec = queries[term]
-            for view_vec in views.values():
-                score = float(q_vec @ view_vec)
-                if math.isfinite(score) and score > best_cosine:
-                    best_cosine = score
-        e5_scores[goal_id] = best_cosine if math.isfinite(best_cosine) else -math.inf
-    return e5_scores
+
+def _can_compute_e5_without_lock(
+    classifier,
+    prepared: PreparedMatchInput,
+    precomputed_views: dict[str, Any] | None,
+) -> bool:
+    """True when all view embeddings and goal query embeddings are already cached in memory."""
+    encoder = classifier.encoder
+    view_texts = _prepare_view_texts(prepared)
+    missing_from_pre = [
+        text for text in view_texts if not (precomputed_views and text in precomputed_views)
+    ]
+    if missing_from_pre:
+        if not (hasattr(encoder, "all_cached") and encoder.all_cached(missing_from_pre, role="passage")):
+            return False
+    all_terms = tuple(dict.fromkeys(term for terms in prepared.terms_by_goal.values() for term in terms))
+    return _all_queries_cached(encoder, all_terms) or (
+        hasattr(encoder, "all_cached") and encoder.all_cached(all_terms, role="query")
+    )
+
+
+def compute_e5_scores_batch(
+    classifier,
+    items: Sequence[tuple[PreparedMatchInput, dict[str, Any] | None]],
+) -> list[dict[str, float]]:
+    """Coalesce query and passage E5 embeddings across concurrent Stage-2 requests."""
+    if not items:
+        return []
+    encoder = classifier.encoder
+    union_terms = tuple(
+        dict.fromkeys(
+            term
+            for prepared, _ in items
+            for terms in prepared.terms_by_goal.values()
+            for term in terms
+        )
+    )
+    queries = _embed_queries_cached(encoder, union_terms)
+
+    per_item_views: list[list[str]] = []
+    missing_views: list[str] = []
+    seen_missing: set[str] = set()
+    for prepared, precomputed_views in items:
+        vtexts = _prepare_view_texts(prepared)
+        per_item_views.append(vtexts)
+        for text in vtexts:
+            if precomputed_views and text in precomputed_views:
+                continue
+            if text not in seen_missing:
+                seen_missing.add(text)
+                missing_views.append(text)
+
+    embedded_views = encoder.embed(missing_views) if missing_views else {}
+
+    results: list[dict[str, float]] = []
+    for (prepared, precomputed_views), vtexts in zip(items, per_item_views, strict=True):
+        views: dict[str, Any] = {}
+        for text in vtexts:
+            if precomputed_views and text in precomputed_views:
+                views[text] = precomputed_views[text]
+            else:
+                views[text] = embedded_views[text]
+        e5_scores: dict[str, float] = {}
+        for goal_id, terms in prepared.terms_by_goal.items():
+            best_cosine = -math.inf
+            for term in terms:
+                q_vec = queries[term]
+                for view_vec in views.values():
+                    score = float(q_vec @ view_vec)
+                    if math.isfinite(score) and score > best_cosine:
+                        best_cosine = score
+            e5_scores[goal_id] = best_cosine if math.isfinite(best_cosine) else -math.inf
+        results.append(e5_scores)
+    return results
+
+
+def compute_e5_scores(
+    classifier,
+    prepared: PreparedMatchInput,
+    *,
+    precomputed_views: dict[str, Any] | None = None,
+) -> dict[str, float]:
+    """Compute per-goal max E5 cosine across views with cached query and Stage-1 view embeddings."""
+    return compute_e5_scores_batch(classifier, [(prepared, precomputed_views)])[0]
+
+
+def _check_body_is_study_batch(
+    classifier,
+    items: Sequence[tuple[PreparedMatchInput, ExtractionStatus]],
+) -> list[bool]:
+    results: list[bool] = [False] * len(items)
+    payloads: list[dict[str, Any]] = []
+    positions: list[int] = []
+    for idx, (prepared, extraction_status) in enumerate(items):
+        if prepared.metadata_only or extraction_status is not ExtractionStatus.SUCCESS:
+            continue
+        positions.append(idx)
+        payloads.append(
+            {
+                "contentSource": prepared.payload["contentSource"],
+                "contentPayload": {"text": prepared.body},
+            }
+        )
+    if payloads:
+        predictions = classifier.predict(payloads)
+        for pos, body_payload, prediction in zip(positions, payloads, predictions, strict=True):
+            results[pos] = beta_decision(body_payload, prediction, "SUCCESS")["label"] == "STUDY"
+    return results
 
 
 def _check_body_is_study(
@@ -451,14 +564,7 @@ def _check_body_is_study(
     prepared: PreparedMatchInput,
     extraction_status: ExtractionStatus,
 ) -> bool:
-    if prepared.metadata_only or extraction_status is not ExtractionStatus.SUCCESS:
-        return False
-    body_payload = {
-        "contentSource": prepared.payload["contentSource"],
-        "contentPayload": {"text": prepared.body},
-    }
-    prediction = classifier.predict([body_payload])[0]
-    return beta_decision(body_payload, prediction, "SUCCESS")["label"] == "STUDY"
+    return _check_body_is_study_batch(classifier, [(prepared, extraction_status)])[0]
 
 
 def compute_e5_signals(
@@ -488,6 +594,7 @@ def _needs_body_study_check(
         or extraction_status is not ExtractionStatus.SUCCESS
         or not math.isfinite(jev_result.different_study_topic)
         or jev_result.different_study_topic < config.jev_far_min
+        or not _far_study_material_ok(jev_result, config)
     ):
         return False
     max_jev = 0.0
@@ -543,6 +650,7 @@ def decide_goal_match(
         and is_study
         and math.isfinite(jev_result.different_study_topic)
         and jev_result.different_study_topic >= config.jev_far_min
+        and _far_study_material_ok(jev_result, config)
         and max_jev < config.jev_match_min
     ):
         return None, "FAR"
@@ -604,6 +712,7 @@ async def evaluate_goal_match_async(
     short_video: bool = False,
     budget_seconds: float | None = None,
     timings: dict[str, Any] | None = None,
+    precomputed_views: dict[str, Any] | None = None,
 ) -> GoalMatchOutcome:
     """Run local E5 scoring and external JEV judgment in parallel within an optional budget."""
     # A short video page is mostly its title, so its body may be shorter than a document's.
@@ -624,7 +733,20 @@ async def evaluate_goal_match_async(
 
     async def _run_e5() -> dict[str, float] | None:
         try:
-            return await _run_locked_budgeted(activity_lock, deadline, compute_e5_scores, classifier, prepared)
+            if _can_compute_e5_without_lock(classifier, prepared, precomputed_views):
+                return compute_e5_scores(classifier, prepared, precomputed_views=precomputed_views)
+            if activity_lock is not None and hasattr(activity_lock, "run_batched"):
+                return await activity_lock.run_batched(
+                    deadline,
+                    ("stage2_e5", id(classifier)),
+                    lambda items: compute_e5_scores_batch(classifier, items),
+                    (prepared, precomputed_views),
+                )
+            return await _run_locked_budgeted(
+                activity_lock,
+                deadline,
+                lambda: compute_e5_scores(classifier, prepared, precomputed_views=precomputed_views),
+            )
         except (TimeoutError, asyncio.TimeoutError):
             if timings is not None:
                 timings["timedOut"] = True
@@ -697,14 +819,22 @@ async def evaluate_goal_match_async(
         config=config,
     ):
         try:
-            is_study = await _run_locked_budgeted(
-                activity_lock,
-                deadline,
-                _check_body_is_study,
-                classifier,
-                prepared,
-                content.extraction_status,
-            )
+            if activity_lock is not None and hasattr(activity_lock, "run_batched"):
+                is_study = await activity_lock.run_batched(
+                    deadline,
+                    ("stage2_far_body", id(classifier)),
+                    lambda items: _check_body_is_study_batch(classifier, items),
+                    (prepared, content.extraction_status),
+                )
+            else:
+                is_study = await _run_locked_budgeted(
+                    activity_lock,
+                    deadline,
+                    _check_body_is_study,
+                    classifier,
+                    prepared,
+                    content.extraction_status,
+                )
         except (TimeoutError, asyncio.TimeoutError):
             if timings is not None:
                 timings["timedOut"] = True

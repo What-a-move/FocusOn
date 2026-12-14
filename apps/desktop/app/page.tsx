@@ -15,8 +15,8 @@ const signedOut: AuthSessionSnapshot = {
 
 function Logo({ className = '' }: { className?: string }) {
   return <span className={`fo-logo ${className}`}>
-    <Image className="fo-logo-light" src="/design/focuson-logo.png" alt="FocusOn" width={2172} height={724} priority />
-    <Image className="fo-logo-dark" src="/design/focuson-logo-dark.png" alt="FocusOn" width={2172} height={724} priority />
+    <Image className="fo-logo-light" src="/design/focuson-logo.webp" alt="FocusOn" width={512} height={171} priority />
+    <Image className="fo-logo-dark" src="/design/focuson-logo-dark.webp" alt="FocusOn" width={512} height={171} priority />
   </span>
 }
 
@@ -46,7 +46,7 @@ function introAlreadyShown(): boolean {
 
 function LoadingScreen() {
   return <main className="fo-loading" role="status" aria-label="FocusOn 시작 중">
-    <Image src="/design/poki-floating-logo-base-v1.png" alt="" width={1254} height={1254} priority />
+    <Image src="/design/poki-floating-logo-base-v1.webp" alt="" width={512} height={512} priority />
     <Logo />
   </main>
 }
@@ -72,7 +72,7 @@ function LoginScreen({ onLogin, onRetry, busy, authenticating, message, action, 
         </div>
         <p className="fo-legal"><span>이용약관 · 개인정보 처리방침</span><span>화면 원본과 카메라 영상은 저장하지 않아요.</span></p>
       </section>
-      <div className="fo-auth-poki"><Image src="/design/poki-login-wave.png" alt="손을 흔들어 인사하는 포키" width={1402} height={1122} priority /></div>
+      <div className="fo-auth-poki"><Image src="/design/poki-login-wave.webp" alt="손을 흔들어 인사하는 포키" width={920} height={736} priority /></div>
     </div>
   </main>
 }

@@ -276,3 +276,15 @@ for (const operation of ['read', 'write']) {
     if (operation === 'write') assert.equal(await qa.vault.read(), null)
   })
 }
+
+test('handleOAuthOutcome은 이번 브라우저 로그인이 성공했을 때만 true를 돌려준다', async () => {
+  assert.equal(await fixture().service.handleOAuthOutcome(outcome('A')), true)
+  assert.equal(await fixture().service.handleOAuthOutcome({ type: 'cancelled' }), false)
+  assert.equal(await fixture().service.handleOAuthOutcome({ type: 'failed' }), false)
+  assert.equal(await fixture({ exchange: async () => error('AUTH_OAUTH_FAILED') }).service.handleOAuthOutcome(outcome('A')), false)
+  const qa = fixture()
+  const first = qa.service.handleOAuthOutcome(outcome('A'))
+  const second = qa.service.handleOAuthOutcome(outcome('B'))
+  assert.equal(await first, false)
+  assert.equal(await second, true)
+})

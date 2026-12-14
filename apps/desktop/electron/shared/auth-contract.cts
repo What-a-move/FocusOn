@@ -6,12 +6,15 @@ import type { SessionsApi } from './session-contract.cjs'
 import type { AnalysisApi } from './analysis-contract.cjs'
 import type { InterventionsApi } from './intervention-contract.cjs'
 import type { SettingsApi } from './settings-contract.cjs'
+import type { UpdatesApi } from './update-contract.cjs'
+import type { RendererWarningCode } from './renderer-warning.cjs'
 
 export const AUTH_CHANNELS = {
   getSession: 'auth:session:get',
   retrySession: 'auth:session:retry',
   startGoogleLogin: 'auth:google-login:start',
   logout: 'auth:logout',
+  deleteAccount: 'auth:account:delete',
   sessionChanged: 'auth:session:changed',
 } as const
 
@@ -38,11 +41,13 @@ export type AuthSessionSnapshot = {
 }
 
 export type FocusOnApi = {
+  reportWarning(code: RendererWarningCode): void
   auth: {
     getSession(): Promise<IpcResult<AuthSessionSnapshot>>
     retrySession(): Promise<IpcResult<AuthSessionSnapshot>>
     startGoogleLogin(): Promise<IpcResult<{ started: boolean }>>
     logout(): Promise<IpcResult<{ loggedOut: true }>>
+    deleteAccount(): Promise<IpcResult<{ deleted: true }>>
     onSessionChanged(callback: (snapshot: AuthSessionSnapshot) => void): () => void
   }
   permissions: PermissionsApi
@@ -53,6 +58,7 @@ export type FocusOnApi = {
   analysis: AnalysisApi
   settings: SettingsApi
   interventions: InterventionsApi
+  updates: UpdatesApi
 }
 
 const AUTH_STATUSES: readonly AuthUiStatus[] = [

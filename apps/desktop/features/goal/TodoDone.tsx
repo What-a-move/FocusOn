@@ -35,7 +35,7 @@ export function TodoDone() {
       const id = new URLSearchParams(window.location.search).get('session')
       const ended = readEnded(id)
       if (!id) { router.replace('/'); return }
-      if (!ended.length) { router.replace(`/session-result/?session=${encodeURIComponent(id)}`); return }
+      if (!ended.length) { router.replace(`/session-result/?session=${encodeURIComponent(id)}&from=session`); return }
       setSessionId(id)
       setGoals(ended)
     })
@@ -43,7 +43,7 @@ export function TodoDone() {
 
   const toResult = () => {
     try { sessionStorage.removeItem(ENDED_GOALS_KEY) } catch { /* 다음 세션이 덮어쓴다. */ }
-    if (sessionId) router.replace(`/session-result/?session=${encodeURIComponent(sessionId)}`)
+    if (sessionId) router.replace(`/session-result/?session=${encodeURIComponent(sessionId)}&from=session`)
   }
   const save = async () => {
     if (busy) return
@@ -68,7 +68,7 @@ export function TodoDone() {
         <div className="todo-wrap done-wrap">
           <div className="todo-speaker">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img className="poki" src="/design/poki-celebrate.png" alt="축하하는 포키" />
+            <img className="poki" src="/design/poki-celebrate.webp" alt="축하하는 포키" />
             <h1>수고했어요!<br />끝낸 할 일이 <span className="hl">있나요</span>?</h1>
           </div>
           <ul className="done-list" aria-label="이번 집중의 할 일">

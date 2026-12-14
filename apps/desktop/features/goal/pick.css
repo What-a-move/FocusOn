@@ -1,0 +1,71 @@
+/* 할 일 고르기 — FocusOn-design/redesign/d-rich.html `.s-pick`(D안). 고르면 칩이 순서 색(연→진)으로 차고, 아래 3칸이 차례로 찬다.
+   칩 자리·높이는 고정이라 고르거나 지워도 화면이 흔들리지 않는다. */
+.d-pick .p1 { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: clamp(18px, 3.4vh, 34px); padding: 0 48px; }
+.d-pick .p1-hero { display: flex; flex-direction: column; align-items: center; }
+.d-pick .p1-hero img { width: clamp(150px, 27vh, 240px); height: auto; margin-top: 6px; animation: d-flow-float 4s ease-in-out infinite; user-select: none; -webkit-user-drag: none; }
+.d-pick .p1-hero img.hop { animation: d-flow-hop .45s var(--ease); }
+
+.d-pick .chips { --ch: clamp(50px, 7.4vh, 60px); display: flex; flex-wrap: wrap; align-content: flex-start; justify-content: center; gap: 14px 12px; width: min(860px, 100%); height: calc(var(--ch) * 2 + 14px + 10px); margin: 0; padding: 4px 4px 6px; overflow-y: auto; list-style: none; scrollbar-width: thin; }
+.d-pick .chips li { position: relative; display: flex; }
+.d-pick .chip { display: inline-flex; align-items: center; gap: 12px; max-width: 320px; height: var(--ch); padding: 0 24px 0 12px; border: 1.5px solid var(--line); border-radius: calc(var(--ch) / 2); background: var(--surface); box-shadow: 0 3px 0 var(--line); color: var(--ink); font-size: 16px; font-weight: 500; text-decoration: none; cursor: pointer; transition: background-color .25s ease, border-color .25s ease, box-shadow .12s ease-out, transform .12s ease-out, opacity .2s ease; }
+.d-pick .chip:hover { border-color: var(--dim); }
+.d-pick .chip:active:not(.add) { box-shadow: 0 0 0 var(--line); transform: translateY(3px); }
+.d-pick .chip:focus-visible, .d-pick .rm:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.d-pick .chip .txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.d-pick .chip .k { width: 30px; height: 30px; flex-basis: 30px; font-size: 14px; }
+.d-pick .chip .k0 { background: none; }
+.d-pick .chip.c1 { --cf: var(--todo-1); --ce: #d8b886; }
+.d-pick .chip.c2 { --cf: var(--todo-2); --ce: #b4854a; }
+.d-pick .chip.c3 { --cf: var(--todo-3); --ce: #845529; }
+.d-pick .chip[aria-checked="true"] { border-color: var(--cf); background: var(--cf); box-shadow: 0 3px 0 var(--ce); color: #2a1d14; font-weight: 600; }
+.d-pick .chip.c3[aria-checked="true"] { color: #fff; }
+.d-pick .chip[aria-checked="true"] .k { background: var(--surface); color: var(--ink); }
+.d-pick .chip[aria-checked="true"]:active { box-shadow: 0 0 0 var(--ce); }
+.d-pick .chips.full .chip[aria-checked="false"] { box-shadow: 0 3px 0 var(--line); opacity: .4; transform: none; cursor: default; }
+.d-pick .chip.add { padding: 0 22px; border-style: dashed; box-shadow: none; color: var(--muted); }
+.d-pick .chip.add:hover { color: var(--ink); }
+.d-pick .chip.sk { width: var(--w); border-color: transparent; background: var(--track); box-shadow: none; cursor: default; animation: d-flow-sk 1.4s ease-in-out infinite; }
+.d-pick .rm { position: absolute; top: -6px; right: -6px; display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 1.5px solid var(--line); border-radius: 50%; background: var(--surface); color: var(--muted); font-size: 11px; cursor: pointer; opacity: 0; transition: opacity .15s ease; }
+.d-pick .chips li:hover .rm, .d-pick .rm:focus-visible { opacity: 1; }
+
+/* 지움·되돌리기·불러오기 안내 한 줄(높이 고정) */
+.d-pick .note { display: flex; align-items: center; justify-content: center; gap: 14px; height: 40px; color: var(--muted); font-size: 15px; }
+.d-pick .note b { color: var(--ink); font-weight: 500; }
+.d-pick .note.err b { color: var(--danger); }
+
+/* 빈 상태·불러오기 실패: 본문 가운데 */
+.d-pick .p1-state { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding-bottom: var(--pb); text-align: center; animation: d-flow-fade .3s ease both; }
+.d-pick .p1-state img { height: clamp(130px, 24vh, 200px); margin-bottom: 10px; }
+.d-pick .p1-state strong { font-size: 20px; font-weight: 600; }
+.d-pick .p1-state strong.err { color: var(--danger); }
+.d-pick .p1-state span { color: var(--muted); font-size: 15px; }
+.d-pick .p1-state .btn { min-width: 160px; margin-top: 14px; }
+.d-pick .p1-state .note { margin-top: 4px; }
+
+/* 아래: 고른 할 일 3칸 + 다음 */
+.d-pick .p-foot { border-top: 1.5px solid var(--line); }
+.d-pick .p-foot-in { display: flex; align-items: center; justify-content: space-between; gap: 24px; max-width: calc(var(--fo-page-max) + var(--fo-page-x) * 2); margin: 0 auto; padding: clamp(16px, 2.6vh, 22px) var(--fo-page-x) clamp(28px, 4.6vh, 40px); }
+.d-pick .slots { display: grid; grid-template-columns: repeat(3, minmax(0, 220px)); gap: 20px; flex: 1; min-width: 0; margin: 0; padding: 0; list-style: none; }
+.d-pick .slots li { display: flex; align-items: center; gap: 10px; min-width: 0; font-size: 15px; font-weight: 500; }
+.d-pick .slots li > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.d-pick .slots .k { width: 26px; height: 26px; flex-basis: 26px; font-size: 12px; }
+.d-pick .slots li.empty { color: var(--faint); font-weight: 400; }
+.d-pick .slots li.empty .k { border: 1.5px dashed var(--dim); background: none; color: var(--faint); }
+.d-pick .p-foot .btn { flex: none; min-width: 160px; }
+
+/* 끝낸 할 일: 같은 자리에 줄 목록. 아래 3칸이 없어 그 높이만큼 목록이 길다. */
+.d-pick .done-list { display: grid; align-content: start; gap: 8px; width: min(640px, 100%); max-height: calc(clamp(50px, 7.4vh, 60px) * 4 + 40px); margin: 0; padding: 4px; overflow-y: auto; list-style: none; scrollbar-width: thin; }
+.d-pick .done-list li { position: relative; display: flex; align-items: center; gap: 12px; height: clamp(50px, 7.4vh, 60px); padding: 0 12px 0 14px; border: 1.5px solid var(--line); border-radius: 18px; background: var(--surface); animation: d-flow-fade .3s ease both; }
+.d-pick .done-list li > strong { flex: 1; min-width: 0; overflow: hidden; font-size: 16px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.d-pick .done-list .tick { display: inline-grid; place-items: center; width: 28px; height: 28px; flex: 0 0 28px; border-radius: 50%; background: var(--gold); color: #2a1d14; }
+.d-pick .done-list .tick svg { width: 14px; height: 14px; }
+.d-pick .done-list li.sk { border-color: transparent; background: var(--track); animation: d-flow-sk 1.4s ease-in-out infinite; }
+.d-pick .done-list .rm { position: static; opacity: 1; flex: none; border: 0; background: none; font-size: 13px; }
+.d-pick .done-list .rm:hover { color: var(--ink); }
+
+@media (max-height: 760px) {
+  .d-pick .p1 { gap: 14px; }
+  .d-pick .p1-hero img { width: clamp(130px, 22vh, 180px); }
+}
+.d-pick .p1-done { padding-bottom: var(--pb); }
+.d-pick .done-list li.more { justify-content: center; border: 0; background: none; }

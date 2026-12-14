@@ -1,0 +1,948 @@
+/* 첫 진입 4단계 서비스 사용법 온보딩 모달 (native <dialog> + FocusOn 토큰) */
+/* [주의] closed 상태가 네이티브로 숨겨지도록 dialog.fo-tour-dialog에는 절대 display를 지정하지 않는다. */
+dialog.fo-tour-dialog {
+  --fo-tour-stage-bg: #fcf8f0;
+  --fo-tour-stage-line: #eadcc4;
+  --fo-tour-card-bg: var(--fo-surface);
+  --fo-tour-accent: #c78b36;
+  --fo-tour-accent-glow: rgba(227, 189, 136, .34);
+  --fo-tour-badge-bg: var(--fo-brand);
+  --fo-tour-badge-ink: var(--fo-on-brand);
+  --fo-tour-shadow: rgba(23, 18, 12, .2);
+  --fo-tour-card-shadow: 0 8px 20px rgba(89, 56, 40, .09);
+  --fo-tour-tooltip-bg: #2a221c;
+  --fo-tour-tooltip-ink: #fffaf0;
+  width: min(680px, calc(100% - 32px));
+  max-height: calc(100% - 32px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: 22px 26px 24px;
+  border: 1px solid var(--fo-line);
+  border-radius: 24px;
+  background: var(--fo-surface);
+  color: var(--fo-ink);
+  box-shadow: 0 28px 72px var(--fo-tour-shadow);
+}
+
+@media (prefers-color-scheme: dark) {
+  dialog.fo-tour-dialog {
+    --fo-tour-stage-bg: #1c1915;
+    --fo-tour-stage-line: #3b3124;
+    --fo-tour-card-bg: #24211e;
+    --fo-tour-accent: #e5be82;
+    --fo-tour-accent-glow: rgba(229, 190, 130, .2);
+    --fo-tour-badge-bg: #e5be82;
+    --fo-tour-badge-ink: #1a1408;
+    --fo-tour-shadow: rgba(0, 0, 0, .58);
+    --fo-tour-card-shadow: 0 8px 24px rgba(0, 0, 0, .38);
+    --fo-tour-tooltip-bg: #f4e6ce;
+    --fo-tour-tooltip-ink: #1a1408;
+  }
+}
+
+dialog.fo-tour-dialog:modal {
+  margin: auto;
+  overscroll-behavior: contain;
+}
+
+dialog.fo-tour-dialog:focus {
+  outline: none;
+}
+
+dialog.fo-tour-dialog::backdrop {
+  background: var(--fo-scrim, rgba(16, 15, 13, .46));
+  backdrop-filter: blur(3px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+@media (prefers-color-scheme: dark) {
+  dialog.fo-tour-dialog::backdrop {
+    background: var(--fo-scrim, rgba(8, 8, 10, .64));
+  }
+}
+
+dialog.fo-tour-dialog[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog.fo-tour-dialog[open] {
+    transform: translateY(0) scale(1);
+    transition: opacity .24s cubic-bezier(.22, 1, .36, 1), transform .24s cubic-bezier(.22, 1, .36, 1);
+  }
+
+  @starting-style {
+    dialog.fo-tour-dialog[open] {
+      opacity: 0;
+      transform: translateY(10px) scale(.98);
+    }
+  }
+}
+
+dialog.fo-tour-dialog button:focus-visible {
+  outline: 3px solid var(--fo-focus);
+  outline-offset: 2px;
+}
+
+/* 헤더: 단계 숫자 + 라벨 + 점 인디케이터 + 닫기 */
+.fo-tour-header {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 12px;
+}
+
+.fo-tour-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.fo-tour-counter {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: var(--fo-gold-soft);
+  color: var(--fo-brand);
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.fo-tour-tag {
+  overflow: hidden;
+  color: var(--fo-muted);
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fo-tour-dots {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
+
+.fo-tour-dot-btn {
+  width: 8px;
+  height: 8px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--fo-track);
+  cursor: pointer;
+  transition: width .2s ease, background-color .2s ease;
+}
+
+.fo-tour-dot-btn:hover {
+  background: var(--fo-gold);
+}
+
+.fo-tour-dot-btn.is-active {
+  width: 24px;
+  background: var(--fo-brand);
+}
+
+.fo-tour-close {
+  justify-self: end;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--fo-muted);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color .15s ease, color .15s ease, border-color .15s ease;
+}
+
+.fo-tour-close:hover {
+  border-color: var(--fo-line);
+  background: var(--fo-field);
+  color: var(--fo-ink);
+}
+
+/* 미니 FocusOn 화면 스테이지 + 금색 강조 원·화살표 */
+.fo-tour-stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 600 / 240;
+  min-height: 212px;
+  overflow: hidden;
+  border: 1.5px solid var(--fo-tour-stage-line);
+  border-radius: 18px;
+  background:
+    radial-gradient(circle at 85% 20%, var(--fo-tour-accent-glow), transparent 46%),
+    var(--fo-tour-stage-bg);
+  user-select: none;
+}
+
+.fo-tour-scene {
+  position: relative;
+  display: grid;
+  align-items: center;
+  width: 100%;
+  height: 100%;
+  padding: 18px 22px;
+  animation: fo-tour-stage-in .28s cubic-bezier(.22, 1, .36, 1) both;
+}
+
+.fo-tour-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  color: var(--fo-tour-accent);
+  pointer-events: none;
+}
+
+.fo-tour-ring-glow {
+  fill: none;
+  stroke: var(--fo-tour-accent-glow);
+  stroke-width: 8;
+}
+
+.fo-tour-ring {
+  fill: none;
+  stroke: var(--fo-tour-accent);
+  stroke-width: 2.4;
+  stroke-dasharray: 8 5;
+  stroke-linecap: round;
+}
+
+.fo-tour-arrow {
+  fill: none;
+  stroke: var(--fo-tour-accent);
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.fo-tour-callout circle {
+  fill: var(--fo-tour-badge-bg);
+  stroke: var(--fo-tour-stage-bg);
+  stroke-width: 2.5;
+}
+
+.fo-tour-callout text {
+  fill: var(--fo-tour-badge-ink);
+  font-family: Pretendard, -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', sans-serif;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+/* 공용 미니 UI 조각 */
+.fo-tour-card {
+  border: 1px solid var(--fo-line);
+  border-radius: 15px;
+  background: var(--fo-tour-card-bg);
+  box-shadow: var(--fo-tour-card-shadow);
+}
+
+.fo-tour-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.fo-tour-card-title {
+  color: var(--fo-ink);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.fo-tour-pill-subtle {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--fo-field);
+  color: var(--fo-muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.fo-tour-pill-warm {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--fo-gold-soft);
+  color: var(--fo-brand);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.fo-tour-dot {
+  flex: 0 0 8px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--fo-line);
+}
+
+.fo-tour-dot.is-gold {
+  background: var(--fo-gold);
+}
+
+.fo-tour-dot.is-warn {
+  background: var(--fo-flow-other);
+}
+
+.fo-tour-poki-wrap {
+  position: relative;
+  display: grid;
+  place-items: center;
+}
+
+.fo-tour-poki-wrap::before {
+  position: absolute;
+  width: 92px;
+  height: 92px;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--fo-gold-soft) 0 65%, transparent 66%);
+  content: '';
+}
+
+.fo-tour-poki {
+  position: relative;
+  z-index: 1;
+  width: 102px;
+  height: 102px;
+  object-fit: contain;
+}
+
+.fo-tour-poki-sm {
+  width: 60px;
+  height: 60px;
+}
+
+/* Step 1: 집중 시작 */
+.fo-tour-scene-1 {
+  grid-template-columns: minmax(0, 1fr) 174px;
+  gap: 20px;
+}
+
+.fo-tour-setup-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 13px 15px;
+}
+
+.fo-tour-goal-list {
+  display: grid;
+  gap: 6px;
+}
+
+.fo-tour-goal-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 1px solid var(--fo-line);
+  border-radius: 10px;
+  background: var(--fo-field);
+  color: var(--fo-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.fo-tour-goal-row.is-selected {
+  border-color: var(--fo-gold);
+  background: var(--fo-gold-soft);
+  color: var(--fo-ink);
+}
+
+.fo-tour-goal-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fo-tour-check {
+  color: var(--fo-brand);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.fo-tour-chips {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.fo-tour-chip {
+  flex: 1;
+  padding: 5px 0;
+  border: 1px solid var(--fo-line);
+  border-radius: 8px;
+  background: var(--fo-surface);
+  color: var(--fo-muted);
+  font-size: 11px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.fo-tour-chip.is-active {
+  border-color: var(--fo-brand);
+  background: var(--fo-brand);
+  color: var(--fo-on-brand);
+}
+
+.fo-tour-start-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.fo-tour-mini-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 36px;
+  padding: 0 16px;
+  border-radius: 11px;
+  background: var(--fo-brand);
+  box-shadow: 0 3px 0 var(--fo-brand-edge);
+  color: var(--fo-on-brand);
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* Step 2: 실시간 분석 · 포키 알림 */
+.fo-tour-scene-2 {
+  grid-template-columns: minmax(0, 1fr) 216px;
+  gap: 18px;
+}
+
+.fo-tour-focus-col {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.fo-tour-active-goal {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  align-self: flex-start;
+  padding: 6px 12px;
+  border: 1.5px solid var(--fo-gold);
+  border-radius: 999px;
+  background: var(--fo-tour-card-bg);
+  color: var(--fo-ink);
+  font-size: 12px;
+  font-weight: 700;
+  box-shadow: var(--fo-tour-card-shadow);
+}
+
+.fo-tour-timer-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 15px;
+  border: 1px solid var(--fo-line);
+  border-radius: 14px;
+  background: var(--fo-tour-card-bg);
+}
+
+.fo-tour-timer-ring {
+  flex: 0 0 42px;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: conic-gradient(var(--fo-gold) 0 250deg, var(--fo-track) 250deg 360deg);
+  mask: radial-gradient(circle, transparent 54%, #000 56%);
+}
+
+.fo-tour-timer-copy strong {
+  display: block;
+  color: var(--fo-ink);
+  font-family: var(--fo-font-display);
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.fo-tour-timer-copy small {
+  display: block;
+  margin-top: 2px;
+  color: var(--fo-muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.fo-tour-distract-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 11px;
+  border: 1px dashed var(--fo-flow-other);
+  border-radius: 10px;
+  background: var(--fo-field);
+  color: var(--fo-muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.fo-tour-float-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 12px 14px;
+  border: 1.5px solid var(--fo-gold);
+  border-radius: 18px;
+  background: var(--fo-tour-card-bg);
+  box-shadow: var(--fo-tour-card-shadow);
+}
+
+.fo-tour-speech {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--fo-gold-soft);
+  color: var(--fo-brand);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.fo-tour-privacy-pill {
+  color: var(--fo-muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+/* Step 3: 세션 종료 · 인라인 마무리 */
+.fo-tour-scene-3 {
+  grid-template-columns: 132px minmax(0, 1fr);
+  gap: 18px;
+}
+
+.fo-tour-celebrate-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.fo-tour-wrapup-col {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.fo-tour-wrapup-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+}
+
+.fo-tour-wrapup-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  color: var(--fo-ink);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.fo-tour-done-pill {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--fo-brand);
+  color: var(--fo-on-brand);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.fo-tour-ratings {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.fo-tour-rating {
+  padding: 6px 4px;
+  border: 1px solid var(--fo-line);
+  border-radius: 10px;
+  background: var(--fo-field);
+  color: var(--fo-muted);
+  font-size: 11px;
+  font-weight: 700;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.fo-tour-rating.is-selected {
+  border-color: var(--fo-gold);
+  background: var(--fo-gold-soft);
+  color: var(--fo-brand);
+}
+
+.fo-tour-mini-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 14px;
+  border: 1px solid var(--fo-line);
+  border-radius: 12px;
+  background: var(--fo-tour-card-bg);
+}
+
+.fo-tour-mini-timeline-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--fo-muted);
+  font-weight: 600;
+}
+
+.fo-tour-mini-timeline-head strong {
+  color: var(--fo-ink);
+  font-weight: 700;
+}
+
+.fo-tour-flow-bar {
+  display: flex;
+  overflow: hidden;
+  gap: 2px;
+  height: 12px;
+  border-radius: 999px;
+  background: var(--fo-track);
+}
+
+.fo-tour-flow-bar.is-tall {
+  height: 18px;
+}
+
+.fo-tour-flow-bar .is-focus {
+  background: var(--fo-gold);
+}
+
+.fo-tour-flow-bar .is-other {
+  background: var(--fo-flow-other);
+}
+
+/* Step 4: 집중 리포트 · 학습 노트 */
+.fo-tour-scene-4 {
+  grid-template-columns: minmax(0, 1.06fr) minmax(0, .94fr);
+  gap: 16px;
+}
+
+.fo-tour-report-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 12px;
+  padding: 14px 15px;
+}
+
+.fo-tour-tooltip {
+  align-self: flex-start;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 7px 11px;
+  border-radius: 10px;
+  background: var(--fo-tour-tooltip-bg);
+  color: var(--fo-tour-tooltip-ink);
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.fo-tour-tooltip strong {
+  font-weight: 700;
+}
+
+.fo-tour-tooltip span {
+  opacity: .84;
+}
+
+.fo-tour-flow-band {
+  position: relative;
+  padding-top: 4px;
+}
+
+.fo-tour-poki-pin {
+  position: absolute;
+  top: 0;
+  left: 52%;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--fo-tour-card-bg);
+  border-radius: 50%;
+  background: var(--fo-brand);
+  transform: translateX(-50%);
+}
+
+.fo-tour-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  color: var(--fo-muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.fo-tour-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.fo-tour-legend i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.fo-tour-legend i.is-focus {
+  background: var(--fo-gold);
+}
+
+.fo-tour-legend i.is-other {
+  background: var(--fo-flow-other);
+}
+
+.fo-tour-legend i.is-pin {
+  background: var(--fo-brand);
+}
+
+.fo-tour-note-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 13px 15px;
+}
+
+.fo-tour-note-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.fo-tour-note-head strong {
+  display: block;
+  margin-top: 5px;
+  color: var(--fo-ink);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.fo-tour-concept-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.fo-tour-concept-chips span {
+  padding: 4px 9px;
+  border: 1px solid var(--fo-line);
+  border-radius: 999px;
+  background: var(--fo-field);
+  color: var(--fo-ink);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.fo-tour-next-todo {
+  margin: 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--fo-line);
+  color: var(--fo-muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+/* 본문 설명 */
+.fo-tour-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 2px;
+}
+
+.fo-tour-copy h1 {
+  margin: 0;
+  color: var(--fo-ink);
+  font-family: var(--fo-font-display);
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.32;
+  letter-spacing: -.025em;
+  word-break: keep-all;
+}
+
+.fo-tour-copy p {
+  margin: 0;
+  color: var(--fo-muted);
+  font-size: 15px;
+  line-height: 1.65;
+  word-break: keep-all;
+}
+
+/* 하단 버튼 바 */
+.fo-tour-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 6px;
+  border-top: 1px solid var(--fo-line);
+}
+
+.fo-tour-footer-left {
+  display: flex;
+  align-items: center;
+}
+
+.fo-tour-skip {
+  padding-inline: 4px;
+  font-weight: 600;
+}
+
+.fo-tour-footer-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.fo-tour-nav-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 96px;
+  height: 44px;
+  padding: 0 20px;
+  border-radius: 12px;
+  font-size: 15px;
+  white-space: nowrap;
+}
+
+@keyframes fo-tour-stage-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (max-height: 740px) {
+  dialog.fo-tour-dialog {
+    padding: 16px 22px 18px;
+  }
+
+  dialog.fo-tour-dialog[open] {
+    gap: 13px;
+  }
+
+  .fo-tour-stage {
+    min-height: 186px;
+    aspect-ratio: 600 / 220;
+  }
+
+  .fo-tour-scene {
+    padding: 14px 18px;
+  }
+
+  .fo-tour-poki {
+    width: 86px;
+    height: 86px;
+  }
+
+  .fo-tour-poki-sm {
+    width: 52px;
+    height: 52px;
+  }
+
+  .fo-tour-copy h1 {
+    font-size: 21px;
+  }
+
+  .fo-tour-copy p {
+    font-size: 14px;
+    line-height: 1.58;
+  }
+
+  .fo-tour-nav-btn {
+    height: 40px;
+    font-size: 14px;
+  }
+}
+
+@media (max-width: 600px) {
+  dialog.fo-tour-dialog {
+    padding: 16px 16px 18px;
+  }
+
+  .fo-tour-header {
+    grid-template-columns: auto 1fr auto;
+  }
+
+  .fo-tour-tag {
+    display: none;
+  }
+
+  .fo-tour-stage {
+    aspect-ratio: auto;
+    min-height: 0;
+  }
+
+  .fo-tour-scene-1,
+  .fo-tour-scene-2,
+  .fo-tour-scene-3,
+  .fo-tour-scene-4 {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  .fo-tour-overlay {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog.fo-tour-dialog[open] {
+    transition: none;
+    transform: none;
+  }
+
+  .fo-tour-scene {
+    animation: none;
+  }
+
+  .fo-tour-dot-btn,
+  .fo-tour-close {
+    transition: none;
+  }
+}

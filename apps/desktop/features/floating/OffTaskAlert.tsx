@@ -109,7 +109,7 @@ export function OffTaskAlert({ show, presentation, lift }: { show: FloatingShow;
             <img src="/design/poki-sign-normal.webp" alt="" />
           </button>
           <button className="peek-poki" type="button" aria-label="딴짓 감지! 공부로 돌아가기" disabled={!!dismissal} {...pointer} onClick={returnToStudy}>
-            <img src="/design/poki-peek-long-distraction.png" alt="" />
+            <img src="/design/poki-peek-long-distraction.webp" alt="" />
           </button>
         </div>}
     </div>

@@ -34,14 +34,31 @@ export class GoalService {
   }
 
   listOpen(cursor: string | null): Promise<ApiResult<OpenGoalList>> {
+    return this.list('OPEN', cursor)
+  }
+
+  listDone(cursor: string | null): Promise<ApiResult<OpenGoalList>> {
+    return this.list('DONE', cursor)
+  }
+
+  private list(status: 'OPEN' | 'DONE', cursor: string | null): Promise<ApiResult<OpenGoalList>> {
     const query = cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''
-    return this.auth.authorizedRequest({ path: `/api/v1/goals?todoStatus=OPEN${query}`, method: 'GET', expectedStatus: 200, parse: parseOpenGoalList })
+    return this.auth.authorizedRequest({ path: `/api/v1/goals?todoStatus=${status}${query}`, method: 'GET', expectedStatus: 200, parse: parseOpenGoalList })
   }
 
   /** 할 일 논리 삭제. 진행 중인 세션이 쓰면 서버가 409 GOAL_UPDATE_BLOCKED로 막는다. */
   /** 할 일을 끝냄으로 바꾼다. 진행 중인 세션이 써도 todoStatus만은 바꿀 수 있다. */
   complete(goalId: string): Promise<ApiResult<Record<string, never>>> {
-    return this.auth.authorizedRequest({ path: `/api/v1/goals/${encodeURIComponent(goalId)}`, method: 'PATCH', body: { todoStatus: 'DONE' }, expectedStatus: 200, parse: () => ({}) })
+    return this.setStatus(goalId, 'DONE')
+  }
+
+  /** 끝낸 할 일을 다시 연다(끝낸 할 일 → 다시 하기). */
+  reopen(goalId: string): Promise<ApiResult<Record<string, never>>> {
+    return this.setStatus(goalId, 'OPEN')
+  }
+
+  private setStatus(goalId: string, todoStatus: 'OPEN' | 'DONE'): Promise<ApiResult<Record<string, never>>> {
+    return this.auth.authorizedRequest({ path: `/api/v1/goals/${encodeURIComponent(goalId)}`, method: 'PATCH', body: { todoStatus }, expectedStatus: 200, parse: () => ({}) })
   }
 
   updateProfile(goalId: string, goalProfile: GoalProfile): Promise<ApiResult<CreatedGoal>> {
@@ -82,6 +99,8 @@ export function registerGoalIpc(getMainWindow: () => BrowserWindow | null, rende
   handle(GOAL_CHANNELS.clarify, isValidClarifyInput, (s, input) => s.clarify(input))
   handle(GOAL_CHANNELS.create, isValidCreateGoalInput, (s, input) => s.create(input))
   handle(GOAL_CHANNELS.listOpen, isGoalListCursor, (s, cursor) => s.listOpen(cursor))
+  handle(GOAL_CHANNELS.listDone, isGoalListCursor, (s, cursor) => s.listDone(cursor))
+  handle(GOAL_CHANNELS.reopen, isGoalId, (s, goalId) => s.reopen(goalId))
   handle(GOAL_CHANNELS.remove, isGoalId, (s, goalId) => s.remove(goalId))
   handle(GOAL_CHANNELS.complete, isGoalId, (s, goalId) => s.complete(goalId))
   handle(GOAL_CHANNELS.updateProfile, isProfileUpdate, (s, input) => s.updateProfile(input.goalId, input.goalProfile))

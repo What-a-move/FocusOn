@@ -1,5 +1,8 @@
 import type { Metadata } from 'next'
 import './globals.css'
+import '../shared/styles/update-modal.css'
+import { SessionPresetCleanup } from '../shared/ui/SessionPresetCleanup'
+import { UpdateModal } from '../shared/ui/UpdateModal'
 
 export const metadata: Metadata = {
   title: 'FocusOn',
@@ -13,7 +16,11 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="ko">
-      <body>{children}</body>
+      <body>
+        {children}
+        <UpdateModal />
+        <SessionPresetCleanup />
+      </body>
     </html>
   )
 }

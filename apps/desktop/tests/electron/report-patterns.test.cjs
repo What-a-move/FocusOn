@@ -19,7 +19,7 @@ const valid = {
 test('요일 칸은 30분 이상 표시하고 0%와 첫 이탈 0초를 실제 기록으로 유지한다', () => {
   assert.deepEqual(parsePatternReport(valid), {
     sessionCount: 4,
-    slots: [{ weekday: 1, slot: 1, rate: 0 }, { weekday: 3, slot: 2, rate: 91 }],
+    slots: [{ weekday: 1, slot: 2, rate: 0 }, { weekday: 3, slot: 4, rate: 91 }],
     goalTypes: [{ label: '코딩', rate: 80, judgedMs: 250_000 }],
     firstOffTaskMs: [0, null, 300_000, 600_000],
     firstOffTaskMedianMs: 300_000,
@@ -28,13 +28,13 @@ test('요일 칸은 30분 이상 표시하고 0%와 첫 이탈 0초를 실제 �
   })
 })
 
-test('서버 7개 시간대를 4칸으로 합쳐 30분 기준과 비율을 다시 계산한다', () => {
-  const merged = parsePatternReport({ ...valid, timeSlots: [
-    { weekday: 5, slot: 5, relatedMs: 600_000, judgedMs: 1_200_000 }, // 금 18–21시 20분
-    { weekday: 5, slot: 6, relatedMs: 900_000, judgedMs: 900_000 }, // 금 21–24시 15분
-    { weekday: 5, slot: 0, relatedMs: 0, judgedMs: 1_000_000 }, // 금 새벽 17분은 따로 남아 기준 미달
+test('서버 7개 시간대를 합치지 않고 칸마다 30분 기준을 적용해 요일·시간 순으로 둔다', () => {
+  const { slots } = parsePatternReport({ ...valid, timeSlots: [
+    { weekday: 5, slot: 6, relatedMs: 1_800_000, judgedMs: 1_800_000 },
+    { weekday: 5, slot: 5, relatedMs: 600_000, judgedMs: 1_200_000 }, // 20분: 옆 칸과 더하지 않는다
+    { weekday: 5, slot: 0, relatedMs: 900_000, judgedMs: 1_800_000 },
   ] })
-  assert.deepEqual(merged.slots, [{ weekday: 5, slot: 3, rate: 71 }])
+  assert.deepEqual(slots, [{ weekday: 5, slot: 0, rate: 50 }, { weekday: 5, slot: 6, rate: 100 }])
 })
 
 test('표본 없음과 미연동 알림을 보존하고 범위·비율·중복 칸 검증을 적용한다', () => {
@@ -60,4 +60,21 @@ test('기간과 기기 시간대를 붙인 인증 GET으로 집계를 조회한�
     return { success: true, data: request.parse(valid) }
   } })
   assert.deepEqual(await service.getPatterns(30), { success: true, data: parsePatternReport(valid) })
+})
+
+test('선택 기간의 전체 분포는 최근 10회 표본과 별도로 읽고 0분과 빈 배열을 유지한다', () => {
+  const firstOffTaskHistogram = [{ minute: 0, count: 11 }, { minute: 45, count: 1 }]
+  const result = parsePatternReport({ ...valid, sessionCount: 12, firstOffTaskHistogram })
+  assert.deepEqual(result.firstOffTaskHistogram, firstOffTaskHistogram)
+  assert.deepEqual(result.firstOffTaskMs, valid.firstOffTaskMs)
+  assert.deepEqual(parsePatternReport({ ...valid, firstOffTaskHistogram: [] }).firstOffTaskHistogram, [])
+})
+
+test('잘못된 첫 이탈 분포만 버리고 기존 패턴·표본을 그대로 반환한다', () => {
+  const fallback = parsePatternReport(valid)
+  for (const firstOffTaskHistogram of [
+    null, {}, [null], [{ minute: -1, count: 1 }], [{ minute: 1.5, count: 1 }], [{ minute: 0, count: 0 }],
+    [{ minute: 0, count: 5 }], [{ minute: 0, count: 3 }, { minute: 1, count: 2 }],
+    [{ minute: 1, count: 1 }, { minute: 1, count: 1 }], [{ minute: 2, count: 1 }, { minute: 1, count: 1 }],
+  ]) assert.deepEqual(parsePatternReport({ ...valid, firstOffTaskHistogram }), fallback)
 })

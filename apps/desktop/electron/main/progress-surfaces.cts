@@ -13,6 +13,7 @@ export class ProgressSurfaces {
   private hasSessionError = false
   private request = 0
   private requestedDate = ''
+  private publishedDate = ''
   private requestedAt = 0
 
   constructor(
@@ -30,6 +31,7 @@ export class ProgressSurfaces {
     this.hasSessionError = hasError
     ++this.request
     this.requestedDate = ''
+    this.publishedDate = ''
     this.publish(null)
     this.render({ state: account ? 'loading' : hasError ? 'unavailable' : 'signed-out' })
     if (account) void this.refresh()
@@ -44,19 +46,19 @@ export class ProgressSurfaces {
     const request = ++this.request
     this.requestedDate = date
     this.requestedAt = now.getTime()
-    if (dayChanged) {
-      this.publish(null)
-      this.render({ state: 'loading' })
-    }
+    if (dayChanged) this.render({ state: 'loading' })
 
     const result = await this.reports.getProgress(date).catch(() => null)
     if (request !== this.request || date !== localDay(this.now())) return
     if (result?.success) {
       this.render({ state: 'ready', progress: result.data })
+      this.publishedDate = date
       this.publish(result.data)
     } else {
       this.render({ state: 'unavailable' })
-      this.publish(null)
+      // 전날 기록은 날짜만 표시하고, 오늘 수치 조회 실패는 기존처럼 비운다.
+      // 지우기가 실패해도 다음 조회에서 다시 지운다. 성공한 중복 지우기는 publisher가 걸러낸다.
+      if (this.publishedDate === date) this.publish(null)
     }
   }
 }

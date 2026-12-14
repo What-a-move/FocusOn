@@ -1,5 +1,11 @@
 # Backend 다음 작업
 
+## Issue #596 목표 문구 길이 정렬
+
+1. Backend와 V44를 먼저 배포한다. `FOCUSON_ENGLISH_GOALS_100_ENABLED` 기본값은 `false`라 신규 목표는 그대로 최대 40자다.
+2. AI #585 배포 후 AI가 100자 세션 목표를 분석 요청에서 수신할 수 있는지 확인한다.
+3. Backend 운영 설정에 `FOCUSON_ENGLISH_GOALS_100_ENABLED=true`를 적용해 컨테이너를 재생성한다. Desktop에서 41~100자 영어 목표의 생성·세션 시작·화면 분석을 확인한다.
+
 ## Issue #479 동의 버전 (2026-12-06)
 
 - Desktop #524와 같은 날 배포한다. 기존 사용자의 재동의 요구(서버 온보딩 판정 또는 앱 실행 시 비교)는 팀 결정 뒤 별도 이슈로 진행한다. TypeSafe·Anthropic 보관 일수 확인은 문서 담당이 처리방침에 반영한다.
