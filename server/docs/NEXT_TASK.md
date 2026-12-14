@@ -1,5 +1,11 @@
 # Backend 다음 작업
 
+## Issue #596 목표 문구 길이 정렬
+
+1. Backend와 V44를 먼저 배포한다. `FOCUSON_ENGLISH_GOALS_100_ENABLED` 기본값은 `false`라 신규 목표는 그대로 최대 40자다.
+2. AI #585 배포 후 AI가 100자 세션 목표를 분석 요청에서 수신할 수 있는지 확인한다.
+3. Backend 운영 설정에 `FOCUSON_ENGLISH_GOALS_100_ENABLED=true`를 적용해 컨테이너를 재생성한다. Desktop에서 41~100자 영어 목표의 생성·세션 시작·화면 분석을 확인한다.
+
 ## Issue #528 배포용 전환 (2026-12-06)
 
 - 배포 뒤 EC2에서 `demo_login_tickets` 삭제(V43)와 사용자 IP 구분을 확인한다. 시연 계정(userId 5)과 기록 삭제, 동의 버전 변경(#479)은 따로 진행한다.

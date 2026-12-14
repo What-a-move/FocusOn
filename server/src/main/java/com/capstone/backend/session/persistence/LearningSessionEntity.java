@@ -45,7 +45,7 @@ public class LearningSessionEntity {
   @JoinColumn(name = "runner_device_id", nullable = false)
   private UserDeviceEntity runnerDevice;
 
-  @Column(name = "goal_text_snapshot", nullable = false, length = 40)
+  @Column(name = "goal_text_snapshot", nullable = false, length = 100)
   private String goalTextSnapshot;
 
   @Enumerated(EnumType.STRING)

@@ -777,9 +777,11 @@ class SessionApiTests {
     LoginResponse owner = desktop("session-owner");
     final LoginResponse other = desktop("session-other");
     String token = "Bearer " + owner.accessToken();
+    String goalText = "a".repeat(99) + "Z";
     String goalResponse = mvc.perform(post("/api/v1/goals").header("Authorization", token)
             .contentType(MediaType.APPLICATION_JSON)
-            .content("{\"goalText\":\"세션 목표\",\"confirmationSource\":\"MANUAL_CONFIRMED\"}"))
+            .content("{\"goalText\":\"" + goalText + "\","
+                + "\"confirmationSource\":\"MANUAL_CONFIRMED\"}"))
         .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
     String goalId = json.readTree(goalResponse).path("data").path("goalId").asText();
     String body = request(goalId, 1800000);
@@ -791,10 +793,11 @@ class SessionApiTests {
             .header("X-Device-Id", deviceId).header("Idempotency-Key", key)
             .contentType(MediaType.APPLICATION_JSON).content(body))
         .andExpect(status().isCreated()).andExpect(jsonPath("$.data.status").value("RUNNING"))
+        .andExpect(jsonPath("$.data.goals[0].goalText").value(goalText))
         .andReturn().getResponse().getContentAsString();
     String id = json.readTree(created).path("data").path("sessionId").asText();
     var stored = sessions.findById(Long.parseLong(id)).orElseThrow();
-    org.junit.jupiter.api.Assertions.assertEquals("세션 목표", stored.getGoalTextSnapshot());
+    org.junit.jupiter.api.Assertions.assertEquals(goalText, stored.getGoalTextSnapshot());
     org.junit.jupiter.api.Assertions.assertEquals("Asia/Seoul", stored.getUserTimeZoneSnapshot());
     org.junit.jupiter.api.Assertions.assertEquals(stored.getStartedAt().atZone(
         java.time.ZoneId.of("Asia/Seoul")).toLocalDate(), stored.getStudyDate());
@@ -813,7 +816,8 @@ class SessionApiTests {
         .andExpect(status().isConflict())
         .andExpect(jsonPath("$.code").value("SESSION_ACTIVE_EXISTS"));
     mvc.perform(get("/api/v1/sessions/active").header("Authorization", token))
-        .andExpect(status().isOk()).andExpect(jsonPath("$.data.sessionId").value(id));
+        .andExpect(status().isOk()).andExpect(jsonPath("$.data.sessionId").value(id))
+        .andExpect(jsonPath("$.data.goals[0].goalText").value(goalText));
     assertActiveClock(token, id);
     mvc.perform(get("/api/v1/sessions/active")
             .header("Authorization", "Bearer " + other.accessToken()))
