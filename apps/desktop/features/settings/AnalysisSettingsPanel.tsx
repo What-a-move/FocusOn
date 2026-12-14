@@ -8,6 +8,7 @@ import { getInstalledLearningMessengers, MESSENGER_PRIVACY_NOTE, supportedLearni
 import { MessengerEffect } from '../../shared/ui/MessengerEffect'
 import { errorText } from '../../shared/lib/error-text'
 import { onboardingApi } from '../../shared/api/onboarding-api'
+import { Skel, SkelStatus } from './SettingsSkeleton'
 import { failText, type Toast } from '../../shared/ui/SettingsShell'
 import { coreFocusSettings, settingsApi, type FocusSettings } from '../../shared/api/settings-api'
 
@@ -26,11 +27,13 @@ export function AnalysisPanel({ showToast }: { showToast: ShowToast }) {
   const [screenStep, setScreenStep] = useState<'idle' | 'opened'>('idle')
   const [notification, setNotification] = useState<boolean | null>(null)
   const [notificationSent, setNotificationSent] = useState(false)
+  const [checked, setChecked] = useState(false)
 
   const check = useCallback(async () => {
     const [screenResult, notificationResult] = await Promise.all([onboardingApi.checkScreenRecording(), sessionApi.getNotificationStatus()])
     setScreen(screenResult.success ? screenResult.data.granted : null)
     setNotification(notificationResult.success ? notificationResult.data.confirmed : null)
+    setChecked(true)
     return screenResult.success && screenResult.data.granted
   }, [])
   // 시스템 설정에서 돌아오면 다시 확인한다.
@@ -81,10 +84,10 @@ export function AnalysisPanel({ showToast }: { showToast: ShowToast }) {
         {!unknown && <span className={`fo-badge ${off ? 'bad' : 'ok'}`}>{off ? `${off}개 꺼져 있음` : '모두 허용됨'}</span>}
       </h2>
       <div className="fo-card">
-        <PermissionRow name="화면 기록" granted={screen}
+        <PermissionRow name="화면 기록" granted={screen} loading={!checked}
           error={screenStep === 'opened' ? '켠 뒤 ‘다시 열기’를 눌러 주세요.' : null}
           action={screen === false ? { label: screenStep === 'idle' ? '시스템 설정 열기' : '다시 열기', run: screenAction } : null} />
-        <PermissionRow name="알림" granted={notification}
+        <PermissionRow name="알림" granted={notification} loading={!checked}
           error={notificationSent ? '알림이 보였다면 ‘보였어요’를 눌러 주세요.' : null}
           action={notification === false ? { label: notificationSent ? '보였어요' : '시험 알림 보내기', run: notificationAction } : null} />
       </div>
@@ -150,7 +153,7 @@ function LearningMessengerSettings({ showToast }: { showToast: ShowToast }) {
         <button className="fo-small-btn" type="button" onClick={() => { void load() }}>다시 시도</button>
       </div>
     </div>
-      : view.status === 'loading' ? <p className="fo-settings-status" role="status">학습용 메신저를 불러오고 있어요.</p>
+      : view.status === 'loading' ? <><SkelStatus text="학습용 메신저를 불러오고 있어요." /><div className="fo-chips" aria-hidden="true">{[80, 96, 88].map((w) => <Skel key={w} w={w} h={46} round />)}</div></>
       : view.data.installed.length === 0 ? <p className="fo-settings-status">이 Mac에서 지원하는 메신저 앱을 찾지 못했어요.</p>
       : <>
         <div className="fo-chips" role="group" aria-labelledby="learning-messenger-title">
@@ -252,18 +255,23 @@ function CameraRow({ showToast }: { showToast: ShowToast }) {
     <div className="fo-row-control">
       {copy && <button className="fo-small-btn" type="button" onClick={() => { void act() }}>{copy.action}</button>}
       {!copy && loadFailed && <button className="fo-small-btn" type="button" onClick={() => { void check() }}>다시 시도</button>}
-      <button className="fo-switch" type="button" role="switch" aria-labelledby="camera-title" aria-checked={settings?.cameraAnalysisEnabled ?? false}
-        disabled={!settings || busy} onClick={() => { void toggle() }} />
+      {!settings && !loadFailed ? <><SkelStatus text="카메라 분석 설정을 불러오고 있어요." /><Skel w={54} h={32} round /></>
+        : <button className="fo-switch" type="button" role="switch" aria-labelledby="camera-title" aria-checked={settings?.cameraAnalysisEnabled ?? false}
+          disabled={!settings || busy} onClick={() => { void toggle() }} />}
     </div>
   </div>
 }
 
-function PermissionRow({ name, granted, error, action }: {
-  name: string; granted: boolean | null; error: string | null; action: { label: string; run: () => Promise<void> } | null
+function PermissionRow({ name, granted, loading, error, action }: {
+  name: string; granted: boolean | null; loading: boolean; error: string | null; action: { label: string; run: () => Promise<void> } | null
 }) {
   const [busy, setBusy] = useState(false)
   // 허용됐으면 이름만 둔다. 꺼졌거나 확인하지 못했을 때, 또는 다음 할 일이 있을 때만 아래 한 줄을 보여 준다.
   const state = granted === null ? '확인하지 못했어요' : granted ? null : '꺼져 있어요'
+  // 처음 확인이 끝나기 전에는 허용 표시를 먼저 보이지 않는다.
+  if (loading) return <div className="fo-row fo-perm" aria-busy="true">
+    <Skel w={26} h={26} round /><div className="fo-row-copy"><SkelStatus text={`${name} 권한을 확인하고 있어요.`} /><Skel w={name.length * 17} h={18} /></div>
+  </div>
   return <div className={`fo-row fo-perm${granted === false ? ' is-off' : ''}`}>
     <span className="fo-perm-icon">{granted === false ? OFF : CHECK}</span>
     <div className="fo-row-copy" aria-label={`${name}, ${granted === null ? '확인하지 못함' : granted ? '허용됨' : '꺼져 있음'}`}>
