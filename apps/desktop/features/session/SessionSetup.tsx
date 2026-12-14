@@ -256,6 +256,7 @@ export function SessionSetup() {
           <div className="grp-head"><h2 id="level-t">포키가 알려주는 정도</h2></div>
           <div className="tiles" role="radiogroup" aria-labelledby="level-t" onKeyDown={(event) => moveSegment(event, LEVELS.map(({ key }) => key), level, chooseLevel)}>
             {LEVELS.map(({ key, label }) => <button className="tile" type="button" role="radio" aria-checked={level === key} tabIndex={level === key ? 0 : -1} key={key} onClick={() => chooseLevel(key)}>
+              {level === key && <span className="tile-check" aria-hidden="true"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M3 7.2 5.8 10 11 4.5" /></svg></span>}
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={TILES[key].poki} alt="" />
               <b>{label}</b><span>{TILES[key].lines[0]}<br />{TILES[key].lines[1]}</span>
