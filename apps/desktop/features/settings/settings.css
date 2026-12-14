@@ -23,6 +23,18 @@
 .fo-settings-status { margin: 0; color: var(--fo-muted); font-size: 15px; }
 .fo-settings-panel > .fo-settings-status:only-child { text-align: center; }
 
+/* 로딩 자리표시: 실제 컴포넌트 클래스를 그대로 쓰고 안쪽 막대만 반짝인다. 첫 화면에서 올라오는 움직임은 없다. */
+.fo-skel { display: block; flex: none; max-width: 100%; border-radius: 8px; background: linear-gradient(90deg, var(--fo-track) 30%, var(--fo-field) 50%, var(--fo-track) 70%) 100% 0 / 300% 100%; animation: fo-settings-shimmer 1.4s linear infinite; }
+.fo-skel-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.fo-settings-panel > :has(.fo-skel) { animation: none; }
+.fo-level-tile:has(.fo-skel) { pointer-events: none; }
+.fo-level-tile > .fo-skel:first-child { margin-bottom: 4px; }
+.fo-ex-item.is-skel { animation: none; }
+.fo-ex-item.is-skel:hover { background: none; }
+.fo-row-value > .fo-skel { display: inline-block; vertical-align: middle; }
+@keyframes fo-settings-shimmer { to { background-position: 0 0; } }
+@media (prefers-reduced-motion: reduce) { .fo-skel { animation: none; } }
+
 /* 묶음 제목 (+ 오른쪽 상태·사실 한 줄) */
 .fo-group-title { display: flex; align-items: center; gap: 12px; margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -.01em; }
 .fo-group-title .fo-badge, .fo-group-aside { margin-left: auto; }
@@ -256,3 +268,4 @@
 .fo-settings-panel .fo-error-state.is-compact .fo-error-retry:active { transform: none; }
 
 /* 학습용 메신저: 칩 아래 고른 결과 한 줄은 app/globals.css .fo-messenger-effect */
+.fo-theme-tile:has(.fo-skel) { cursor: default; }

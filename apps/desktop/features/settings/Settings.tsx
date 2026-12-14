@@ -1,10 +1,11 @@
 'use client'
 
-import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent } from 'react'
 import { AccountPanel, DevicesPanel } from './AccountPanels'
 import { FocusPanel } from './FocusSettingsPanel'
 import { AnalysisPanel } from './AnalysisSettingsPanel'
-import { SettingsShell, ToastView, failText, useToast, type Toast } from '../../shared/ui/SettingsShell'
+import { SettingsShell, LoadError, ToastView, failText, useToast, type Toast } from '../../shared/ui/SettingsShell'
+import { Skel, SkelStatus } from './SettingsSkeleton'
 import './settings.css'
 import { settingsApi, type ThemeSource } from '../../shared/api/settings-api'
 
@@ -70,27 +71,37 @@ type ShowToast = (toast: Toast) => void
 
 /** 화면 모드 (D20). Main이 nativeTheme에 적용하고 이 기기에 저장한다. 언어는 한국어만 있다. */
 function GeneralPanel({ showToast }: { showToast: ShowToast }) {
-  const [theme, setTheme] = useState<ThemeSource | null>(null)
-  useEffect(() => {
-    void settingsApi.getTheme().then((result) => { if (result.success) setTheme(result.data.theme) })
+  const [view, setView] = useState<Load<ThemeSource>>({ status: 'loading' })
+  const load = useCallback(async () => {
+    setView({ status: 'loading' })
+    const result = await settingsApi.getTheme()
+    setView(result.success ? { status: 'ready', data: result.data.theme } : { status: 'error', code: result.error.code })
   }, [])
+  useEffect(() => { queueMicrotask(() => { void load() }) }, [load])
+  const theme = view.status === 'ready' ? view.data : null
 
   async function choose(value: ThemeSource) {
-    if (value === theme) return
+    if (view.status !== 'ready' || value === theme) return
     const result = await settingsApi.setTheme(value)
     if (!result.success) return showToast({ error: true, text: failText(result.error.code) })
-    setTheme(result.data.theme)
+    setView({ status: 'ready', data: result.data.theme })
     showToast({ text: '저장했어요' })
   }
 
   const shot = (mode: 'light' | 'dark') => <span className={`fo-shot-half ${mode}`}><i className="side" /><i className="bar1" /><i className="bar2" /><i className="btn-mini" /></span>
+  if (view.status === 'error') return <LoadError poki={false} code={view.code} what="화면 모드를" onRetry={() => { void load() }} />
   return <div className="fo-group" style={{ '--n': 0 } as CSSProperties}>
     <h2 className="fo-group-title" id="theme-title">화면 모드</h2>
-    <div className="fo-theme-tiles" role="radiogroup" aria-labelledby="theme-title">
+    {view.status === 'loading' ? <>
+      <SkelStatus text="화면 모드를 불러오고 있어요." />
+      <div className="fo-theme-tiles" aria-hidden="true">
+        {THEMES.map(({ value }) => <div className="fo-theme-tile" key={value}><Skel w="100%" h="clamp(110px, 18vh, 160px)" /><Skel w={72} h={20} /></div>)}
+      </div>
+    </> : <div className="fo-theme-tiles" role="radiogroup" aria-labelledby="theme-title">
       {THEMES.map(({ value, label }) => <button className="fo-theme-tile" type="button" role="radio" key={value} aria-checked={theme === value} onClick={() => { void choose(value) }}>
         <span className={`fo-shot ${value}`}>{value === 'system' ? <>{shot('light')}{shot('dark')}</> : shot(value)}</span>
         {label}
       </button>)}
-    </div>
+    </div>}
   </div>
 }
