@@ -83,6 +83,7 @@ export function PostSessionWrapUp({ sessionId, showRetro, goals, completedGoalId
         sessionId, rating: nextRating, ...(nextRating === 'BAD' ? { reasonCodes: reasons, note: note.trim() } : {}),
       })
       if (result.success) {
+        setFailure(NO_FAILURE)
         setRating(nextRating)
         setSaveState('saved')
         savedOnce.current = true
