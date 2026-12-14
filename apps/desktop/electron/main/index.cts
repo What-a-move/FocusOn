@@ -14,7 +14,7 @@ import { AuthSessionStore, registerAuthIpc } from './auth-ipc.cjs'
 import { AUTH_CHANNELS } from '../shared/auth-contract.cjs'
 import { GoogleOAuthFlow } from './google-oauth.cjs'
 import { AuthApiClient, resolveAuthApiBaseUrl } from './auth-api.cjs'
-import { createQaKeepAliveFetch } from './qa-keepalive-fetch.cjs'
+import { createReadKeepAliveFetch } from './read-keepalive-fetch.cjs'
 import { createLogger, initLogger, log } from './logger.cjs'
 import { MacKeychainRefreshTokenVault } from './auth-keychain.cjs'
 import { getDesktopDeviceName, getInstallationId } from './desktop-identity.cjs'
@@ -243,7 +243,7 @@ if (!hasSingleInstanceLock) {
     if (apiBaseUrl && process.platform === 'darwin') {
       authService = new AuthService(
         authStore,
-        new AuthApiClient(apiBaseUrl, createQaKeepAliveFetch()),
+        new AuthApiClient(apiBaseUrl, createReadKeepAliveFetch()),
         // [주의] 같은 Mac에서 설치 앱과 개발 실행이 같은 서버를 써도 로그인이 서로 풀리지 않게 Keychain 항목을 나눈다. 개발 실행 항목은 그대로 둔다.
         new MacKeychainRefreshTokenVault(app.isPackaged ? `${apiBaseUrl}#installed` : apiBaseUrl),
         async () => ({
