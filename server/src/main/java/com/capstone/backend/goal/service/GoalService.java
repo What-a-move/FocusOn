@@ -325,7 +325,7 @@ public class GoalService {
     String text = request.goalText() == null && profileGiven ? null
         : normalizeText(request.goalText());
     GoalProfile profile = profileGiven ? GoalProfile.fromDraft(request.goalProfile()) : null;
-    boolean textInvalid = text != null && !isValidText(text);
+    boolean textInvalid = text != null && !GoalTextPolicy.isValid(text);
     if (textInvalid || (profileGiven && profile == null)) {
       // 오류 응답의 기존 우선순위는 유지하되 변경이 없는 요청은 행 잠금을 피한다.
       GoalEntity goal = findGoal(principal.userId(), goalId);
@@ -390,7 +390,7 @@ public class GoalService {
 
   private String validatedText(String value) {
     String text = normalizeText(value);
-    if (!isValidText(text)) {
+    if (!GoalTextPolicy.isValid(text)) {
       throw new ApiException(ApiErrorCode.GOAL_TEXT_INVALID);
     }
     return text;
@@ -398,11 +398,6 @@ public class GoalService {
 
   private String normalizeText(String value) {
     return value == null ? "" : value.strip();
-  }
-
-  private boolean isValidText(String text) {
-    int length = text.codePointCount(0, text.length());
-    return length >= 2 && length <= 40;
   }
 
   private GoalResponse response(GoalEntity goal) {

@@ -24,7 +24,7 @@ public enum ApiErrorCode {
   VALIDATION_ERROR(HttpStatus.BAD_REQUEST, "요청 값을 확인해 주세요.", false),
   SESSION_QUERY_FORBIDDEN(HttpStatus.FORBIDDEN, "Desktop에서 조회해 주세요.", false),
   NOT_FOUND(HttpStatus.NOT_FOUND, "요청한 경로를 찾을 수 없습니다.", false),
-  GOAL_TEXT_INVALID(HttpStatus.BAD_REQUEST, "목표는 2자 이상 40자 이하여야 합니다.", false),
+  GOAL_TEXT_INVALID(HttpStatus.BAD_REQUEST, "목표는 한국어·혼합 2~40자, 영어 전용 2~100자여야 합니다.", false),
   GOAL_ANALYSIS_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "목표 분석을 사용할 수 없습니다.", true),
   GOAL_ANALYSIS_TIMEOUT(HttpStatus.GATEWAY_TIMEOUT, "목표 분석 시간이 초과됐습니다.", true),
   GOAL_NOT_FOUND(HttpStatus.NOT_FOUND, "목표를 찾을 수 없습니다.", false),

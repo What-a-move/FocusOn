@@ -79,8 +79,7 @@ public class GoalClarificationService {
 
   private void validate(ClarifyGoalRequest request) {
     String text = request.goalText().strip();
-    int size = text.codePointCount(0, text.length());
-    if (size < 2 || size > 40 || request.conversationTurn() < 0
+    if (!GoalTextPolicy.isValid(text) || request.conversationTurn() < 0
         || request.conversationTurn() > 2
         || request.conversationTurn() != request.previousAnswers().size()) {
       throw new ApiException(ApiErrorCode.VALIDATION_ERROR);
