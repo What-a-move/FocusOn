@@ -56,7 +56,6 @@ function Calendar({ today, month, view, onMove, onRetry }: {
   const isCurrentMonth = monthKey(month) === monthKey(today)
   const offset = (month.getDay() + 6) % 7
   const days = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate()
-  let order = 0
 
   return <>
     <div className="fo-panel-head">
@@ -80,7 +79,6 @@ function Calendar({ today, month, view, onMove, onRetry }: {
         const studied = !future && !!record?.hasStudyActivity
         const reached = !future && !!record?.dailyTargetAchieved
         const classes = ['fo-calendar-day', key === dayKey(today) ? 'today' : '', future ? 'future' : '', studied ? 'completed' : '', reached ? 'goal-achieved' : ''].filter(Boolean).join(' ')
-        const style = studied ? { animationDelay: `${0.3 + order++ * 0.07}s` } : undefined
         // 공부량을 4단계로 나눠 칸의 음영에 쓴다(1~29분 · 30~59분 · 60~119분 · 120분 이상).
         const studiedMinutes = studied && record ? Math.floor(record.totalActiveMs / 60000) : 0
         const level = studiedMinutes >= 120 ? 4 : studiedMinutes >= 60 ? 3 : studiedMinutes >= 30 ? 2 : 1
@@ -90,7 +88,7 @@ function Calendar({ today, month, view, onMove, onRetry }: {
         // 오늘까지의 날짜는 그날 집중 기록으로 간다.
         return future
           ? <span className={classes} key={key} aria-label={label}>{content}</span>
-          : <Link className={classes} style={style} key={key} href={`/records/?date=${key}`} aria-label={label} data-level={studied ? level : undefined} title={studied ? `${duration} 집중` : undefined}>{content}{reached && <span className="fo-achieved-mark" aria-hidden="true">✓</span>}</Link>
+          : <Link className={classes} key={key} href={`/records/?date=${key}`} aria-label={label} data-level={studied ? level : undefined} title={studied ? `${duration} 집중` : undefined}>{content}{reached && <span className="fo-achieved-mark" aria-hidden="true">✓</span>}</Link>
       })}
     </div>}
     {(view.status === 'ready' || (view.status === 'offline' && view.cached)) && <div className="fo-calendar-legend" aria-hidden="true">
@@ -311,7 +309,7 @@ export function HomeDashboard({ name, onLogout, busy, message }: { name: string;
     <div className="fo-home-content">
       <header className="fo-topbar">
         <div className="fo-rise"><span>{today ? new Intl.DateTimeFormat('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' }).format(today) : '오늘'}</span><p><strong>{name}</strong>님, 안녕하세요</p></div>
-        <div className="fo-topbar-right fo-rise" style={{ animationDelay: '.1s' }}>
+        <div className="fo-topbar-right">
           <ul role="list" aria-label="오늘 요약">
             <li><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#f2b632"/><circle cx="12" cy="12" r="7" fill="#fff6dc"/><path d="M12 8v4.2l2.8 1.8" fill="none" stroke="#8a5a3b" strokeWidth="2" strokeLinecap="round"/></svg><span>오늘 {todayMinutes === null ? <b>–</b> : <CountUp value={todayMinutes} />}분{currentProgress && (currentProgress.today.totalActiveMs + activeMs >= currentProgress.today.dailyTargetMs ? ' · 목표 달성' : ` / ${currentProgress.today.dailyTargetMs / 60000}분`)}</span></li>
             {streak && <li>
@@ -338,21 +336,18 @@ export function HomeDashboard({ name, onLogout, busy, message }: { name: string;
           <div className="fo-poki-stage"><Image src="/design/poki-main-planning.webp" alt="체크리스트를 든 포키" width={220} height={220} priority /></div>
           <div>
             {/* 진행 중인 집중이 있으면 새 목표 대신 그 집중으로 돌아가게 한다(서버는 사용자당 진행 중 세션 1개). */}
-            {ongoing ? <>
-              <h1 className="fo-rise" style={{ animationDelay: '.15s' }} id="focus-title">진행 중인 <span className="fo-hl">집중</span>이 있어요</h1>
-              <p className="fo-hero-goal fo-rise" style={{ animationDelay: '.25s' }} title={ongoing.goalText}>{ongoing.goalText}</p>
-              <button className="fo-button fo-button-primary fo-goal-button fo-rise" style={{ animationDelay: '.35s' }} type="button" onClick={() => router.push('/session/')}>집중 화면으로 <span aria-hidden="true">→</span></button>
-            </> : <>
-              <h1 className="fo-rise" style={{ animationDelay: '.15s' }} id="focus-title">오늘은 뭐에 <span className="fo-hl">집중</span>할까요?</h1>
-              {lastPreset ? <>
-                <div className="fo-hero-actions fo-rise" style={{ animationDelay: '.35s' }}>
-                  <button className="fo-button fo-button-primary fo-goal-button" type="button" onClick={() => router.push('/todo/')}>할 일 고르기 <span aria-hidden="true">→</span></button>
-                  <button className="fo-button fo-button-ghost fo-restart-button" type="button" disabled={restarting} aria-label={`${goalSummary}, ${formatMinutes(lastPreset.minutes)} 바로 다시 시작`} onClick={() => { void quickRestart() }}>
-                    {restarting ? '시작하는 중…' : <><span aria-hidden="true">↺</span> {formatMinutes(lastPreset.minutes)} 다시 시작</>}
-                  </button>
-                </div>
-              </> : <button className="fo-button fo-button-primary fo-goal-button fo-rise" style={{ animationDelay: '.35s' }} type="button" onClick={() => router.push('/todo/')}>할 일 고르기 <span aria-hidden="true">→</span></button>}
-            </>}
+            <h1 id="focus-title">{ongoing
+              ? <>진행 중인 <span className="fo-hl">집중</span>이 있어요</>
+              : <>오늘은 뭐에 <span className="fo-hl">집중</span>할까요?</>}</h1>
+            {ongoing && <p className="fo-hero-goal" title={ongoing.goalText}>{ongoing.goalText}</p>}
+            <div className="fo-hero-actions">
+              <button className="fo-button fo-button-primary fo-goal-button" type="button" onClick={() => router.push(ongoing ? '/session/' : '/todo/')}>
+                {ongoing ? '집중 화면으로' : '할 일 고르기'} <span aria-hidden="true">→</span>
+              </button>
+              {!ongoing && lastPreset && <button className="fo-button fo-button-ghost fo-restart-button" type="button" disabled={restarting} aria-label={`${goalSummary}, ${formatMinutes(lastPreset.minutes)} 바로 다시 시작`} onClick={() => { void quickRestart() }}>
+                {restarting ? '시작하는 중…' : <><span aria-hidden="true">↺</span> {formatMinutes(lastPreset.minutes)} 다시 시작</>}
+              </button>}
+            </div>
           </div>
         </section>
         <div className="fo-dashboard-grid">
