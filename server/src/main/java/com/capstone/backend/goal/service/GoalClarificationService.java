@@ -36,6 +36,7 @@ public class GoalClarificationService {
   private final GoalAiResponseMapper mapper;
   private final ObjectMapper json;
   private final TransactionTemplate transactions;
+  private final GoalTextPolicy goalTextPolicy;
 
   /** 대화 이력을 검증한 뒤 AI 응답을 저장한다. */
   public ClarifyGoalResponse clarify(FocusOnPrincipal principal, ClarifyGoalRequest request) {
@@ -79,7 +80,7 @@ public class GoalClarificationService {
 
   private void validate(ClarifyGoalRequest request) {
     String text = request.goalText().strip();
-    if (!GoalTextPolicy.isValid(text) || request.conversationTurn() < 0
+    if (!goalTextPolicy.isValid(text) || request.conversationTurn() < 0
         || request.conversationTurn() > 2
         || request.conversationTurn() != request.previousAnswers().size()) {
       throw new ApiException(ApiErrorCode.VALIDATION_ERROR);

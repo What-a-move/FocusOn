@@ -80,7 +80,9 @@ class GoalApiTests {
   void goalLengthAndUnverifiedAiConfirmationAreRejected() throws Exception {
     LoginResponse owner = desktop("goal-validation");
     String[] invalid = {"a", "😀", "a".repeat(101), "가".repeat(41), "a".repeat(40) + "ᄀ",
-        "a".repeat(40) + "ㄱ", "1".repeat(41)};
+        "a".repeat(40) + "ㄱ", "a".repeat(40) + Character.toString(0xA960),
+        "a".repeat(40) + Character.toString(0xD7B0),
+        "a".repeat(40) + Character.toString(0xFFA1), "1".repeat(41)};
     for (String text : invalid) {
       mvc.perform(post("/api/v1/goals").header("Authorization", "Bearer " + owner.accessToken())
               .contentType(MediaType.APPLICATION_JSON)
