@@ -66,6 +66,7 @@ class ReportApiTests {
         .andExpect(jsonPath("$.data.sessions[0].accumulatedActiveMs").value(60000))
         .andExpect(jsonPath("$.data.sessions[0].sessionId").isString())
         .andExpect(jsonPath("$.data.relatedDurationMs").doesNotExist())
+        .andExpect(jsonPath("$.data.privacyBlockedDurationMs").doesNotExist())
         .andExpect(jsonPath("$.meta").doesNotExist());
     mvc.perform(get("/api/v1/reports/calendar").param("month", "2026-11")
             .header("Authorization", owner.token()).header("X-Device-Id", owner.device().getId()))
@@ -147,6 +148,7 @@ class ReportApiTests {
         .andExpect(jsonPath("$.data.goalTypes").isEmpty())
         .andExpect(jsonPath("$.data.firstOffTaskMs").isEmpty())
         .andExpect(jsonPath("$.data.previousFirstOffTaskMs").isEmpty())
+        .andExpect(jsonPath("$.data.firstOffTaskHistogram").isEmpty())
         .andReturn().getResponse().getContentAsString();
     org.junit.jupiter.api.Assertions.assertFalse(body.contains("리포트 목표"));
     org.junit.jupiter.api.Assertions.assertFalse(body.contains("sessionId"));
