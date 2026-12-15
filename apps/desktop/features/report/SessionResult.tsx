@@ -10,6 +10,8 @@ import { PostSessionWrapUp } from './PostSessionWrapUp'
 import { sessionResultApi, type SessionPause, type SessionSummary } from '../../shared/api/session-result-api'
 import { flowOf, pauseRecord, projectTimeline } from '../../electron/shared/report-timeline'
 import { LoadError, SettingsShell } from '../../shared/ui/SettingsShell'
+import { SkelPack } from '../../shared/ui/Skeleton'
+import { useSkeletonGate } from '../../shared/hooks/useSkeletonGate'
 import './session-result.css'
 
 // 디자인 원본: FocusOn-design/redesign/d-rich.html `s-report` (D안).
@@ -48,6 +50,7 @@ function timeRange(startedAt: string, endedAt: string) {
 export function SessionResult() {
   const [entry, setEntry] = useState<{ id: string | null; fromSession: boolean; showRetro: boolean; endedGoals: EndedGoals } | null>(null)
   const [view, setView] = useState<View>({ kind: 'loading' })
+  const showSkeleton = useSkeletonGate(view.kind === 'loading')
 
   const load = useCallback(async (id: string) => {
     const result = await sessionResultApi.getSummary(id)
@@ -87,8 +90,8 @@ export function SessionResult() {
           <LoadError code={view.code} what="집중 리포트를" onRetry={() => { if (!id) return; setView({ kind: 'loading' }); void load(id) }} />
           {fromSession && <Link className="fo-text-button" href="/records/">기록으로</Link>}
         </div>
-      : view.kind === 'loading'
-        ? <Skeleton canExit={fromSession} />
+      : view.kind === 'loading' || showSkeleton
+        ? <Skeleton canExit={fromSession} show={showSkeleton} />
         : <ReportBody summary={view.summary} fromSession={fromSession} showRetro={showRetro} endedGoals={endedGoals} />}
   </div>
 
@@ -283,8 +286,9 @@ function ReportBody({ summary, fromSession, showRetro, endedGoals }: { summary: 
 }
 
 /** 불러오는 동안: 같은 자리에 회색 칸을 둔다(시안 ?st=loading). */
-function Skeleton({ canExit }: { canExit: boolean }) {
+function Skeleton({ canExit, show }: { canExit: boolean; show: boolean }) {
   return <>
+    <SkelPack show={show} text="집중 리포트를 불러오고 있어요.">
     <div className="fo-report-page">
       <div className="fo-report-top">
         <div className="fo-report-hero"><Image src="/design/poki-celebrate.webp" alt="" width={172} height={172} priority /><div><p className="fo-report-bubble"><span className="sk">42분 중 31분, 할 일에 집중했어!</span></p><span className="fo-report-sub"><span className="sk">리액트 커스텀 훅 정리하기</span></span></div></div>
@@ -293,6 +297,7 @@ function Skeleton({ canExit }: { canExit: boolean }) {
       <section className="fo-report-flow"><h2>이번 시간의 흐름</h2><div className="fo-report-pins" /><div className="fo-report-band is-loading" /></section>
       <dl className="fo-report-meta num">{['직접 멈춤', '자동 멈춤', '포키가 부름'].map((label) => <div key={label}><dt>{label}</dt><dd><span className="sk">1번</span></dd></div>)}</dl>
     </div>
+    </SkelPack>
     <div className="fo-report-foot">
       {canExit && <Link className="fo-text-button" href="/records/">기록으로</Link>}
     </div>

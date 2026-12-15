@@ -2,7 +2,7 @@
    설정 틀 토큰·토스트는 shared/styles/settings-shell.css를 쓴다. */
 /* 사이드바 화면 공통: 내용 시작은 창 높이에 맞춰 32~64px. 세로로 꽉 채워, 짧은 상태(오류·빈 화면)를 남은 공간 가운데에 둘 수 있게 한다. */
 .fo-settings-page { display: flex; flex-direction: column; min-height: 100%; width: min(820px, calc(100% - var(--fo-page-x) * 2)); margin: 0 auto; padding: var(--fo-page-top) 0 var(--fo-page-bottom); }
-.fo-settings-page > .fo-settings-panel { flex: 1; display: flex; flex-direction: column; }
+.fo-settings-page .fo-body-gate-content > .fo-settings-panel { flex: 1; display: flex; flex-direction: column; }
 .fo-settings-panel > .fo-error-state:only-child { margin: auto; }
 
 /* 설정 본 화면: 제목·포키 없이 탭으로 시작. 폭 800, 아래 여백 넉넉히. */
@@ -18,22 +18,15 @@
 
 /* 패널: 묶음 사이는 gap 하나로, 창 높이에 맞춰 늘고 줄어든다. 탭 아래 남은 높이 안에서 세로 가운데. */
 .fo-settings-panel { display: flex; flex-direction: column; justify-content: center; gap: clamp(30px, 5.2vh, 52px); padding-top: clamp(28px, 5vh, 44px); }
-/* 탭을 바꾸면 묶음이 차례로 올라온다 */
-.fo-settings-panel > * { animation: fo-settings-rise .55s var(--fo-pop) both; animation-delay: calc(var(--n, 0) * 50ms); }
+/* [주의] 묶음마다 opacity 0에서 올라오게 하면 준비된 내용이 그만큼 늦게 보이고, 스켈레톤이 사라지는 순간 애니메이션이 다시 시작돼 빈 칸이 깜빡인다. 내용은 바로 보인다. */
 .fo-settings-status { margin: 0; color: var(--fo-muted); font-size: 15px; }
 .fo-settings-panel > .fo-settings-status:only-child { text-align: center; }
 
-/* 로딩 자리표시: 실제 컴포넌트 클래스를 그대로 쓰고 안쪽 막대만 반짝인다. 첫 화면에서 올라오는 움직임은 없다. */
-.fo-skel { display: block; flex: none; max-width: 100%; border-radius: 8px; background: linear-gradient(90deg, var(--fo-track) 30%, var(--fo-field) 50%, var(--fo-track) 70%) 100% 0 / 300% 100%; animation: fo-settings-shimmer 1.4s linear infinite; }
-.fo-skel-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.fo-settings-panel > :has(.fo-skel) { animation: none; }
 .fo-level-tile:has(.fo-skel) { pointer-events: none; }
 .fo-level-tile > .fo-skel:first-child { margin-bottom: 4px; }
 .fo-ex-item.is-skel { animation: none; }
 .fo-ex-item.is-skel:hover { background: none; }
 .fo-row-value > .fo-skel { display: inline-block; vertical-align: middle; }
-@keyframes fo-settings-shimmer { to { background-position: 0 0; } }
-@media (prefers-reduced-motion: reduce) { .fo-skel { animation: none; } }
 
 /* 묶음 제목 (+ 오른쪽 상태·사실 한 줄) */
 .fo-group-title { display: flex; align-items: center; gap: 12px; margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -.01em; }

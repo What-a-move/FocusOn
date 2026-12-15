@@ -1,0 +1,6 @@
+/* 화면 이동 본문 문(BodyGate). 열리면 감싸는 두 겹은 세로로 쌓이는 흐름만 이어 주어 안쪽 배치가 바뀌지 않는다. */
+.fo-body-gate { position: relative; display: flex; flex: 1; flex-direction: column; }
+.fo-body-gate-content { display: flex; flex: 1; flex-direction: column; }
+/* opacity는 안쪽에서 visibility를 다시 켠 묶음(.fo-pack.is-mixed)도 함께 가린다. */
+.fo-body-gate[data-state="wait"] > .fo-body-gate-content { opacity: 0; visibility: hidden; }
+.fo-body-gate-wait { position: absolute; inset: 0; display: grid; place-items: center; }

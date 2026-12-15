@@ -8,6 +8,8 @@ import { dashboardApi, type ApiResult } from '../../shared/api/dashboard-api'
 import { sessionApi } from '../../shared/api/session-api'
 import { coreFocusSettings, settingsApi } from '../../shared/api/settings-api'
 import { LoadError } from '../../shared/ui/SettingsShell'
+import { SkelPack } from '../../shared/ui/Skeleton'
+import { useSkeletonGate } from '../../shared/hooks/useSkeletonGate'
 import './record-patterns.css'
 
 const RANGES = [7, 30] as const
@@ -22,6 +24,9 @@ export function RecordPatterns({ range, onRange }: { range: PatternRange; onRang
   const [saveFailed, setSaveFailed] = useState(false)
   const result = response?.range === range ? response.result : null
   const data = result?.success ? result.data : null
+  // 범위를 바꾸면 이전 범위 결과는 response.range가 달라 쓰지 않는다(다른 범위 값을 새 범위 것처럼 보이지 않게). 새 값이 올 때까지 자리만 둔다.
+  const showSkeleton = useSkeletonGate(!result)
+  const skeleton = !result || (showSkeleton && result.success)
   const best = data?.slots.reduce<PatternReport['slots'][number] | undefined>(
     (top, slot) => !top || slot.rate > top.rate ? slot : top, undefined)
 
@@ -62,7 +67,6 @@ export function RecordPatterns({ range, onRange }: { range: PatternRange; onRang
 
   function select(days: PatternRange) {
     if (days === range) return
-    setResponse(null)
     setSaveFailed(false)
     onRange(days)
   }
@@ -81,7 +85,7 @@ export function RecordPatterns({ range, onRange }: { range: PatternRange; onRang
           onClick={() => select(days)}>{days}일</button>)}
       </div>
     </div>
-    {!result ? <div className="fo-pattern-skeleton" role="status" aria-label="패턴을 불러오고 있어요"><i /><i /><i /></div>
+    {skeleton ? <SkelPack show={showSkeleton} text="패턴을 불러오고 있어요."><div className="fo-pattern-skeleton" aria-hidden="true"><i className="fo-skel" /><i className="fo-skel" /><i className="fo-skel" /></div></SkelPack>
       : !result.success ? result.error.code === 'NOT_FOUND'
         ? <div className="fo-pattern-message" role="status">이 환경에서는 아직 패턴을 볼 수 없어요.</div>
         : <LoadError code={result.error.code} what="패턴을" onRetry={() => { setResponse(null); setAttempt((value) => value + 1) }} />

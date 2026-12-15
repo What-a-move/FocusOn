@@ -110,6 +110,16 @@ export function TodoPick() {
     router.push('/session-setup/')
   }
 
+  // 조회가 성공했고 서버에 열린 할 일이 정말 0개면 빈 화면 대신 새 할 일 적기로 바로 간다.
+  // 삭제로 비워진 경우(goals는 그대로)·실패·더 불러오기·끝낸 할 일 화면은 건드리지 않고, replace라 뒤로가기가 이 화면으로 되돌아오지 않는다.
+  const noGoalsOnServer = !loading && !failed && !nextCursor && goals.length === 0
+  const redirected = useRef(false)
+  useEffect(() => {
+    if (!noGoalsOnServer || picked === null || view !== 'pick' || redirected.current) return
+    redirected.current = true
+    router.replace('/goal/?first')
+  }, [noGoalsOnServer, picked, view, router])
+
   const first = loading && goals.length === 0
   const loadFailed = failed && goals.length === 0
   const empty = !loading && !failed && shown.length === 0
@@ -140,6 +150,8 @@ export function TodoPick() {
         <span>인터넷 연결을 확인한 뒤 다시 시도해 주세요.</span>
         <button className="btn btn-ghost" type="button" onClick={() => { void load() }}>다시 시도</button>
       </div>
+      // 첫 조회가 끝나기 전에는 0개인지 알 수 없으므로 목록·스켈레톤·빈 화면 모두 그리지 않고 셸만 둔다. 0개로 확인되면 같은 상태로 작성 화면으로 넘어간다.
+      : (first || noGoalsOnServer) && view === 'pick' ? null
       : empty ? <div className="p1-state">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/design/poki-empty-note.webp" alt="" />
@@ -150,13 +162,12 @@ export function TodoPick() {
       : <>
         <div className="p1">
           <div className="p1-hero">
-            <p className="say" key={first ? 'loading' : visible.length}>{first ? '할 일 불러오는 중이야' : LINES[visible.length]}</p>
+            <p className="say" key={visible.length}>{LINES[visible.length]}</p>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img ref={poki} src="/design/poki-main-planning.webp" alt="체크리스트를 든 포키" />
           </div>
-          <ul className={`chips${full ? ' full' : ''}`} role="group" aria-label="할 일" aria-busy={first}>
-            {first ? [220, 180, 240, 200, 160].map((width) => <li key={width}><span className="chip sk" style={{ '--w': `${width}px` } as React.CSSProperties} aria-hidden="true" /></li>)
-              : <>
+          <ul className={`chips${full ? ' full' : ''}`} role="group" aria-label="할 일">
+            <>
                 {shown.map((goal) => {
                   const order = visible.findIndex(({ goalId }) => goalId === goal.goalId) + 1
                   return <li key={goal.goalId}>
@@ -168,7 +179,7 @@ export function TodoPick() {
                 })}
                 <li><Link className="chip add" href="/goal/">+ 새 할 일</Link></li>
                 {!loading && !failed && nextCursor && <li><button className="chip add" type="button" onClick={() => { void load(nextCursor) }}>더 보기</button></li>}
-              </>}
+              </>
           </ul>
           {noteLine}
         </div>
@@ -178,7 +189,7 @@ export function TodoPick() {
               const goal = visible[index]
               return goal
                 ? <li key={goal.goalId}><span className={`k k${index + 1}`} aria-hidden="true">{index + 1}</span><span title={goal.goalText}>{goal.goalText}</span></li>
-                : <li className="empty" key={`empty-${index}`}><span className="k" aria-hidden="true">{index + 1}</span><span>{index === 0 && !first ? '할 일을 골라 줘' : '비어 있음'}</span></li>
+                : <li className="empty" key={`empty-${index}`}><span className="k" aria-hidden="true">{index + 1}</span><span>{index === 0 ? '할 일을 골라 줘' : '비어 있음'}</span></li>
             })}
           </ol>
           <button className="btn btn-primary" type="button" disabled={!visible.length} onClick={toSetup}>다음 <span aria-hidden="true">→</span></button>

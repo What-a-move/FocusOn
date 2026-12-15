@@ -75,9 +75,8 @@
 .fo-pattern-message, .fo-patterns > .fo-error-state { flex: 1; }
 .fo-pattern-message { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; }
 .fo-pattern-skeleton { display: grid; flex: 1; grid-template: 1.5fr 1fr / 1.3fr 1fr; gap: 16px; }
-.fo-pattern-skeleton i { border-radius: 17px; background: var(--fo-track); animation: fo-pattern-pulse .5s var(--fo-pop) infinite alternate; }
-.fo-pattern-skeleton i:last-child { grid-column: 1/-1; }
-@keyframes fo-pattern-pulse { to { opacity: .55; } }
+.fo-pattern-skeleton .fo-skel { border-radius: 17px; width: auto; height: auto; }
+.fo-pattern-skeleton .fo-skel:last-child { grid-column: 1/-1; }
 @media (prefers-color-scheme: dark) {
   .fo-patterns { --f-on: #cda577; --f-mid: #7d6444; --f-off: #4a3d2c; --f-none: #3a3833; }
 }
