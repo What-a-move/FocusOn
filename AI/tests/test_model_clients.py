@@ -21,7 +21,6 @@ from src.analysis.goal_assessment_contract import (
 )
 from src.config import Settings
 from src.models.jev_client import TypeSafeJevClient
-from src.models.laya_client import LayaComparisonClient
 from src.models.langsmith_tracing import (
     RAW_GOAL_TEXT_ENV,
     summarize_goal_request,
@@ -166,45 +165,29 @@ async def test_initial_jev_assessment_sends_four_typed_questions_in_one_call():
     unclear_term_question = transport.calls[0]["questions"]["has_unclear_term"]
     assert "abbreviation, shorthand" in unclear_term_question.instructions
     assert "typo, or slang" in unclear_term_question.instructions
+    assert "컴네" in unclear_term_question.criteria["true"]
+    assert "운체" in unclear_term_question.criteria["true"]
+    assert "SQLD" in unclear_term_question.criteria["false"]
+    assert "ADsP" in unclear_term_question.criteria["false"]
+    assert "코테" in unclear_term_question.criteria["false"]
     specificity_question = transport.calls[0]["questions"]["specificity_level"]
     assert "specific and actionable" in specificity_question.instructions
-    assert "Missing essential topic" in specificity_question.criteria[1]
+    assert "missing essential topic" in specificity_question.criteria[1].lower()
+    assert "generic verb" in specificity_question.criteria[2]
+    assert "specific subtopic" in specificity_question.criteria[3]
     usable_question = transport.calls[0]["questions"]["is_usable_goal"]
     assert "meaningfully perform or study" in usable_question.instructions
+    assert "spreadsheet/Excel" in usable_question.instructions
+    assert "everyday cooking recipes" in usable_question.instructions
     assert "A learnable topic" in usable_question.criteria["true"]
-
-
-def test_laya_uses_the_same_state_and_question_contract_as_jev(monkeypatch):
-    class Agent:
-        def __init__(self):
-            self.state = None
-            self.questions = None
-
-        def predict(self, state, questions):
-            self.state = state
-            self.questions = questions
-            return {
-                "answers": {
-                    "is_usable_goal": {"noul": 0.91},
-                    "has_multiple_main_goals": {"noul": 0.08},
-                    "has_unclear_term": {"noul": 0.05},
-                    "specificity_level": {"score": 2.0, "confidence": 0.72},
-                }
-            }
-
-    agent = Agent()
-    monkeypatch.setattr(
-        LayaComparisonClient,
-        "_load_agent",
-        staticmethod(lambda _model: agent),
-    )
-    request = GoalClarifyRequest(request_id="req-laya", original_text="상태 관리 공부")
-
-    result = LayaComparisonClient(Settings()).assess_goal(request)
-
-    assert agent.state == build_goal_assessment_state(request)
-    assert agent.questions == build_goal_assessment_question_specs()
-    assert result.specificity_confidence == 0.72
+    assert "컴퓨터활용능력" in usable_question.criteria["true"]
+    assert "developer resume" in usable_question.criteria["true"]
+    assert "non-IT school or humanities" in usable_question.criteria["false"]
+    assert "pure math or statistics" in usable_question.criteria["false"]
+    assert "foreign language study" in usable_question.criteria["false"]
+    assert "recipes" in usable_question.criteria["false"]
+    assert "YouTube watching" in usable_question.criteria["false"]
+    assert "video game" in usable_question.criteria["false"]
 
 
 @pytest.mark.asyncio
@@ -745,7 +728,7 @@ def test_fallback_questions_comply_with_haeyoche_and_standalone_rules():
 
 
 def test_unclear_term_criteria_accept_common_acronyms_and_flag_shorthand():
-    """Regression for #427: DB/OS/UI/API are names; ds/dp/자구/컴구 need a confirmation question."""
+    """Regression for #427 + developer policy: standard acronyms/certs/코테 pass; informal shorthands ask."""
     from src.analysis.goal_assessment_contract import build_goal_assessment_question_specs
 
     import re
@@ -755,9 +738,9 @@ def test_unclear_term_criteria_accept_common_acronyms_and_flag_shorthand():
     def names(term, text):
         return re.search(rf"(?<![\w]){re.escape(term)}(?![\w])", text) is not None
 
-    for acronym in ("DB", "OS", "UI", "API", "CSS", "HTTP", "AWS", "ORM", "JPA"):
+    for acronym in ("DB", "OS", "UI", "API", "CSS", "HTTP", "AWS", "ORM", "JPA", "SQLD", "ADsP", "DP", "BFS", "DFS", "코테"):
         assert names(acronym, criteria["false"])
         assert not names(acronym, criteria["true"])
-    for shorthand in ("ds", "dp", "fe", "자구", "컴구", "알고"):
+    for shorthand in ("ds", "rq", "fe", "be", "자구", "컴구", "컴네", "운체", "알고"):
         assert names(shorthand, criteria["true"])
         assert not names(shorthand, criteria["false"])
