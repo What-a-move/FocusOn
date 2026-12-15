@@ -6,6 +6,7 @@ import Link from 'next/link'
 import { DOMAIN, MAX_SITES, normalizeDomain } from '../../shared/lib/domain'
 import { analysisApi, type ExcludedApp, type InstalledApp } from '../../shared/api/onboarding-api'
 import { ListSkeleton, Skel, SkelPack } from './SettingsSkeleton'
+import { BodyGate } from '../../shared/ui/BodyGate'
 import { useSkeletonGate } from '../../shared/hooks/useSkeletonGate'
 import { LoadError, SettingsShell, ToastView, failText, useToast, type Toast } from '../../shared/ui/SettingsShell'
 import './settings.css'
@@ -104,24 +105,26 @@ export function Exclusions() {
       <Link className="fo-back-link" href="/settings/#analysis">← 설정</Link>
       <h1>분석 제외 목록</h1>
       <UnderlineTabs kind={kind} onChange={setKind} counts={{ sites: count(sites), apps: count(apps) }} />
-      {kind === 'sites'
-        ? <section className="fo-ex-panel" id="sites-panel" role="tabpanel" aria-labelledby="tab-sites" key="sites">
-          <SiteForm sites={sites.status === 'ready' ? sites.data : null} saving={saving}
-            onAdd={async (domain) => { const error = await saveSites([domain, ...(sites.status === 'ready' ? sites.data : [])]); if (!error) setJustAdded(domain); return error }} />
-          <ExclusionList view={sites} saving={saving} justAdded={justAdded} title="제외한 사이트" sub="하위 도메인 포함" empty="아직 제외한 사이트가 없어요"
-            toItems={(data) => data.map((domain) => ({
-              id: domain,
-              label: domain,
-              // shortcut: 표준 경로만 조회하고, 다른 아이콘 경로 지원이 필요해지면 별도로 연결한다.
-              icon: DOMAIN.test(domain) ? [`https://${domain}/apple-touch-icon.png`, `https://${domain}/favicon.ico`] : null,
-            }))} onRetry={() => { void loadSites() }} onRemove={(item) => remove('sites', item.id, item.label)} />
-        </section>
-        : <section className="fo-ex-panel" id="apps-panel" role="tabpanel" aria-labelledby="tab-apps" key="apps">
-          <AppPicker apps={apps.status === 'ready' ? apps.data : null} installed={installed} load={loadInstalled} saving={saving} showToast={showToast}
-            onAdd={async (app) => { if (apps.status !== 'ready') return; const error = await saveApps([app, ...apps.data]); if (error) showToast({ text: error }); else { setJustAdded(app.bundleId); showToast({ text: `제외했어요 · ${app.name}` }) } }} />
-          <ExclusionList view={apps} saving={saving} justAdded={justAdded} title="제외한 앱" sub="macOS 앱" empty="아직 제외한 앱이 없어요"
-            toItems={(data) => data.map((app) => ({ id: app.bundleId, label: app.name, icon: icons.get(app.bundleId) }))} onRetry={() => { void loadApps() }} onRemove={(item) => remove('apps', item.id, item.label)} />
-        </section>}
+      <BodyGate label="제외 목록을 불러오고 있어요.">
+        {kind === 'sites'
+          ? <section className="fo-ex-panel" id="sites-panel" role="tabpanel" aria-labelledby="tab-sites" key="sites">
+            <SiteForm sites={sites.status === 'ready' ? sites.data : null} saving={saving}
+              onAdd={async (domain) => { const error = await saveSites([domain, ...(sites.status === 'ready' ? sites.data : [])]); if (!error) setJustAdded(domain); return error }} />
+            <ExclusionList view={sites} saving={saving} justAdded={justAdded} title="제외한 사이트" sub="하위 도메인 포함" empty="아직 제외한 사이트가 없어요"
+              toItems={(data) => data.map((domain) => ({
+                id: domain,
+                label: domain,
+                // shortcut: 표준 경로만 조회하고, 다른 아이콘 경로 지원이 필요해지면 별도로 연결한다.
+                icon: DOMAIN.test(domain) ? [`https://${domain}/apple-touch-icon.png`, `https://${domain}/favicon.ico`] : null,
+              }))} onRetry={() => { void loadSites() }} onRemove={(item) => remove('sites', item.id, item.label)} />
+          </section>
+          : <section className="fo-ex-panel" id="apps-panel" role="tabpanel" aria-labelledby="tab-apps" key="apps">
+            <AppPicker apps={apps.status === 'ready' ? apps.data : null} installed={installed} load={loadInstalled} saving={saving} showToast={showToast}
+              onAdd={async (app) => { if (apps.status !== 'ready') return; const error = await saveApps([app, ...apps.data]); if (error) showToast({ text: error }); else { setJustAdded(app.bundleId); showToast({ text: `제외했어요 · ${app.name}` }) } }} />
+            <ExclusionList view={apps} saving={saving} justAdded={justAdded} title="제외한 앱" sub="macOS 앱" empty="아직 제외한 앱이 없어요"
+              toItems={(data) => data.map((app) => ({ id: app.bundleId, label: app.name, icon: icons.get(app.bundleId) }))} onRetry={() => { void loadApps() }} onRemove={(item) => remove('apps', item.id, item.label)} />
+          </section>}
+      </BodyGate>
     </div>
     <ToastView toast={toast} onHide={hideToast} />
   </SettingsShell>

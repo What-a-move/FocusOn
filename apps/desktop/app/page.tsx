@@ -57,7 +57,7 @@ function LoadingScreen() {
 function StartupWait() {
   const show = useSkeletonGate(true)
   return <main className="fo-loading" aria-busy="true">
-    {show && <span className="fo-dots" role="status" aria-label="FocusOn 시작 중"><i /><i /><i /></span>}
+    {show && <span className="fo-wait-dots" role="status" aria-label="FocusOn 시작 중"><i /><i /><i /></span>}
   </main>
 }
 

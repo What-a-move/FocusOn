@@ -130,13 +130,13 @@ a.fo-button { display: inline-flex; align-items: center; justify-content: center
 .fo-loading .fo-logo { width: 220px; animation: fo-rise .7s .2s both; }
 .fo-loading p { color: var(--fo-muted); font-size: 14px; animation: fo-rise .7s .4s both; }
 /* 시작을 기다리는 점 세 개. 모션을 줄이면 돌지 않고 그대로 선다. */
-.fo-dots { position: relative; display: block; width: 28px; height: 28px; animation: fo-dots-spin 1.2s linear infinite; }
-.fo-dots i { position: absolute; left: 10px; top: 10px; width: 8px; height: 8px; border-radius: 50%; background: var(--fo-brand); }
-.fo-dots i:nth-child(1) { transform: translateY(-9px); }
-.fo-dots i:nth-child(2) { transform: rotate(120deg) translateY(-9px); background: var(--fo-todo-3); }
-.fo-dots i:nth-child(3) { transform: rotate(240deg) translateY(-9px); background: var(--fo-todo-2); }
-@keyframes fo-dots-spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .fo-dots { animation: none; } }
+.fo-wait-dots { position: relative; display: block; width: 28px; height: 28px; animation: fo-wait-dots-spin 1.2s linear infinite; }
+.fo-wait-dots i { position: absolute; left: 10px; top: 10px; width: 8px; height: 8px; border-radius: 50%; background: var(--fo-brand); }
+.fo-wait-dots i:nth-child(1) { transform: translateY(-9px); }
+.fo-wait-dots i:nth-child(2) { transform: rotate(120deg) translateY(-9px); background: var(--fo-todo-3); }
+.fo-wait-dots i:nth-child(3) { transform: rotate(240deg) translateY(-9px); background: var(--fo-todo-2); }
+@keyframes fo-wait-dots-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .fo-wait-dots { animation: none; } }
 
 
 @keyframes fo-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }

@@ -8,6 +8,7 @@ import type { DailyFlow, DailyReport } from '../../electron/shared/report-contra
 import { formatFlowDuration } from '../../electron/shared/report-timeline'
 import { LoadError, SettingsShell } from '../../shared/ui/SettingsShell'
 import { Skel, SkelPack } from '../../shared/ui/Skeleton'
+import { BodyRegion, useBodyPending } from '../../shared/ui/BodyGate'
 import { useSkeletonGate } from '../../shared/hooks/useSkeletonGate'
 import { REFRESH_NOTE_MS } from '../../shared/lib/skeleton-gate'
 import type { PatternRange } from '../../electron/shared/report-patterns.cjs'
@@ -47,6 +48,8 @@ export function Records() {
   const showSkeleton = useSkeletonGate(day.status === 'loading')
   const dayLoading = day.status === 'loading' || (showSkeleton && day.status === 'ready')
   const slowDay = useSkeletonGate(dayPending, REFRESH_NOTE_MS, 0)
+  // 주간 막대도 이동 문이 열리기 전에 준비돼야 한다(날짜 기록은 위 게이트가 알린다).
+  useBodyPending(week.status === 'loading')
   const weekRequest = useRef(0)
   const dayRequest = useRef(0)
   const shownWeek = useRef('')
@@ -158,41 +161,43 @@ export function Records() {
         </div>}
       </header>
 
-      <div role="tabpanel" aria-labelledby="records-tab-daily" hidden={tab !== 'daily'}>
-        {/* 불러오지 못하면 빈 막대 자리를 남기지 않고 아래 오류 안내만 둔다. */}
-        {week.status !== 'error' && <div className="fo-week-wrap">
-          {/* 불러오는 중·실패면 합계를 비워 둔다. 자리는 남겨 막대 위치가 흔들리지 않게 한다. */}
-          <div className="fo-week-total">{week.status === 'ready' && <>
-            <span>{dayKey(start) === dayKey(weekStart(today)) ? '이번 주' : '이 주'}</span>
-            <strong>{minutesText(weekSum)}</strong>
-            {weekSum > 0 && <em>{days.filter((item) => item.minutes).length}일 집중</em>}
-          </>}</div>
-          <div className="fo-week" role="group" aria-label="주간 날짜">
-            {days.map(({ key, index, minutes }) => <button
-              className={`fo-day${key === today ? ' is-today' : ''}${minutes ? ' has-record' : ''}`}
-              type="button" key={key} disabled={key > today} aria-pressed={key === selected} onClick={() => pick(key)}
-              aria-label={`${shortDate(fromKey(key))}${minutes ? `, ${minutesText(minutes)} 집중` : ''}`}>
-              <span className="fo-bar-area">
-                <span className="fo-bar-val">{minutes ? minutesText(minutes) : ''}</span>
-                <span className="fo-bar" style={{ height: minutes ? `calc(${(minutes / scale) * 100}% - 18px)` : undefined}} />
-              </span>
-              <span className="fo-day-name">{key === today ? '오늘' : WEEKDAYS[index]}</span>
-              <span className="fo-day-num">{fromKey(key).getDate()}</span>
-            </button>)}
-          </div>
-        </div>}
+      <BodyRegion label="집중 기록을 불러오고 있어요.">
+        <div role="tabpanel" aria-labelledby="records-tab-daily" hidden={tab !== 'daily'}>
+          {/* 불러오지 못하면 빈 막대 자리를 남기지 않고 아래 오류 안내만 둔다. */}
+          {week.status !== 'error' && <div className="fo-week-wrap">
+            {/* 불러오는 중·실패면 합계를 비워 둔다. 자리는 남겨 막대 위치가 흔들리지 않게 한다. */}
+            <div className="fo-week-total">{week.status === 'ready' && <>
+              <span>{dayKey(start) === dayKey(weekStart(today)) ? '이번 주' : '이 주'}</span>
+              <strong>{minutesText(weekSum)}</strong>
+              {weekSum > 0 && <em>{days.filter((item) => item.minutes).length}일 집중</em>}
+            </>}</div>
+            <div className="fo-week" role="group" aria-label="주간 날짜">
+              {days.map(({ key, index, minutes }) => <button
+                className={`fo-day${key === today ? ' is-today' : ''}${minutes ? ' has-record' : ''}`}
+                type="button" key={key} disabled={key > today} aria-pressed={key === selected} onClick={() => pick(key)}
+                aria-label={`${shortDate(fromKey(key))}${minutes ? `, ${minutesText(minutes)} 집중` : ''}`}>
+                <span className="fo-bar-area">
+                  <span className="fo-bar-val">{minutes ? minutesText(minutes) : ''}</span>
+                  <span className="fo-bar" style={{ height: minutes ? `calc(${(minutes / scale) * 100}% - 18px)` : undefined}} />
+                </span>
+                <span className="fo-day-name">{key === today ? '오늘' : WEEKDAYS[index]}</span>
+                <span className="fo-day-num">{fromKey(key).getDate()}</span>
+              </button>)}
+            </div>
+          </div>}
 
-        {week.status === 'error' ? <LoadError code={week.code} what="기록을" onRetry={retry} /> : <section className="fo-day-section" aria-label={`${longDate.format(fromKey(selected))} 기록`}>
-          {error ? <LoadError code={error.code} what="기록을" onRetry={retry} />
-            : dayLoading ? <SkelPack show={showSkeleton} text="기록을 불러오고 있어요.">
-              <div className="fo-records-skeleton" aria-hidden="true"><Skel w={180} h={44} />{[0, 1, 2].map((key) => <Skel key={key} w="100%" h={56} />)}</div>
-            </SkelPack>
-            : day.status === 'ready' && <><DayRecords date={day.data.date} today={today} report={day.data} />{slowDay && <p className="fo-refresh-note" role="status">{longDate.format(fromKey(selected))} 기록을 불러오고 있어요.</p>}</>}
-        </section>}
-      </div>
-      <div role="tabpanel" aria-labelledby="records-tab-pattern" hidden={tab !== 'pattern'}>
-        {tab === 'pattern' && <RecordPatterns range={range} onRange={setRange} />}
-      </div>
+          {week.status === 'error' ? <LoadError code={week.code} what="기록을" onRetry={retry} /> : <section className="fo-day-section" aria-label={`${longDate.format(fromKey(selected))} 기록`}>
+            {error ? <LoadError code={error.code} what="기록을" onRetry={retry} />
+              : dayLoading ? <SkelPack show={showSkeleton} text="기록을 불러오고 있어요.">
+                <div className="fo-records-skeleton" aria-hidden="true"><Skel w={180} h={44} />{[0, 1, 2].map((key) => <Skel key={key} w="100%" h={56} />)}</div>
+              </SkelPack>
+              : day.status === 'ready' && <><DayRecords date={day.data.date} today={today} report={day.data} />{slowDay && <p className="fo-refresh-note" role="status">{longDate.format(fromKey(selected))} 기록을 불러오고 있어요.</p>}</>}
+          </section>}
+        </div>
+        <div role="tabpanel" aria-labelledby="records-tab-pattern" hidden={tab !== 'pattern'}>
+          {tab === 'pattern' && <RecordPatterns range={range} onRange={setRange} />}
+        </div>
+      </BodyRegion>
     </div>
   </SettingsShell>
 }

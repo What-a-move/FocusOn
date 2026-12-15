@@ -6,6 +6,7 @@ import { FocusPanel } from './FocusSettingsPanel'
 import { AnalysisPanel } from './AnalysisSettingsPanel'
 import { SettingsShell, LoadError, ToastView, failText, useToast, type Toast } from '../../shared/ui/SettingsShell'
 import { Skel, SkelPack } from './SettingsSkeleton'
+import { BodyGate } from '../../shared/ui/BodyGate'
 import { useSkeletonGate } from '../../shared/hooks/useSkeletonGate'
 import './settings.css'
 import { settingsApi, type ThemeSource } from '../../shared/api/settings-api'
@@ -55,14 +56,17 @@ export function Settings() {
           onClick={() => openTab(item.id)} onKeyDown={(event) => onTabKey(event, index)}
         >{item.label}</button>)}
       </div>
-      <section className="fo-settings-panel" id={tab} role="tabpanel" aria-labelledby={`tab-${tab}`} key={tab}>
-        {tab === 'account' && <AccountPanel showToast={showToast} />}
-        {tab === 'focus' && <FocusPanel showToast={showToast} />}
-        {tab === 'goals' && <FocusPanel showToast={showToast} targets />}
-        {tab === 'analysis' && <AnalysisPanel showToast={showToast} />}
-        {tab === 'devices' && <DevicesPanel showToast={showToast} />}
-        {tab === 'general' && <GeneralPanel showToast={showToast} />}
-      </section>
+      {/* 탭 막대는 그대로 두고 아래 본문만 새 이동으로 센다. */}
+      <BodyGate key={tab} label="설정을 불러오고 있어요.">
+        <section className="fo-settings-panel" id={tab} role="tabpanel" aria-labelledby={`tab-${tab}`}>
+          {tab === 'account' && <AccountPanel showToast={showToast} />}
+          {tab === 'focus' && <FocusPanel showToast={showToast} />}
+          {tab === 'goals' && <FocusPanel showToast={showToast} targets />}
+          {tab === 'analysis' && <AnalysisPanel showToast={showToast} />}
+          {tab === 'devices' && <DevicesPanel showToast={showToast} />}
+          {tab === 'general' && <GeneralPanel showToast={showToast} />}
+        </section>
+      </BodyGate>
     </div>
     <ToastView toast={toast} onHide={hideToast} />
   </SettingsShell>

@@ -8,6 +8,7 @@ import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { sessionResultApi, type LearningNote, type LearningSummary, type SessionSummary } from '../../shared/api/session-result-api'
 import { LoadError, SettingsShell } from '../../shared/ui/SettingsShell'
+import { BodyGate } from '../../shared/ui/BodyGate'
 import './notes.css'
 
 // 디자인 원본: FocusOn-design/redesign/d-rich.html의 notes, note.
@@ -44,7 +45,9 @@ export function StudyNote() {
 
   return <SettingsShell active="notes">
     <div className="fo-note-page">
-      {sessionId ? <NoteDetail key={sessionId} sessionId={sessionId} fromList={params.get('from') === 'notes'} /> : <NoteShelf />}
+      <BodyGate key={sessionId ?? 'shelf'} label="학습 노트를 불러오고 있어요.">
+        {sessionId ? <NoteDetail sessionId={sessionId} fromList={params.get('from') === 'notes'} /> : <NoteShelf />}
+      </BodyGate>
     </div>
   </SettingsShell>
 }
