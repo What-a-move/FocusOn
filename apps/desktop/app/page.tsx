@@ -8,6 +8,7 @@ import { selectAuthView } from '../shared/lib/auth-view'
 import { errorText } from '../shared/lib/error-text'
 import { onboardingApi, STEP_ROUTES } from '../shared/api/onboarding-api'
 import { HomeDashboard } from '../features/dashboard/HomeDashboard'
+import { useSkeletonGate } from '../shared/hooks/useSkeletonGate'
 
 const signedOut: AuthSessionSnapshot = {
   revision: 0, status: 'SIGNED_OUT', user: null, onboardingStatus: null, error: null,
@@ -51,6 +52,15 @@ function LoadingScreen() {
   </main>
 }
 
+// 로그인 확인은 보통 수십 ms다. 하지만 Keychain 승인처럼 Main이 오래 기다리면 창은 이미 보이는데 빈 화면이 이어진다.
+// 그래서 250ms를 넘길 때만 점 세 개를 보이고, 빨리 끝나면 아무것도 그리지 않는다. 기다림이 끝나면 이 화면이 사라진다.
+function StartupWait() {
+  const show = useSkeletonGate(true)
+  return <main className="fo-loading" aria-busy="true">
+    {show && <span className="fo-dots" role="status" aria-label="FocusOn 시작 중"><i /><i /><i /></span>}
+  </main>
+}
+
 function LoginScreen({ onLogin, onRetry, busy, authenticating, message, action, available, offline }: {
   onLogin: () => void; onRetry: () => void; busy: boolean; authenticating: boolean; message: string | null; action: AuthAction; available: boolean; offline: boolean
 }) {
@@ -86,8 +96,8 @@ function OnboardingRedirect({ reconnect }: { reconnect: boolean }) {
       router.replace(result.success ? STEP_ROUTES[result.data.currentStep] : reconnect ? '/onboarding/extension/' : '/onboarding/')
     })
   }, [reconnect, router])
-  // 준비 상태 확인은 짧다. 로고 화면을 다시 띄웠다가 곧 바꾸지 않고 빈 화면으로 기다린다.
-  return <main className="fo-loading" aria-busy="true" />
+  // 준비 상태 확인은 짧다. 로고 화면을 다시 띄웠다가 곧 바꾸지 않고, 오래 걸릴 때만 점을 보인다.
+  return <StartupWait />
 }
 
 export default function Page() {
@@ -167,8 +177,8 @@ export default function Page() {
   const shownError = requestError ?? snapshot?.error ?? null
   const message = shownError ? errorText(shownError) : null
   if (intro) return <LoadingScreen />
-  // 두 번째부터는 로그인 확인(보통 수십 ms) 동안 로고 없이 빈 화면으로 기다린다.
-  if (intro === null || view === 'loading') return <main className="fo-loading" aria-busy="true" />
+  // 두 번째부터는 로그인 확인(보통 수십 ms) 동안 로고 없이 기다린다. 오래 걸릴 때만 점이 보인다.
+  if (intro === null || view === 'loading') return <StartupWait />
   if (view === 'onboarding' && snapshot?.user) return <OnboardingRedirect reconnect={snapshot.status === 'LINK_REQUIRED'} />
   if (view === 'home' && snapshot?.user) return <HomeDashboard name={snapshot.user.nickname || 'FocusOn 사용자'} onLogout={() => { void logout() }} busy={busy} message={message} />
   return <LoginScreen onLogin={() => { void login() }} onRetry={() => { void retry() }} busy={busy} authenticating={snapshot?.status === 'AUTHENTICATING'} message={message} action={action} available={available} offline={view === 'offline'} />

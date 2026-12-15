@@ -904,3 +904,4 @@ Notion에 조회 응답 필드와 목표 도달 전이 방법이 없어 앱 재�
 - 이미 보이는 내용을 새로 고칠 때(홈 달 이동, 기록 날짜 이동, 설정 재요청)는 내용과 높이를 유지하고 600ms가 넘을 때만 한 줄 상태를 보인다. 홈 달력은 불러오는 동안 이전 달의 제목·격자를 함께 유지하고 이동 버튼은 `aria-disabled`로만 막는다. 기록은 이전 날짜 기록을 그 날짜 제목과 함께 유지한다. 새 범위 값이 없고 이전 값을 유지할 수 없으면(패턴 범위 전환) 자리만 둔다.
 - 로컬 IPC(테마·권한·제외 목록)와 저장 요청은 별도 스켈레톤을 만들지 않는다. 설정의 `fo-settings-rise` 등장 애니메이션과 `:has(.fo-skel)` 예외를 없애 준비 상태 전환 때 opacity 0부터 다시 시작하던 깜빡임을 제거한다. 홈에서 등장 애니메이션 지연을 없앤 PR #595와 같은 원칙이다.
 - 구현: `shared/lib/skeleton-gate.ts`(타이머 로직, 테스트 `tests/renderer/skeleton-gate.test.ts`), `shared/hooks/useSkeletonGate.ts`, `shared/ui/Skeleton.tsx`(`Skel`·`SkelStatus`·`SkelPack`). `aria-busy`와 상태 안내는 `SkelPack` 한 곳에서만 나온다.
+- 앱을 켤 때 로그인 확인이 250ms를 넘기면(Keychain 승인 대기 등) 빈 화면 대신 갈색 점 세 개(`StartupWait`)를 보인다. 같은 게이트를 쓰므로 빨리 끝나면 아무것도 보이지 않고, 로그인·Keychain 검증은 그대로다.
