@@ -150,10 +150,12 @@ export function HomeDashboard({ name, onLogout, busy, message }: { name: string;
   const [recent, setRecent] = useState<RecentView>({ status: 'loading' })
   // 다른 달을 불러오는 동안은 이전 달을 그대로 두므로 따로 기억한다(제목·격자는 그 달 것으로 맞춘다).
   const [monthPending, setMonthPending] = useState(false)
-  // 달력과 지난 목표는 한 묶음으로 켜고 끈다. 둘 중 하나라도 250ms 넘게 비어 있을 때만 모양이 보인다.
-  const showSkeleton = useSkeletonGate(calendar.status === 'loading' || recent.status === 'loading')
-  const calendarSkeleton = calendar.status === 'loading' || (showSkeleton && calendar.status === 'ready')
-  const recentSkeleton = recent.status === 'loading' || (showSkeleton && recent.status === 'ready')
+  // 달력과 지난 목표는 같은 시각(250ms)에 함께 나타나고, 각자 데이터가 오는 대로 실제 내용으로 바뀐다.
+  // 지난 목표는 달력 다음에 일간 요청을 이어서 하므로 달력까지 거기에 붙들어 두지 않는다.
+  const showCalendarSkeleton = useSkeletonGate(calendar.status === 'loading')
+  const showRecentSkeleton = useSkeletonGate(recent.status === 'loading')
+  const calendarSkeleton = calendar.status === 'loading' || (showCalendarSkeleton && calendar.status === 'ready')
+  const recentSkeleton = recent.status === 'loading' || (showRecentSkeleton && recent.status === 'ready')
   const cache = useRef(new Map<string, { data: CalendarMonth; loadedAt: Date }>())
   const latestCalendar = useRef(0)
   const latestSummary = useRef(0)
@@ -387,12 +389,12 @@ export function HomeDashboard({ name, onLogout, busy, message }: { name: string;
         </section>
         <div className="fo-dashboard-grid">
           <section className="fo-dashboard-block" aria-labelledby="calendar-title">
-            {today && month && <Calendar today={today} target={month} view={calendar} pending={monthPending} skeleton={calendarSkeleton} showSkeleton={showSkeleton}
+            {today && month && <Calendar today={today} target={month} view={calendar} pending={monthPending} skeleton={calendarSkeleton} showSkeleton={showCalendarSkeleton}
               onMove={(delta) => setMonth(new Date(month.getFullYear(), month.getMonth() + delta, 1))}
               onRetry={() => { void loadMonth(month, today) }} />}
           </section>
           <section className="fo-dashboard-block" aria-labelledby="recent-title">
-            <RecentGoals view={recent} skeleton={recentSkeleton} showSkeleton={showSkeleton} onRetry={() => {
+            <RecentGoals view={recent} skeleton={recentSkeleton} showSkeleton={showRecentSkeleton} onRetry={() => {
               if (!today || !month) return
               // 지난 목표는 이번 달 달력에서 만든다. 다른 달을 보고 있으면 이번 달로 돌아온다.
               if (monthKey(month) === monthKey(today)) void loadMonth(month, today)
