@@ -20,6 +20,7 @@ class Settings(BaseSettings):
         env_file=AI_ROOT / ".env",
         env_file_encoding="utf-8",
         extra="ignore",
+        populate_by_name=True,
     )
 
     typesafe_api_key: SecretStr | None = None
@@ -65,6 +66,13 @@ class Settings(BaseSettings):
     generated_result_pass_min: float = Field(default=0.70, ge=0, le=1)
 
     goal_text_max_length: int = Field(default=200, ge=1)
+    english_goals_100_enabled: bool = Field(
+        default=False,
+        validation_alias=AliasChoices(
+            "FOCUSON_ENGLISH_GOALS_100_ENABLED",
+            "ENGLISH_GOALS_100_ENABLED",
+        ),
+    )
     clarification_answer_max_length: int = Field(default=500, ge=1)
     clarification_answers_max_count: int = Field(default=20, ge=0)
 

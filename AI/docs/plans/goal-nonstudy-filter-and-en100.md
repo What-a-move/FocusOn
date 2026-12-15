@@ -7,7 +7,8 @@
   - **차단(`INVALID`)**: 비개발 일반 교과(한국사·세계사·문학 등), 개발·AI 맥락 없는 순수 수학·통계(`이차함수`, `확률과 통계 베이즈 정리`, `미적분`, `이산수학`), 외국어·어학 시험(`토익`, `JLPT`, `영어 회화/문법`), 비IT 자격증(`한식조리기능사`, `공인중개사`, `운전면허`), 비코딩 창작 취미(`영상 편집`, `포토샵`, `블렌더 3D`, `이모티콘 드로잉`), 코드 구현 없는 주식·코인·ETF 매매 전략/수익 분석 및 GPT 애드센스 수익화, 개인 가계부·여행 일정표(엑셀·노션 포함), 요리 레시피, 애니/드라마/유튜브 정주행·조회수 팁, 게임 플레이/아이템/티어 공략, 쇼핑·잡무.
 - 약어 판별(`has_unclear_term`): `SQLD`, `ADsP`, `AWS SAA`, `CKA`, `DP`, `BFS`, `DFS`, `코테`, `컴활` 등은 질문 없이 통과하고, `ds`, `rq`, `fe`, `be`, `자구`, `컴구`, `컴네`, `운체`, `알고` 등 비표준 줄임말만 `UNRECOGNIZED_TERM` 확인 질문으로 분기한다.
 - 서열 구체성 분기(`specificity_level`, `config.py`): 광범위한 표현(`"X 공부"`, `"X 준비"`)은 `NEEDS_SUGGESTION`(`< 2.00`)으로 유지하면서 구체적 하위 주제+행동이 있는 목표는 `>= 2.00`으로 분명히 구분되도록 `criteria[2]`/`criteria[3]`을 보강하고, `usable >= 0.85` & `spec >= 2.00` 구간의 `clear_ordinal_confidence_min`을 `0.40 → 0.20`으로 보정해 2·3점 확률 분산으로 명확한 목표가 `NEEDS_QUESTION`으로 강등되는 현상을 해소한다(`clear_specificity_min = 2.00` 유지).
-- 목표 보조 생성·검증은 한국어·한영 혼합 2~40자, 영어 전용 2~100자를 적용한다. 내부 수신 스키마는 100자까지 받는다.
+- 목표 보조 생성·검증은 한국어·한영 혼합 2~40자, 영어 전용 2~100자를 적용한다. 단, AI가 새로 생성하는 영어 후보(`recommendedGoals[].title`)와 Q&A 합성 `interpretedGoal`은 `Settings.english_goals_100_enabled`(`FOCUSON_ENGLISH_GOALS_100_ENABLED`, 기본값 `false`)가 `true`일 때만 41~100자를 반환하고 `false`일 때는 40자 상한을 유지해 Backend 배포 전 저장 실패를 방지한다. 내부 수신 스키마(`/internal/v1/analysis-runs`, `/internal/v1/goals/profile`, `/internal/v1/learning-summaries`, 직접 입력 원문 보존)는 항상 영어 100자를 수용한다.
+- `_fallback_profile`에서 `base + clarification_answers`가 상한을 넘을 때 답변만 남기지 않고 `_fit_base_and_answers`로 원래 목표의 핵심(`base`)과 답변 핵심을 함께 상한 내에 보존한다.
 - clarify 내부 인증은 PR #575를 선행 적용한다.
 - 서비스 감사 #8 반영: 운영 불필요 코드(`AI/streamlit_app.py`, `AI/demos/`, `AI/src/models/laya_client.py`, `AI/tests/test_streamlit_app.py`, `AI/tests/test_learning_summary_streamlit.py`)를 정리하고 `AI/requirements.txt`에서 `streamlit`·`laya`를 평가용 `AI/requirements-eval.txt`로 분리한다.
 - 수정 범위는 `AI/` 내부로 제한하며, `AI/src/models/screen_activity/`(팀원 담당, P0 비-IT `OFF_TASK` 완화 작업)는 별도 작업으로 남겨 이번 변경에서는 수정하지 않는다. 루프 프로필은 `ai`다.
@@ -40,7 +41,8 @@
 ## 기계가 판별 가능한 완료 조건
 
 1. `AI/src/analysis/goal_assessment_contract.py`의 `is_usable_goal`·`has_unclear_term`·`specificity_level` 기준과 `AI/src/config.py`의 `clear_ordinal_confidence_min = 0.20`이 반영되고, Live JEV 100건 실측 및 경계 재검증에서 비개발·비학습 입력(순수 수학·투자 수익 분석·개인 가계부/여행 노션·요리·애니·게임 공략·비IT 자격증·어학 등)이 `INVALID`로 차단되며, 개발자·엑셀/컴활·자동매매 코딩·ML수학·커리어 학습 입력은 오차단 0건 및 광범위 목표 `NEEDS_SUGGESTION` 유지로 정상 분기한다.
-2. 후보·프로필·복구 프롬프트와 응답 검사에서 한글·한영 혼합 40자 및 영어 100자는 허용하고 각각 41자 및 101자는 거절한다. 모델 실패 시 결정적 폴백도 같은 상한을 지킨다. 직접 입력이 상한을 넘으면 프로필 프롬프트는 원문을 보존하고 해석된 제목을 줄이도록 지시한다. AI 변경분은 Backend의 언어별 목표 길이 기준 반영 및 배포가 확인된 뒤 머지한다.
+2. 후보·프로필·복구 프롬프트와 응답 검사에서 `FOCUSON_ENGLISH_GOALS_100_ENABLED=false`(기본값)일 때 생성 후보·합성 목표는 40자 상한을 유지하고, `true`일 때 영어 100자·한국어 40자를 허용한다. 직접 입력 원문 보존(`preservable_user_goal_text`)과 `/internal/v1/goals/profile`·`/internal/v1/learning-summaries`·`/internal/v1/analysis-runs`는 항상 100자 영어 목표를 수용한다.
+3. `_fallback_profile`은 `base + clarification_answers`가 상한을 넘어도 원래 목표(`base`)의 핵심과 답변 핵심을 함께 상한 내에 보존한다.
 3. `POST /internal/v1/goals/profile`, `POST /internal/v1/learning-summaries`, `ScreenAnalysisRequest`(`relevance_contract.py`), `learning_summary_demo.py`, `learning_summary_openai.py`가 모두 100자 목표를 허용하고 101자 목표를 거절한다.
 4. `POST /internal/v1/goals/clarify`가 인증 헤더 없이 호출 시 HTTP 401을 반환하고 유효한 `FOCUSON_AI_API_KEY` Bearer 토큰으로 정상 동작한다.
 5. `AI/streamlit_app.py`, `AI/demos/`, `AI/src/models/laya_client.py`가 제거되고 `AI/requirements.txt`에 `streamlit`·`laya`가 없으며 `AI/requirements-eval.txt`로 분리되어 있다.

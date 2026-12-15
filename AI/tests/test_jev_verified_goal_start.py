@@ -376,9 +376,9 @@ async def test_profile_fallback_logs_warning_without_leaking_goal_and_preserves_
     assert any("ai.call.fail" in rec.message and "ModelConfigurationError" in rec.message for rec in caplog.records)
     assert all(secret_goal not in rec.message for rec in caplog.records)
 
-    # 2) English fallback preserves base + answer up to 100 chars, and falls back to answer when > 100 chars
+    # 2) Fallback preserves original goal core alongside clarification answer when combined > max_len
     workflow2 = GoalAssistanceWorkflow(
-        Settings(_env_file=None),
+        Settings(_env_file=None, english_goals_100_enabled=True),
         FakeJevClient([_clear_assessment(), _clear_assessment(), _clear_assessment()]),
         FailingProfileGenerator(),
     )
@@ -400,7 +400,9 @@ async def test_profile_fallback_logs_warning_without_leaking_goal_and_preserves_
             conversationTurn=1,
         )
     )
-    assert res2_en_over100.interpreted_goal == "Implement JWT token validation and refresh logic"
+    assert len(res2_en_over100.interpreted_goal) <= 100
+    assert res2_en_over100.interpreted_goal.startswith("Study Spring Security")
+    assert "Implement JWT token validation and refresh logic" in res2_en_over100.interpreted_goal
 
     res2_ko_over40 = await workflow2.run(
         GoalClarifyRequest(
@@ -410,11 +412,13 @@ async def test_profile_fallback_logs_warning_without_leaking_goal_and_preserves_
             conversationTurn=1,
         )
     )
-    assert res2_ko_over40.interpreted_goal == "Context API로 전역 상태 관리 구현하기"
+    assert len(res2_ko_over40.interpreted_goal) <= 40
+    assert res2_ko_over40.interpreted_goal.startswith("리액트 상태 관리 공부하기 - ")
+    assert "Context API" in res2_ko_over40.interpreted_goal
 
     # 3) Multi-turn history + short-goal recovery on outage
     workflow3 = GoalAssistanceWorkflow(
-        Settings(_env_file=None),
+        Settings(_env_file=None, english_goals_100_enabled=True),
         FakeJevClient([_clear_assessment(), _clear_assessment()]),
         FailingProfileGenerator(),
     )
@@ -430,6 +434,23 @@ async def test_profile_fallback_logs_warning_without_leaking_goal_and_preserves_
         )
     )
     assert res3.interpreted_goal == "Study programming - React hooks - Build a demo"
+
+    # When rollout flag is False (default), Q&A fallback caps at 40 chars while preserving original goal core
+    workflow2_default = GoalAssistanceWorkflow(
+        Settings(_env_file=None),
+        FakeJevClient([_clear_assessment()]),
+        FailingProfileGenerator(),
+    )
+    res2_default = await workflow2_default.run(
+        GoalClarifyRequest(
+            requestId="clarify-default-40",
+            goalText="Study React hooks",
+            previousAnswers=[{"question": "Focus?", "answer": "Practice useEffect cleanup with sample app"}],
+            conversationTurn=1,
+        )
+    )
+    assert len(res2_default.interpreted_goal) <= 40
+    assert res2_default.interpreted_goal.startswith("Study React hooks - ")
 
     res4 = await workflow3.run(
         GoalClarifyRequest(

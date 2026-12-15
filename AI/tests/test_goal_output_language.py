@@ -53,16 +53,43 @@ def client_for(*results):
 def test_generation_prompts_use_the_goal_language(goal, selected, expected):
     request = request_for(goal, selected)
     status = ClarityStatus.NEEDS_SUGGESTION
-    prompts = (
+    # Default rollout flag (False) caps generated prompts at 40 chars until Backend enables 100.
+    prompts_default = (
         candidate_prompt(request, status),
         profile_prompt(request),
         question_prompt(request, status),
         repair_prompt(request, "goal_profile", {}, ["length"]),
     )
-    assert [json.loads(prompt)["outputLanguage"] for prompt in prompts] == [expected] * 4
-    for prompt in (prompts[0], prompts[1], prompts[3]):
+    assert [json.loads(prompt)["outputLanguage"] for prompt in prompts_default] == [expected] * 4
+    for prompt in (prompts_default[0], prompts_default[1], prompts_default[3]):
+        assert any("2 to 40 characters" in item for item in json.loads(prompt)["requirements"])
+
+    prompts_100 = (
+        candidate_prompt(request, status, english_100_enabled=True),
+        profile_prompt(request, english_100_enabled=True),
+        question_prompt(request, status),
+        repair_prompt(request, "goal_profile", {}, ["length"], english_100_enabled=True),
+    )
+    for prompt in (prompts_100[0], prompts_100[1], prompts_100[3]):
         maximum = 100 if expected == "English" else 40
         assert any(f"2 to {maximum} characters" in item for item in json.loads(prompt)["requirements"])
+
+
+@pytest.mark.asyncio
+async def test_english_candidate_respects_rollout_flag_before_returning_over_40_characters():
+    long_english = "Practice React hooks with a sample demo app"  # 43 chars
+    short_english = "Practice React hooks with a sample demo."  # 40 chars
+    second_candidate = {"id": "g2", "title": "Read the useEffect guide", "reason": "Review one hook."}
+
+    def batch(title):
+        return {"goals": [{"id": "g1", "title": title, "reason": "Practice one skill."}, second_candidate]}
+
+    # With rollout flag False (default), 43-char English candidate is retried to <= 40 chars.
+    client_40 = client_for(response(batch(long_english)), response(batch(short_english)))
+    res_40 = await client_40.generate_candidates(request_for("Learn React hooks"), ClarityStatus.NEEDS_SUGGESTION)
+    assert res_40.goals[0].title == short_english
+    assert client_40._client.messages.parse.await_count == 2
+    assert "2 to 40 characters" in client_40._client.messages.parse.await_args.kwargs["messages"][-1]["content"]
 
 
 @pytest.mark.asyncio
@@ -81,6 +108,7 @@ async def test_english_candidate_is_retried_in_english_and_accepts_100_character
         return {"goals": [{"id": "g1", "title": title, "reason": "Practice one skill."}, second_candidate]}
 
     client = client_for(response(batch(invalid_title)), response(batch(good_title)))
+    client._english_goals_100_enabled = True
     result = await client.generate_candidates(request_for("Learn React hooks"), ClarityStatus.NEEDS_SUGGESTION)
     assert result.goals[0].title == good_title
     parse = client._client.messages.parse
@@ -118,6 +146,7 @@ async def test_generated_title_whitespace_is_normalized_before_length_check():
         {"id": "g1", "title": "\u00a0" + "A" * 100, "reason": "Practice one skill."},
         {"id": "g2", "title": "Read the useEffect guide", "reason": "Review one hook."},
     ]}))
+    client._english_goals_100_enabled = True
     result = await client.generate_candidates(request_for("Learn React hooks"), ClarityStatus.NEEDS_SUGGESTION)
     assert result.goals[0].title == "A" * 100
 
@@ -192,6 +221,7 @@ async def test_overlong_synthesized_final_goal_is_not_returned_after_retry():
         "expectedActivities": ["Build a small sample app"],
     }
     valid_client = client_for(response(valid_profile))
+    valid_client._english_goals_100_enabled = True
     accepted = await valid_client.generate_profile(qa_request)
     assert accepted.interpreted_goal == valid_long_english_goal
 
@@ -204,6 +234,7 @@ async def test_overlong_synthesized_final_goal_is_not_returned_after_retry():
         "interpretedGoal": overlong_english,
     }
     client = client_for(response(invalid_profile), response(invalid_profile))
+    client._english_goals_100_enabled = True
     with pytest.raises(InvalidModelResponseError):
         await client.generate_profile(qa_request)
     assert client._client.messages.parse.await_count == 2

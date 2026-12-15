@@ -3,8 +3,10 @@
 목표 보조 생성·검증은 한국어·한영 혼합 2~40자, 영어 전용 2~100자다. 화면 분석·프로필·학습 정리의 내부 수신 상한은 100자다.
 
 - **P0 — 1단계 비-IT 공부 `OFF_TASK` 오판 해결 (`AI/src/models/screen_activity/`, 담당자 작업)**: 로컬 E5 목표 유사도로 `OFF_TASK → UNCERTAIN` 완화 기준 검토 및 평가(외부 JEV 전송 범위 변경 필요 시 `docs/DATA_PRIVACY.md` 및 Desktop #524 동의 고지 협의 선행).
-- **Backend 담당**은 `GoalClarificationService.java`와 `GoalService.java`의 40자 고정 검증 및 DB 수용 길이를 확정 정책에 맞춘다. BE 반영·배포 확인 뒤 PR #585를 머지한다.
-- **Desktop**은 PR #590에서 확정된 언어별 상한을 dev에 반영했다. 배포 후 실계정 통합 QA에서 한국어·한영 혼합 40/41자와 영어 100/101자를 각각 확인한다.
+- **단계적 100자 배포 순서**:
+  1. AI #585가 `dev`에 병합·배포되면 AI 수신 경로(`/internal/v1/analysis-runs`, `/internal/v1/goals/profile`, `/internal/v1/learning-summaries`, 직접 입력 `clarify`)는 이미 100자 영어 목표를 수용하고, AI 생성 후보는 `FOCUSON_ENGLISH_GOALS_100_ENABLED=false` 기본값으로 40자 이하만 반환한다.
+  2. Backend #597 운영 설정에 `FOCUSON_ENGLISH_GOALS_100_ENABLED=true`를 적용해 100자 영어 목표 저장을 켠다.
+  3. 이어서 AI EC2 환경에도 `FOCUSON_ENGLISH_GOALS_100_ENABLED=true`를 적용해 41~100자 영어 추천 후보·Q&A 합성 목표 반환을 활성화하고, Desktop 실계정 통합 QA에서 한국어·한영 혼합 40/41자와 영어 100/101자를 확인한다.
 - **배포 검증·후속**: #564 EC2 재배포 확인, #526 100자 영어 목표 실계정 확인, 이슈 #566 마무리.
 
 ## MVP 배포 전 clarify 인증 확인 (#573)

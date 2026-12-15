@@ -53,13 +53,51 @@ _AFFIRMATION_ANSWERS = frozenset(
 _CONTROL_WS = re.compile(r"[\r\n\t]+")
 
 
-def _fallback_profile(request: GoalClarifyRequest) -> GoalProfileDraft:
+def _trim_words(text: str, limit: int) -> str:
+    if limit <= 0:
+        return ""
+    if len(text) <= limit:
+        return text
+    cut = text[:limit].rstrip(" -.,")
+    if " " in cut:
+        word_cut = cut.rsplit(" ", 1)[0].rstrip(" -.,")
+        if sum(not char.isspace() for char in word_cut) >= 2:
+            return word_cut
+    return cut
+
+
+def _fit_base_and_answers(base: str, substantive: list[str], max_len: int) -> str | None:
+    """Keep the core of the original goal alongside clarification answers within max_len."""
+    if not base or not substantive:
+        return None
+    sep = " - "
+    ans = substantive[-1]
+    budget = max_len - len(sep)
+    if budget < 4:
+        return None
+    base_half = min(len(base), max(2, budget // 2))
+    ans_target = min(len(ans), budget - base_half)
+    base_target = min(len(base), budget - ans_target)
+    base_part = _trim_words(base, base_target)
+    ans_part = _trim_words(ans, budget - len(base_part))
+    if (
+        sum(not char.isspace() for char in base_part) >= 2
+        and sum(not char.isspace() for char in ans_part) >= 2
+    ):
+        return f"{base_part}{sep}{ans_part}"
+    return None
+
+
+def _fallback_profile(
+    request: GoalClarifyRequest, *, english_100_enabled: bool = False
+) -> GoalProfileDraft:
     """Build a deterministic GoalProfileDraft when JEV CLEAR succeeded but LLM failed."""
     base = confirmed_user_goal_text(request)
     lang = goal_language(request)
-    max_len = goal_title_max_length(lang)
+    direct = is_direct_user_goal(request)
+    max_len = goal_title_max_length(lang, english_100_enabled=english_100_enabled or direct)
     candidates_list: list[str] = []
-    if not is_direct_user_goal(request) and request.clarification_answers:
+    if not direct and request.clarification_answers:
         substantive = [
             cleaned
             for item in request.clarification_answers
@@ -70,15 +108,17 @@ def _fallback_profile(request: GoalClarifyRequest) -> GoalProfileDraft:
         if substantive:
             full_joined = " - ".join([part for part in (base, *substantive) if part])
             ans_joined = " - ".join(substantive)
+            fitted = _fit_base_and_answers(base, substantive, max_len)
             candidates_list.extend([
                 full_joined,
-                ans_joined,
                 f"{base} - {substantive[-1]}" if len(substantive) > 1 and base else "",
+                fitted or "",
+                full_joined[:max_len].rstrip(" -"),
+                ans_joined,
                 substantive[-1],
                 substantive[0],
-                full_joined[:max_len].rstrip(" -"),
             ])
-    candidates_list.extend([base, base[:max_len].rstrip(" -")])
+    candidates_list.extend([base, _trim_words(base, max_len)])
 
     chosen = next(
         (
@@ -92,7 +132,9 @@ def _fallback_profile(request: GoalClarifyRequest) -> GoalProfileDraft:
         "",
     )
     try:
-        final_goal = _validate_goal_title(chosen, lang)
+        final_goal = _validate_goal_title(
+            chosen, lang, english_100_enabled=english_100_enabled or direct
+        )
     except ValueError as exc:
         raise InvalidModelResponseError("확정할 목표 문장 길이가 올바르지 않습니다.") from exc
     return GoalProfileDraft(
@@ -337,7 +379,11 @@ class GoalAssistanceWorkflow:
                 error_code=type(exc).__name__,
                 requestId=request.request_id,
             )
-            return {"profile": _fallback_profile(request)}
+            return {
+                "profile": _fallback_profile(
+                    request, english_100_enabled=self._settings.english_goals_100_enabled
+                )
+            }
 
         updates: dict[str, Any] = {"original_text": request.original_text}
         confirmed = preservable_user_goal_text(request, goal_language(request))

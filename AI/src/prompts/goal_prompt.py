@@ -14,13 +14,20 @@ GOAL_TITLE_MAX_LENGTH_KOREAN = 40
 GOAL_TITLE_MAX_LENGTH_ENGLISH = 100
 
 
-def goal_title_max_length(language: GoalLanguage) -> int:
-    return GOAL_TITLE_MAX_LENGTH_ENGLISH if language == "English" else GOAL_TITLE_MAX_LENGTH_KOREAN
+def goal_title_max_length(
+    language: GoalLanguage, *, english_100_enabled: bool = True
+) -> int:
+    if language == "English" and english_100_enabled:
+        return GOAL_TITLE_MAX_LENGTH_ENGLISH
+    return GOAL_TITLE_MAX_LENGTH_KOREAN
 
 
-def goal_title_length_requirement(language: GoalLanguage) -> str:
+def goal_title_length_requirement(
+    language: GoalLanguage, *, english_100_enabled: bool = True
+) -> str:
+    max_len = goal_title_max_length(language, english_100_enabled=english_100_enabled)
     return (
-        f"Write each goal title in 2 to {goal_title_max_length(language)} characters, "
+        f"Write each goal title in 2 to {max_len} characters, "
         "including internal spaces, with at least two non-whitespace characters."
     )
 
@@ -85,7 +92,12 @@ def request_context(request: GoalClarifyRequest) -> dict[str, Any]:
     }
 
 
-def candidate_prompt(request: GoalClarifyRequest, status: ClarityStatus) -> str:
+def candidate_prompt(
+    request: GoalClarifyRequest,
+    status: ClarityStatus,
+    *,
+    english_100_enabled: bool = False,
+) -> str:
     language = goal_language(request)
     instruction = (
         "Split the independent goals into 2 or 3 mutually exclusive single-goal candidates."
@@ -100,7 +112,7 @@ def candidate_prompt(request: GoalClarifyRequest, status: ClarityStatus) -> str:
             "context": request_context(request),
             "requirements": [
                 "Write a stable short id, a distinct title, and a short reason in the output language for each candidate. Use polite haeyoche (~해요, ~아요) if the output is Korean.",
-                goal_title_length_requirement(language),
+                goal_title_length_requirement(language, english_100_enabled=english_100_enabled),
                 "Every candidate title MUST be clearly different from the other candidates.",
                 "Treat the latest clarification answer as a user requirement. Reflect a topic, activity, scope, or intended result it specifies in every candidate instead of ignoring it.",
                 "Do not combine independent goals in one title.",
@@ -140,7 +152,9 @@ def question_prompt(request: GoalClarifyRequest, status: ClarityStatus) -> str:
     )
 
 
-def profile_prompt(request: GoalClarifyRequest) -> str:
+def profile_prompt(
+    request: GoalClarifyRequest, *, english_100_enabled: bool = False
+) -> str:
     language = goal_language(request)
     confirmed = preservable_user_goal_text(request, language)
     if confirmed is not None:
@@ -165,7 +179,7 @@ def profile_prompt(request: GoalClarifyRequest) -> str:
                 interpreted_requirement,
                 "Treat the latest clarification answer as a user requirement. When it specifies a topic, activity, scope, or intended result, reflect it in interpretedGoal (when not a direct user goal) and the relevant profile fields.",
                 "Use the output language for mainTopic, coreTopics, supportingTopics, and expectedActivities. In Korean profiles, describe activities and multi-word topics in Korean while keeping technical names intact. Concise technical identifiers may stand alone.",
-                goal_title_length_requirement(language),
+                goal_title_length_requirement(language, english_100_enabled=english_100_enabled),
                 "Write a concise mainTopic.",
                 "Choose one supported purpose enum.",
                 "Use at most 5 unique items in coreTopics, supportingTopics, and expectedActivities.",
@@ -183,6 +197,8 @@ def repair_prompt(
     generated_result: dict[str, Any],
     failed_checks: list[str],
     existing_titles: list[str] | None = None,
+    *,
+    english_100_enabled: bool = False,
 ) -> str:
     language = goal_language(request)
     payload: dict[str, Any] = {
@@ -194,7 +210,7 @@ def repair_prompt(
         "failedChecks": failed_checks,
         "requirements": [
             "Return the same schema as the supplied generated result.",
-            goal_title_length_requirement(language),
+            goal_title_length_requirement(language, english_100_enabled=english_100_enabled),
             "Do not change the user's core topic or activity.",
             "Do not add unsupported details.",
         ],
