@@ -45,11 +45,13 @@ export function Records() {
   const [day, setDay] = useState<Load<DailyReport>>({ status: 'loading' })
   // 다른 날짜를 불러오는 동안은 이전 날짜 기록을 그 날짜 제목과 함께 그대로 둔다.
   const [dayPending, setDayPending] = useState(false)
-  const showSkeleton = useSkeletonGate(day.status === 'loading')
+  // 날짜 기록·주간 막대 준비는 날짜별 탭일 때만 이동 문을 붙잡는다(패턴 탭은 이 요청을 시작하지 않는다).
+  const daily = tab === 'daily'
+  const showSkeleton = useSkeletonGate(daily && day.status === 'loading')
   const dayLoading = day.status === 'loading' || (showSkeleton && day.status === 'ready')
-  const slowDay = useSkeletonGate(dayPending, REFRESH_NOTE_MS, 0)
+  const slowDay = useSkeletonGate(daily && dayPending, REFRESH_NOTE_MS, 0)
   // 주간 막대도 이동 문이 열리기 전에 준비돼야 한다(날짜 기록은 위 게이트가 알린다).
-  useBodyPending(week.status === 'loading')
+  useBodyPending(daily && week.status === 'loading')
   const weekRequest = useRef(0)
   const dayRequest = useRef(0)
   const shownWeek = useRef('')
@@ -186,8 +188,8 @@ export function Records() {
             </div>
           </div>}
 
-          {week.status === 'error' ? <LoadError code={week.code} what="기록을" onRetry={retry} /> : <section className="fo-day-section" aria-label={`${longDate.format(fromKey(day.status === 'ready' ? day.data.date : selected))} 기록`}>
-            {error ? <LoadError code={error.code} what="기록을" onRetry={retry} />
+          {week.status === 'error' ? (daily ? <LoadError code={week.code} what="기록을" onRetry={retry} /> : null) : <section className="fo-day-section" aria-label={`${longDate.format(fromKey(day.status === 'ready' ? day.data.date : selected))} 기록`}>
+            {error ? (daily ? <LoadError code={error.code} what="기록을" onRetry={retry} /> : null)
               : dayLoading ? <SkelPack show={showSkeleton} text="기록을 불러오고 있어요.">
                 <div className="fo-records-skeleton" aria-hidden="true"><Skel w={180} h={44} />{[0, 1, 2].map((key) => <Skel key={key} w="100%" h={56} />)}</div>
               </SkelPack>

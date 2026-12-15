@@ -19,7 +19,7 @@
 
 ## 실행 환경
 
-- macOS arm64, Electron 44.1.0 production renderer(`out/`) + 가짜 IPC 고정 지연 100ms.
+- macOS arm64, Electron 44.1.0 production renderer(`out/`) + 가짜 IPC 고정 지연 100ms. 아래 절차와 결과는 최소 표시 시간 600ms 빌드 기준의 기록이다(현재 `BODY_MIN_MS`는 200ms라 같은 지연에서는 200ms 직후 내용이 열리므로 닫힌 상태를 보려면 200ms 안에 캡처하거나 지연을 400ms보다 길게 둔다).
 
 ## 재현 방법
 

@@ -86,3 +86,10 @@ test('해제한 뒤 dispose하면 아무것도 열리지 않는다', () => {
   gate.start(); gate.dispose(); tick(5000)
   assert.equal(opened.length, 0)
 })
+
+test('dispose 뒤 다시 start해도(Strict Mode 재실행) 최소 시간 뒤 열린다', () => {
+  const { gate, opened, tick } = setup()
+  gate.start(); gate.dispose(); gate.start()
+  tick(BODY_MIN_MS + 20)
+  assert.equal(opened.length, 1)
+})

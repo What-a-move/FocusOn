@@ -32,6 +32,8 @@ const browserTimers: Timers = {
 export function createBodyGate(onOpen: (stats: BodyGateStats) => void, minMs = BODY_MIN_MS, timers: Timers = browserTimers): BodyGate {
   let held = 0
   let opened = false
+  // 개발 모드(Strict Mode)는 정리 뒤 같은 문을 다시 시작하므로 dispose는 영구 종료가 아니라 start가 풀 수 있는 정지다.
+  let disposed = false
   let startedAt: number | null = null
   let readyAt: number | null = null
   let timer: unknown
@@ -39,7 +41,7 @@ export function createBodyGate(onOpen: (stats: BodyGateStats) => void, minMs = B
 
   const clearAll = () => { if (timer !== undefined) timers.cancel(timer); timer = undefined; cancelFrame?.(); cancelFrame = undefined }
   const open = (failed: boolean) => {
-    if (opened) return
+    if (opened || disposed) return
     opened = true
     clearAll()
     const at = timers.now()
@@ -49,11 +51,11 @@ export function createBodyGate(onOpen: (stats: BodyGateStats) => void, minMs = B
     cancelFrame?.()
     cancelFrame = timers.frame(() => {
       cancelFrame = undefined
-      if (opened || held > 0 || startedAt === null) return
+      if (opened || disposed || held > 0 || startedAt === null) return
       readyAt ??= timers.now()
       const wait = startedAt + minMs - timers.now()
       if (wait <= 0) open(false)
-      else timer = timers.delay(() => { timer = undefined; if (held === 0) open(false) }, wait)
+      else timer = timers.delay(() => { timer = undefined; if (held === 0 && !disposed) open(false) }, wait)
     })
   }
 
@@ -70,8 +72,8 @@ export function createBodyGate(onOpen: (stats: BodyGateStats) => void, minMs = B
         if (held === 0 && !opened) settle()
       }
     },
-    start() { startedAt = timers.now(); if (held === 0) settle() },
+    start() { disposed = false; startedAt = timers.now(); readyAt = null; if (held === 0) settle() },
     fail() { open(true) },
-    dispose() { opened = true; clearAll() },
+    dispose() { disposed = true; clearAll() },
   }
 }
