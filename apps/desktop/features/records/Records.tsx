@@ -186,7 +186,7 @@ export function Records() {
             </div>
           </div>}
 
-          {week.status === 'error' ? <LoadError code={week.code} what="기록을" onRetry={retry} /> : <section className="fo-day-section" aria-label={`${longDate.format(fromKey(selected))} 기록`}>
+          {week.status === 'error' ? <LoadError code={week.code} what="기록을" onRetry={retry} /> : <section className="fo-day-section" aria-label={`${longDate.format(fromKey(day.status === 'ready' ? day.data.date : selected))} 기록`}>
             {error ? <LoadError code={error.code} what="기록을" onRetry={retry} />
               : dayLoading ? <SkelPack show={showSkeleton} text="기록을 불러오고 있어요.">
                 <div className="fo-records-skeleton" aria-hidden="true"><Skel w={180} h={44} />{[0, 1, 2].map((key) => <Skel key={key} w="100%" h={56} />)}</div>

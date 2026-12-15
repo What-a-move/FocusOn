@@ -51,13 +51,13 @@ function CountUp({ value }: { value: number }) {
   return <b>{shown}</b>
 }
 
-function Calendar({ today, target, view, pending, skeleton, showSkeleton, onMove, onRetry }: {
-  today: Date; target: Date; view: CalendarView; pending: boolean; skeleton: boolean; showSkeleton: boolean; onMove: (delta: number) => void; onRetry: () => void
+function Calendar({ today, target, view, pending, refreshing, skeleton, showSkeleton, onMove, onRetry }: {
+  today: Date; target: Date; view: CalendarView; pending: boolean; refreshing: boolean; skeleton: boolean; showSkeleton: boolean; onMove: (delta: number) => void; onRetry: () => void
 }) {
   const data = view.status === 'ready' ? view.data : view.status === 'offline' ? view.cached?.data ?? null : null
   // [주의] 다른 달을 불러오는 동안 이전 달을 남겨 둘 때는 제목·격자·이동 기준이 모두 그 달의 것이어야 한다. 데이터가 없으면 요청한 달이다.
   const month = data ? new Date(Number(data.month.slice(0, 4)), Number(data.month.slice(5, 7)) - 1, 1) : target
-  const slow = useSkeletonGate(pending, REFRESH_NOTE_MS, 0)
+  const slow = useSkeletonGate(pending || refreshing, REFRESH_NOTE_MS, 0)
   const byDate = new Map<string, CalendarDay>((data?.days ?? []).map((day) => [day.date, day]))
   const isCurrentMonth = monthKey(month) === monthKey(today)
   const offset = (month.getDay() + 6) % 7
@@ -150,6 +150,8 @@ export function HomeDashboard({ name, onLogout, busy, message }: { name: string;
   const [recent, setRecent] = useState<RecentView>({ status: 'loading' })
   // 다른 달을 불러오는 동안은 이전 달을 그대로 두므로 따로 기억한다(제목·격자는 그 달 것으로 맞춘다).
   const [monthPending, setMonthPending] = useState(false)
+  // 이미 본 달을 뒤에서 다시 확인하는 중(이동은 막지 않고 600ms를 넘길 때 한 줄 상태만 보인다).
+  const [monthRefreshing, setMonthRefreshing] = useState(false)
   // 달력과 지난 목표는 같은 시각(250ms)에 함께 나타나고, 각자 데이터가 오는 대로 실제 내용으로 바뀐다.
   // 지난 목표는 달력 다음에 일간 요청을 이어서 하므로 달력까지 거기에 붙들어 두지 않는다.
   const showCalendarSkeleton = useSkeletonGate(calendar.status === 'loading')
@@ -217,12 +219,13 @@ export function HomeDashboard({ name, onLogout, busy, message }: { name: string;
     const summaryRequest = isCurrentMonth ? ++latestSummary.current : 0
     // 이미 본 달은 바로 보여 주고 뒤에서 다시 확인한다. 처음 보는 달은 이전 달을 그대로 둔 채 불러온다(비어 있을 때만 모양을 쓴다).
     const known = cache.current.get(key)
-    if (known) { setCalendar({ status: 'ready', data: known.data }); setMonthPending(false) }
-    else { setMonthPending(true); setCalendar((previous) => previous.status === 'ready' || (previous.status === 'offline' && previous.cached) ? previous : { status: 'loading' }) }
+    if (known) { setCalendar({ status: 'ready', data: known.data }); setMonthPending(false); setMonthRefreshing(true) }
+    else { setMonthPending(true); setMonthRefreshing(false); setCalendar((previous) => previous.status === 'ready' || (previous.status === 'offline' && previous.cached) ? previous : { status: 'loading' }) }
     const result = await dashboardApi.getCalendar(key)
     if (result.success) cache.current.set(key, { data: result.data, loadedAt: new Date() })
     if (calendarRequest === latestCalendar.current) {
       setMonthPending(false)
+      setMonthRefreshing(false)
       // 이미 보이는 달을 다시 확인하다 실패하면(오프라인 아님) 그 달을 그대로 둔다.
       if (result.success || !known || result.error.code === 'LOCAL_NETWORK_UNAVAILABLE') {
         setCalendar(result.success ? { status: 'ready', data: result.data }
@@ -230,7 +233,11 @@ export function HomeDashboard({ name, onLogout, busy, message }: { name: string;
       }
     }
     // 이미 보이는 달을 다시 확인하다 실패했으면(오프라인 제외) 보이는 값을 그대로 둔다.
-    if (!result.success && known && result.error.code !== 'LOCAL_NETWORK_UNAVAILABLE') return
+    if (!result.success && known && result.error.code !== 'LOCAL_NETWORK_UNAVAILABLE') {
+      // 이번 달 재확인이 실패해 앞선 지난 목표 요청이 버려졌다면 로딩에 남기지 않고 다시 시도할 수 있는 오류로 바꾼다.
+      if (isCurrentMonth && summaryRequest === latestSummary.current) setRecent((previous) => previous.status === 'loading' ? { status: 'error', code: result.error.code } : previous)
+      return
+    }
     // 상단 요약과 지난 목표는 이번 달 기준이다. 다른 달로 넘겨도 이번 달 응답은 끝까지 반영한다.
     if (!isCurrentMonth || summaryRequest !== latestSummary.current) return
     // 오프라인인데 이번 달을 전에 확인했으면 달력처럼 요약·지난 목표도 그때 값을 둔다. 한쪽만 오류로 바꾸지 않는다.
@@ -389,7 +396,7 @@ export function HomeDashboard({ name, onLogout, busy, message }: { name: string;
         </section>
         <div className="fo-dashboard-grid">
           <section className="fo-dashboard-block" aria-labelledby="calendar-title">
-            {today && month && <Calendar today={today} target={month} view={calendar} pending={monthPending} skeleton={calendarSkeleton} showSkeleton={showCalendarSkeleton}
+            {today && month && <Calendar today={today} target={month} view={calendar} pending={monthPending} refreshing={monthRefreshing} skeleton={calendarSkeleton} showSkeleton={showCalendarSkeleton}
               onMove={(delta) => setMonth(new Date(month.getFullYear(), month.getMonth() + delta, 1))}
               onRetry={() => { void loadMonth(month, today) }} />}
           </section>
