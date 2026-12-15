@@ -86,7 +86,8 @@ function OnboardingRedirect({ reconnect }: { reconnect: boolean }) {
       router.replace(result.success ? STEP_ROUTES[result.data.currentStep] : reconnect ? '/onboarding/extension/' : '/onboarding/')
     })
   }, [reconnect, router])
-  return <LoadingScreen />
+  // 준비 상태 확인은 짧다. 로고 화면을 다시 띄웠다가 곧 바꾸지 않고 빈 화면으로 기다린다.
+  return <main className="fo-loading" aria-busy="true" />
 }
 
 export default function Page() {

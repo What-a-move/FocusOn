@@ -188,3 +188,16 @@ h1, h2,
 /* 학습용 메신저 칩 아래 고른 결과 한 줄 (설정·온보딩 공통, shared/ui/MessengerEffect.tsx) */
 .fo-messenger-effect { margin: 14px 0 0; color: var(--fo-ink); font-size: 15px; line-height: 1.6; word-break: keep-all; }
 .fo-messenger-effect b { font-weight: 700; }
+
+/* 로딩 자리표시: 실제 컴포넌트 클래스를 그대로 쓰고 안쪽 막대만 반짝인다. 첫 화면에서 올라오는 움직임은 없다. */
+.fo-skel { display: block; flex: none; max-width: 100%; border-radius: 8px; background: linear-gradient(90deg, var(--fo-track) 30%, var(--fo-field) 50%, var(--fo-track) 70%) 100% 0 / 300% 100%; animation: fo-settings-shimmer 1.4s linear infinite; }
+.fo-skel-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* 한 묶음으로 보이는 로딩 자리. 250ms 안에 끝나면 모양을 켜지 않고(wait) 자리만 두며, 넘으면 한 번에 보인다(skeleton). */
+.fo-pack { display: contents; }
+.fo-pack[data-state="wait"] { visibility: hidden; }
+.fo-pack.is-mixed[data-state="wait"] { visibility: visible; }
+.fo-pack.is-mixed[data-state="wait"] .fo-skel { visibility: hidden; }
+@keyframes fo-settings-shimmer { to { background-position: 0 0; } }
+@media (prefers-reduced-motion: reduce) { .fo-skel { animation: none; } }
+/* 이미 보이는 내용을 새로 고치는 동안의 한 줄 상태(600ms 넘을 때만 나온다) */
+.fo-refresh-note { margin: 0; color: var(--fo-muted); font-size: 13px; }

@@ -7,7 +7,8 @@ import { errorText } from '../../shared/lib/error-text'
 import { requiredConsents, screenAnalysisSummary } from '../../shared/lib/consent-docs'
 import { ConsentDocument } from '../../shared/ui/ConsentDocument'
 import { onboardingApi } from '../../shared/api/onboarding-api'
-import { Skel, SkelStatus } from './SettingsSkeleton'
+import { Skel, SkelPack } from './SettingsSkeleton'
+import { useSkeletonGate } from '../../shared/hooks/useSkeletonGate'
 import { LoadError, failText, knownNickname, type Toast } from '../../shared/ui/SettingsShell'
 import { settingsApi, type ConsentList, type DeviceStatus } from '../../shared/api/settings-api'
 
@@ -50,6 +51,9 @@ export function AccountPanel({ showToast }: { showToast: ShowToast }) {
   const [saving, setSaving] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [consents, setConsents] = useState<Load<ConsentList>>({ status: 'loading' })
+  const showConsentSkeleton = useSkeletonGate(consents.status === 'loading')
+  // 오류는 바로 보이고, 모양이 켜졌으면 데이터가 와도 잠깐 유지한다. 동의 두 줄이 한 묶음으로 바뀐다.
+  const consentSkeleton = consents.status !== 'error' && (consents.status === 'loading' || showConsentSkeleton)
   const docsRef = useRef<HTMLDialogElement>(null)
   const [confirm, confirmDialog] = useConfirm()
 
@@ -125,14 +129,15 @@ export function AccountPanel({ showToast }: { showToast: ShowToast }) {
 
     {consents.status === 'error' ? <LoadError compact code={consents.code} what="동의 내역을" onRetry={() => { void load() }} /> : <div className="fo-group">
       <h2 className="fo-group-title">동의</h2>
+      <SkelPack mixed show={showConsentSkeleton} text="동의 내역을 불러오고 있어요.">
       <div className="fo-card">
         <div className="fo-row">
           <div className="fo-row-copy"><strong>동의 내역</strong></div>
-          <span className="fo-row-value">{consents.status === 'loading' ? <><SkelStatus text="동의 내역을 불러오고 있어요." /><Skel w={120} h={18} /></> : screen?.granted ? '필수 3개 모두 동의' : '화면 분석 철회함'}</span>
+          <span className="fo-row-value">{consentSkeleton ? <Skel w={120} h={18} /> : screen?.granted ? '필수 3개 모두 동의' : '화면 분석 철회함'}</span>
           <button className="fo-small-btn" type="button" onClick={() => { docsRef.current?.showModal(); docsRef.current?.scrollTo(0, 0) }}>전문 보기</button>
         </div>
         <div className="fo-row">
-          {consents.status === 'loading' ? <>
+          {consentSkeleton ? <>
             <div className="fo-row-copy"><strong>화면 분석 동의</strong></div>
             <Skel w={62} h={38} />
           </> : screen?.granted === false ? <>
@@ -144,6 +149,7 @@ export function AccountPanel({ showToast }: { showToast: ShowToast }) {
           </>}
         </div>
       </div>
+      </SkelPack>
     </div>}
 
     <div className="fo-card">
@@ -175,6 +181,8 @@ const POLL_MS = 3000
 /** 기기 연결: 이 Mac에 연결된 Chrome 확장 상태 · 새 연결 코드 · 연결 해제. */
 export function DevicesPanel({ showToast }: { showToast: ShowToast }) {
   const [view, setView] = useState<Load<DeviceStatus>>({ status: 'loading' })
+  const showSkeleton = useSkeletonGate(view.status === 'loading')
+  const skeleton = view.status !== 'error' && (view.status === 'loading' || showSkeleton)
   const [code, setCode] = useState<{ value: string; expiresAt: number } | null>(null)
   const [issuing, setIssuing] = useState(false)
   const [now, setNow] = useState(0)
@@ -253,7 +261,7 @@ export function DevicesPanel({ showToast }: { showToast: ShowToast }) {
         <Image className="fo-device-icon is-app" src="/design/focuson-app-icon.webp" alt="" width={56} height={56} />
         <div className="fo-row-copy">
           <strong>Chrome 확장 프로그램</strong>
-          {view.status === 'loading' ? <><SkelStatus text="연결 상태를 확인하고 있어요." /><Skel w={150} h={21} round /></>
+          {skeleton ? <SkelPack mixed show={showSkeleton} text="연결 상태를 확인하고 있어요."><Skel w={150} h={21} round /></SkelPack>
             : <span className={`fo-badge ${extension ? 'ok' : 'bad'}`}>{extension ? (extension.lastUsedAt ? `연결됨 · ${checkedText(extension.lastUsedAt)} 확인` : '연결됨') : '연결 안 됨'}</span>}
         </div>
         <button className="fo-button fo-button-primary" type="button" onClick={() => { void issue() }} disabled={issuing || view.status !== 'ready'}>{issuing ? '받는 중…' : code ? '새 코드 받기' : '코드 받기'}</button>

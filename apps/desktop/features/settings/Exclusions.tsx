@@ -5,7 +5,8 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { DOMAIN, MAX_SITES, normalizeDomain } from '../../shared/lib/domain'
 import { analysisApi, type ExcludedApp, type InstalledApp } from '../../shared/api/onboarding-api'
-import { ListSkeleton, Skel, SkelStatus } from './SettingsSkeleton'
+import { ListSkeleton, Skel, SkelPack } from './SettingsSkeleton'
+import { useSkeletonGate } from '../../shared/hooks/useSkeletonGate'
 import { LoadError, SettingsShell, ToastView, failText, useToast, type Toast } from '../../shared/ui/SettingsShell'
 import './settings.css'
 import { settingsApi } from '../../shared/api/settings-api'
@@ -197,6 +198,7 @@ function AppPicker({ apps, installed, load, saving, showToast, onAdd }: {
   saving: boolean; showToast: (toast: Toast) => void; onAdd: (app: ExcludedApp) => Promise<void>
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null)
+  const showSkeleton = useSkeletonGate(installed === 'loading')
 
   const full = (apps?.length ?? 0) >= MAX_APPS
   return <>
@@ -206,12 +208,12 @@ function AppPicker({ apps, installed, load, saving, showToast, onAdd }: {
     </div>
     <dialog ref={dialogRef} className="fo-dialog" aria-labelledby="app-dialog-title">
       <h2 id="app-dialog-title">제외할 앱 고르기</h2>
-      {installed === 'loading' && <div className="fo-app-list"><SkelStatus text="설치된 앱을 확인하고 있어요." />{[0, 1, 2, 3].map((key) => <div className="fo-app-option" key={key} aria-hidden="true"><Skel w={32} h={32} /><Skel w={`${46 - key * 6}%`} h={16} /></div>)}</div>}
+      {(installed === 'loading' || (showSkeleton && installed !== 'error')) && <div className="fo-app-list"><SkelPack show={showSkeleton} text="설치된 앱을 확인하고 있어요.">{[0, 1, 2, 3].map((key) => <div className="fo-app-option" key={key} aria-hidden="true"><Skel w={32} h={32} /><Skel w={`${46 - key * 6}%`} h={16} /></div>)}</SkelPack></div>}
       {installed === 'error' && <div className="fo-app-error" role="alert">
         <p>설치된 앱을 불러오지 못했어요. 다시 시도해 주세요.</p>
         <button className="fo-small-btn" type="button" onClick={() => { void load() }}>다시 시도</button>
       </div>}
-      {Array.isArray(installed) && <div className="fo-app-list">
+      {Array.isArray(installed) && !showSkeleton && <div className="fo-app-list">
         {installed.map((app) => {
           const added = apps?.some((item) => item.bundleId === app.bundleId) ?? false
           return <button className="fo-app-option" type="button" key={app.bundleId} disabled={added || saving}
@@ -243,8 +245,9 @@ function ExclusionList<T>({ view, saving, justAdded, title, sub, empty, toItems,
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const [pending, setPending] = useState<Item | null>(null)
+  const showSkeleton = useSkeletonGate(view.status === 'loading')
 
-  if (view.status === 'loading') return <ListSkeleton text="목록을 불러오고 있어요." />
+  if (view.status !== 'error' && (view.status === 'loading' || showSkeleton)) return <ListSkeleton text="목록을 불러오고 있어요." show={showSkeleton} />
   if (view.status === 'error') return <LoadError code={view.code} what="제외 목록을" onRetry={onRetry} />
 
   const items = toItems(view.data)

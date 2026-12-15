@@ -8,6 +8,7 @@ import { sessionResultApi, type ReminderEstimate } from '../../shared/api/sessio
 import { dashboardApi, dayKey } from '../../shared/api/dashboard-api'
 import { failText, LoadError, type Toast } from '../../shared/ui/SettingsShell'
 import { FocusSkeleton } from './SettingsSkeleton'
+import { useSkeletonGate } from '../../shared/hooks/useSkeletonGate'
 import { coreFocusSettings, settingsApi, type FocusSettings } from '../../shared/api/settings-api'
 
 type Load<T> = { status: 'loading' } | { status: 'error'; code: string } | { status: 'ready'; data: T }
@@ -29,6 +30,7 @@ export function FocusPanel({ showToast, targets = false }: { showToast: ShowToas
     return () => { cancelled = true }
   }, [targets])
   const [view, setView] = useState<Load<FocusSettings>>({ status: 'loading' })
+  const showSkeleton = useSkeletonGate(view.status === 'loading')
   const [saving, setSaving] = useState(false)
   const [reminderEstimate, setReminderEstimate] = useState<ReminderEstimate | null>(null)
 
@@ -50,7 +52,8 @@ export function FocusPanel({ showToast, targets = false }: { showToast: ShowToas
   }, [])
   useEffect(() => { queueMicrotask(() => { void load() }) }, [load])
 
-  if (view.status === 'loading') return <FocusSkeleton targets={targets} />
+  // 오류는 기다리지 않고 바로 보인다. 모양이 켜졌으면 데이터가 와도 잠깐 유지한다(useSkeletonGate).
+  if (view.status !== 'error' && (view.status === 'loading' || showSkeleton)) return <FocusSkeleton targets={targets} show={showSkeleton} />
   // [주의] 읽지 못했을 때 기본값을 보여 주거나 저장하지 않는다. 서버 값을 덮어쓸 수 있다.
   if (view.status === 'error') return <LoadError poki={false} code={view.code} what="집중 설정을" onRetry={() => { void load() }} />
 

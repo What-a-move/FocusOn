@@ -16,6 +16,9 @@ import { useOngoingSession } from '../../shared/api/useOngoingSession'
 import { dashboardApi, dayKey, loadRecentSessions, monthKey, type CalendarMonth, type DailySession } from '../../shared/api/dashboard-api'
 import type { CalendarDay, FocusProgress } from '../../electron/shared/report-contract.cjs'
 import { LoadError } from '../../shared/ui/LoadError'
+import { Skel, SkelPack } from '../../shared/ui/Skeleton'
+import { useSkeletonGate } from '../../shared/hooks/useSkeletonGate'
+import { REFRESH_NOTE_MS } from '../../shared/lib/skeleton-gate'
 import { hasSeenServiceGuide, markServiceGuideSeen, ServiceGuideModal } from './ServiceGuideModal'
 import './dashboard.css'
 
@@ -48,10 +51,13 @@ function CountUp({ value }: { value: number }) {
   return <b>{shown}</b>
 }
 
-function Calendar({ today, month, view, onMove, onRetry }: {
-  today: Date; month: Date; view: CalendarView; onMove: (delta: number) => void; onRetry: () => void
+function Calendar({ today, target, view, pending, skeleton, showSkeleton, onMove, onRetry }: {
+  today: Date; target: Date; view: CalendarView; pending: boolean; skeleton: boolean; showSkeleton: boolean; onMove: (delta: number) => void; onRetry: () => void
 }) {
   const data = view.status === 'ready' ? view.data : view.status === 'offline' ? view.cached?.data ?? null : null
+  // [주의] 다른 달을 불러오는 동안 이전 달을 남겨 둘 때는 제목·격자·이동 기준이 모두 그 달의 것이어야 한다. 데이터가 없으면 요청한 달이다.
+  const month = data ? new Date(Number(data.month.slice(0, 4)), Number(data.month.slice(5, 7)) - 1, 1) : target
+  const slow = useSkeletonGate(pending, REFRESH_NOTE_MS, 0)
   const byDate = new Map<string, CalendarDay>((data?.days ?? []).map((day) => [day.date, day]))
   const isCurrentMonth = monthKey(month) === monthKey(today)
   const offset = (month.getDay() + 6) % 7
@@ -61,13 +67,20 @@ function Calendar({ today, month, view, onMove, onRetry }: {
     <div className="fo-panel-head">
       <h2 id="calendar-title">집중 달력</h2>
       <div className="fo-month-controls">
-        <button type="button" onClick={() => onMove(-1)} aria-label="이전 달">‹</button>
+        {/* 불러오는 중에는 disabled 대신 aria-disabled로 막아 키보드 초점을 잃지 않는다. 달이 바뀐 동안 연속으로 눌러도 한 번에 하나만 처리한다. */}
+        <button type="button" onClick={() => { if (!pending) onMove(-1) }} aria-disabled={pending || undefined} aria-label="이전 달">‹</button>
         <span>{month.getFullYear()}년 {month.getMonth() + 1}월</span>
-        <button type="button" onClick={() => onMove(1)} disabled={isCurrentMonth} aria-label="다음 달">›</button>
+        <button type="button" onClick={() => { if (!pending) onMove(1) }} disabled={isCurrentMonth} aria-disabled={pending || undefined} aria-label="다음 달">›</button>
       </div>
     </div>
-    {view.status === 'loading' && <div className="fo-skeleton" aria-hidden="true">{Array.from({ length: 35 }, (_, index) => <i key={index} />)}</div>}
-    {(view.status === 'ready' || (view.status === 'offline' && view.cached)) && <div className="fo-calendar-grid" key={monthKey(month)} aria-label={`${month.getFullYear()}년 ${month.getMonth() + 1}월 집중 달력`}>
+    {skeleton && <SkelPack show={showSkeleton} text="집중 기록을 불러오고 있어요.">
+      <div className="fo-calendar-grid" aria-hidden="true">
+        {WEEKDAYS.map((day) => <span className="fo-weekday" key={day}>{day}</span>)}
+        {Array.from({ length: offset + days }, (_, index) => index < offset ? <span key={index} /> : <Skel key={index} w={40} h={40} round />)}
+      </div>
+      <div className="fo-calendar-legend" aria-hidden="true" />
+    </SkelPack>}
+    {!skeleton && (view.status === 'ready' || (view.status === 'offline' && view.cached)) && <div className="fo-calendar-grid" key={monthKey(month)} aria-label={`${month.getFullYear()}년 ${month.getMonth() + 1}월 집중 달력`}>
       {WEEKDAYS.map((day) => <span className="fo-weekday" key={day}>{day}</span>)}
       {Array.from({ length: offset }, (_, index) => <span key={`blank-${index}`} />)}
       {Array.from({ length: days }, (_, index) => {
@@ -91,10 +104,10 @@ function Calendar({ today, month, view, onMove, onRetry }: {
           : <Link className={classes} key={key} href={`/records/?date=${key}`} aria-label={label} data-level={studied ? level : undefined} title={studied ? `${duration} 집중` : undefined}>{content}{reached && <span className="fo-achieved-mark" aria-hidden="true">✓</span>}</Link>
       })}
     </div>}
-    {(view.status === 'ready' || (view.status === 'offline' && view.cached)) && <div className="fo-calendar-legend" aria-hidden="true">
+    {!skeleton && (view.status === 'ready' || (view.status === 'offline' && view.cached)) && <div className="fo-calendar-legend" aria-hidden="true">
       <span>적음</span>{[1, 2, 3, 4].map((level) => <i key={level} data-level={level} />)}<span>많음</span>
     </div>}
-    {view.status === 'loading' && <div className="fo-calendar-state" role="status"><strong>집중 달력을 불러오고 있어요.</strong><span>잠시만 기다려 주세요.</span></div>}
+    {slow && !skeleton && <p className="fo-refresh-note" role="status">{target.getMonth() + 1}월 기록을 불러오고 있어요.</p>}
     {view.status === 'error' && <LoadError compact code={view.code} what="집중 달력을" onRetry={onRetry} />}
     {view.status === 'offline' && (view.cached
       ? <p className="fo-calendar-note" role="status">인터넷 연결이 끊겨 {timeFormat.format(view.cached.loadedAt)}에 확인한 기록을 보여 드려요.<button type="button" onClick={onRetry}>다시 시도</button></p>
@@ -102,12 +115,18 @@ function Calendar({ today, month, view, onMove, onRetry }: {
   </>
 }
 
-function RecentGoals({ view, onRetry }: { view: RecentView; onRetry: () => void }) {
+function RecentGoals({ view, skeleton, showSkeleton, onRetry }: { view: RecentView; skeleton: boolean; showSkeleton: boolean; onRetry: () => void }) {
   return <>
     <div className="fo-panel-head"><h2 id="recent-title">지난 목표</h2></div>
-    {view.status === 'loading' && <p className="fo-recent-loading" role="status">기록을 불러오고 있어요.</p>}
+    {skeleton && <SkelPack show={showSkeleton}>
+      <ul className="fo-recent-list" aria-hidden="true">
+        {[0, 1, 2].map((key) => <li key={key}><div className="fo-recent-item">
+          <Skel w={52} h={48} /><div><Skel w="70%" h={20} /><Skel w="40%" h={14} /></div><Skel w={36} h={18} />
+        </div></li>)}
+      </ul>
+    </SkelPack>}
     {view.status === 'error' && <LoadError compact code={view.code} what="지난 목표를" onRetry={onRetry} />}
-    {view.status === 'ready' && <ul className="fo-recent-list">
+    {!skeleton && view.status === 'ready' && <ul className="fo-recent-list">
       {view.items.length === 0 && <li className="fo-records-empty"><strong>아직 기록이 없어요</strong><span>첫 집중을 마치면 여기에 나타나요.</span></li>}
       {view.items.map((item) => {
         const ended = new Date(item.endedAt ?? item.startedAt)
@@ -129,6 +148,12 @@ export function HomeDashboard({ name, onLogout, busy, message }: { name: string;
   const [calendar, setCalendar] = useState<CalendarView>({ status: 'loading' })
   const [current, setCurrent] = useState<CalendarMonth | null | 'error'>(null)
   const [recent, setRecent] = useState<RecentView>({ status: 'loading' })
+  // 다른 달을 불러오는 동안은 이전 달을 그대로 두므로 따로 기억한다(제목·격자는 그 달 것으로 맞춘다).
+  const [monthPending, setMonthPending] = useState(false)
+  // 달력과 지난 목표는 한 묶음으로 켜고 끈다. 둘 중 하나라도 250ms 넘게 비어 있을 때만 모양이 보인다.
+  const showSkeleton = useSkeletonGate(calendar.status === 'loading' || recent.status === 'loading')
+  const calendarSkeleton = calendar.status === 'loading' || (showSkeleton && calendar.status === 'ready')
+  const recentSkeleton = recent.status === 'loading' || (showSkeleton && recent.status === 'ready')
   const cache = useRef(new Map<string, { data: CalendarMonth; loadedAt: Date }>())
   const latestCalendar = useRef(0)
   const latestSummary = useRef(0)
@@ -188,13 +213,22 @@ export function HomeDashboard({ name, onLogout, busy, message }: { name: string;
     // [주의] 늦게 온 이전 응답이 새 화면을 덮지 않게 달력과 이번 달 요약은 각자 마지막 요청만 반영한다.
     const calendarRequest = ++latestCalendar.current
     const summaryRequest = isCurrentMonth ? ++latestSummary.current : 0
-    setCalendar({ status: 'loading' })
+    // 이미 본 달은 바로 보여 주고 뒤에서 다시 확인한다. 처음 보는 달은 이전 달을 그대로 둔 채 불러온다(비어 있을 때만 모양을 쓴다).
+    const known = cache.current.get(key)
+    if (known) { setCalendar({ status: 'ready', data: known.data }); setMonthPending(false) }
+    else { setMonthPending(true); setCalendar((previous) => previous.status === 'ready' || (previous.status === 'offline' && previous.cached) ? previous : { status: 'loading' }) }
     const result = await dashboardApi.getCalendar(key)
     if (result.success) cache.current.set(key, { data: result.data, loadedAt: new Date() })
     if (calendarRequest === latestCalendar.current) {
-      setCalendar(result.success ? { status: 'ready', data: result.data }
-        : result.error.code === 'LOCAL_NETWORK_UNAVAILABLE' ? { status: 'offline', cached: cache.current.get(key) ?? null } : { status: 'error', code: result.error.code })
+      setMonthPending(false)
+      // 이미 보이는 달을 다시 확인하다 실패하면(오프라인 아님) 그 달을 그대로 둔다.
+      if (result.success || !known || result.error.code === 'LOCAL_NETWORK_UNAVAILABLE') {
+        setCalendar(result.success ? { status: 'ready', data: result.data }
+          : result.error.code === 'LOCAL_NETWORK_UNAVAILABLE' ? { status: 'offline', cached: cache.current.get(key) ?? null } : { status: 'error', code: result.error.code })
+      }
     }
+    // 이미 보이는 달을 다시 확인하다 실패했으면(오프라인 제외) 보이는 값을 그대로 둔다.
+    if (!result.success && known && result.error.code !== 'LOCAL_NETWORK_UNAVAILABLE') return
     // 상단 요약과 지난 목표는 이번 달 기준이다. 다른 달로 넘겨도 이번 달 응답은 끝까지 반영한다.
     if (!isCurrentMonth || summaryRequest !== latestSummary.current) return
     // 오프라인인데 이번 달을 전에 확인했으면 달력처럼 요약·지난 목표도 그때 값을 둔다. 한쪽만 오류로 바꾸지 않는다.
@@ -205,7 +239,8 @@ export function HomeDashboard({ name, onLogout, busy, message }: { name: string;
     }
     if (!result.success) { setCurrent('error'); setRecent({ status: 'error', code: result.error.code }); return }
     setCurrent(result.data)
-    setRecent({ status: 'loading' })
+    // 이미 지난 목표가 보이면 그대로 두고 새 값이 오면 바꾼다.
+    setRecent((previous) => previous.status === 'ready' ? previous : { status: 'loading' })
     const sessions = await loadRecentSessions(result.data, dayKey(now))
     if (summaryRequest !== latestSummary.current) return
     setRecent(sessions.success ? { status: 'ready', items: sessions.data } : { status: 'error', code: sessions.error.code })
@@ -352,12 +387,12 @@ export function HomeDashboard({ name, onLogout, busy, message }: { name: string;
         </section>
         <div className="fo-dashboard-grid">
           <section className="fo-dashboard-block" aria-labelledby="calendar-title">
-            {today && month && <Calendar today={today} month={month} view={calendar}
+            {today && month && <Calendar today={today} target={month} view={calendar} pending={monthPending} skeleton={calendarSkeleton} showSkeleton={showSkeleton}
               onMove={(delta) => setMonth(new Date(month.getFullYear(), month.getMonth() + delta, 1))}
               onRetry={() => { void loadMonth(month, today) }} />}
           </section>
           <section className="fo-dashboard-block" aria-labelledby="recent-title">
-            <RecentGoals view={recent} onRetry={() => {
+            <RecentGoals view={recent} skeleton={recentSkeleton} showSkeleton={showSkeleton} onRetry={() => {
               if (!today || !month) return
               // 지난 목표는 이번 달 달력에서 만든다. 다른 달을 보고 있으면 이번 달로 돌아온다.
               if (monthKey(month) === monthKey(today)) void loadMonth(month, today)

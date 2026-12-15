@@ -7,6 +7,9 @@ import { dashboardApi, dayKey, monthKey, type DailySession } from '../../shared/
 import type { DailyFlow, DailyReport } from '../../electron/shared/report-contract.cjs'
 import { formatFlowDuration } from '../../electron/shared/report-timeline'
 import { LoadError, SettingsShell } from '../../shared/ui/SettingsShell'
+import { Skel, SkelPack } from '../../shared/ui/Skeleton'
+import { useSkeletonGate } from '../../shared/hooks/useSkeletonGate'
+import { REFRESH_NOTE_MS } from '../../shared/lib/skeleton-gate'
 import type { PatternRange } from '../../electron/shared/report-patterns.cjs'
 import { RecordPatterns } from './RecordPatterns'
 import './records.css'
@@ -39,6 +42,11 @@ export function Records() {
   // 기록 있음(서버 hasStudyActivity)인 날만 분으로 담는다.
   const [week, setWeek] = useState<Load<Record<string, number>>>({ status: 'loading' })
   const [day, setDay] = useState<Load<DailyReport>>({ status: 'loading' })
+  // 다른 날짜를 불러오는 동안은 이전 날짜 기록을 그 날짜 제목과 함께 그대로 둔다.
+  const [dayPending, setDayPending] = useState(false)
+  const showSkeleton = useSkeletonGate(day.status === 'loading')
+  const dayLoading = day.status === 'loading' || (showSkeleton && day.status === 'ready')
+  const slowDay = useSkeletonGate(dayPending, REFRESH_NOTE_MS, 0)
   const weekRequest = useRef(0)
   const dayRequest = useRef(0)
   const shownWeek = useRef('')
@@ -73,9 +81,11 @@ export function Records() {
 
   const loadDay = useCallback(async (key: string) => {
     const id = ++dayRequest.current
-    setDay({ status: 'loading' })
+    setDay((previous) => previous.status === 'ready' ? previous : { status: 'loading' })
+    setDayPending(true)
     const result = await dashboardApi.getDaily(key)
     if (id !== dayRequest.current) return
+    setDayPending(false)
     setDay(result.success
       ? { status: 'ready', data: { ...result.data, sessions: [...result.data.sessions].sort((a, b) => a.startedAt.localeCompare(b.startedAt)) } }
       : { status: 'error', code: result.error.code })
@@ -164,7 +174,7 @@ export function Records() {
               aria-label={`${shortDate(fromKey(key))}${minutes ? `, ${minutesText(minutes)} 집중` : ''}`}>
               <span className="fo-bar-area">
                 <span className="fo-bar-val">{minutes ? minutesText(minutes) : ''}</span>
-                <span className="fo-bar" style={{ height: minutes ? `calc(${(minutes / scale) * 100}% - 18px)` : undefined, animationDelay: `${index * 0.04}s` }} />
+                <span className="fo-bar" style={{ height: minutes ? `calc(${(minutes / scale) * 100}% - 18px)` : undefined}} />
               </span>
               <span className="fo-day-name">{key === today ? '오늘' : WEEKDAYS[index]}</span>
               <span className="fo-day-num">{fromKey(key).getDate()}</span>
@@ -174,8 +184,10 @@ export function Records() {
 
         {week.status === 'error' ? <LoadError code={week.code} what="기록을" onRetry={retry} /> : <section className="fo-day-section" aria-label={`${longDate.format(fromKey(selected))} 기록`}>
           {error ? <LoadError code={error.code} what="기록을" onRetry={retry} />
-            : day.status === 'loading' ? <div className="fo-records-skeleton" aria-hidden="true"><i /><i /><i /></div>
-            : day.status === 'ready' && <DayRecords date={selected} today={today} report={day.data} />}
+            : dayLoading ? <SkelPack show={showSkeleton} text="기록을 불러오고 있어요.">
+              <div className="fo-records-skeleton" aria-hidden="true"><Skel w={180} h={44} />{[0, 1, 2].map((key) => <Skel key={key} w="100%" h={56} />)}</div>
+            </SkelPack>
+            : day.status === 'ready' && <><DayRecords date={day.data.date} today={today} report={day.data} />{slowDay && <p className="fo-refresh-note" role="status">{longDate.format(fromKey(selected))} 기록을 불러오고 있어요.</p>}</>}
         </section>}
       </div>
       <div role="tabpanel" aria-labelledby="records-tab-pattern" hidden={tab !== 'pattern'}>

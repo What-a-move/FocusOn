@@ -1,0 +1,21 @@
+import { useEffect, useRef, useState } from 'react'
+import { createSkeletonGate, type SkeletonGate } from '../lib/skeleton-gate'
+
+/**
+ * pending이 delayMs 넘게 이어질 때만 true. 그 전에는 false라 호출하는 쪽은 자리만 두고, 켜진 뒤에는 holdMs 유지한다.
+ * 호출하는 쪽은 "pending이거나 true인 동안" 모양을 그리고(오류는 바로 오류 화면), true일 때만 보이게 한다.
+ */
+export function useSkeletonGate(pending: boolean, delayMs?: number, holdMs?: number): boolean {
+  const [show, setShow] = useState(false)
+  const gate = useRef<SkeletonGate | null>(null)
+  useEffect(() => {
+    const next = createSkeletonGate(setShow, delayMs, holdMs)
+    gate.current = next
+    next.set(pending)
+    return () => { next.dispose(); gate.current = null }
+    // pending은 아래 효과가 다룬다. 타이밍 값이 바뀔 때만 새로 만든다.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [delayMs, holdMs])
+  useEffect(() => { gate.current?.set(pending) }, [pending])
+  return show
+}

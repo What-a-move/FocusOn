@@ -42,6 +42,7 @@
 .fo-month-controls button:hover:not(:disabled) { background: var(--fo-field); }
 .fo-month-controls button:disabled { color: var(--fo-faint); cursor: default; }
 .fo-month-controls span { min-width: 100px; font-size: 15px; font-weight: 700; text-align: center; }
+.fo-calendar-grid > .fo-skel { justify-self: center; }
 .fo-calendar-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px 4px; margin-top: 22px; }
 .fo-weekday { padding-bottom: 4px; color: var(--fo-muted); font-size: 13px; font-weight: 600; text-align: center; }
 .fo-calendar-day { display: grid; place-items: center; justify-self: center; width: 40px; height: 40px; border-radius: 50%; color: var(--fo-ink); font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -53,16 +54,12 @@ a.fo-calendar-day:focus-visible, a.fo-recent-item:focus-visible { outline: 3px s
 .fo-calendar-day.completed { overflow: hidden; border: 1.5px solid var(--fo-gold); background: var(--fo-gold-soft); }
 .fo-calendar-day.completed.today { box-shadow: 0 0 0 2px var(--fo-surface), 0 0 0 4px var(--fo-ink); }
 .fo-poki-face { display: block; width: 100%; height: 100%; border-radius: inherit; background: url('/design/poki-floating-master-v3.webp') center 42% / 190% auto no-repeat; }
-.fo-calendar-state { display: grid; gap: 4px; margin-top: 20px; padding: 14px 16px; border: 1px solid var(--fo-line); border-radius: 12px; font-size: 14px; line-height: 1.6; }
-.fo-calendar-state strong { font-weight: 700; }
 /* 불러오지 못하면 칸의 남은 자리 가운데에 오류 화면(LoadError)을 둔다. */
 .fo-dashboard-block > .fo-error-state { flex: 1; justify-content: center; min-height: 280px; }
 /* 오프라인이지만 전에 확인한 달력이 있으면 달력 아래 한 줄로만 알린다. 요청 오류가 아니라 빨간색을 쓰지 않는다. */
 .fo-calendar-note { margin: 14px 0 0; color: var(--fo-muted); font-size: 13px; line-height: 1.6; word-break: keep-all; }
 .fo-calendar-note button { margin-left: 4px; padding: 0; border: 0; background: none; color: var(--fo-ink); font: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .fo-calendar-note button:focus-visible { outline: 3px solid var(--fo-focus); outline-offset: 2px; border-radius: 4px; }
-.fo-skeleton { display: grid; grid-template-columns: repeat(7, 1fr); gap: 10px; margin-top: 20px; }
-.fo-skeleton i { height: 32px; border-radius: 50%; background: linear-gradient(90deg, var(--fo-track), var(--fo-hover), var(--fo-track)); background-size: 200% 100%; animation: fo-shimmer 1.2s linear infinite; }
 
 /* 지난 목표: 날짜 블록 + 목표 + 시간 */
 .fo-recent-list { display: grid; gap: 4px; margin: 18px 0 0; padding: 0; list-style: none; }
@@ -74,8 +71,8 @@ a.fo-recent-item:hover { background: var(--fo-field); }
 .fo-recent-day b { margin-top: 2px; font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .fo-recent-goal { display: block; overflow: hidden; font-size: 17px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
 .fo-recent-date { display: block; margin-top: 3px; color: var(--fo-muted); font-size: 14px; }
+.fo-recent-item > div > .fo-skel + .fo-skel { margin-top: 6px; }
 .fo-recent-time { font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.fo-recent-loading { margin: 18px 0 0; color: var(--fo-muted); font-size: 14px; }
 .fo-dashboard > .fo-notice { margin: 0; }
 
 @keyframes fo-up { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
@@ -83,12 +80,11 @@ a.fo-recent-item:hover { background: var(--fo-field); }
 @keyframes fo-fade-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes fo-draw { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 @media (prefers-reduced-motion: reduce) {
-  .fo-poki-stage::before, .fo-poki-stage::after, .fo-poki-stage img, .fo-skeleton i { animation: none; }
+  .fo-poki-stage::before, .fo-poki-stage::after, .fo-poki-stage img { animation: none; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .fo-hl::after { animation: fo-draw .6s .45s cubic-bezier(.2, .8, .2, 1) both; }
 }
-@keyframes fo-shimmer { to { background-position: -200% 0; } }
 
 @media (max-width: 1000px) {
   .fo-hero { grid-template-columns: 190px minmax(0, 1fr); gap: 28px; }

@@ -100,10 +100,9 @@ a.fo-sheet::after { position: absolute; top: -1px; right: 20px; width: 14px; hei
 .fo-dots i:nth-child(3) { animation-delay: .24s; }
 .fo-note-loading { display: flex; flex: 1; flex-direction: column; gap: 22px; min-height: 0; }
 .fo-note-loading > div { display: grid; align-content: center; gap: 12px; height: 116px; }
-.fo-note-loading i { display: block; width: min(72%, 205px); height: 16px; border-radius: 6px; background: var(--fo-track); animation: fo-notes-pulse .5s var(--fo-pop) infinite alternate; }
+.fo-note-loading i { display: block; width: min(72%, 205px); height: 16px; border-radius: 6px; }
 .fo-note-loading i:first-child { width: min(42%, 110px); }
 .fo-note-loading.is-detail .fo-shelf { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-@keyframes fo-notes-pulse { to { opacity: .55; } }
 @media (max-height: 730px) {
   .fo-note-page:has(.fo-notebook) { gap: 12px; padding-block: 23px; }
   .fo-notebook { gap: 12px; }

@@ -5,7 +5,8 @@ import { AccountPanel, DevicesPanel } from './AccountPanels'
 import { FocusPanel } from './FocusSettingsPanel'
 import { AnalysisPanel } from './AnalysisSettingsPanel'
 import { SettingsShell, LoadError, ToastView, failText, useToast, type Toast } from '../../shared/ui/SettingsShell'
-import { Skel, SkelStatus } from './SettingsSkeleton'
+import { Skel, SkelPack } from './SettingsSkeleton'
+import { useSkeletonGate } from '../../shared/hooks/useSkeletonGate'
 import './settings.css'
 import { settingsApi, type ThemeSource } from '../../shared/api/settings-api'
 
@@ -79,6 +80,7 @@ function GeneralPanel({ showToast }: { showToast: ShowToast }) {
   }, [])
   useEffect(() => { queueMicrotask(() => { void load() }) }, [load])
   const theme = view.status === 'ready' ? view.data : null
+  const showSkeleton = useSkeletonGate(view.status === 'loading')
 
   async function choose(value: ThemeSource) {
     if (view.status !== 'ready' || value === theme) return
@@ -92,12 +94,11 @@ function GeneralPanel({ showToast }: { showToast: ShowToast }) {
   if (view.status === 'error') return <LoadError poki={false} code={view.code} what="화면 모드를" onRetry={() => { void load() }} />
   return <div className="fo-group" style={{ '--n': 0 } as CSSProperties}>
     <h2 className="fo-group-title" id="theme-title">화면 모드</h2>
-    {view.status === 'loading' ? <>
-      <SkelStatus text="화면 모드를 불러오고 있어요." />
+    {view.status === 'loading' || showSkeleton ? <SkelPack show={showSkeleton} text="화면 모드를 불러오고 있어요.">
       <div className="fo-theme-tiles" aria-hidden="true">
         {THEMES.map(({ value }) => <div className="fo-theme-tile" key={value}><Skel w="100%" h="clamp(110px, 18vh, 160px)" /><Skel w={72} h={20} /></div>)}
       </div>
-    </> : <div className="fo-theme-tiles" role="radiogroup" aria-labelledby="theme-title">
+    </SkelPack> : <div className="fo-theme-tiles" role="radiogroup" aria-labelledby="theme-title">
       {THEMES.map(({ value, label }) => <button className="fo-theme-tile" type="button" role="radio" key={value} aria-checked={theme === value} onClick={() => { void choose(value) }}>
         <span className={`fo-shot ${value}`}>{value === 'system' ? <>{shot('light')}{shot('dark')}</> : shot(value)}</span>
         {label}
