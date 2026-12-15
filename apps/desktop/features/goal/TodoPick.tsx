@@ -150,6 +150,7 @@ export function TodoPick() {
         <span>인터넷 연결을 확인한 뒤 다시 시도해 주세요.</span>
         <button className="btn btn-ghost" type="button" onClick={() => { void load() }}>다시 시도</button>
       </div>
+      : noGoalsOnServer && view === 'pick' ? null // 이동 중에는 빈 화면을 한 프레임도 그리지 않는다.
       : empty ? <div className="p1-state">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/design/poki-empty-note.webp" alt="" />
