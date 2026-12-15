@@ -242,7 +242,7 @@ function ReportBody({ summary, fromSession, showRetro, endedGoals }: { summary: 
           </div>
           : <>
             <div className="fo-report-track" onMouseLeave={leaveTrack} onBlur={leaveTrack} onKeyDown={escapeTrack}>
-              <div className="fo-report-pins" aria-hidden={pins.length > 0 ? undefined : 'true'}>
+              <div className={`fo-report-pins${pins.length ? '' : ' is-empty'}`} aria-hidden={pins.length > 0 ? undefined : 'true'}>
                 {pins.map(({ id, at, minute }) => {
                   const tip: ActiveTip = { kind: 'pin', label: '포키 알림', detail: `${minute}분째 · 포키 알림`, at }
                   return <button key={id} type="button" className="face" style={{ '--at': at } as CSSProperties} aria-label={`${minute}분째 포키 알림`}
@@ -294,7 +294,7 @@ function Skeleton({ canExit, show }: { canExit: boolean; show: boolean }) {
         <div className="fo-report-hero"><Image src="/design/poki-celebrate.webp" alt="" width={172} height={172} priority /><div><p className="fo-report-bubble"><span className="sk">42분 중 31분, 할 일에 집중했어!</span></p><span className="fo-report-sub"><span className="sk">리액트 커스텀 훅 정리하기</span></span></div></div>
         <dl className="fo-report-kpis num">{['계획', '연장', '목표 활동 비율'].map((label) => <div key={label}><dt>{label}</dt><dd><span className="sk">40분</span></dd></div>)}</dl>
       </div>
-      <section className="fo-report-flow"><h2>이번 시간의 흐름</h2><div className="fo-report-pins" /><div className="fo-report-band is-loading" /></section>
+      <section className="fo-report-flow"><h2>이번 시간의 흐름</h2><div className="fo-report-pins is-empty" /><div className="fo-report-band is-loading" /></section>
       <dl className="fo-report-meta num">{['직접 멈춤', '자동 멈춤', '포키가 부름'].map((label) => <div key={label}><dt>{label}</dt><dd><span className="sk">1번</span></dd></div>)}</dl>
     </div>
     </SkelPack>

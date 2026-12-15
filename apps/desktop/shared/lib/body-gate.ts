@@ -2,8 +2,8 @@
  * 화면 이동 뒤 본문을 한 번에 보이게 하는 문. 준비(hold가 모두 풀림)와 최소 표시 시간 둘 다 채워졌을 때만 열고, 열면 그대로 둔다.
  * 응답이 늦으면 준비되는 바로 그 프레임에 열린다(타이머를 한 번 더 걸지 않는다). 오류는 준비를 기다리지 않고 바로 연다.
  */
-// 잠정값: 대표 조건에서 잰 가장 늦은 정상 준비 시간(docs/DECISION_RECORD.md 결정 057)에 여유를 둔 값이고, 정상 전환 목표 0.8~1.2초 안이다.
-export const BODY_MIN_MS = 800
+// 사용자 결정(docs/DECISION_RECORD.md 결정 057): 클릭부터 600ms. 데이터가 더 늦으면 준비될 때까지 기다리고 600ms를 더하지 않는다.
+export const BODY_MIN_MS = 600
 
 export type BodyGateStats = { readyMs: number | null; openMs: number; failed: boolean }
 export type BodyGate = {

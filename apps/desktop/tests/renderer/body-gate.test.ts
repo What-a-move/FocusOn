@@ -1,10 +1,10 @@
 // node --test --experimental-strip-types tests/renderer/body-gate.test.ts
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { createBodyGate, type BodyGateStats } from '../../shared/lib/body-gate.ts'
+import { BODY_MIN_MS, createBodyGate, type BodyGateStats } from '../../shared/lib/body-gate.ts'
 
 // 손으로 돌리는 시계: tick(ms)만큼 흐르며 그 사이 예약된 일을 시각 순서대로 실행한다. frame은 다음 tick 0ms에 실행된다.
-function setup(minMs = 800) {
+function setup(minMs = BODY_MIN_MS) {
   let t = 0
   type Job = { at: number; run: () => void; id: number }
   let jobs: Job[] = []
@@ -34,10 +34,10 @@ function setup(minMs = 800) {
 test('빨리 준비돼도 최소 표시 시간 전에는 열지 않고, 그 시간에 한 번 연다', () => {
   const { gate, opened, tick } = setup()
   const release = gate.hold(); gate.start()
-  tick(100); release(); tick(690)
+  tick(100); release(); tick(BODY_MIN_MS - 110)
   assert.equal(opened.length, 0)
   tick(10)
-  assert.equal(opened.length, 1); assert.equal(opened[0].openMs, 800); assert.equal(opened[0].failed, false)
+  assert.equal(opened.length, 1); assert.equal(opened[0].openMs, BODY_MIN_MS); assert.equal(opened[0].failed, false)
 })
 
 test('준비가 최소 시간보다 늦으면 준비된 바로 다음 프레임에 열고 더 기다리지 않는다', () => {
@@ -61,7 +61,7 @@ test('열리기 전에 다른 일이 hold를 걸면 그 일이 끝날 때까지 
 
 test('같은 커밋에서 한 hold가 풀리고 다음 hold가 걸리면 열리지 않는다', () => {
   const { gate, opened, tick } = setup()
-  const first = gate.hold(); gate.start(); tick(900)
+  const first = gate.hold(); gate.start(); tick(BODY_MIN_MS + 100)
   first(); const second = gate.hold()
   tick(100); assert.equal(opened.length, 0)
   second(); tick(16); assert.equal(opened.length, 1)
@@ -76,7 +76,7 @@ test('오류는 준비도 최소 시간도 기다리지 않고 바로 연다', (
 
 test('한 번 열면 다시 닫히거나 두 번 열리지 않는다', () => {
   const { gate, opened, tick } = setup()
-  gate.start(); tick(800); assert.equal(opened.length, 1)
+  gate.start(); tick(BODY_MIN_MS); assert.equal(opened.length, 1)
   const release = gate.hold(); release(); gate.fail(); tick(5000)
   assert.equal(opened.length, 1)
 })
