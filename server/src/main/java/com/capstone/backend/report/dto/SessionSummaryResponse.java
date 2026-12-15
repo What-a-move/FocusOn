@@ -13,7 +13,7 @@ public record SessionSummaryResponse(String sessionId, String goalSnapshot,
     long targetDurationMs, long accumulatedActiveMs, SessionStatus status,
     Instant startedAt, Instant endedAt, long extensionCount, long extendedDurationMs,
     Long relatedDurationMs, Long unrelatedDurationMs, Long uncertainDurationMs,
-    Long excludedDurationMs,
+    Long excludedDurationMs, Long privacyBlockedDurationMs,
     List<ActivityInterval> activityTimeline, List<GoalFocusTime> goalFocusTimes,
     List<InterventionHistoryItem> interventionHistory,
     List<WaitingInterval> waitingIntervals) {
