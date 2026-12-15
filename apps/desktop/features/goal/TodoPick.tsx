@@ -110,6 +110,16 @@ export function TodoPick() {
     router.push('/session-setup/')
   }
 
+  // 조회가 성공했고 서버에 열린 할 일이 정말 0개면 빈 화면 대신 새 할 일 적기로 바로 간다.
+  // 삭제로 비워진 경우(goals는 그대로)·실패·더 불러오기·끝낸 할 일 화면은 건드리지 않고, replace라 뒤로가기가 이 화면으로 되돌아오지 않는다.
+  const noGoalsOnServer = !loading && !failed && !nextCursor && goals.length === 0
+  const redirected = useRef(false)
+  useEffect(() => {
+    if (!noGoalsOnServer || picked === null || view !== 'pick' || redirected.current) return
+    redirected.current = true
+    router.replace('/goal/?first')
+  }, [noGoalsOnServer, picked, view, router])
+
   const first = loading && goals.length === 0
   const loadFailed = failed && goals.length === 0
   const empty = !loading && !failed && shown.length === 0

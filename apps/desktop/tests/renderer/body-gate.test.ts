@@ -52,7 +52,7 @@ test('준비가 최소 시간보다 늦으면 준비된 바로 다음 프레임�
 test('열리기 전에 다른 일이 hold를 걸면 그 일이 끝날 때까지 열지 않는다', () => {
   const { gate, opened, tick } = setup()
   const first = gate.hold(); gate.start(); first()
-  tick(400)
+  tick(BODY_MIN_MS / 2)
   const second = gate.hold()
   tick(2000); assert.equal(opened.length, 0)
   second(); tick(16)
