@@ -88,7 +88,8 @@ a.fo-sheet::after { position: absolute; top: -1px; right: 20px; width: 14px; hei
 .fo-nb-concepts small { margin-top: auto; color: var(--fo-muted); }
 .fo-nb-concepts strong { color: var(--fo-ink); white-space: nowrap; }
 
-.fo-note-status, .fo-note-page > .fo-error-state { flex: 1; }
+.fo-note-status, .fo-note-page .fo-body-gate-content > .fo-error-state { flex: 1; }
+.fo-note-page .fo-body-gate-content > .fo-error-state { justify-content: center; }
 .fo-note-status { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; }
 .fo-note-status img { width: clamp(130px, 24vh, 200px); height: auto; }
 .fo-note-status h2 { margin: 0; font-size: 20px; font-weight: 650; }
