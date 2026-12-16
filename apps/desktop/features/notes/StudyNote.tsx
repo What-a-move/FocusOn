@@ -24,7 +24,7 @@ type View =
 const STATUS = {
   QUEUED: { title: '학습 정리를 준비하고 있어요', poki: 'poki-writing.webp', waiting: true },
   GENERATING: { title: '학습 내용을 정리하고 있어요', poki: 'poki-writing.webp', waiting: true },
-  INSUFFICIENT_DATA: { title: '정리할 학습 내용이 부족했어요', poki: 'poki-empty-note.webp', waiting: false },
+  INSUFFICIENT_DATA: { title: '정리할 학습 내용이 부족했어요', hint: '목표와 이어진 활동이 확인돼야 정리할 수 있어요. 집중 기록에서 활동 흐름을 확인해 보세요.', poki: 'poki-empty-note.webp', waiting: false },
   FAILED: { title: '학습 정리를 만들지 못했어요', poki: 'poki-worried.webp', waiting: false },
 } as const
 
@@ -111,6 +111,7 @@ function NoteDetail({ sessionId, fromList }: { sessionId: string; fromList: bool
       : <section className="fo-notebook fo-note-status" aria-live="polite">
         <Image src={`/design/${STATUS[view.learning.status].poki}`} alt="" width={240} height={240} />
         <h2>{STATUS[view.learning.status].title}</h2>
+        {'hint' in STATUS[view.learning.status] && <p>{(STATUS[view.learning.status] as { hint: string }).hint}</p>}
         {STATUS[view.learning.status].waiting && <span className="fo-dots" aria-hidden="true"><i /><i /><i /></span>}
       </section>)}
   </>

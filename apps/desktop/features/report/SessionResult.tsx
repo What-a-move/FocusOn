@@ -158,7 +158,7 @@ function ReportBody({ summary, fromSession, showRetro, endedGoals }: { summary: 
   const totalMin = floorMin(summary.accumulatedActiveMs)
   // 말풍선·범례가 같은 숫자를 쓰도록 목표 활동 분을 전체 분 안으로 묶는다.
   const relatedMin = analysed ? Math.min(totalMin, minutes(flow.related)) : 0
-  const said = abandoned ? '집중이 자동으로 끝났어' : analysed && totalMin > 0
+  const said = abandoned ? '집중이 자동으로 끝났어' : analysed && totalMin > 0 && relatedMin > 0
     ? <>{totalMin}분 중 <span className="num">{relatedMin}분</span>, 할 일에 집중했어!</>
     : `${totalMin > 0 ? `${totalMin}분` : '잠깐'} 동안 집중했어!`
   const goals = summary.goalFocusTimes?.length ? summary.goalFocusTimes.map(({ goalTextSnapshot }) => goalTextSnapshot) : [summary.goalText]
@@ -209,8 +209,8 @@ function ReportBody({ summary, fromSession, showRetro, endedGoals }: { summary: 
     if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setActiveTip(null)
   }
   const escapeTrack = (event: KeyboardEvent<HTMLDivElement>) => { if (event.key === 'Escape' && activeTip) { event.stopPropagation(); setActiveTip(null) } }
-  // 제외 사이트·분석 안 됨은 1분 이상일 때만 범례에 둔다.
-  const legend = totals.filter(([relation, ms]) => (relation !== 'EXCLUDED' && relation !== 'UNAVAILABLE') || minutes(ms) > 0)
+  // 제외 사이트·분석 안 됨은 있을 때만 범례에 둔다. 1분 미만은 기록 화면과 같이 '1분 미만'으로 쓴다.
+  const legend = totals.filter(([relation, ms]) => (relation !== 'EXCLUDED' && relation !== 'UNAVAILABLE') || ms > 0)
 
   return <>
     <div className="fo-report-page">
@@ -265,7 +265,7 @@ function ReportBody({ summary, fromSession, showRetro, endedGoals }: { summary: 
               </div>}
             </div>
             <ul className="fo-report-legend num">
-              {legend.map(([relation, ms]) => <li key={relation}><span><i className={BAND[relation].cls} />{BAND[relation].label}</span><b>{minutes(ms)}<small>분</small></b></li>)}
+              {legend.map(([relation, ms]) => <li key={relation}><span><i className={BAND[relation].cls} />{BAND[relation].label}</span><b>{ms > 0 && ms < 60_000 ? <>1<small>분 미만</small></> : <>{minutes(ms)}<small>분</small></>}</b></li>)}
             </ul>
           </>}
       </section>

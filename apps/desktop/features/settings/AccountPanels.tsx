@@ -183,7 +183,7 @@ export function DevicesPanel({ showToast }: { showToast: ShowToast }) {
   const [view, setView] = useState<Load<DeviceStatus>>({ status: 'loading' })
   const showSkeleton = useSkeletonGate(view.status === 'loading')
   const skeleton = view.status !== 'error' && (view.status === 'loading' || showSkeleton)
-  const [code, setCode] = useState<{ value: string; expiresAt: number } | null>(null)
+  const [code, setCode] = useState<{ value: string; expiresAt: number; pairedBefore: string | null } | null>(null)
   const [issuing, setIssuing] = useState(false)
   const [now, setNow] = useState(0)
   const [copied, setCopied] = useState(false)
@@ -213,7 +213,8 @@ export function DevicesPanel({ showToast }: { showToast: ShowToast }) {
       checking = true
       void settingsApi.getDevices().then((result) => {
         checking = false
-        if (!active || !result.success || !result.data.extension) return
+        // 코드를 받을 때 이미 연결돼 있던 기기는 새 연결로 치지 않는다.
+        if (!active || !result.success || !result.data.extension || result.data.extension.deviceId === code.pairedBefore) return
         setView({ status: 'ready', data: result.data })
         setCode(null)
         showToast({ text: 'Chrome 확장과 연결됐어요' })
@@ -230,7 +231,7 @@ export function DevicesPanel({ showToast }: { showToast: ShowToast }) {
     setIssuing(false)
     if (!result.success) return showToast({ error: true, text: failText(result.error.code, '연결 코드를 받지') })
     setNow(Date.now())
-    setCode({ value: result.data.code, expiresAt: Date.parse(result.data.expiresAt) })
+    setCode({ value: result.data.code, expiresAt: Date.parse(result.data.expiresAt), pairedBefore: view.status === 'ready' ? view.data.extension?.deviceId ?? null : null })
   }
 
   async function copyCode(value: string) {
