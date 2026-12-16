@@ -42,3 +42,4 @@
 - 원본: `apps/desktop/release/QA-HOME-PARALLEL/raw/*.json`(요청별 시작·종료·소켓 포함), `QA-TABLE.md`, 실패 기록 `aborted-*`. `release/`는 Git에서 제외된다.
 - 재현: `ONLY_VARIANT=before|after <Electron> home-parallel-qa.cjs <desktop 경로> <기준 out> <후보 out> <출력.json> 2:6500:5:1` 후 `node summarize.cjs raw/*.json`.
 - 미확인: 실계정 계측, 15초 이상 유휴, 3일치, 운영 서버의 rate limit. 계정에서 일간 날짜가 2개 이상 필요한 비율도 모른다.
+- 실계정 확인(2026-12-15, 읽기 전용): 로그인된 계정의 홈은 지난 목표가 하루(12월 11일)뿐이라 일간 요청이 1건이어서 병렬 효과가 나타나지 않는 조건이었다. 실앱 전후 측정은 하지 않았고 2일치 효과는 위 로컬 모의 결과뿐이다.
