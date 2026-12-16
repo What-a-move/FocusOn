@@ -1,5 +1,7 @@
 """Analyze verified Backend input without storing or logging content text."""
 import asyncio
+from concurrent.futures import ThreadPoolExecutor
+from functools import partial
 import json
 import logging
 import re
@@ -42,6 +44,9 @@ MODEL_VERSION = "e5-base-activity-38864"
 DECISION_VERSION = "e5-activity-v1-uncalibrated"
 MAX_REQUEST_BYTES = 65_536
 DEFAULT_ANALYSIS_TOTAL_BUDGET_SECONDS = 4.2
+DEFAULT_LEARNING_SUMMARY_TIMEOUT_SECONDS = 18.0
+# Isolate blocking summary calls from Starlette's shared threadpool used by /analysis-runs.
+_LEARNING_SUMMARY_EXECUTOR = ThreadPoolExecutor(max_workers=8, thread_name_prefix="learning-summary")
 router = APIRouter()
 
 
@@ -421,6 +426,7 @@ class ConfirmedProfileResponse(InternalSchema):
              dependencies=[Security(require_backend)])
 async def generate_confirmed_profile(
     request: ConfirmedProfileRequest,
+    http_request: Request,
     trace_header: Annotated[str | None, Header(alias="X-Trace-Id")] = None,
 ) -> ConfirmedProfileResponse:
     from src.api.schemas import GoalClarifyRequest
@@ -431,8 +437,14 @@ async def generate_confirmed_profile(
     goal = request.goal_text.strip()
     if len(goal) < 2 or len(goal) > 100 or contains_sensitive_data(goal):
         raise HTTPException(422, "INVALID_GOAL_TEXT")
-    settings = get_settings().model_copy(update={"goal_assistance_max_retries": 0})
-    generator = ClaudeGoalGenerationClient(settings)
+    app_state = getattr(getattr(http_request, "app", None), "state", None)
+    shared_claude = getattr(app_state, "goal_claude_client", None)
+    owns_generator = shared_claude is None
+    if shared_claude is not None:
+        generator = shared_claude
+    else:
+        settings = get_settings().model_copy(update={"goal_assistance_max_retries": 0})
+        generator = ClaudeGoalGenerationClient(settings)
     try:
         trace_id = str(UUID(trace_header)) if trace_header and len(trace_header) == 36 else None
     except ValueError:
@@ -461,7 +473,8 @@ async def generate_confirmed_profile(
                   durMs=round((perf_counter() - started) * 1000, 1), **log_fields)
         raise HTTPException(503, "AI_UNAVAILABLE") from None
     finally:
-        await generator.aclose()
+        if owns_generator:
+            await generator.aclose()
 
 
 class LearningSummaryEvidenceInput(InternalSchema):
@@ -534,16 +547,45 @@ async def create_learning_summary(
         for item in body.review_evidence
     ]
     client_factory = getattr(request.app.state, "learning_summary_client_factory", None)
-    client = client_factory() if client_factory else None
-
-    outcome = await run_in_threadpool(
-        generate_synthetic_evidence_summary,
-        body.goal_snapshot,
-        evidences,
-        record_consent=body.record_consent,
-        client=client,
-        trace_id=trace_id,
+    client = (
+        client_factory()
+        if client_factory
+        else getattr(request.app.state, "learning_summary_client", None)
     )
+    timeout_seconds = getattr(
+        request.app.state,
+        "learning_summary_timeout_seconds",
+        DEFAULT_LEARNING_SUMMARY_TIMEOUT_SECONDS,
+    )
+
+    try:
+        loop = asyncio.get_running_loop()
+        outcome = await asyncio.wait_for(
+            loop.run_in_executor(
+                _LEARNING_SUMMARY_EXECUTOR,
+                partial(
+                    generate_synthetic_evidence_summary,
+                    body.goal_snapshot,
+                    evidences,
+                    record_consent=body.record_consent,
+                    client=client,
+                    trace_id=trace_id,
+                    budget_seconds=timeout_seconds,
+                ),
+            ),
+            timeout=timeout_seconds,
+        )
+    except (TimeoutError, asyncio.TimeoutError):
+        dur_ms = round((perf_counter() - started) * 1000, 1)
+        log_event(
+            logger,
+            "ai.call.fail",
+            level=logging.WARNING,
+            error_code="BUDGET_EXHAUSTED",
+            durMs=dur_ms,
+            **log_fields,
+        )
+        raise HTTPException(503, "BUDGET_EXHAUSTED") from None
     dur_ms = round((perf_counter() - started) * 1000, 1)
 
     if outcome.status == "FAILED":
