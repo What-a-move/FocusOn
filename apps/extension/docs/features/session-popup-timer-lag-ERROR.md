@@ -53,7 +53,7 @@
 - 추정 원인: 없음.
 - 실제 원인: `shared/lib/session-model.ts`(수정 전 19줄)가 `GET /sessions/active`의 `accumulatedActiveMs`를 그대로 시작값으로 썼다. 이 값은 서버가 마지막 heartbeat 때 저장한 값이라 heartbeat 주기만큼 늦다. 근거: Issue #255, 커밋 00162ff9의 변경 전 코드.
 - 해결 방법: RUNNING이면 `accumulatedActiveMs + (serverNow - accumulatedAt)`부터 센다. 두 시각이 모두 서버 시계라 기기 시계와 상관없다. 필드가 없거나(예전 서버·RUNNING 아님) 읽을 수 없거나 거꾸로면 더하지 않는다. PR #258.
-- 변경 파일: `apps/extension/shared/lib/session-model.ts`, `apps/extension/tests/session-model.test.ts` 등 테스트
+- 변경 파일: `apps/extension/shared/lib/session-model.ts`, `apps/extension/tests/session-client.test.ts`
 
 ## 확인 결과
 
