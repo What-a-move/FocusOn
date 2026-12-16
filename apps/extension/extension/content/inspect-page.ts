@@ -46,6 +46,8 @@ export function inspectPage(maxLength: number, expectedUrl: string): PageInspect
     if (node.closest('form, pre, code, [contenteditable=""], [contenteditable="true"], textarea, nav, footer, [aria-hidden="true"]')) continue
     const value = (node as HTMLElement).innerText?.trim()
     if (!value) continue
+    // 다른 언어 문서로 가는 링크 하나뿐인 항목(위키백과 언어 선택 메뉴 등)은 본문이 아니다.
+    if (node.matches('li') && node.querySelector<HTMLElement>('a[hreflang]')?.innerText?.trim() === value) continue
     parts.push(value)
     length += value.length + 1
     if (length >= maxLength * 2) break
