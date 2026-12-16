@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -60,6 +61,29 @@ class GoalProfileTests {
     mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity())
         .addFilters(new RequestIdFilter()).build();
     when(google.exchange(any())).thenAnswer(invocation -> "profile-" + UUID.randomUUID());
+  }
+
+  @Test
+  void clarifyPersistsHundredCharacterEnglishGoalAndRejectsLongerOrMixedInput() throws Exception {
+    var owner = desktop();
+    String english = "a".repeat(99) + "Z";
+    var payload = json.createObjectNode();
+    payload.putObject("data").put("clarityStatus", "CLEAR").put("interpretedGoal", english);
+    when(ai.clarify(argThat(request -> english.equals(request.get("goalText")))))
+        .thenReturn(payload);
+    String clarified = clarifyRequest(owner, " " + english + " ").andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.normalizedGoalText").value(english))
+        .andReturn().getResponse().getContentAsString();
+    long clarificationId = Long.parseLong(
+        json.readTree(clarified).path("data").path("clarificationSessionId").asText());
+    assertEquals(english, jdbc.queryForObject(
+        "SELECT goal_text FROM goal_clarification_sessions WHERE id = ?", String.class,
+        clarificationId));
+
+    clarifyRequest(owner, english + "a").andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+    clarifyRequest(owner, "a".repeat(40) + "ㄱ").andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
   }
 
   @Test
@@ -172,12 +196,16 @@ class GoalProfileTests {
 
   private org.springframework.test.web.servlet.ResultActions clarify(LoginResponse owner)
       throws Exception {
+    return clarifyRequest(owner, "리액트 공부").andExpect(status().isOk());
+  }
+
+  private org.springframework.test.web.servlet.ResultActions clarifyRequest(LoginResponse owner,
+      String goalText) throws Exception {
     return mvc.perform(post("/api/v1/goals/clarify")
             .header("Authorization", "Bearer " + owner.accessToken())
             .contentType(MediaType.APPLICATION_JSON)
-            .content("{\"goalText\":\"리액트 공부\",\"conversationTurn\":0,"
-                + "\"previousAnswers\":[]}"))
-        .andExpect(status().isOk());
+            .content("{\"goalText\":\"" + goalText + "\",\"conversationTurn\":0,"
+                + "\"previousAnswers\":[]}"));
   }
 
   private String create(LoginResponse owner, ConfirmationSource source, String sessionId)

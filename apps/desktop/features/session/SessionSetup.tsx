@@ -7,7 +7,7 @@ import type { SessionGoal } from '../../electron/shared/session-contract.cjs'
 import type { GoalProfile } from '../../electron/shared/goal-contract.cjs'
 import { readPicked, readPickedProfiles, writePickedProfiles } from '../../shared/api/goal-api'
 import {
-  formatMinutes, isValidMinutes, MAX_MINUTES, MIN_MINUTES, sessionApi,
+  currentUserId, formatMinutes, isValidMinutes, MAX_MINUTES, MIN_MINUTES, sessionApi, writeLastSessionPreset,
   type InterventionLevel, type NotificationChannel,
 } from '../../shared/api/session-api'
 import { CHANNELS, LEVELS } from '../../shared/lib/intervention-options'
@@ -15,6 +15,7 @@ import { errorText } from '../../shared/lib/error-text'
 import '../../shared/styles/onboarding-window.css'
 import '../../shared/styles/d-flow.css'
 import { ScopeDialog } from './ScopeDialog'
+import { ScopeEdits } from './scope-edit-queue'
 import './session-setup.css'
 
 // 시간 선택지는 Notion 계약(30분·1시간·2시간·직접)을 따른다. MVP에 종료 없는 세션은 없다.
@@ -51,6 +52,13 @@ export function SessionSetup() {
   const [selectedGoals, setSelectedGoals] = useState<SessionGoal[]>([])
   const [profiles, setProfiles] = useState<Record<string, GoalProfile>>({})
   const [scopeOf, setScopeOf] = useState<number | null>(null)
+  // 범위 저장의 주인. 화면에는 바로 보이는 값을, 저장소에는 서버가 받은 값만 둔다.
+  const [edits] = useState(() => new ScopeEdits({
+    view: (goalId, next) => setProfiles((current) => ({ ...current, [goalId]: next })),
+    saved: (goalId, next) => writePickedProfiles({ ...readPickedProfiles(), [goalId]: next }),
+  }))
+  // 화면을 떠나면 아직 안 보낸 변경은 버리고 저장소에도 쓰지 않는다. 이미 나간 요청 하나는 서버가 끝낸다.
+  useEffect(() => { edits.revive(); return () => edits.dispose() }, [edits])
   const [duration, setDuration] = useState<string>('60')
   const [custom, setCustom] = useState('40')
   const [level, setLevel] = useState<InterventionLevel>('NORMAL')
@@ -67,17 +75,42 @@ export function SessionSetup() {
   // [주의] 같은 선택으로 다시 누르면 같은 Idempotency-Key를 보내 서버가 세션을 두 번 만들지 않게 한다.
   const attempt = useRef<{ fingerprint: string; key: string } | null>(null)
   const customRef = useRef<HTMLInputElement>(null)
+  // 지난 집중 설정은 계정마다 따로 저장한다.
+  const userIdRef = useRef<string | null>(null)
   // [주의] 기본값 응답이 늦게 와도 사용자가 이미 바꾼 항목은 덮어쓰지 않는다.
   const touched = useRef({ level: false, channels: false })
 
   useEffect(() => {
-    const unsubscribe = window.focusOn?.auth.onSessionChanged((snapshot) => { if (snapshot.status === 'SIGNED_OUT') router.replace('/') })
+    const unsubscribe = window.focusOn?.auth.onSessionChanged((snapshot) => {
+      if (snapshot.user?.userId !== userIdRef.current && snapshot.status !== 'OFFLINE') userIdRef.current = null
+      if (snapshot.status === 'SIGNED_OUT') router.replace('/')
+    })
     return () => unsubscribe?.()
   }, [router])
 
   useEffect(() => {
+    let active = true
+    void currentUserId().then((userId) => { if (active) userIdRef.current = userId })
+    return () => { active = false }
+  }, [])
+
+  useEffect(() => {
     // 고른 할 일 없이 들어오면 할 일 고르기로 보낸다.
-    queueMicrotask(() => { const picked = readPicked(); if (!picked.length) { router.replace('/todo/'); return } setSelectedGoals(picked); setProfiles(readPickedProfiles()); setNow(new Date()) })
+    queueMicrotask(() => {
+      const picked = readPicked()
+      if (!picked.length) {
+        router.replace('/todo/')
+        return
+      }
+      setSelectedGoals(picked)
+      setProfiles(readPickedProfiles())
+      setNow(new Date())
+      const previousMinutes = Number(new URLSearchParams(window.location.search).get('minutes'))
+      if (!isValidMinutes(previousMinutes)) return
+      const preset = DURATIONS.find(({ key }) => Number(key) === previousMinutes)
+      setDuration(preset?.key ?? 'custom')
+      if (!preset) setCustom(String(previousMinutes))
+    })
     const timer = setInterval(() => setNow(new Date()), 30_000)
     void sessionApi.getFocusSettings().then((result) => {
       if (!result.success) return
@@ -92,7 +125,6 @@ export function SessionSetup() {
   const validMinutes = isValidMinutes(minutes)
   const end = validMinutes && now ? timeFormat.format(new Date(now.getTime() + minutes * 60_000)) : null
   const chooseLevel = (key: InterventionLevel) => { touched.current.level = true; setLevel(key); setFeedback(null) }
-  const saveProfile = (goalId: string, next: GoalProfile) => setProfiles((current) => { const all = { ...current, [goalId]: next }; writePickedProfiles(all); return all })
 
   const moveSegment = <T extends string>(event: React.KeyboardEvent, keys: readonly T[], current: T, choose: (key: T) => void) => {
     if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
@@ -130,6 +162,16 @@ export function SessionSetup() {
       sessionOptions: { interventionLevel: level, notificationChannels: CHANNELS.map(({ key }) => key).filter((key) => channels.includes(key)), cameraAnalysisEnabled: camera === true },
     }
     const fingerprint = JSON.stringify(payload)
+    // 서버는 시작할 때 저장된 범위를 쓴다. 보내는 중인 범위 변경과 재생성이 끝난 뒤에 시작한다.
+    if (edits.busy) {
+      setBusy(true)
+      setFeedback(null)
+      await edits.settled()
+      // 기다리는 사이 화면을 떠났으면 시작하지 않는다.
+      if (edits.disposed) return
+      setBusy(false)
+    }
+    if (edits.failure) { setFeedback({ title: '바꾼 범위를 저장하지 못했어요.', body: `${errorText(edits.failure)} 범위를 확인한 뒤 다시 시작해 주세요.` }); edits.clearFailure(); return }
     if (attempt.current?.fingerprint !== fingerprint) attempt.current = { fingerprint, key: crypto.randomUUID() }
     setBusy(true)
     setFeedback(null)
@@ -145,6 +187,13 @@ export function SessionSetup() {
       return
     }
     attempt.current = null
+    const userId = userIdRef.current
+    if (userId) {
+      const preset = { goals: selectedGoals, minutes, level, channels: payload.sessionOptions.notificationChannels, camera: camera === true }
+      void currentUserId().then((activeUserId) => {
+        if (activeUserId === userId && userIdRef.current === userId) writeLastSessionPreset(userId, preset)
+      })
+    }
     // 시작한 세션은 Main 타이머(SessionRuntime)가 이어 센다.
     setStarted(true)
     router.push('/session/')
@@ -207,6 +256,7 @@ export function SessionSetup() {
           <div className="grp-head"><h2 id="level-t">포키가 알려주는 정도</h2></div>
           <div className="tiles" role="radiogroup" aria-labelledby="level-t" onKeyDown={(event) => moveSegment(event, LEVELS.map(({ key }) => key), level, chooseLevel)}>
             {LEVELS.map(({ key, label }) => <button className="tile" type="button" role="radio" aria-checked={level === key} tabIndex={level === key ? 0 : -1} key={key} onClick={() => chooseLevel(key)}>
+              {level === key && <span className="tile-check" aria-hidden="true"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M3 7.2 5.8 10 11 4.5" /></svg></span>}
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={TILES[key].poki} alt="" />
               <b>{label}</b><span>{TILES[key].lines[0]}<br />{TILES[key].lines[1]}</span>
@@ -224,11 +274,11 @@ export function SessionSetup() {
 
       <aside className="p2-side" aria-label="이번 집중">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img className="poki" src="/design/poki-main-planning.png" alt="" />
+        <img className="poki" src="/design/poki-main-planning.webp" alt="" />
         <h2>이번에 할 일 <Link href="/todo/">바꾸기</Link></h2>
         <ol className="order">
           {selectedGoals.map((goal, index) => <li key={goal.goalId}>
-            <button type="button" title={goal.goalText} onClick={() => setScopeOf(index)} aria-haspopup="dialog">
+            <button type="button" title={goal.goalText} disabled={busy || started} onClick={() => setScopeOf(index)} aria-haspopup="dialog">
               <span className={`k k${index + 1}`} aria-hidden="true">{index + 1}</span><span className="txt">{goal.goalText}</span><span className="go">범위</span>
             </button>
           </li>)}
@@ -254,6 +304,6 @@ export function SessionSetup() {
       </aside>
     </div>
     {scopeGoal && <ScopeDialog key={scopeGoal.goalId} goal={scopeGoal} order={(scopeOf ?? 0) + 1} profile={profiles[scopeGoal.goalId]}
-      onSaved={(next) => saveProfile(scopeGoal.goalId, next)} onClose={() => setScopeOf(null)} />}
+      edits={edits} onClose={() => setScopeOf(null)} />}
   </main>
 }

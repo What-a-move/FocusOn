@@ -75,6 +75,29 @@ test('YouTube watch는 현재 영상의 공개 정보만 읽고 이동 중에는
   assert.equal(inspect('next').text, '')
 })
 
+test('본문에서 언어 선택 목록 항목은 건너뛰고 일반 목록·문단은 읽는다', () => {
+  const node = (innerText: string, tag: string, link?: string) => ({
+    innerText, closest: () => false, matches: (selector: string) => selector === tag,
+    querySelector: () => (link === undefined ? null : { innerText: link }),
+  })
+  const href = 'https://en.wikipedia.org/wiki/Pizza'
+  const { text } = runInNewContext(`(${inspectPage})(2000, ${JSON.stringify(href)})`, {
+    URL, location: { href },
+    document: {
+      title: 'Pizza',
+      querySelector: () => null,
+      querySelectorAll: () => [
+        node('Afrikaans', 'li', 'Afrikaans'),
+        node('한국어', 'li', '한국어'),
+        node('Pizza is a dish of Italian origin.', 'p'),
+        node('Smith, J. Pizza history. (in French)', 'li', 'Fr'),
+        node('Toppings', 'li'),
+      ],
+    },
+  })
+  assert.equal(text, 'Pizza\nPizza is a dish of Italian origin.\nSmith, J. Pizza history. (in French)\nToppings')
+})
+
 test('민감한 단어나 카드 번호가 보이면 본문을 보내지 않는다', () => {
   assert.deepEqual(cleanPageText('새 비밀번호를 입력하세요'), { text: '', sensitive: true })
   assert.deepEqual(cleanPageText('Enter the verification code'), { text: '', sensitive: true })

@@ -7,6 +7,7 @@ import type { AnalysisApi } from './analysis-contract.cjs'
 import type { InterventionsApi } from './intervention-contract.cjs'
 import type { SettingsApi } from './settings-contract.cjs'
 import type { UpdatesApi } from './update-contract.cjs'
+import type { RendererWarningCode } from './renderer-warning.cjs'
 
 export const AUTH_CHANNELS = {
   getSession: 'auth:session:get',
@@ -40,6 +41,7 @@ export type AuthSessionSnapshot = {
 }
 
 export type FocusOnApi = {
+  reportWarning(code: RendererWarningCode): void
   auth: {
     getSession(): Promise<IpcResult<AuthSessionSnapshot>>
     retrySession(): Promise<IpcResult<AuthSessionSnapshot>>

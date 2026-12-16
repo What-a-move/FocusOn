@@ -27,6 +27,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.HexFormat;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -55,6 +56,7 @@ public class GoalService {
   private final ObjectMapper json;
   private final GoalAiClient goalAi;
   private final TransactionTemplate transactions;
+  private final GoalTextPolicy goalTextPolicy;
 
   /** AI에 목표 확장을 요청하는 동안 DB 트랜잭션을 점유하지 않는다. */
   @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -92,7 +94,7 @@ public class GoalService {
     long userId = principal.userId();
     UserEntity user = key == null ? users.findById(userId)
         .orElseThrow(() -> new ApiException(ApiErrorCode.AUTH_RELOGIN_REQUIRED)) : lockUser(userId);
-    Instant now = Instant.now();
+    Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
     if (key != null) {
       var previous = existing(userId, key);
       if (previous != null) {
@@ -325,7 +327,7 @@ public class GoalService {
     String text = request.goalText() == null && profileGiven ? null
         : normalizeText(request.goalText());
     GoalProfile profile = profileGiven ? GoalProfile.fromDraft(request.goalProfile()) : null;
-    boolean textInvalid = text != null && !isValidText(text);
+    boolean textInvalid = text != null && !goalTextPolicy.isValid(text);
     if (textInvalid || (profileGiven && profile == null)) {
       // 오류 응답의 기존 우선순위는 유지하되 변경이 없는 요청은 행 잠금을 피한다.
       GoalEntity goal = findGoal(principal.userId(), goalId);
@@ -390,7 +392,7 @@ public class GoalService {
 
   private String validatedText(String value) {
     String text = normalizeText(value);
-    if (!isValidText(text)) {
+    if (!goalTextPolicy.isValid(text)) {
       throw new ApiException(ApiErrorCode.GOAL_TEXT_INVALID);
     }
     return text;
@@ -400,15 +402,10 @@ public class GoalService {
     return value == null ? "" : value.strip();
   }
 
-  private boolean isValidText(String text) {
-    int length = text.codePointCount(0, text.length());
-    return length >= 2 && length <= 40;
-  }
-
   private GoalResponse response(GoalEntity goal) {
     GoalProfile profile = goal.getProfileJson() == null ? null
         : GoalProfile.fromDraft(json.readTree(goal.getProfileJson()));
     return new GoalResponse(goal.getId().toString(), goal.getGoalText(),
-        goal.getConfirmationSource(), goal.getTodoStatus(), profile);
+        goal.getConfirmationSource(), goal.getTodoStatus(), profile, goal.getCreatedAt());
   }
 }

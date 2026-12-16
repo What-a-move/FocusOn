@@ -296,7 +296,6 @@ pyenv activate what-a-move
 python -m pytest -q
 python -m evaluation.evaluate
 FOCUSON_LIVE_GOAL_EVAL=1 python -m evaluation.evaluate --live
-streamlit run streamlit_app.py
 ```
 
 - 전체 Workflow를 수동 테스트하려면 `AI/.env`에 `TYPESAFE_API_KEY`와 `ANTHROPIC_API_KEY`를 입력한다. JEV와 생성 모델은 기본값으로 각각 `jev-latest`, `claude-haiku-4-5-20251001`를 사용하며 필요할 때만 선택 설정으로 덮어쓴다.
@@ -306,7 +305,6 @@ streamlit run streamlit_app.py
 - 고정 사례는 6개 상태, 복수 목표, 약어, 의미 없는 문자열, Prompt Injection을 포함한다.
 - 구현 검증은 상태 우선순위, 후보별 독립 검수, 1회 Repair, 두 번째 실패 fallback, 후보 선택·답변 후 전체 재평가, 오류 envelope와 로그 개인정보 제외를 포함한다.
 - 실제 평가에서는 상태별 Precision·Recall, confusion matrix, fallback 비율, 후보 검수 실패율, 호출 횟수와 P50·P95 지연시간을 추가 기록한다.
-- Streamlit은 `AI/.env`의 실제 JEV·Claude Key를 사용하는 로컬 수동 테스트 전용이다. 목표 저장이나 학습 세션 시작은 수행하지 않는다.
 
 ### #12 현재 회귀 기준
 

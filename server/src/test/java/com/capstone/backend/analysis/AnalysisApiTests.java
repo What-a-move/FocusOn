@@ -152,26 +152,34 @@ class AnalysisApiTests {
   }
 
   @ParameterizedTest
-  @CsvSource(value = {"200,false,RELATED,COMPLETED,SEMANTIC_GOAL_MATCH",
-      "503,false,UNCERTAIN,ERROR,ANALYSIS_UNAVAILABLE",
-      "200,true,PRIVACY_BLOCKED,SKIPPED,NONE"}, nullValues = "NONE")
+  @CsvSource(value = {"200,false,false,NONE,RELATED,COMPLETED,SEMANTIC_GOAL_MATCH",
+      "200,false,true,NONE,UNCERTAIN,NEEDS_CONFIRMATION,AMBIGUOUS_CONTEXT",
+      "503,false,false,NONE,UNCERTAIN,ERROR,ANALYSIS_UNAVAILABLE",
+      "200,true,false,NONE,PRIVACY_BLOCKED,SKIPPED,NONE",
+      "200,false,false,PRIVACY_BLOCKED,PRIVACY_BLOCKED,SKIPPED,NONE"}, nullValues = "NONE")
   void actualHttpTracesAnalysisThroughFakeAi(int aiStatus, boolean withdrawConsent,
-      Relation relation, AnalysisStatus status, ReasonCode reasonCode) throws Exception {
+      boolean aiUncertain, GuardStatus prepareGuard, Relation relation, AnalysisStatus status,
+      ReasonCode reasonCode) throws Exception {
     Fixture f = fixture();
-    var input = request(null);
+    var input = request(prepareGuard);
     long goalId = f.goalId();
     final String trace = UUID.randomUUID().toString();
     var aiTrace = new AtomicReference<String>();
     var fake = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
     fake.createContext("/internal/v1/analysis-runs", exchange -> {
       aiTrace.set(exchange.getRequestHeaders().getFirst("X-Trace-Id"));
-      byte[] body = """
+      String uncertainBody = """
+          {"decision":"UNCERTAIN","confidence":null,"reasonCode":"AMBIGUOUS_CONTEXT",
+           "modelVersion":"test-model","promptVersion":"test-prompt"}
+          """;
+      String relatedBody = """
           {"decision":"RELATED","confidence":0.9,"reasonCode":"SEMANTIC_GOAL_MATCH",
            "modelVersion":"test-model","promptVersion":"test-prompt",
            "matchStatus":"MATCHED","matchedGoalId":"%s",
            "reviewEvidence":[{"conceptLabel":"synthetic review concept","evidenceType":"CONCEPT"}],
            "privateExtra":"private synthetic AI response"}
-          """.formatted(goalId).getBytes(StandardCharsets.UTF_8);
+          """.formatted(goalId);
+      byte[] body = (aiUncertain ? uncertainBody : relatedBody).getBytes(StandardCharsets.UTF_8);
       try (exchange) {
         if (withdrawConsent) {
           tx.executeWithoutResult(ignored -> consents.findByUserIdAndConsentType(
@@ -213,7 +221,7 @@ class AnalysisApiTests {
           HttpResponse.BodyHandlers.ofString());
       assertEquals(200, response.statusCode());
       assertEquals(trace, response.headers().firstValue("X-Trace-Id").orElseThrow());
-      assertEquals(trace, aiTrace.get());
+      assertEquals(prepareGuard == null ? trace : null, aiTrace.get());
       var result = json.readTree(response.body()).path("data");
       assertEquals(relation.name(), result.path("relation").asString());
       assertEquals(status.name(), result.path("analysisStatus").asString());
@@ -235,19 +243,31 @@ class AnalysisApiTests {
       assertFalse(response.body().contains("private synthetic AI response"));
       assertTrue(requestLogged.await(5, TimeUnit.SECONDS));
       boolean aiSucceeded = aiStatus == 200;
-      assertEquals(List.of("http.in", "gate.rule.pass", "ai.call.start",
-          aiSucceeded ? "ai.call.ok" : "ai.call.fail",
-          "store.write.ok", "http.out"), logs.list.stream().map(ILoggingEvent::getMessage)
-          .toList());
-      var aiFields = logs.list.get(3).getKeyValuePairs().stream()
-          .collect(Collectors.toMap(field -> field.key, field -> field.value));
-      var storedFields = logs.list.get(4).getKeyValuePairs().stream()
-          .collect(Collectors.toMap(field -> field.key, field -> field.value));
-      assertEquals(aiStatus, aiFields.get("upstreamStatus"));
-      assertEquals(aiSucceeded ? "RELATED" : "UNCERTAIN", aiFields.get("relation"));
+      List<String> expectedEvents = prepareGuard == null
+          ? List.of("http.in", "gate.rule.pass", "ai.call.start",
+              aiSucceeded ? "ai.call.ok" : "ai.call.fail", "store.write.ok", "http.out")
+          : List.of("http.in", "gate.rule.block", "store.write.ok", "http.out");
+      assertEquals(expectedEvents, logs.list.stream().map(ILoggingEvent::getMessage).toList());
+      String overrideReason = "PREPARE_GUARD";
+      if (prepareGuard == null) {
+        var aiFields = logs.list.get(3).getKeyValuePairs().stream()
+            .collect(Collectors.toMap(field -> field.key, field -> field.value));
+        assertEquals(aiStatus, aiFields.get("upstreamStatus"));
+        assertEquals(aiSucceeded && !aiUncertain ? "RELATED" : "UNCERTAIN",
+            aiFields.get("relation"));
+        overrideReason = withdrawConsent ? "COMPLETION_GUARD" : "NONE";
+      }
+      var storedFields = logs.list.get(expectedEvents.indexOf("store.write.ok")).getKeyValuePairs()
+          .stream().collect(Collectors.toMap(field -> field.key, field -> field.value));
       assertEquals(relation.name(), storedFields.get("relation"));
       assertEquals(relation == Relation.RELATED ? 0.9 : null, storedFields.get("confidence"));
       assertEquals(reasonCode == null ? null : reasonCode.name(), storedFields.get("reasonCode"));
+      assertEquals(status.name(), storedFields.get("analysisStatus"));
+      assertEquals(overrideReason, storedFields.get("decisionOverrideReason"));
+      assertEquals(prepareGuard == null ? !withdrawConsent : null,
+          storedFields.get("evidenceConsentMatch"));
+      assertTrue(result.path("decisionOverrideReason").isMissingNode());
+      assertTrue(result.path("evidenceConsentMatch").isMissingNode());
       var stored = runs.findById(result.path("analysisRunId").asLong()).orElseThrow().response();
       assertEquals(relation, stored.relation());
       assertEquals(status, stored.analysisStatus());
@@ -345,7 +365,8 @@ class AnalysisApiTests {
     Instant now = Instant.now();
     var first = ordered(ContentSource.CHROME_DOM, 1, 1L, now, null);
     var initial = store.prepare(f.principal(), f.sessionId(), first);
-    var rejected = store.complete(f.principal(), initial, first, matched(initial.goalId() + 1));
+    var rejected = store.complete(f.principal(), initial, first, matched(initial.goalId() + 1))
+        .response();
     assertEquals(Relation.RELATED, rejected.relation());
     assertEquals(com.capstone.backend.analysis.dto.AnalysisDtos.MatchStatus.NOT_ENOUGH,
         rejected.matchStatus());
@@ -353,13 +374,15 @@ class AnalysisApiTests {
 
     var second = ordered(ContentSource.CHROME_DOM, 2, 2L, now.plusSeconds(1), null);
     var current = store.prepare(f.principal(), f.sessionId(), second);
-    var kept = store.complete(f.principal(), current, second, matched(current.goalId()));
+    var kept = store.complete(f.principal(), current, second, matched(current.goalId()))
+        .response();
     assertEquals(Long.toString(current.goalId()), kept.matchedGoalId());
 
     var third = ordered(ContentSource.CHROME_DOM, 3, 3L, now.plusSeconds(2), null);
     var pending = store.prepare(f.principal(), f.sessionId(), third);
     tx.executeWithoutResult(status -> sessions.incrementGoalVersion(f.sessionId(), 1));
-    var outdated = store.complete(f.principal(), pending, third, matched(current.goalId()));
+    var outdated = store.complete(f.principal(), pending, third, matched(current.goalId()))
+        .response();
     assertEquals(Relation.UNCERTAIN, outdated.relation());
     assertEquals(1, outdated.goalVersion());
     assertNull(outdated.matchedGoalId());
@@ -769,7 +792,7 @@ class AnalysisApiTests {
     endForLateEvidence(f, 0);
 
     var result = store.complete(f.principal(), prepared, request,
-        withEvidence(f.goalId(), "discarded legacy concept"));
+        withEvidence(f.goalId(), "discarded legacy concept")).response();
     assertEquals(Relation.UNCERTAIN, result.relation());
     assertTrue(evidenceOf(f.sessionId()).isEmpty());
   }
@@ -787,7 +810,7 @@ class AnalysisApiTests {
     endForLateEvidence(f, 0);
 
     var result = store.complete(f.principal(), prepared, request,
-        withEvidence(f.goalId(), "late Spring concept"));
+        withEvidence(f.goalId(), "late Spring concept")).response();
     assertEquals(Relation.UNCERTAIN, result.relation());
     assertLateEvidenceFeedsSummary(f);
   }
@@ -815,7 +838,7 @@ class AnalysisApiTests {
         sessions.recordHeartbeat(f.sessionId(), Instant.now(), Instant.now(), target, true)));
     endForLateEvidence(f, target);
     assertEquals(Relation.UNCERTAIN, store.complete(f.principal(), prepared, request,
-        withEvidence(f.goalId(), "late Spring concept")).relation());
+        withEvidence(f.goalId(), "late Spring concept")).response().relation());
     assertLateEvidenceFeedsSummary(f);
   }
 
@@ -870,7 +893,7 @@ class AnalysisApiTests {
     }
     long matchedGoalId = "otherGoal".equals(change) ? f.goalId() + 999 : f.goalId();
     var result = store.complete(f.principal(), prepared, request,
-        withEvidence(matchedGoalId, "rejected late concept"));
+        withEvidence(matchedGoalId, "rejected late concept")).response();
 
     assertEquals("withdrawn".equals(change) ? Relation.PRIVACY_BLOCKED : Relation.UNCERTAIN,
         result.relation());
@@ -906,7 +929,7 @@ class AnalysisApiTests {
         assertThrows(TimeoutException.class, () -> late.get(200, TimeUnit.MILLISECONDS));
         releaseClaim.countDown();
         worker.get(10, TimeUnit.SECONDS);
-        assertEquals(Relation.UNCERTAIN, late.get(10, TimeUnit.SECONDS).relation());
+        assertEquals(Relation.UNCERTAIN, late.get(10, TimeUnit.SECONDS).response().relation());
       } finally {
         releaseClaim.countDown();
       }
@@ -940,7 +963,8 @@ class AnalysisApiTests {
 
     var completed = store.complete(f.principal(), prepared, first,
         withEvidence(f.goalId(), "previous concept"));
-    assertEquals(Relation.RELATED, completed.relation());
+    assertEquals(Relation.RELATED, completed.response().relation());
+    assertFalse(completed.evidenceConsentMatch());
     assertTrue(evidenceOf(f.sessionId()).isEmpty());
 
     when(ai.analyze(any(), any(), anyLong())).thenReturn(withEvidence(f.goalId(), "fresh concept"));
@@ -1363,17 +1387,17 @@ class AnalysisApiTests {
     tx.executeWithoutResult(ignored -> sessions.findById(f.sessionId()).orElseThrow()
         .pause(SessionStatus.PAUSED, "USER", 1000));
     assertEquals(Relation.UNCERTAIN,
-        store.complete(f.principal(), prepared, r, related()).relation());
+        store.complete(f.principal(), prepared, r, related()).response().relation());
     tx.executeWithoutResult(ignored -> sessions.findById(f.sessionId()).orElseThrow()
         .resume(prepared.runningSince().plusSeconds(1)));
     assertEquals(SessionStatus.RUNNING, sessions.findById(f.sessionId()).orElseThrow().getStatus());
     assertEquals(Relation.UNCERTAIN,
-        store.complete(f.principal(), prepared, r, related()).relation());
+        store.complete(f.principal(), prepared, r, related()).response().relation());
     tx.executeWithoutResult(ignored -> consents.findByUserIdAndConsentType(f.principal().userId(),
         ConsentType.SCREEN_ANALYSIS).orElseThrow().apply(false, "2026-09-17", "SETTINGS",
             Instant.now()));
     assertEquals(Relation.PRIVACY_BLOCKED,
-        store.complete(f.principal(), prepared, r, related()).relation());
+        store.complete(f.principal(), prepared, r, related()).response().relation());
   }
 
   @Test
@@ -1461,7 +1485,7 @@ class AnalysisApiTests {
     var prepared = store.prepare(f.principal(), f.sessionId(), input);
     jdbc.update("UPDATE learning_sessions SET version = version + 1 WHERE id = ?", f.sessionId());
     assertEquals(Relation.RELATED,
-        store.complete(f.principal(), prepared, input, related()).relation());
+        store.complete(f.principal(), prepared, input, related()).response().relation());
   }
 
   @Test
@@ -1743,6 +1767,7 @@ class AnalysisApiTests {
             .header("Authorization", "Bearer " + f.login().accessToken()))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data.excludedDurationMs").value(30_000))
+        .andExpect(jsonPath("$.data.privacyBlockedDurationMs").value(20_000))
         .andExpect(jsonPath("$.data.relatedDurationMs").value(0))
         .andExpect(jsonPath("$.data.unrelatedDurationMs").value(0))
         .andExpect(jsonPath("$.data.uncertainDurationMs").value(0))

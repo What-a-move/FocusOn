@@ -1,5 +1,21 @@
 # AI 작업 컨텍스트
 
+## 2026-12-11 목표 보조 개발자 전용 차단 및 언어별 목표 상한 (PR #585)
+
+- **개발자 전용 목표 차단·약어·구체성 분기 보강 (`AI/src/analysis/goal_assessment_contract.py`, `AI/src/config.py`, `AI/src/prompts/goal_prompt.py`, `AI/src/workflow/goal_assistance.py`)**:
+  - `is_usable_goal`을 개발·CS·IT·AI/데이터 엔지니어링·엑셀/컴활·개발자 커리어(이력서/README/기술 블로그 회고/Figma 컴포넌트)·코드 구현이 명시된 자동매매·개발/AI 맥락이 명시된 수학으로 한정하고, 순수 수학/통계·어학·비IT 자격증·일반 투자/수익화·개인 가계부/여행 노션·요리·엔터테인먼트·게임 공략은 `INVALID`로 차단했다(`invalid_reason`도 개발·CS 학습 목표 수정 안내로 통일).
+  - `has_unclear_term`에서 `SQLD`·`ADsP`·`AWS SAA`·`CKA`·`DP`·`BFS`·`DFS`·`코테`·`컴활`은 바로 통과시키고 `ds`·`rq`·`fe`·`be`·`자구`·`컴네`·`운체` 같은 비표준 줄임말만 `UNRECOGNIZED_TERM`으로 분기하도록 보강했다.
+  - `clear_specificity_min = 2.00`을 유지한 채 `specificity_level` `criteria[2]`/`criteria[3]`을 보강하고 `clear_ordinal_confidence_min`을 `0.40 → 0.20`으로 보정해 광범위한 목표(`React 공부`, `자료구조 공부하기` 등)의 `NEEDS_SUGGESTION`을 유지하면서 구체적 목표(`ADsP`, `OpenAI API`, `Unity C# 셰이더`, `깃허브 README` 등)가 `CLEAR`로 판정되도록 개선했다.
+  - Live JEV 100건 적대적·경계 실측에서 96/100 통과(3건은 2개 절 포함 입력의 `NEEDS_SELECTION`, 1건 `노션으로 여행 일정표 꾸미기` `0.21`은 문구 보강 후 재측정에서 `0.05 INVALID`, 8/8 경계 재검증 통과).
+- **목표 보조 생성·검증과 폴백**은 한국어·한영 혼합 2~40자, 영어 전용 2~100자를 적용한다. 단, AI가 새로 생성해 반환하는 영어 후보(`recommendedGoals[].title`)와 Q&A 합성 `interpretedGoal`은 `FOCUSON_ENGLISH_GOALS_100_ENABLED=false`(기본값)일 때 40자 상한을 유지하고, Backend가 100자를 켠 뒤 AI 환경 변수도 `true`로 전환하면 100자를 반환한다. 화면 분석·프로필·학습 정리·직접 입력 원문 보존은 항상 100자 영어 목표를 수용한다. `_fallback_profile`은 원래 목표와 답변이 상한을 넘어도 원래 목표의 핵심을 함께 보존한다.
+- clarify 서비스 키 검증은 [PR #575](https://github.com/What-a-move/FocusOn/pull/575)의 구현을 사용한다.
+- **운영 불필요 코드·의존성 정리**: `AI/streamlit_app.py`, `AI/demos/`, `AI/src/models/laya_client.py`, `AI/tests/test_streamlit_app.py`, `AI/tests/test_learning_summary_streamlit.py`를 제거하고 `AI/requirements.txt`에서 `streamlit`·`laya`를 `AI/requirements-eval.txt`로 분리했다.
+- 계획: [goal-nonstudy-filter-and-en100.md](plans/goal-nonstudy-filter-and-en100.md). 상세 결정: [DECISION_RECORD.md](DECISION_RECORD.md).
+
+## 2026-12-09 목표 구체화 내부 API 서비스 키 인증 적용 (#573, `fix/573-ai-clarify-auth`)
+
+- `POST /internal/v1/goals/clarify`에 인증이 없어 키 없이 Claude 호출을 유발할 수 있던 문제를 고쳤다. `require_backend`를 `AI/src/api/auth.py`로 옮겨 `routes.py`와 `goal_routes.py`가 함께 쓰고, clarify 전용 라우트가 본문 검증 전에 서비스 키를 확인한다.
+- Backend `GoalAiClient`는 이미 같은 `FOCUSON_AI_API_KEY`로 Bearer를 보내므로 Backend 변경은 없다. 키 없음·틀린 키 401 테스트를 추가했고 AI 테스트 651건이 통과했다.
 ## 2026-12-09 보류→딴짓 오판 감소: 수정 라벨 MLP(`e5-base-activity-38864`)로 교체 (#574, `chore/574-ai-e5-mlp-relabel`)
 
 - **모델 교체**: `combined_v13`(39,384건, 수정 전 라벨 + 동음이의·긴 본문 합성 증강 528건)을 같은 Two-Branch MLP 구조·9,530차원 특징·학습 설정(seed 42)으로 **`FocusOn_relabel_v3`(라벨 기준 `label-policy-2026-12-08`) 38,864건**에 다시 학습한 헤드(`a4d95ff8`)로 바꿨다. 합성 증강은 넣지 않았고, 시험셋 A와 URL이 겹치는 학습 행 102건은 데이터셋을 만들기 전에 뺐다. `relabel_v2`는 v1에서 R2(IT 업계 뉴스 → 보류)를 놓친 AI 합성 뉴스 12행을 고친 판이다(같은 제목이 다른 행에서는 이미 보류였다). `relabel_v3`는 여기에 R2로 공부→보류가 된 본문(CHROME_DOM) 100행을 "본문 대부분이 구현·설계·장애 대응 설명이면 공부" 기준으로 다시 판정해 11행을 공부로 되돌린 판이다(TaxJiKim·RE:LIFE 회고, Rust 소유권, jcenter 이전 등). 같은 글의 탭 제목 행은 제목만으로는 알 수 없어 보류로 둔다. 판정 코드·특징·게이트(딴짓 문턱 0.60 포함)는 바꾸지 않았다.

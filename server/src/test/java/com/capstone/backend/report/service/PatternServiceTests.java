@@ -70,6 +70,33 @@ class PatternServiceTests {
         12_000L), result.firstOffTaskMs());
     assertEquals(List.of(20_000L), result.previousFirstOffTaskMs());
     assertEquals(List.of(), result.goalTypes());
+    // 분포는 최근 10회로 자르지 않고 현재 기간의 이탈 회차 6개를 모두 센다(#545).
+    assertEquals(List.of(new PatternResponse.FirstOffTaskBucket(0, 6)),
+        result.firstOffTaskHistogram());
+  }
+
+  /** 분은 반올림하고 오름차순이며, 이탈이 없는 회차는 세지 않는다(#545). */
+  @Test
+  void countsFirstOffTaskByRoundedMinute() {
+    LocalDate today = LocalDate.of(2026, 11, 29);
+    Instant at = Instant.parse("2026-11-29T00:00:00Z");
+    when(reports.findPatternRows(eq(1L), any(), any())).thenReturn(
+        List.of(row(1, today, at), row(2, today, at), row(3, today, at), row(4, today, at)));
+    when(reader.pauses(anyLong())).thenReturn(List.of());
+    var offsets = Map.of(1L, 720_000L, 2L, 89_999L, 3L, 90_000L);
+    when(reader.read(anyLong(), any(), any(), any())).thenAnswer(call -> {
+      Long offset = offsets.get(call.<Long>getArgument(0));
+      var relation = offset == null ? Relation.RELATED : Relation.UNRELATED;
+      Instant from = at.plusMillis(offset == null ? 0 : offset);
+      return new Result(Map.of(), List.of(new Interval(from, from.plusSeconds(10), relation)),
+          Map.of());
+    });
+
+    var result = service.patterns(desktop, 7, "Asia/Seoul");
+
+    assertEquals(List.of(new PatternResponse.FirstOffTaskBucket(1, 1),
+        new PatternResponse.FirstOffTaskBucket(2, 1),
+        new PatternResponse.FirstOffTaskBucket(12, 1)), result.firstOffTaskHistogram());
   }
 
   /** 첫 번째 할 일의 종류로 관련·무관 시간만 더하고, 분석 시간이 긴 종류가 먼저다(#478). */

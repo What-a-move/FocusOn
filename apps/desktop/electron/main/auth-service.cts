@@ -284,23 +284,25 @@ export class AuthService {
     this.generation += 1
   }
 
-  handleOAuthOutcome(outcome: GoogleOAuthOutcome): Promise<void> {
+  // 이번 브라우저 로그인이 실제로 로그인 완료까지 갔는지 돌려준다. 호출한 쪽이 앱 창을 앞으로 가져올지 정한다.
+  handleOAuthOutcome(outcome: GoogleOAuthOutcome): Promise<boolean> {
     const generation = ++this.generation
     return this.runAuthOperation(() => this.acceptOAuthOutcome(outcome, generation))
   }
 
-  private async acceptOAuthOutcome(outcome: GoogleOAuthOutcome, generation: number): Promise<void> {
-    if (!this.isCurrent(generation)) return
+  private async acceptOAuthOutcome(outcome: GoogleOAuthOutcome, generation: number): Promise<boolean> {
+    if (!this.isCurrent(generation)) return false
     if (outcome.type === 'cancelled') {
       this.publish('SIGNED_OUT')
-      return
+      return false
     }
     if (outcome.type === 'failed') {
       this.publish('SIGNED_OUT', GOOGLE_LOGIN_FAILED)
-      return
+      return false
     }
 
-    await this.acceptExchange((device) => this.api.exchange(outcome.data, device), generation)
+    const result = await this.acceptExchange((device) => this.api.exchange(outcome.data, device), generation)
+    return result.success
   }
 
   private async acceptExchange(

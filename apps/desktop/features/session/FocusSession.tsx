@@ -14,7 +14,7 @@ import './focus-session.css'
 
 const CIRCUMFERENCE = 2 * Math.PI * 90
 const EXTEND_OPTIONS = [10, 25, 50]
-const POKI = { excluded: '/design/poki-floating-excluded-v2.png', focus: '/design/poki-floating-master-v3.png', paused: '/design/poki-floating-paused-v3.png', thinking: '/design/poki-thinking.png', worried: '/design/poki-worried.png', looking: '/design/poki-looking.png', timeUp: '/design/poki-time-up.png' }
+const POKI = { excluded: '/design/poki-floating-excluded-v2.webp', focus: '/design/poki-floating-master-v3.webp', paused: '/design/poki-floating-paused-v3.webp', thinking: '/design/poki-thinking.webp', worried: '/design/poki-worried.webp', looking: '/design/poki-looking.webp', timeUp: '/design/poki-time-up.webp' }
 
 function formatClock(ms: number): string {
   const seconds = Math.max(0, Math.floor(ms / 1000))
@@ -123,16 +123,12 @@ export function FocusSession() {
   useEffect(() => { endedGoals.current = goalsNow ?? [] }, [goalsNow])
   useEffect(() => {
     if (!endedSessionId) return
-    const query = `?session=${encodeURIComponent(endedSessionId)}`
-    let hasGoals = false
     try {
       if (endedGoals.current.length) {
         sessionStorage.setItem(ENDED_GOALS_KEY, JSON.stringify({ sessionId: endedSessionId, goals: endedGoals.current.map(({ goalId, goalText }) => ({ goalId, goalText })) }))
-        hasGoals = true
       }
-    } catch { /* 저장소를 사용할 수 없으면 할 일 완료 단계를 건너뛴다. */ }
-    const next = retrospectiveEnabled.current ? '/session-retrospective/' : hasGoals ? '/todo-done/' : '/session-result/'
-    router.replace(next + query + (next === '/session-result/' ? '&from=session' : ''))
+    } catch { /* 저장소를 사용할 수 없으면 리포트에서 할 일 체크만 보이지 않는다. */ }
+    router.replace(`/session-result/?session=${encodeURIComponent(endedSessionId)}&from=session${retrospectiveEnabled.current ? '&retro=1' : ''}`)
   }, [endedSessionId, router])
 
   if (snapshot === undefined && !loadError) return <main className="app-window onboarding-window d-flow focus-window" aria-busy="true" />

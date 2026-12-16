@@ -21,6 +21,6 @@ export default function Page() {
   const relink = useCallback(() => setView('relink'), [])
   if (view === 'checking') return null
   if (view === 'session') return <SessionPopup onRelink={relink} />
-  if (view === 'site') return <SiteAccessStep onGranted={() => setView('session')} />
+  if (view === 'site') return <SiteAccessStep onGranted={() => setView('session')} onRelink={relink} />
   return <PairingStep key={view} initialNotice={view === 'relink' ? RELINK_NOTICE : null} onLinked={afterLinked} />
 }

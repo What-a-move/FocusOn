@@ -14,12 +14,14 @@ import { AuthSessionStore, registerAuthIpc } from './auth-ipc.cjs'
 import { AUTH_CHANNELS } from '../shared/auth-contract.cjs'
 import { GoogleOAuthFlow } from './google-oauth.cjs'
 import { AuthApiClient, resolveAuthApiBaseUrl } from './auth-api.cjs'
+import { createReadKeepAliveFetch } from './read-keepalive-fetch.cjs'
 import { createLogger, initLogger, log } from './logger.cjs'
 import { MacKeychainRefreshTokenVault } from './auth-keychain.cjs'
 import { getDesktopDeviceName, getInstallationId } from './desktop-identity.cjs'
 import { AuthService } from './auth-service.cjs'
 import { mediaStatus, registerPermissionIpc } from './permission-ipc.cjs'
 import { OnboardingService } from './onboarding-service.cjs'
+import { registerRendererWarningIpc } from './renderer-warning-ipc.cjs'
 import { registerOnboardingIpc } from './onboarding-ipc.cjs'
 import { ReportService, registerReportIpc } from './report-ipc.cjs'
 import { ProgressSurfaces, progressMenuLines } from './progress-surfaces.cjs'
@@ -86,7 +88,12 @@ if (!hasSingleInstanceLock) {
     openBrowser: (url) => shell.openExternal(url),
     onOutcome: (outcome) => {
       if (authService) {
-        void authService.handleOAuthOutcome(outcome)
+        // 브라우저에서 돌아온 로그인이 성공했을 때만 앱 창을 앞으로 가져온다. 실패·취소·시작 복구에서는 포커스를 뺏지 않는다.
+        void authService.handleOAuthOutcome(outcome).then((signedIn) => {
+          if (!signedIn) return
+          app.focus({ steal: true })
+          showMainWindow()
+        })
       } else {
         // [주의] API 설정이 없으면 callback 수신만으로 로그인 성공을 만들지 않는다.
         authStore.publish({
@@ -241,7 +248,7 @@ if (!hasSingleInstanceLock) {
     if (apiBaseUrl && process.platform === 'darwin') {
       authService = new AuthService(
         authStore,
-        new AuthApiClient(apiBaseUrl),
+        new AuthApiClient(apiBaseUrl, createReadKeepAliveFetch()),
         // [주의] 같은 Mac에서 설치 앱과 개발 실행이 같은 서버를 써도 로그인이 서로 풀리지 않게 Keychain 항목을 나눈다. 개발 실행 항목은 그대로 둔다.
         new MacKeychainRefreshTokenVault(app.isPackaged ? `${apiBaseUrl}#installed` : apiBaseUrl),
         async () => ({
@@ -285,6 +292,7 @@ if (!hasSingleInstanceLock) {
     const screenReady = () => mediaStatus('screen') === 'granted'
     const onboarding = authService ? new OnboardingService(authService, screenReady) : null
     registerOnboardingIpc(() => mainWindow, rendererUrl, onboarding)
+    registerRendererWarningIpc(() => mainWindow, rendererUrl)
     registerAuthIpc(() => mainWindow, rendererUrl, authStore, oauthFlow, authService)
     const reportService = authService ? new ReportService(authService) : null
     registerReportIpc(() => mainWindow, rendererUrl, reportService)

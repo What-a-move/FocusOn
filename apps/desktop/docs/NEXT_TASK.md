@@ -1,5 +1,6 @@
 # Desktop 다음 작업
 
+- [PR #590](https://github.com/What-a-move/FocusOn/pull/590) 통합 QA에서 기존 한글 41~100자 목표 재사용, 새 영어 100자 목표의 서버·AI 연동, 첫 설치 macOS 알림 및 회고 저장 중 상태를 확인한다. 가이드 디자인은 후속 확인한다.
 - [#579](https://github.com/What-a-move/FocusOn/issues/579) 자동 업데이트 모달 디자인 확인 · PR `#578` 병합 후 `#579` PR 생성, 릴리스 시크릿 등록(`FOCUSON_API_BASE_URL` · `FOCUSON_GOOGLE_CLIENT_ID` · `CSC_*` · `APPLE_*`) 뒤 단계 7 QA 진행
 - [#569](https://github.com/What-a-move/FocusOn/issues/569) 디자인 확인 후 `dev` 병합(결정 052). BE·AI 100자 상향 반영 뒤 통합 QA(7단계)에서 41~100자 영어 목표의 명확화·저장·세션 시작·세션 중 할 일 추가를 함께 확인한다. [결과](features/goal-length-100-REPORT.md)
 - [#567](https://github.com/What-a-move/FocusOn/issues/567) PR #568 병합 완료. 통합 QA(7단계)에서 실계정 탈퇴(204·재로그인 시 새 계정 생성), 설정·패턴 `미리 알림` 끄기 저장·재조회, 사이드바 로그아웃 오프라인 토스트, 미리 알림 배너 클릭 포커스를 확인한다. [결과](features/pre-release-full-audit-REPORT.md)

@@ -8,6 +8,7 @@
 
 ## 가장 먼저 진행할 작업
 
+- [#582](https://github.com/What-a-move/FocusOn/issues/582) Chrome 실기기 QA(단계 7): 계정 삭제·연결 해제 후 `RELINK_REQUIRED` 백그라운드 멈춤, 제외 도메인 캐시 초기화, `11:59:59` + 100자 목표 팝업 확인.
 - 새 QA 확장 프로그램을 Chrome에 로드한 뒤, YouTube 일반 영상 A → B 전환과 설명란 펼침/접힘에서 서버로 보낸 `CHROME_DOM`을 확인한다. 현재 영상 정보만 남고 추천·댓글·이전 영상 정보가 섞이지 않아야 한다. [검증 조건](features/tab-analysis-youtube-watch-dom-ERROR.md#확인-결과-및-남은-작업)
 
 - 실제 Chrome에서 세션 조회 실패 후 같은 탭을 유지해도 분석이 재개되는지 확인한다.

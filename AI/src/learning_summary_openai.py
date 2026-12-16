@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from typing import Any
 from uuid import uuid4
 
+import httpx
 from anthropic import APITimeoutError, Anthropic, transform_schema
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
@@ -555,7 +556,7 @@ def generate_synthetic_dom_summary(
     trace_id: str | None = None,
 ) -> DemoOutcome:
     """Generate from fake DOM pages after local RELATED/paragraph filtering."""
-    if not 2 <= len(goal.strip()) <= 40 or _has_sensitive_value(goal):
+    if not 2 <= len(goal.strip()) <= 100 or _has_sensitive_value(goal):
         return DemoOutcome("FAILED", failure_codes=("INVALID_INPUT",))
     evidence = evidence_from_dom_pages(pages, record_consent=record_consent)
     if len(evidence) < 2:
@@ -571,9 +572,10 @@ def generate_synthetic_evidence_summary(
     model: str | None = None,
     record_consent: bool = True,
     trace_id: str | None = None,
+    budget_seconds: float | None = None,
 ) -> DemoOutcome:
     """Exercise the future evidence contract using synthetic observations only."""
-    if not 2 <= len(goal.strip()) <= 40 or _has_sensitive_value(goal):
+    if not 2 <= len(goal.strip()) <= 100 or _has_sensitive_value(goal):
         return DemoOutcome("FAILED", failure_codes=("INVALID_INPUT",))
     normalized = [
         DemoEvidence(item.concept.strip(), item.observation.strip(),
@@ -586,7 +588,14 @@ def generate_synthetic_evidence_summary(
     evidence = eligible_evidence(normalized, record_consent=record_consent)
     if len(evidence) < 2:
         return DemoOutcome("INSUFFICIENT_DATA", accepted_count=len(evidence))
-    return _generate_synthetic_evidence_summary(goal, evidence, client=client, model=model, trace_id=trace_id)
+    return _generate_synthetic_evidence_summary(
+        goal,
+        evidence,
+        client=client,
+        model=model,
+        trace_id=trace_id,
+        budget_seconds=budget_seconds,
+    )
 
 
 def _fit_evidence_to_budget(
@@ -619,24 +628,67 @@ def _fit_evidence_to_budget(
 
 
 def _generate_synthetic_evidence_summary(
-    goal: str, evidence: list[DemoEvidence], *, client: Any, model: str | None, trace_id: str | None = None
+    goal: str,
+    evidence: list[DemoEvidence],
+    *,
+    client: Any,
+    model: str | None,
+    trace_id: str | None = None,
+    budget_seconds: float | None = None,
 ) -> DemoOutcome:
     fitted = _fit_evidence_to_budget(goal, evidence)
     if fitted is None:
         return DemoOutcome("FAILED", accepted_count=len(evidence), failure_codes=("INVALID_INPUT",))
     payload, selected_evidence = fitted
     selected_model = resolve_summary_model(model)
+    effective_budget = (
+        GENERATION_BUDGET_SECONDS
+        if budget_seconds is None
+        else max(0.05, min(GENERATION_BUDGET_SECONDS, float(budget_seconds)))
+    )
     if client is not None:
-        return _generate_with_repair(payload, selected_evidence, client, selected_model, trace_id, goal=goal)
+        return _generate_with_repair(
+            payload,
+            selected_evidence,
+            client,
+            selected_model,
+            trace_id,
+            goal=goal,
+            budget_seconds=effective_budget,
+        )
     key = configured_summary_api_key()
     if not key:
         return DemoOutcome("FAILED", accepted_count=len(selected_evidence), failure_codes=("KEY_MISSING",))
-    with Anthropic(api_key=key, max_retries=0, timeout=GENERATION_BUDGET_SECONDS) as owned_client:
-        return _generate_with_repair(payload, selected_evidence, owned_client, selected_model, trace_id, goal=goal)
+    with Anthropic(
+        api_key=key,
+        max_retries=0,
+        timeout=httpx.Timeout(effective_budget, connect=min(5.0, effective_budget)),
+    ) as owned_client:
+        return _generate_with_repair(
+            payload,
+            selected_evidence,
+            owned_client,
+            selected_model,
+            trace_id,
+            goal=goal,
+            budget_seconds=effective_budget,
+        )
 
 
 def configured_summary_api_key() -> str:
     return os.getenv("ANTHROPIC_API_KEY", "").strip() or os.getenv("CLAUDE_API_KEY", "").strip()
+
+
+def build_summary_client() -> Anthropic | None:
+    """Create a shared synchronous Anthropic client for learning summary generation."""
+    key = configured_summary_api_key()
+    if not key:
+        return None
+    return Anthropic(
+        api_key=key,
+        max_retries=0,
+        timeout=httpx.Timeout(GENERATION_BUDGET_SECONDS, connect=5.0),
+    )
 
 
 def _serialize(data: object) -> str:
@@ -703,15 +755,20 @@ def _repair_payload(payload: dict[str, Any], check: DraftCheck) -> dict[str, Any
 
 def _generate_with_repair(
     payload: dict[str, Any], evidence: list[DemoEvidence], client: Any, model: str,
-    trace_id: str | None = None, *, goal: str = "",
+    trace_id: str | None = None, *, goal: str = "", budget_seconds: float | None = None,
 ) -> DemoOutcome:
     count = len(evidence)
     language = summary_language(goal)
-    deadline = time.monotonic() + GENERATION_BUDGET_SECONDS
+    effective_budget = (
+        GENERATION_BUDGET_SECONDS
+        if budget_seconds is None
+        else max(0.05, min(GENERATION_BUDGET_SECONDS, float(budget_seconds)))
+    )
+    deadline = time.monotonic() + effective_budget
     # Keep the Backend worker's trace so model-call logs can be found from the same request.
     trace_id = trace_id or str(uuid4())
     output, error = _request_draft(client, model, _serialize(payload), deadline,
-                                   timeout=GENERATION_BUDGET_SECONDS, trace_id=trace_id, language=language)
+                                   timeout=effective_budget, trace_id=trace_id, language=language)
     if error:
         return DemoOutcome("FAILED", accepted_count=count, failure_codes=(error,))
     initial = _check_draft(output, evidence, goal=goal)

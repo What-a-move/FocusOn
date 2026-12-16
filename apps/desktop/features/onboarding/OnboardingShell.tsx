@@ -27,7 +27,7 @@ export function OnboardingShell({
   currentStep,
   prompt = '',
   promptError = false,
-  poki = '/design/poki-floating-logo-base-v1.png',
+  poki = '/design/poki-floating-logo-base-v1.webp',
   backHref,
   onBack,
   feedback,

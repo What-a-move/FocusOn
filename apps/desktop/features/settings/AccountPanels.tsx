@@ -7,6 +7,8 @@ import { errorText } from '../../shared/lib/error-text'
 import { requiredConsents, screenAnalysisSummary } from '../../shared/lib/consent-docs'
 import { ConsentDocument } from '../../shared/ui/ConsentDocument'
 import { onboardingApi } from '../../shared/api/onboarding-api'
+import { Skel, SkelPack } from './SettingsSkeleton'
+import { useSkeletonGate } from '../../shared/hooks/useSkeletonGate'
 import { LoadError, failText, knownNickname, type Toast } from '../../shared/ui/SettingsShell'
 import { settingsApi, type ConsentList, type DeviceStatus } from '../../shared/api/settings-api'
 
@@ -49,6 +51,9 @@ export function AccountPanel({ showToast }: { showToast: ShowToast }) {
   const [saving, setSaving] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [consents, setConsents] = useState<Load<ConsentList>>({ status: 'loading' })
+  const showConsentSkeleton = useSkeletonGate(consents.status === 'loading')
+  // 오류는 바로 보이고, 모양이 켜졌으면 데이터가 와도 잠깐 유지한다. 동의 두 줄이 한 묶음으로 바뀐다.
+  const consentSkeleton = consents.status !== 'error' && (consents.status === 'loading' || showConsentSkeleton)
   const docsRef = useRef<HTMLDialogElement>(null)
   const [confirm, confirmDialog] = useConfirm()
 
@@ -124,22 +129,27 @@ export function AccountPanel({ showToast }: { showToast: ShowToast }) {
 
     {consents.status === 'error' ? <LoadError compact code={consents.code} what="동의 내역을" onRetry={() => { void load() }} /> : <div className="fo-group">
       <h2 className="fo-group-title">동의</h2>
+      <SkelPack mixed show={showConsentSkeleton} text="동의 내역을 불러오고 있어요.">
       <div className="fo-card">
         <div className="fo-row">
           <div className="fo-row-copy"><strong>동의 내역</strong></div>
-          <span className="fo-row-value">{consents.status === 'loading' ? '불러오고 있어요' : screen?.granted ? '필수 3개 모두 동의' : '화면 분석 철회함'}</span>
+          <span className="fo-row-value">{consentSkeleton ? <Skel w={120} h={18} /> : screen?.granted ? '필수 3개 모두 동의' : '화면 분석 철회함'}</span>
           <button className="fo-small-btn" type="button" onClick={() => { docsRef.current?.showModal(); docsRef.current?.scrollTo(0, 0) }}>전문 보기</button>
         </div>
         <div className="fo-row">
-          {screen?.granted === false ? <>
+          {consentSkeleton ? <>
+            <div className="fo-row-copy"><strong>화면 분석 동의</strong></div>
+            <Skel w={62} h={38} />
+          </> : screen?.granted === false ? <>
             <div className="fo-row-copy"><strong>화면 분석 동의</strong><span className="fo-error-line">{screen.withdrawnAt ? `${dateText(screen.withdrawnAt)}에 철회 · ` : ''}다시 동의해야 새 집중을 시작할 수 있어요</span></div>
             <button className="fo-small-btn" type="button" onClick={() => confirm({ title: '화면 분석에 다시 동의할까요?', body: screenAnalysisSummary, action: '동의하기', run: () => setScreenConsent(true) })}>다시 동의</button>
           </> : <>
             <div className="fo-row-copy"><strong>화면 분석 동의</strong></div>
-            <button className="fo-small-btn" type="button" disabled={consents.status !== 'ready'} onClick={() => confirm({ title: '화면 분석 동의를 철회할까요?', body: '다시 동의할 때까지 새 집중을 시작할 수 없고, 홈 대신 동의 화면이 열려요. 이미 남은 집중 기록은 그대로예요.', action: '철회하기', run: () => setScreenConsent(false) })}>철회</button>
+            <button className="fo-small-btn" type="button" onClick={() => confirm({ title: '화면 분석 동의를 철회할까요?', body: '다시 동의할 때까지 새 집중을 시작할 수 없고, 홈 대신 동의 화면이 열려요. 이미 남은 집중 기록은 그대로예요.', action: '철회하기', run: () => setScreenConsent(false) })}>철회</button>
           </>}
         </div>
       </div>
+      </SkelPack>
     </div>}
 
     <div className="fo-card">
@@ -167,11 +177,15 @@ export function AccountPanel({ showToast }: { showToast: ShowToast }) {
 }
 
 const POLL_MS = 3000
+// 해제 뒤 같은 설치로 다시 연결하면 deviceId가 같고 lastUsedAt만 새로 찍혀서, 둘을 함께 비교한다.
+const pairingKey = (device: DeviceStatus['extension']) => device ? `${device.deviceId}|${device.lastUsedAt ?? ''}` : null
 
 /** 기기 연결: 이 Mac에 연결된 Chrome 확장 상태 · 새 연결 코드 · 연결 해제. */
 export function DevicesPanel({ showToast }: { showToast: ShowToast }) {
   const [view, setView] = useState<Load<DeviceStatus>>({ status: 'loading' })
-  const [code, setCode] = useState<{ value: string; expiresAt: number } | null>(null)
+  const showSkeleton = useSkeletonGate(view.status === 'loading')
+  const skeleton = view.status !== 'error' && (view.status === 'loading' || showSkeleton)
+  const [code, setCode] = useState<{ value: string; expiresAt: number; pairedBefore: string | null } | null>(null)
   const [issuing, setIssuing] = useState(false)
   const [now, setNow] = useState(0)
   const [copied, setCopied] = useState(false)
@@ -201,7 +215,8 @@ export function DevicesPanel({ showToast }: { showToast: ShowToast }) {
       checking = true
       void settingsApi.getDevices().then((result) => {
         checking = false
-        if (!active || !result.success || !result.data.extension) return
+        // 코드를 받을 때 이미 연결돼 있던 기기는 새 연결로 치지 않는다.
+        if (!active || !result.success || !result.data.extension || pairingKey(result.data.extension) === code.pairedBefore) return
         setView({ status: 'ready', data: result.data })
         setCode(null)
         showToast({ text: 'Chrome 확장과 연결됐어요' })
@@ -214,11 +229,13 @@ export function DevicesPanel({ showToast }: { showToast: ShowToast }) {
 
   async function issue() {
     setIssuing(true)
-    const result = await onboardingApi.issuePairingCode()
+    // 화면 상태가 낡았을 수 있어 현재 연결을 다시 읽는다. 읽지 못하면 화면 상태로 대신한다(코드 발급은 막지 않는다).
+    const [result, current] = await Promise.all([onboardingApi.issuePairingCode(), settingsApi.getDevices()])
     setIssuing(false)
     if (!result.success) return showToast({ error: true, text: failText(result.error.code, '연결 코드를 받지') })
     setNow(Date.now())
-    setCode({ value: result.data.code, expiresAt: Date.parse(result.data.expiresAt) })
+    const before = current.success ? current.data.extension : view.status === 'ready' ? view.data.extension : null
+    setCode({ value: result.data.code, expiresAt: Date.parse(result.data.expiresAt), pairedBefore: pairingKey(before) })
   }
 
   async function copyCode(value: string) {
@@ -246,10 +263,10 @@ export function DevicesPanel({ showToast }: { showToast: ShowToast }) {
   return <>
     <div className="fo-card fo-device-card">
       <div className="fo-device">
-        <Image className="fo-device-icon is-app" src="/design/focuson-app-icon.png" alt="" width={56} height={56} />
+        <Image className="fo-device-icon is-app" src="/design/focuson-app-icon.webp" alt="" width={56} height={56} />
         <div className="fo-row-copy">
           <strong>Chrome 확장 프로그램</strong>
-          {view.status === 'loading' ? <small role="status">확인하고 있어요</small>
+          {skeleton ? <SkelPack mixed show={showSkeleton} text="연결 상태를 확인하고 있어요."><Skel w={150} h={21} round /></SkelPack>
             : <span className={`fo-badge ${extension ? 'ok' : 'bad'}`}>{extension ? (extension.lastUsedAt ? `연결됨 · ${checkedText(extension.lastUsedAt)} 확인` : '연결됨') : '연결 안 됨'}</span>}
         </div>
         <button className="fo-button fo-button-primary" type="button" onClick={() => { void issue() }} disabled={issuing || view.status !== 'ready'}>{issuing ? '받는 중…' : code ? '새 코드 받기' : '코드 받기'}</button>

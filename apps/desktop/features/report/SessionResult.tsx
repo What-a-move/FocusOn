@@ -1,11 +1,17 @@
 'use client'
 
-import { useCallback, useEffect, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useState, type CSSProperties, type FocusEvent, type KeyboardEvent } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
+import { ENDED_GOALS_KEY } from '../../shared/api/goal-api'
+import type { SessionGoal } from '../../electron/shared/session-contract.cjs'
+import { reportRendererWarning } from '../../shared/lib/renderer-warning'
+import { PostSessionWrapUp } from './PostSessionWrapUp'
 import { sessionResultApi, type SessionPause, type SessionSummary } from '../../shared/api/session-result-api'
 import { flowOf, pauseRecord, projectTimeline } from '../../electron/shared/report-timeline'
 import { LoadError, SettingsShell } from '../../shared/ui/SettingsShell'
+import { SkelPack } from '../../shared/ui/Skeleton'
+import { useSkeletonGate } from '../../shared/hooks/useSkeletonGate'
 import './session-result.css'
 
 // 디자인 원본: FocusOn-design/redesign/d-rich.html `s-report` (D안).
@@ -21,10 +27,17 @@ const BAND = {
   UNAVAILABLE: { cls: 'n', label: '분석 안 됨' },
 } as const
 type Relation = keyof typeof BAND
+// 타임라인 호버·포커스 팝오버(WCAG 1.4.13): 포인터를 올리거나 포커스·클릭하면 열리고 Esc로 닫는다.
+type ActiveTip =
+  | { kind: 'seg'; label: string; detail: string; relation: Relation; at: number }
+  | { kind: 'pin'; label: string; detail: string; at: number }
+
+type EndedGoals = { goals: SessionGoal[]; doneIds: string[] }
 
 type View = { kind: 'loading' } | { kind: 'error'; code: string } | { kind: 'ready'; summary: SessionSummary }
 
 const minutes = (ms: number) => Math.round(ms / 60000)
+const underMinute = (ms: number) => ms > 0 && ms < 60_000
 const floorMin = (ms: number) => Math.floor(ms / 60000)
 /** 오후 2:10–2:52처럼 오전·오후가 같으면 뒤에서 뺀다. */
 function timeRange(startedAt: string, endedAt: string) {
@@ -36,8 +49,9 @@ function timeRange(startedAt: string, endedAt: string) {
 
 /** D17·D18 집중 리포트. 점수 없이 시간·흐름·멈춤을 한 화면에 보여 준다. */
 export function SessionResult() {
-  const [entry, setEntry] = useState<{ id: string | null; fromSession: boolean } | null>(null)
+  const [entry, setEntry] = useState<{ id: string | null; fromSession: boolean; showRetro: boolean; endedGoals: EndedGoals } | null>(null)
   const [view, setView] = useState<View>({ kind: 'loading' })
+  const showSkeleton = useSkeletonGate(view.kind === 'loading')
 
   const load = useCallback(async (id: string) => {
     const result = await sessionResultApi.getSummary(id)
@@ -49,10 +63,12 @@ export function SessionResult() {
     const params = new URLSearchParams(window.location.search)
     const id = params.get('session')
     const fromSession = params.get('from') === 'session'
+    const showRetro = params.get('retro') === '1'
+    const endedGoals = fromSession && id ? readEndedGoals(id) : { goals: [], doneIds: [] }
     let active = true
     queueMicrotask(() => {
       if (!active) return
-      setEntry({ id, fromSession })
+      setEntry({ id, fromSession, showRetro, endedGoals })
       if (id) void load(id)
       else setView({ kind: 'error', code: 'NOT_FOUND' })
     })
@@ -61,12 +77,12 @@ export function SessionResult() {
 
   if (!entry) return <main className="fo-report-standalone" aria-busy="true" />
 
-  const { id, fromSession } = entry
+  const { id, fromSession, showRetro, endedGoals } = entry
   const report = <div className="fo-report" aria-busy={view.kind === 'loading'}>
     {view.kind === 'error'
       ? view.code === 'NOT_FOUND'
         ? <div className="fo-report-missing" role="alert">
-          <Image src="/design/poki-looking.png" alt="" width={160} height={160} />
+          <Image src="/design/poki-looking.webp" alt="" width={160} height={160} />
           <strong>기록을 찾을 수 없어요.</strong>
           <span>집중 기록에서 다시 열어 주세요.</span>
           <Link className="fo-button fo-button-ghost" href="/records/">집중 기록으로</Link>
@@ -75,9 +91,9 @@ export function SessionResult() {
           <LoadError code={view.code} what="집중 리포트를" onRetry={() => { if (!id) return; setView({ kind: 'loading' }); void load(id) }} />
           {fromSession && <Link className="fo-text-button" href="/records/">기록으로</Link>}
         </div>
-      : view.kind === 'loading'
-        ? <Skeleton canExit={fromSession} />
-        : <ReportBody summary={view.summary} />}
+      : view.kind === 'loading' || showSkeleton
+        ? <Skeleton canExit={fromSession} show={showSkeleton} />
+        : <ReportBody summary={view.summary} fromSession={fromSession} showRetro={showRetro} endedGoals={endedGoals} />}
   </div>
 
   return fromSession
@@ -96,8 +112,45 @@ function activeOffset(at: number, start: number, pauses: SessionPause[], endedAt
   return Math.max(0, at - start - paused)
 }
 
-function ReportBody({ summary }: { summary: SessionSummary }) {
+/** 세션이 끝난 순간 저장해 둔 할 일을 읽는다. 다른 세션 것이거나 깨졌으면 비운다. */
+function readEndedGoals(sessionId: string): EndedGoals {
+  const empty: EndedGoals = { goals: [], doneIds: [] }
+  try {
+    const record = JSON.parse(sessionStorage.getItem(ENDED_GOALS_KEY) ?? 'null') as { sessionId?: unknown; goals?: unknown; doneIds?: unknown } | null
+    if (record?.sessionId !== sessionId || !Array.isArray(record.goals)) return empty
+    const goals = record.goals.filter((goal): goal is SessionGoal => !!goal && typeof goal.goalId === 'string'
+      && typeof goal.goalText === 'string' && !!goal.goalText.trim()).slice(0, 3)
+    const doneIds = Array.isArray(record.doneIds) ? record.doneIds : []
+    return { goals, doneIds: goals.filter(({ goalId }) => doneIds.includes(goalId)).map(({ goalId }) => goalId) }
+  } catch {
+    reportRendererWarning('SESSION_REPORT_STORAGE_FAILED')
+    return empty
+  }
+}
+
+function rememberGoalStatus(sessionId: string, goalId: string, completed: boolean): void {
+  const { goals, doneIds } = readEndedGoals(sessionId)
+  if (!goals.some((goal) => goal.goalId === goalId)) return
+  const next = doneIds.filter((id) => id !== goalId)
+  if (completed) next.push(goalId)
+  try {
+    sessionStorage.setItem(ENDED_GOALS_KEY, JSON.stringify({ sessionId, goals, doneIds: next }))
+  } catch {
+    reportRendererWarning('SESSION_REPORT_STORAGE_FAILED')
+  }
+}
+
+function clearEndedGoals(): void {
+  try {
+    sessionStorage.removeItem(ENDED_GOALS_KEY)
+  } catch {
+    reportRendererWarning('SESSION_REPORT_STORAGE_FAILED')
+  }
+}
+
+function ReportBody({ summary, fromSession, showRetro, endedGoals }: { summary: SessionSummary; fromSession: boolean; showRetro: boolean; endedGoals: EndedGoals }) {
   const { pauses, retryPauses } = useReportPauses(summary.sessionId)
+  const [activeTip, setActiveTip] = useState<ActiveTip | null>(null)
 
   const abandoned = summary.status === 'ABANDONED'
   const timeline = Array.isArray(pauses) ? projectTimeline(summary, pauses) : null
@@ -106,8 +159,9 @@ function ReportBody({ summary }: { summary: SessionSummary }) {
   const totalMin = floorMin(summary.accumulatedActiveMs)
   // 말풍선·범례가 같은 숫자를 쓰도록 목표 활동 분을 전체 분 안으로 묶는다.
   const relatedMin = analysed ? Math.min(totalMin, minutes(flow.related)) : 0
-  const said = abandoned ? '집중이 자동으로 끝났어' : analysed && totalMin > 0
-    ? <>{totalMin}분 중 <span className="num">{relatedMin}분</span>, 할 일에 집중했어!</>
+  const relatedShort = analysed && underMinute(flow.related)
+  const said = abandoned ? '집중이 자동으로 끝났어' : analysed && totalMin > 0 && (relatedMin > 0 || relatedShort)
+    ? <>{totalMin}분 중 <span className="num">{relatedShort ? '1분 미만' : `${relatedMin}분`}</span>, 할 일에 집중했어!</>
     : `${totalMin > 0 ? `${totalMin}분` : '잠깐'} 동안 집중했어!`
   const goals = summary.goalFocusTimes?.length ? summary.goalFocusTimes.map(({ goalTextSnapshot }) => goalTextSnapshot) : [summary.goalText]
   const planned = summary.targetDurationMs - (summary.extendedDurationMs ?? 0)
@@ -126,30 +180,45 @@ function ReportBody({ summary }: { summary: SessionSummary }) {
   const pins = timeline && Array.isArray(pauses) && Number.isFinite(start) && Number.isFinite(end)
     ? (summary.interventionStats?.history ?? []).filter(({ type }) => type === 'OFF_TASK').map(({ interventionId, deliveredAt }) => {
       const offset = activeOffset(Date.parse(deliveredAt), start, pauses, end)
-      return { id: interventionId, at: Math.min(1, offset / summary.accumulatedActiveMs), label: `${floorMin(offset)}분째 · 포키가 불렀어` }
+      return { id: interventionId, at: Math.min(1, offset / summary.accumulatedActiveMs), minute: floorMin(offset) }
     }) : []
 
   const totals: Array<[Relation, number]> = analysed ? [['RELATED', flow.related], ['UNRELATED', flow.unrelated], ['UNCERTAIN', flow.uncertain], ['EXCLUDED', flow.excluded ?? 0], ['UNAVAILABLE', flow.unavailable]] : []
   // 순서가 있는 흐름을 못 그리면(구간 불일치) 확정 합계로 띠를 그린다.
-  const bandParts: Array<{ relation: Relation; ms: number; title: string }> = []
+  const bandParts: Array<{ relation: Relation; ms: number; from: number; to: number }> = []
   if (timeline) {
     // 일시정지로 나뉜 같은 종류 구간은 한 칸으로 잇는다.
     let from = 0
     for (const { relation, durationMs, offsetMs } of timeline.segments) {
       const last = bandParts[bandParts.length - 1]
       if (last?.relation === relation) last.ms += durationMs
-      else { from = offsetMs; bandParts.push({ relation, ms: durationMs, title: '' }) }
-      bandParts[bandParts.length - 1].title = `${floorMin(from)}–${floorMin(offsetMs + durationMs)}분 · ${BAND[relation].label}`
+      else { from = offsetMs; bandParts.push({ relation, ms: durationMs, from, to: 0 }) }
+      bandParts[bandParts.length - 1].to = offsetMs + durationMs
     }
-  } else bandParts.push(...totals.filter(([, ms]) => ms > 0).map(([relation, ms]) => ({ relation, ms, title: BAND[relation].label })))
-  // 제외 사이트·분석 안 됨은 1분 이상일 때만 범례에 둔다.
-  const legend = totals.filter(([relation, ms]) => (relation !== 'EXCLUDED' && relation !== 'UNAVAILABLE') || minutes(ms) > 0)
+  } else bandParts.push(...totals.filter(([, ms]) => ms > 0).map(([relation, ms]) => ({ relation, ms, from: 0, to: 0 })))
+  const totalBandMs = bandParts.reduce((sum, part) => sum + part.ms, 0)
+  let cumulativeMs = 0
+  const segments = bandParts.map(({ relation, ms, from, to }) => {
+    const at = totalBandMs > 0 ? (cumulativeMs + ms / 2) / totalBandMs : 0.5
+    cumulativeMs += ms
+    const label = BAND[relation].label
+    const detail = timeline ? `${floorMin(from)}–${floorMin(to)}분 · ${underMinute(ms) ? '1분 미만' : `${Math.max(1, minutes(ms))}분`}` : `총 ${underMinute(ms) ? '1분 미만' : `${minutes(ms)}분`}`
+    return { relation, ms, at, label, detail }
+  })
+  // 팝오버는 마우스·키보드가 트랙 안에 있는 동안만 둔다. 트랙 밖으로 나가거나 Esc를 누르면 닫는다.
+  const openTip = (tip: ActiveTip) => setActiveTip((current) => current && current.kind === tip.kind && current.at === tip.at && current.detail === tip.detail ? current : tip)
+  const leaveTrack = (event: FocusEvent<HTMLDivElement> | React.MouseEvent<HTMLDivElement>) => {
+    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setActiveTip(null)
+  }
+  const escapeTrack = (event: KeyboardEvent<HTMLDivElement>) => { if (event.key === 'Escape' && activeTip) { event.stopPropagation(); setActiveTip(null) } }
+  // 제외 사이트·분석 안 됨은 있을 때만 범례에 둔다. 1분 미만은 기록 화면과 같이 '1분 미만'으로 쓴다.
+  const legend = totals.filter(([relation, ms]) => (relation !== 'EXCLUDED' && relation !== 'UNAVAILABLE') || ms > 0)
 
   return <>
     <div className="fo-report-page">
       <div className="fo-report-top">
         <div className="fo-report-hero">
-          <Image src={abandoned ? '/design/poki-thinking.png' : '/design/poki-celebrate.png'} alt="" width={172} height={172} priority />
+          <Image src={abandoned ? '/design/poki-thinking.webp' : '/design/poki-celebrate.webp'} alt="" width={172} height={172} priority />
           <div>
             <p className="fo-report-bubble">{said}</p>
             <span className="fo-report-sub">
@@ -174,15 +243,31 @@ function ReportBody({ summary }: { summary: SessionSummary }) {
             <button className="fo-text-button" type="button" onClick={retryPauses}>다시 시도</button>
           </div>
           : <>
-            <div className="fo-report-pins" aria-hidden="true">
-              {pins.map(({ id, at, label }) => <span key={id} className="face" style={{ '--at': at } as CSSProperties} title={label} />)}
-            </div>
-            {pauses === null ? <div className="fo-report-band is-loading" />
-              : <div className="fo-report-band" role="img" aria-label={legend.map(([relation, ms]) => `${BAND[relation].label} ${minutes(ms)}분`).join(', ')}>
-                {bandParts.map(({ relation, ms, title }, index) => <i key={index} className={BAND[relation].cls} style={{ '--m': ms } as CSSProperties} title={title} />)}
+            <div className="fo-report-track" onMouseLeave={leaveTrack} onBlur={leaveTrack} onKeyDown={escapeTrack}>
+              <div className="fo-report-pins" aria-hidden={pins.length > 0 ? undefined : 'true'}>
+                {pins.map(({ id, at, minute }) => {
+                  const tip: ActiveTip = { kind: 'pin', label: '포키 알림', detail: `${minute}분째 · 포키 알림`, at }
+                  return <button key={id} type="button" className="face" style={{ '--at': at } as CSSProperties} aria-label={`${minute}분째 포키 알림`}
+                    onMouseEnter={() => openTip(tip)} onFocus={() => openTip(tip)} onClick={() => openTip(tip)} />
+                })}
+              </div>
+              {pauses === null ? <div className="fo-report-band is-loading" />
+                : <div className="fo-report-band" role="group" aria-label="이번 시간 활동 흐름 막대">
+                  {segments.map(({ relation, ms, at, label, detail }, index) => {
+                    const tip: ActiveTip = { kind: 'seg', label, detail, relation, at }
+                    return <button key={index} type="button" className={BAND[relation].cls} style={{ '--m': ms } as CSSProperties} aria-label={`${label}, ${detail}`}
+                      onMouseEnter={() => openTip(tip)} onFocus={() => openTip(tip)} onClick={() => openTip(tip)} />
+                  })}
+                </div>}
+              {activeTip && <div className="fo-timeline-popover" role="tooltip" style={{ left: `${Math.min(0.88, Math.max(0.12, activeTip.at)) * 100}%` }}>
+                {activeTip.kind === 'pin'
+                  ? <i className="fo-tip-swatch is-poki" aria-hidden="true" />
+                  : <i className={`fo-tip-swatch ${BAND[activeTip.relation].cls}`} aria-hidden="true" />}
+                <span>{activeTip.kind === 'seg' && <b>{activeTip.label}</b>}<span className="num">{activeTip.detail}</span></span>
               </div>}
+            </div>
             <ul className="fo-report-legend num">
-              {legend.map(([relation, ms]) => <li key={relation}><span><i className={BAND[relation].cls} />{BAND[relation].label}</span><b>{minutes(ms)}<small>분</small></b></li>)}
+              {legend.map(([relation, ms]) => <li key={relation}><span><i className={BAND[relation].cls} />{BAND[relation].label}</span><b>{underMinute(ms) ? <>1<small>분 미만</small></> : <>{minutes(ms)}<small>분</small></>}</b></li>)}
             </ul>
           </>}
       </section>
@@ -192,25 +277,29 @@ function ReportBody({ summary }: { summary: SessionSummary }) {
         <div><dt>자동 멈춤</dt><dd title={autoPauseReasons.length ? [...new Set(autoPauseReasons.map((reason) => AUTO_PAUSE_LABEL[reason] ?? '시스템'))].join(', ') : undefined}>{autoPauseCount === null ? <span className="is-empty">기록 없음</span> : autoPauseCount === 0 ? '없음' : <>{autoPauseCount}<small>번</small></>}</dd></div>
         <div><dt>포키가 부름</dt><dd>{called === null ? <span className="is-empty">기록 없음</span> : called === 0 ? '없음' : <>{called}<small>번</small></>}</dd></div>
       </dl>
+      {fromSession && <PostSessionWrapUp sessionId={summary.sessionId} showRetro={showRetro} goals={endedGoals.goals}
+        completedGoalIds={endedGoals.doneIds} onGoalStatus={(goalId, completed) => rememberGoalStatus(summary.sessionId, goalId, completed)} />}
     </div>
     <div className="fo-report-foot">
-      <Link className="fo-text-button" href={`/notes/?session=${encodeURIComponent(summary.sessionId)}`}>학습 노트에서 보기</Link>
-      <Link className="fo-button fo-button-primary" href="/records/">기록으로</Link>
+      <Link className="fo-text-button" href={`/notes/?session=${encodeURIComponent(summary.sessionId)}`} onClick={fromSession ? clearEndedGoals : undefined}>학습 노트에서 보기</Link>
+      <Link className="fo-button fo-button-primary" href="/records/" onClick={fromSession ? clearEndedGoals : undefined}>기록으로</Link>
     </div>
   </>
 }
 
 /** 불러오는 동안: 같은 자리에 회색 칸을 둔다(시안 ?st=loading). */
-function Skeleton({ canExit }: { canExit: boolean }) {
+function Skeleton({ canExit, show }: { canExit: boolean; show: boolean }) {
   return <>
+    <SkelPack show={show} text="집중 리포트를 불러오고 있어요.">
     <div className="fo-report-page">
       <div className="fo-report-top">
-        <div className="fo-report-hero"><Image src="/design/poki-celebrate.png" alt="" width={172} height={172} priority /><div><p className="fo-report-bubble"><span className="sk">42분 중 31분, 할 일에 집중했어!</span></p><span className="fo-report-sub"><span className="sk">리액트 커스텀 훅 정리하기</span></span></div></div>
+        <div className="fo-report-hero"><Image src="/design/poki-celebrate.webp" alt="" width={172} height={172} priority /><div><p className="fo-report-bubble"><span className="sk">42분 중 31분, 할 일에 집중했어!</span></p><span className="fo-report-sub"><span className="sk">리액트 커스텀 훅 정리하기</span></span></div></div>
         <dl className="fo-report-kpis num">{['계획', '연장', '목표 활동 비율'].map((label) => <div key={label}><dt>{label}</dt><dd><span className="sk">40분</span></dd></div>)}</dl>
       </div>
       <section className="fo-report-flow"><h2>이번 시간의 흐름</h2><div className="fo-report-pins" /><div className="fo-report-band is-loading" /></section>
       <dl className="fo-report-meta num">{['직접 멈춤', '자동 멈춤', '포키가 부름'].map((label) => <div key={label}><dt>{label}</dt><dd><span className="sk">1번</span></dd></div>)}</dl>
     </div>
+    </SkelPack>
     <div className="fo-report-foot">
       {canExit && <Link className="fo-text-button" href="/records/">기록으로</Link>}
     </div>

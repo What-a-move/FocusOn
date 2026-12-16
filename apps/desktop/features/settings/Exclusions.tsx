@@ -3,10 +3,11 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
-// Pretendard 웹 글꼴(@font-face)이 여기 있다. 예전엔 온보딩·집중 준비 코드를 거쳐 함께 불려 왔다(#183).
-import '../../shared/styles/onboarding-window.css'
 import { DOMAIN, MAX_SITES, normalizeDomain } from '../../shared/lib/domain'
 import { analysisApi, type ExcludedApp, type InstalledApp } from '../../shared/api/onboarding-api'
+import { ListSkeleton, Skel, SkelPack } from './SettingsSkeleton'
+import { BodyGate } from '../../shared/ui/BodyGate'
+import { useSkeletonGate } from '../../shared/hooks/useSkeletonGate'
 import { LoadError, SettingsShell, ToastView, failText, useToast, type Toast } from '../../shared/ui/SettingsShell'
 import './settings.css'
 import { settingsApi } from '../../shared/api/settings-api'
@@ -104,24 +105,26 @@ export function Exclusions() {
       <Link className="fo-back-link" href="/settings/#analysis">← 설정</Link>
       <h1>분석 제외 목록</h1>
       <UnderlineTabs kind={kind} onChange={setKind} counts={{ sites: count(sites), apps: count(apps) }} />
-      {kind === 'sites'
-        ? <section className="fo-ex-panel" id="sites-panel" role="tabpanel" aria-labelledby="tab-sites" key="sites">
-          <SiteForm sites={sites.status === 'ready' ? sites.data : null} saving={saving}
-            onAdd={async (domain) => { const error = await saveSites([domain, ...(sites.status === 'ready' ? sites.data : [])]); if (!error) setJustAdded(domain); return error }} />
-          <ExclusionList view={sites} saving={saving} justAdded={justAdded} title="제외한 사이트" sub="하위 도메인 포함" empty="아직 제외한 사이트가 없어요"
-            toItems={(data) => data.map((domain) => ({
-              id: domain,
-              label: domain,
-              // shortcut: 표준 경로만 조회하고, 다른 아이콘 경로 지원이 필요해지면 별도로 연결한다.
-              icon: DOMAIN.test(domain) ? [`https://${domain}/apple-touch-icon.png`, `https://${domain}/favicon.ico`] : null,
-            }))} onRetry={() => { void loadSites() }} onRemove={(item) => remove('sites', item.id, item.label)} />
-        </section>
-        : <section className="fo-ex-panel" id="apps-panel" role="tabpanel" aria-labelledby="tab-apps" key="apps">
-          <AppPicker apps={apps.status === 'ready' ? apps.data : null} installed={installed} load={loadInstalled} saving={saving} showToast={showToast}
-            onAdd={async (app) => { if (apps.status !== 'ready') return; const error = await saveApps([app, ...apps.data]); if (error) showToast({ text: error }); else { setJustAdded(app.bundleId); showToast({ text: `제외했어요 · ${app.name}` }) } }} />
-          <ExclusionList view={apps} saving={saving} justAdded={justAdded} title="제외한 앱" sub="macOS 앱" empty="아직 제외한 앱이 없어요"
-            toItems={(data) => data.map((app) => ({ id: app.bundleId, label: app.name, icon: icons.get(app.bundleId) }))} onRetry={() => { void loadApps() }} onRemove={(item) => remove('apps', item.id, item.label)} />
-        </section>}
+      <BodyGate label="제외 목록을 불러오고 있어요.">
+        {kind === 'sites'
+          ? <section className="fo-ex-panel" id="sites-panel" role="tabpanel" aria-labelledby="tab-sites" key="sites">
+            <SiteForm sites={sites.status === 'ready' ? sites.data : null} saving={saving}
+              onAdd={async (domain) => { const error = await saveSites([domain, ...(sites.status === 'ready' ? sites.data : [])]); if (!error) setJustAdded(domain); return error }} />
+            <ExclusionList view={sites} saving={saving} justAdded={justAdded} title="제외한 사이트" sub="하위 도메인 포함" empty="아직 제외한 사이트가 없어요"
+              toItems={(data) => data.map((domain) => ({
+                id: domain,
+                label: domain,
+                // shortcut: 표준 경로만 조회하고, 다른 아이콘 경로 지원이 필요해지면 별도로 연결한다.
+                icon: DOMAIN.test(domain) ? [`https://${domain}/apple-touch-icon.png`, `https://${domain}/favicon.ico`] : null,
+              }))} onRetry={() => { void loadSites() }} onRemove={(item) => remove('sites', item.id, item.label)} />
+          </section>
+          : <section className="fo-ex-panel" id="apps-panel" role="tabpanel" aria-labelledby="tab-apps" key="apps">
+            <AppPicker apps={apps.status === 'ready' ? apps.data : null} installed={installed} load={loadInstalled} saving={saving} showToast={showToast}
+              onAdd={async (app) => { if (apps.status !== 'ready') return; const error = await saveApps([app, ...apps.data]); if (error) showToast({ text: error }); else { setJustAdded(app.bundleId); showToast({ text: `제외했어요 · ${app.name}` }) } }} />
+            <ExclusionList view={apps} saving={saving} justAdded={justAdded} title="제외한 앱" sub="macOS 앱" empty="아직 제외한 앱이 없어요"
+              toItems={(data) => data.map((app) => ({ id: app.bundleId, label: app.name, icon: icons.get(app.bundleId) }))} onRetry={() => { void loadApps() }} onRemove={(item) => remove('apps', item.id, item.label)} />
+          </section>}
+      </BodyGate>
     </div>
     <ToastView toast={toast} onHide={hideToast} />
   </SettingsShell>
@@ -198,21 +201,24 @@ function AppPicker({ apps, installed, load, saving, showToast, onAdd }: {
   saving: boolean; showToast: (toast: Toast) => void; onAdd: (app: ExcludedApp) => Promise<void>
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null)
+  // 대화상자가 열려 있을 때만 로딩을 센다. 닫힌 대화상자 일로 바깥 이동 문을 붙잡지 않는다.
+  const [open, setOpen] = useState(false)
+  const showSkeleton = useSkeletonGate(open && installed === 'loading')
 
   const full = (apps?.length ?? 0) >= MAX_APPS
   return <>
     <div className="fo-app-add">
       <button className="fo-button fo-button-primary" type="button" disabled={!apps || saving}
-        onClick={() => { if (full) return showToast({ text: `제외 앱은 ${MAX_APPS}개까지 추가할 수 있어요.` }); dialogRef.current?.showModal(); void load() }}>앱 추가</button>
+        onClick={() => { if (full) return showToast({ text: `제외 앱은 ${MAX_APPS}개까지 추가할 수 있어요.` }); setOpen(true); dialogRef.current?.showModal(); void load() }}>앱 추가</button>
     </div>
-    <dialog ref={dialogRef} className="fo-dialog" aria-labelledby="app-dialog-title">
+    <dialog ref={dialogRef} className="fo-dialog" aria-labelledby="app-dialog-title" onClose={() => setOpen(false)}>
       <h2 id="app-dialog-title">제외할 앱 고르기</h2>
-      {installed === 'loading' && <p role="status">설치된 앱을 확인하고 있어요.</p>}
+      {(installed === 'loading' || (showSkeleton && installed !== 'error')) && <div className="fo-app-list"><SkelPack show={showSkeleton} text="설치된 앱을 확인하고 있어요.">{[0, 1, 2, 3].map((key) => <div className="fo-app-option" key={key} aria-hidden="true"><Skel w={32} h={32} /><Skel w={`${46 - key * 6}%`} h={16} /></div>)}</SkelPack></div>}
       {installed === 'error' && <div className="fo-app-error" role="alert">
         <p>설치된 앱을 불러오지 못했어요. 다시 시도해 주세요.</p>
         <button className="fo-small-btn" type="button" onClick={() => { void load() }}>다시 시도</button>
       </div>}
-      {Array.isArray(installed) && <div className="fo-app-list">
+      {Array.isArray(installed) && !showSkeleton && <div className="fo-app-list">
         {installed.map((app) => {
           const added = apps?.some((item) => item.bundleId === app.bundleId) ?? false
           return <button className="fo-app-option" type="button" key={app.bundleId} disabled={added || saving}
@@ -244,13 +250,14 @@ function ExclusionList<T>({ view, saving, justAdded, title, sub, empty, toItems,
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const [pending, setPending] = useState<Item | null>(null)
+  const showSkeleton = useSkeletonGate(view.status === 'loading')
 
-  if (view.status === 'loading') return <p className="fo-settings-status" role="status">목록을 불러오고 있어요.</p>
+  if (view.status !== 'error' && (view.status === 'loading' || showSkeleton)) return <ListSkeleton text="목록을 불러오고 있어요." show={showSkeleton} />
   if (view.status === 'error') return <LoadError code={view.code} what="제외 목록을" onRetry={onRetry} />
 
   const items = toItems(view.data)
   if (items.length === 0) return <div className="fo-ex-empty">
-    <Image src="/design/poki-floating-excluded-v2.png" alt="" width={96} height={96} />{empty}
+    <Image src="/design/poki-floating-excluded-v2.webp" alt="" width={96} height={96} />{empty}
   </div>
 
   return <>

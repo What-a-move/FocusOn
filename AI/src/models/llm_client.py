@@ -35,14 +35,14 @@ from src.models.errors import (
     ModelUnavailableError,
 )
 from src.prompts.goal_prompt import (
-    GOAL_TITLE_LENGTH,
     HANGUL,
     SYSTEM_PROMPT,
     GoalLanguage,
     candidate_prompt,
-    confirmed_user_goal_text,
     goal_language,
-    is_direct_user_goal,
+    goal_title_length_requirement,
+    goal_title_max_length,
+    preservable_user_goal_text,
     profile_prompt,
     question_prompt,
     repair_prompt,
@@ -110,11 +110,17 @@ def _validate_question_text(text: str) -> None:
         raise ValueError("Question text must use haeyoche instead of formal hapsyoche")
 
 
-def _validate_goal_title(title: str) -> str:
+def _validate_goal_title(
+    title: str,
+    language: GoalLanguage = "Korean",
+    *,
+    english_100_enabled: bool = True,
+) -> str:
     normalized = title.strip()
+    max_length = goal_title_max_length(language, english_100_enabled=english_100_enabled)
     if (
         not normalized
-        or len(normalized) > 40
+        or len(normalized) > max_length
         or sum(not char.isspace() for char in normalized) < 2
         or any(char in "\r\n\t" for char in normalized)
     ):
@@ -144,8 +150,15 @@ def _validate_language(
             raise ValueError("Korean profile topics must localize long descriptions into Korean")
 
 
-def _validate_candidate(candidate: RecommendedGoal, language: GoalLanguage) -> RecommendedGoal:
-    title = _validate_goal_title(candidate.title)
+def _validate_candidate(
+    candidate: RecommendedGoal,
+    language: GoalLanguage,
+    *,
+    english_100_enabled: bool = False,
+) -> RecommendedGoal:
+    title = _validate_goal_title(
+        candidate.title, language, english_100_enabled=english_100_enabled
+    )
     _validate_language(language, (title, candidate.reason))
     if language == "Korean" and (
         _has_formal_hapsyoche(title) or _has_formal_hapsyoche(candidate.reason)
@@ -160,6 +173,8 @@ SchemaT = TypeVar("SchemaT", bound=BaseModel)
 class ClaudeGoalGenerationClient:
     """Claude adapter restricted to schema-bound natural-language generation."""
 
+    _english_goals_100_enabled: bool = False
+
     def __init__(
         self,
         settings: Settings,
@@ -169,6 +184,7 @@ class ClaudeGoalGenerationClient:
         self._question_parallelism = settings.claude_question_parallelism
         self._question_deadline_seconds = settings.claude_question_deadline_seconds
         self._wait_for_fallback_deadline = wait_for_fallback_deadline
+        self._english_goals_100_enabled = settings.english_goals_100_enabled
         self._model = settings.claude_model
         self._max_tokens = settings.claude_max_tokens
         api_key = settings.anthropic_api_key
@@ -194,6 +210,7 @@ class ClaudeGoalGenerationClient:
         language: GoalLanguage,
         *,
         request: GoalClarifyRequest | None = None,
+        english_100_enabled: bool = False,
     ) -> SchemaT:
         # Refusals and truncated JSON must never reach the workflow as valid drafts.
         if response.stop_reason != "end_turn" or response.parsed_output is None:
@@ -208,26 +225,35 @@ class ClaudeGoalGenerationClient:
                 raise ValueError("Question options must use haeyoche instead of formal hapsyoche")
         elif isinstance(validated, RecommendedGoalDrafts):
             validated = validated.model_copy(
-                update={"goals": [_validate_candidate(goal, language) for goal in validated.goals]}
+                update={
+                    "goals": [
+                        _validate_candidate(
+                            goal, language, english_100_enabled=english_100_enabled
+                        )
+                        for goal in validated.goals
+                    ]
+                }
             )
         elif isinstance(validated, RecommendedGoal):
-            validated = _validate_candidate(validated, language)
+            validated = _validate_candidate(
+                validated, language, english_100_enabled=english_100_enabled
+            )
         elif isinstance(validated, GoalProfileDraft):
             updates: dict[str, Any] = {}
             direct_goal = False
             if request is not None:
                 updates["original_text"] = request.original_text
-                confirmed = confirmed_user_goal_text(request)
-                if (
-                    is_direct_user_goal(request)
-                    and len(confirmed) <= 40
-                    and sum(not char.isspace() for char in confirmed) >= 2
-                ):
+                confirmed = preservable_user_goal_text(request, language)
+                if confirmed is not None:
                     updates["interpreted_goal"] = confirmed
                     direct_goal = True
             if updates:
                 validated = validated.model_copy(update=updates)
-            title = _validate_goal_title(validated.interpreted_goal)
+            title = _validate_goal_title(
+                validated.interpreted_goal,
+                language,
+                english_100_enabled=english_100_enabled or direct_goal,
+            )
             if title != validated.interpreted_goal:
                 validated = validated.model_copy(update={"interpreted_goal": title})
             prose = (
@@ -280,7 +306,13 @@ class ClaudeGoalGenerationClient:
                     messages=messages,
                     output_format=schema,
                 )
-                return self._validated_output(result, schema, language, request=request)
+                return self._validated_output(
+                    result,
+                    schema,
+                    language,
+                    request=request,
+                    english_100_enabled=getattr(self, "_english_goals_100_enabled", False),
+                )
             except (ValidationError, TypeError, ValueError, APIResponseValidationError) as exc:
                 last_schema_error = exc
                 if attempt == 0:
@@ -293,7 +325,13 @@ class ClaudeGoalGenerationClient:
                     if schema is ClarificationQuestion:
                         repair_instruction += " Write one standalone question without referencing options."
                     else:
-                        repair_instruction += f" {GOAL_TITLE_LENGTH}"
+                        length_req = goal_title_length_requirement(
+                            language,
+                            english_100_enabled=getattr(
+                                self, "_english_goals_100_enabled", False
+                            ),
+                        )
+                        repair_instruction += f" {length_req}"
                     if schema is RecommendedGoalDrafts:
                         repair_instruction += " Make all candidate titles distinct."
                     messages = [
@@ -319,7 +357,11 @@ class ClaudeGoalGenerationClient:
         # recoverable duplicate into a schema retry and then a 502.
         return await self._generate(
             RecommendedGoalDrafts,
-            candidate_prompt(request, status),
+            candidate_prompt(
+                request,
+                status,
+                english_100_enabled=getattr(self, "_english_goals_100_enabled", False),
+            ),
             goal_language(request),
             request=request,
         )
@@ -524,7 +566,10 @@ class ClaudeGoalGenerationClient:
     async def generate_profile(self, request: GoalClarifyRequest) -> GoalProfileDraft:
         return await self._generate(
             GoalProfileDraft,
-            profile_prompt(request),
+            profile_prompt(
+                request,
+                english_100_enabled=getattr(self, "_english_goals_100_enabled", False),
+            ),
             goal_language(request),
             request=request,
         )
@@ -544,6 +589,7 @@ class ClaudeGoalGenerationClient:
                 candidate.model_dump(mode="json", by_alias=True),
                 failed_checks,
                 existing_titles=existing_titles,
+                english_100_enabled=getattr(self, "_english_goals_100_enabled", False),
             ),
             goal_language(request),
             request=request,
@@ -562,6 +608,7 @@ class ClaudeGoalGenerationClient:
                 "goal_profile",
                 profile.model_dump(mode="json", by_alias=True),
                 failed_checks,
+                english_100_enabled=getattr(self, "_english_goals_100_enabled", False),
             ),
             goal_language(request),
             request=request,

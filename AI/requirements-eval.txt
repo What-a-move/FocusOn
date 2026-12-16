@@ -1,0 +1,3 @@
+-r requirements.txt
+streamlit>=1.45,<2
+laya>=0.3.21,<0.4

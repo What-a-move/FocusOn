@@ -22,18 +22,17 @@
 .fo-hero h1 { margin: 0; font-size: 40px; font-weight: 700; line-height: 1.3; letter-spacing: -.035em; word-break: keep-all; }
 /* 포인트: '집중'에 금색 밑줄이 그어진다. */
 .fo-hl { position: relative; isolation: isolate; white-space: nowrap; }
-.fo-hl::after { position: absolute; right: -2px; bottom: 3px; left: -2px; z-index: -1; height: 10px; border-radius: 99px; background: var(--fo-gold); content: ''; opacity: .6; transform: scaleX(0); transform-origin: left; animation: fo-draw .6s .45s cubic-bezier(.2, .8, .2, 1) forwards; }
+.fo-hl::after { position: absolute; right: -2px; bottom: 3px; left: -2px; z-index: -1; height: 10px; border-radius: 99px; background: var(--fo-gold); content: ''; opacity: .6; transform-origin: left; }
 .fo-hero-goal { margin: 10px 0 0; overflow: hidden; color: var(--fo-muted); font-size: 18px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
-.fo-hero-goal + .fo-goal-button { margin-top: 20px; }
+.fo-hero-goal + .fo-hero-actions { margin-top: 20px; }
 .fo-goal-button { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-width: 196px; height: 56px; margin-top: 26px; font-size: 17px; }
 .fo-goal-button span { transition: transform .2s ease; }
 .fo-goal-button:hover span { transform: translateX(4px); }
-.fo-rise { animation: fo-up .55s var(--fo-ease) backwards; }
 
 /* 아래: 상자 없이 두 칸, 가운데 얇은 선 */
 .fo-dashboard-grid { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr); }
-.fo-dashboard-block { display: flex; flex-direction: column; min-width: 0; animation: fo-up .55s .25s var(--fo-ease) both; }
-.fo-dashboard-block + .fo-dashboard-block { margin-left: 48px; padding-left: 48px; border-left: 1px solid var(--fo-line); animation-delay: .32s; }
+.fo-dashboard-block { display: flex; flex-direction: column; min-width: 0; }
+.fo-dashboard-block + .fo-dashboard-block { margin-left: 48px; padding-left: 48px; border-left: 1px solid var(--fo-line); }
 .fo-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .fo-panel-head h2 { margin: 0; white-space: nowrap; font-size: 22px; font-weight: 700; letter-spacing: -.02em; }
 
@@ -43,7 +42,8 @@
 .fo-month-controls button:hover:not(:disabled) { background: var(--fo-field); }
 .fo-month-controls button:disabled { color: var(--fo-faint); cursor: default; }
 .fo-month-controls span { min-width: 100px; font-size: 15px; font-weight: 700; text-align: center; }
-.fo-calendar-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px 4px; margin-top: 22px; animation: fo-pop-in .55s var(--fo-ease); }
+.fo-calendar-grid > .fo-skel { justify-self: center; }
+.fo-calendar-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px 4px; margin-top: 22px; }
 .fo-weekday { padding-bottom: 4px; color: var(--fo-muted); font-size: 13px; font-weight: 600; text-align: center; }
 .fo-calendar-day { display: grid; place-items: center; justify-self: center; width: 40px; height: 40px; border-radius: 50%; color: var(--fo-ink); font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .fo-calendar-day.today:not(.completed) { border: 1.5px solid var(--fo-ink); font-weight: 700; }
@@ -51,26 +51,18 @@
 a.fo-calendar-day { text-decoration: none; transition: background .15s ease; }
 a.fo-calendar-day:not(.completed):hover { background: var(--fo-field); }
 a.fo-calendar-day:focus-visible, a.fo-recent-item:focus-visible { outline: 3px solid var(--fo-focus); outline-offset: 2px; }
-.fo-calendar-day.completed { overflow: hidden; border: 1.5px solid var(--fo-gold); background: var(--fo-gold-soft); animation: fo-pop-in .55s var(--fo-ease) both; }
+.fo-calendar-day.completed { overflow: hidden; border: 1.5px solid var(--fo-gold); background: var(--fo-gold-soft); }
 .fo-calendar-day.completed.today { box-shadow: 0 0 0 2px var(--fo-surface), 0 0 0 4px var(--fo-ink); }
-.fo-poki-face { display: block; width: 100%; height: 100%; border-radius: inherit; background: url('/design/poki-floating-master-v3.png') center 42% / 190% auto no-repeat; }
-.fo-calendar-state { display: grid; gap: 4px; margin-top: 20px; padding: 14px 16px; border: 1px solid var(--fo-line); border-radius: 12px; font-size: 14px; line-height: 1.6; }
-.fo-calendar-state strong { font-weight: 700; }
+.fo-poki-face { display: block; width: 100%; height: 100%; border-radius: inherit; background: url('/design/poki-floating-master-v3.webp') center 42% / 190% auto no-repeat; }
 /* 불러오지 못하면 칸의 남은 자리 가운데에 오류 화면(LoadError)을 둔다. */
 .fo-dashboard-block > .fo-error-state { flex: 1; justify-content: center; min-height: 280px; }
 /* 오프라인이지만 전에 확인한 달력이 있으면 달력 아래 한 줄로만 알린다. 요청 오류가 아니라 빨간색을 쓰지 않는다. */
 .fo-calendar-note { margin: 14px 0 0; color: var(--fo-muted); font-size: 13px; line-height: 1.6; word-break: keep-all; }
 .fo-calendar-note button { margin-left: 4px; padding: 0; border: 0; background: none; color: var(--fo-ink); font: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .fo-calendar-note button:focus-visible { outline: 3px solid var(--fo-focus); outline-offset: 2px; border-radius: 4px; }
-.fo-skeleton { display: grid; grid-template-columns: repeat(7, 1fr); gap: 10px; margin-top: 20px; }
-.fo-skeleton i { height: 32px; border-radius: 50%; background: linear-gradient(90deg, var(--fo-track), var(--fo-hover), var(--fo-track)); background-size: 200% 100%; animation: fo-shimmer 1.2s linear infinite; }
 
 /* 지난 목표: 날짜 블록 + 목표 + 시간 */
 .fo-recent-list { display: grid; gap: 4px; margin: 18px 0 0; padding: 0; list-style: none; }
-.fo-recent-list li { animation: fo-up .55s var(--fo-ease) both; }
-.fo-recent-list li:nth-child(1) { animation-delay: .35s; }
-.fo-recent-list li:nth-child(2) { animation-delay: .45s; }
-.fo-recent-list li:nth-child(3) { animation-delay: .55s; }
 a.fo-recent-item { color: inherit; text-decoration: none; transition: background .15s ease; }
 a.fo-recent-item:hover { background: var(--fo-field); }
 .fo-recent-item { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; align-items: center; gap: 16px; margin: 0 -12px; padding: 10px 12px; border-radius: 16px; }
@@ -79,15 +71,20 @@ a.fo-recent-item:hover { background: var(--fo-field); }
 .fo-recent-day b { margin-top: 2px; font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .fo-recent-goal { display: block; overflow: hidden; font-size: 17px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
 .fo-recent-date { display: block; margin-top: 3px; color: var(--fo-muted); font-size: 14px; }
+.fo-recent-item > div > .fo-skel + .fo-skel { margin-top: 6px; }
 .fo-recent-time { font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.fo-recent-loading { margin: 18px 0 0; color: var(--fo-muted); font-size: 14px; }
 .fo-dashboard > .fo-notice { margin: 0; }
 
 @keyframes fo-up { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 @keyframes fo-pop-in { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: scale(1); } }
 @keyframes fo-fade-in { from { opacity: 0; } to { opacity: 1; } }
-@keyframes fo-draw { to { transform: scaleX(1); } }
-@keyframes fo-shimmer { to { background-position: -200% 0; } }
+@keyframes fo-draw { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@media (prefers-reduced-motion: reduce) {
+  .fo-poki-stage::before, .fo-poki-stage::after, .fo-poki-stage img { animation: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .fo-hl::after { animation: fo-draw .6s .45s cubic-bezier(.2, .8, .2, 1) both; }
+}
 
 @media (max-width: 1000px) {
   .fo-hero { grid-template-columns: 190px minmax(0, 1fr); gap: 28px; }
@@ -137,3 +134,46 @@ a.fo-recent-item:hover { background: var(--fo-field); }
 .fo-calendar-day.goal-achieved { position: relative; overflow: visible; }
 .fo-calendar-day .fo-achieved-mark { position: absolute; right: -4px; bottom: -3px; display: grid; place-items: center; width: 17px; height: 17px; border-radius: 50%; background: var(--fo-ink); color: var(--fo-surface); font-size: 11px; }
 .fo-topbar ul { flex-wrap: wrap; }
+.fo-topbar-right { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 10px 18px; }
+.fo-guide-trigger { display: inline-flex; align-items: center; gap: 5px; height: 34px; padding: 0 12px; border: 1px solid var(--fo-ghost-edge); border-radius: 999px; background: var(--fo-surface); color: var(--fo-muted); font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer; transition: border-color .15s ease, background-color .15s ease, color .15s ease; }
+.fo-guide-trigger svg { width: 15px; height: 15px; flex: 0 0 15px; }
+.fo-guide-trigger:hover { border-color: var(--fo-gold); background: var(--fo-gold-soft); color: var(--fo-brand); }
+.fo-guide-trigger:focus-visible { outline: 3px solid var(--fo-focus); outline-offset: 2px; }
+
+/* 홈 원클릭 재시작: 주 버튼 옆에 보조 버튼을 두고 지난 목표는 한 줄로 줄여 높이를 늘리지 않는다. */
+.fo-hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 26px; }
+.fo-hero-actions .fo-goal-button { margin-top: 0; }
+.fo-restart-button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 56px; padding: 0 22px; font-size: 16px; white-space: nowrap; }
+.fo-restart-button:disabled { cursor: default; opacity: .6; }
+.fo-dashboard > .fo-notice.is-info { margin: 0; }
+
+/* 달력 공부량 4단계 음영(포키는 그대로 두고 칸 배경·테두리만 짙어진다). */
+.fo-calendar-day.completed[data-level="1"] { border-color: #f0dcb8; background: #fff8ec; }
+.fo-calendar-day.completed[data-level="2"] { border-color: #e8c98f; background: #fdeccb; }
+.fo-calendar-day.completed[data-level="3"] { border-color: #dba95c; background: #f8d899; }
+.fo-calendar-day.completed[data-level="4"] { border-color: #c98a2e; background: #f0bd62; }
+.fo-calendar-legend { display: flex; align-items: center; justify-content: flex-end; gap: 5px; height: 18px; margin-top: 8px; color: var(--fo-muted); font-size: 12px; line-height: 1; }
+.fo-calendar-legend span:first-child { margin-right: 3px; }
+.fo-calendar-legend span:last-child { margin-left: 3px; }
+.fo-calendar-legend i { width: 14px; height: 14px; border: 1.5px solid transparent; border-radius: 50%; }
+.fo-calendar-legend i[data-level="1"] { border-color: #f0dcb8; background: #fff8ec; }
+.fo-calendar-legend i[data-level="2"] { border-color: #e8c98f; background: #fdeccb; }
+.fo-calendar-legend i[data-level="3"] { border-color: #dba95c; background: #f8d899; }
+.fo-calendar-legend i[data-level="4"] { border-color: #c98a2e; background: #f0bd62; }
+@media (prefers-color-scheme: dark) {
+  .fo-calendar-day.completed[data-level="1"], .fo-calendar-legend i[data-level="1"] { border-color: #4a3d28; background: #2b2418; }
+  .fo-calendar-day.completed[data-level="2"], .fo-calendar-legend i[data-level="2"] { border-color: #6b5530; background: #3d311e; }
+  .fo-calendar-day.completed[data-level="3"], .fo-calendar-legend i[data-level="3"] { border-color: #98773e; background: #57431f; }
+  .fo-calendar-day.completed[data-level="4"], .fo-calendar-legend i[data-level="4"] { border-color: #cda577; background: #7a5a26; }
+}
+@media (max-height: 760px) {
+  .fo-restart-button { height: 52px; }
+  .fo-hero-actions { margin-top: 18px; }
+  .fo-calendar-legend { margin-top: 4px; }
+}
+@media (max-height: 600px) {
+  .fo-calendar-legend { display: none; }
+}
+@media (max-width: 760px) {
+  .fo-restart-button, .fo-hero-actions:has(.fo-restart-button) .fo-goal-button { flex: 1 1 100%; }
+}

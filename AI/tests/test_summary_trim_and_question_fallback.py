@@ -279,6 +279,7 @@ def test_fastapi_goal_clarify_route_returns_fallback_immediately_without_10s_sle
         started = time.monotonic()
         res = client.post(
             "/internal/v1/goals/clarify",
+            headers={"Authorization": f"Bearer {KEY}"},
             json={
                 "requestId": "req-route-fast-fb",
                 "goalText": "코딩 공부하기",

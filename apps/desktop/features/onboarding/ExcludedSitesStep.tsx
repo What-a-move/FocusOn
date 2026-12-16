@@ -112,7 +112,7 @@ export function ExcludedSitesStep() {
     <OnboardingShell
       currentStep={3}
       prompt="빼 둘 사이트랑 공부 메신저를 골라 줘"
-      poki="/design/poki-floating-excluded-v2.png"
+      poki="/design/poki-floating-excluded-v2.webp"
       backHref="/onboarding/permissions/"
       feedback={feedback}
       next={{ label: sites.length || apps.length || installedMessengers.some(({ id }) => messengers.includes(id)) ? '다음' : '건너뛰기', blocked: !sitesLoaded || !appsLoaded, busy: saving, onClick: () => { void finish() } }}

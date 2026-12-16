@@ -1,3 +1,18 @@
+## 2026-12-11 목표 길이 및 MVP 통합 QA (PR #585)
+
+목표 보조 생성·검증은 한국어·한영 혼합 2~40자, 영어 전용 2~100자다. 화면 분석·프로필·학습 정리의 내부 수신 상한은 100자다.
+
+- **P0 — 1단계 비-IT 공부 `OFF_TASK` 오판 해결 (`AI/src/models/screen_activity/`, 담당자 작업)**: 로컬 E5 목표 유사도로 `OFF_TASK → UNCERTAIN` 완화 기준 검토 및 평가(외부 JEV 전송 범위 변경 필요 시 `docs/DATA_PRIVACY.md` 및 Desktop #524 동의 고지 협의 선행).
+- **단계적 100자 배포 순서**:
+  1. AI #585가 `dev`에 병합·배포되면 AI 수신 경로(`/internal/v1/analysis-runs`, `/internal/v1/goals/profile`, `/internal/v1/learning-summaries`, 직접 입력 `clarify`)는 이미 100자 영어 목표를 수용하고, AI 생성 후보는 `FOCUSON_ENGLISH_GOALS_100_ENABLED=false` 기본값으로 40자 이하만 반환한다.
+  2. Backend #597 운영 설정에 `FOCUSON_ENGLISH_GOALS_100_ENABLED=true`를 적용해 100자 영어 목표 저장을 켠다.
+  3. 이어서 AI EC2 환경에도 `FOCUSON_ENGLISH_GOALS_100_ENABLED=true`를 적용해 41~100자 영어 추천 후보·Q&A 합성 목표 반환을 활성화하고, Desktop 실계정 통합 QA에서 한국어·한영 혼합 40/41자와 영어 100/101자를 확인한다.
+- **배포 검증·후속**: #564 EC2 재배포 확인, #526 100자 영어 목표 실계정 확인, 이슈 #566 마무리.
+
+## MVP 배포 전 clarify 인증 확인 (#573)
+
+- PR #575 반영 후 EC2에서 Backend의 기존 서비스 키로 목표 구체화가 성공하는지 통합 QA에서 확인한다.
+
 ## 수정 라벨 MLP(`e5-base-activity-38864`) 배포 확인과 후속 (#574)
 
 - `dev` 병합 후 EC2 자동 반영을 확인한다: `/health`의 `modelVersion: e5-base-activity-38864`, 동시 부하의 `stage1Ms`·`stage2Ms`·`timedOut: false`. 헤드 크기는 이전과 같다(약 3.7MB).

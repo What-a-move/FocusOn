@@ -1,9 +1,10 @@
 from typing import Annotated, AsyncIterator
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request, Security
 from fastapi.responses import JSONResponse
 from pydantic import ValidationError
 
+from src.api.auth import BackendAuthenticatedRoute, bearer
 from src.api.schemas import (
     ErrorResponse,
     GoalClarifyRequest,
@@ -21,21 +22,38 @@ from src.models.llm_client import ClaudeGoalGenerationClient
 from src.workflow.goal_assistance import GoalAssistanceWorkflow
 
 
-router = APIRouter(prefix="/internal/v1/goals", tags=["goal-assistance"])
+router = APIRouter(
+    prefix="/internal/v1/goals",
+    tags=["goal-assistance"],
+    route_class=BackendAuthenticatedRoute,
+)
 
 
-async def get_goal_workflow() -> AsyncIterator[GoalAssistanceWorkflow]:
+async def get_goal_workflow(request: Request = None) -> AsyncIterator[GoalAssistanceWorkflow]:
     # Backend owns request-level retries; avoid multiplying them in provider SDKs.
     settings = get_settings().model_copy(update={"goal_assistance_max_retries": 0})
-    judgments = TypeSafeJevClient(settings)
-    # FastAPI is a synchronous HTTP endpoint with no streaming preview: return fallback immediately
-    # once all parallel question attempts have already failed or repeated a prior question.
-    generator = ClaudeGoalGenerationClient(settings, wait_for_fallback_deadline=False)
+    app_state = getattr(getattr(request, "app", None), "state", None)
+    shared_jev = getattr(app_state, "goal_jev_client", None)
+    shared_claude = getattr(app_state, "goal_claude_client", None)
+    owns_jev = shared_jev is None
+    owns_claude = shared_claude is None
+    judgments = None
+    generator = None
     try:
+        judgments = shared_jev if shared_jev is not None else TypeSafeJevClient(settings)
+        # FastAPI is a synchronous HTTP endpoint with no streaming preview: return fallback immediately
+        # once all parallel question attempts have already failed or repeated a prior question.
+        generator = (
+            shared_claude
+            if shared_claude is not None
+            else ClaudeGoalGenerationClient(settings, wait_for_fallback_deadline=False)
+        )
         yield GoalAssistanceWorkflow(settings, judgments, generator)
     finally:
-        await judgments.aclose()
-        await generator.aclose()
+        if owns_jev and judgments is not None:
+            await judgments.aclose()
+        if owns_claude and generator is not None:
+            await generator.aclose()
 
 
 WorkflowDependency = Annotated[GoalAssistanceWorkflow, Depends(get_goal_workflow)]
@@ -71,7 +89,8 @@ def _error_response(
 @router.post(
     "/clarify",
     response_model=GoalClarifyResponse,
-    responses={422: {"model": ErrorResponse}, 502: {"model": ErrorResponse}, 503: {"model": ErrorResponse}},
+    dependencies=[Security(bearer)],
+    responses={401: {"description": "UNAUTHORIZED"}, 422: {"model": ErrorResponse}, 502: {"model": ErrorResponse}, 503: {"model": ErrorResponse}},
 )
 async def clarify_goal(
     request: GoalClarifyRequest,

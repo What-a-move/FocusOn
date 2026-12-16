@@ -52,11 +52,17 @@ public final class SafeApiLog {
   }
 
   /** 저장 트랜잭션에서 확정한 판정만 기록한다. */
-  public static void analysisStoreResult(long startedNanos, Enum<?> relation,
-      Double confidence, Enum<?> reasonCode) {
-    var event = AnalysisEvent.STORE_OK;
-    analysisDecisionFields(analysisRecord(event, startedNanos), relation, confidence, reasonCode)
-        .log(event.value);
+  public static void analysisStoreResult(long startedNanos, Enum<?> analysisStatus,
+      Enum<?> relation, Double confidence, Enum<?> reasonCode, Enum<?> decisionOverrideReason,
+      Boolean evidenceConsentMatch) {
+    var output = analysisDecisionFields(analysisRecord(AnalysisEvent.STORE_OK, startedNanos),
+        relation, confidence, reasonCode)
+        .addKeyValue("analysisStatus", analysisStatus.name())
+        .addKeyValue("decisionOverrideReason", decisionOverrideReason.name());
+    if (evidenceConsentMatch != null) {
+      output.addKeyValue("evidenceConsentMatch", evidenceConsentMatch);
+    }
+    output.log(AnalysisEvent.STORE_OK.value);
   }
 
   private static LoggingEventBuilder analysisDecisionFields(LoggingEventBuilder output,

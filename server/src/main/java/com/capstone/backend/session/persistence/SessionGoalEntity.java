@@ -26,7 +26,7 @@ public class SessionGoalEntity {
   private Key id;
   @Column(name = "goal_id", nullable = false)
   private Long goalId;
-  @Column(name = "goal_text_snapshot", nullable = false, length = 40)
+  @Column(name = "goal_text_snapshot", nullable = false, length = 100)
   private String goalTextSnapshot;
   @JdbcTypeCode(SqlTypes.JSON)
   @Column(name = "goal_profile_snapshot_json", columnDefinition = "jsonb")
