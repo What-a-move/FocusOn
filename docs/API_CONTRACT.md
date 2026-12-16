@@ -198,17 +198,17 @@ PUT /api/v1/users/me/analysis-excluded-domains
 
 닉네임 확인 전용 API는 추가하지 않는다. `PUT /api/v1/users/me/profile` 저장 결과의 `409 PROFILE_NICKNAME_DUPLICATE`로 중복을 판단한다.
 
-`GET /api/v1/users/me/consents`는 다음 필드명을 사용한다. `currentVersion`은 현재 표시하는 동의 문서 버전으로 응답에 반드시 포함한다. 아래 `2026-09-17`은 현재 합의된 버전이며 이후 실제 동의 문서가 바뀌면 서버의 버전 관리와 함께 변경한다.
+`GET /api/v1/users/me/consents`는 다음 필드명을 사용한다. `currentVersion`은 현재 표시하는 동의 문서 버전으로 응답에 반드시 포함한다. 아래 `2026-12-05`는 현재 버전이며(국외 이전 고지 추가, #479) 이후 실제 동의 문서가 바뀌면 서버의 버전 관리와 함께 변경한다.
 
 ```json
 {
   "data": {
-    "currentVersion": "2026-09-17",
+    "currentVersion": "2026-12-05",
     "consents": [
       {
         "consentType": "TERMS_OF_SERVICE",
         "isGranted": true,
-        "consentVersion": "2026-09-17",
+        "consentVersion": "2026-12-05",
         "grantedAt": "2026-10-24T03:00:00Z",
         "withdrawnAt": null
       }

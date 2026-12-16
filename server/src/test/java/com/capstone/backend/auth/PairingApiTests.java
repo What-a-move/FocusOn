@@ -129,7 +129,7 @@ class PairingApiTests {
     for (String type : List.of("TERMS_OF_SERVICE", "PRIVACY_POLICY", "SCREEN_ANALYSIS")) {
       mvc.perform(put("/api/v1/users/me/consents/" + type).header("Authorization", bearer)
           .contentType(MediaType.APPLICATION_JSON).content("{\"isGranted\":true,"
-              + "\"consentVersion\":\"2026-09-17\",\"consentSource\":\"ONBOARDING\"}"))
+              + "\"consentVersion\":\"2026-12-05\",\"consentSource\":\"ONBOARDING\"}"))
           .andExpect(status().isOk());
     }
     mvc.perform(put(path).header("Authorization", bearer).contentType(MediaType.APPLICATION_JSON)
@@ -153,7 +153,7 @@ class PairingApiTests {
         .andExpect(jsonPath("$.data.onboardingStatus").value("COMPLETED"));
     mvc.perform(put("/api/v1/users/me/consents/SCREEN_ANALYSIS").header("Authorization", bearer)
         .contentType(MediaType.APPLICATION_JSON).content("{\"isGranted\":false,"
-            + "\"consentVersion\":\"2026-09-17\",\"consentSource\":\"SETTINGS\"}"))
+            + "\"consentVersion\":\"2026-12-05\",\"consentSource\":\"SETTINGS\"}"))
         .andExpect(status().isOk());
     mvc.perform(get("/api/v1/users/me").header("Authorization", bearer))
         .andExpect(jsonPath("$.data.onboardingStatus").value("INCOMPLETE"));
