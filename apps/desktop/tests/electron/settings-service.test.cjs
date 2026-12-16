@@ -81,9 +81,9 @@ function accountFixture(routes) {
   return { service, requests, statuses }
 }
 
-const consents = (screen) => ({ currentVersion: '2026-09-17', consents: [
-  { consentType: 'TERMS_OF_SERVICE', isGranted: true, consentVersion: '2026-09-17', grantedAt: '2026-10-30T10:00:00Z', withdrawnAt: null },
-  { consentType: 'SCREEN_ANALYSIS', isGranted: screen, consentVersion: '2026-09-17', grantedAt: '2026-10-30T10:00:00Z', withdrawnAt: screen ? null : '2026-11-02T01:00:00Z' },
+const consents = (screen) => ({ currentVersion: '2026-12-05', consents: [
+  { consentType: 'TERMS_OF_SERVICE', isGranted: true, consentVersion: '2026-12-05', grantedAt: '2026-10-30T10:00:00Z', withdrawnAt: null },
+  { consentType: 'SCREEN_ANALYSIS', isGranted: screen, consentVersion: '2026-12-05', grantedAt: '2026-10-30T10:00:00Z', withdrawnAt: screen ? null : '2026-11-02T01:00:00Z' },
 ] })
 
 test('화면 분석 동의 철회는 서버 현재 버전으로 PUT하고 온보딩 상태를 다시 읽어 반영한다', async () => {

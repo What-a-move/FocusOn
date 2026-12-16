@@ -1,5 +1,6 @@
 # Desktop 작업 컨텍스트
 
+- 2026-12-05 #479: 동의 문서에 국외 이전 고지를 넣고 동의 버전을 `2026-12-05`로 올렸다. 서버 동의 버전과 함께 배포해야 한다(결정 054).
 - Desktop UX 보완 [PR #590](https://github.com/What-a-move/FocusOn/pull/590)은 기존 저장 목표의 집중 시작·추가·재시작 호환을 유지한다(결정 055). 회고 저장 중 중복 요청을 막고, 같은 리포트에서 완료한 할 일을 새로고침해도 복원한다. 확장 설치 오류와 알림 가이드를 보완했고 로그아웃 시 계정별 재시작 설정을 지운다.
 - 2026-12-09 [#579](https://github.com/What-a-move/FocusOn/issues/579) 로드맵 6-2단계(Electron 자동 업데이트 + `v*` 태그 GitHub Actions 릴리스 CI/CD)를 완료해 푸시했다(PR #578 기반 스택 브랜치, 디자인 확인 대기 · `auto-update-REPORT.md` / 결정 053).
 - 2026-12-09 [#569](https://github.com/What-a-move/FocusOn/issues/569) 영어 목표 대응을 위해 목표 문구·질문 답변·세션 시작/추가 최대 길이를 `2~40자 → 2~100자`로 상향하고 말줄임 `title` 툴팁을 보완했다(결정 052). [기획](features/goal-length-100-PLAN.md) · [결과](features/goal-length-100-REPORT.md)
