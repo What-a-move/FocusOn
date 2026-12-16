@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>FocusOn 팸플릿</title>
+<link rel="stylesheet" href="common.css">
+<style>
+/* A4 가로 3단 접지(말아 접기). 안으로 접히는 날개 면은 2mm 좁게 둔다. */
+@page { size: 297mm 210mm; margin: 0; }
+.sheet { display: grid; width: 297mm; height: 210mm; margin: 10mm auto; background: var(--surface); overflow: hidden; box-shadow: 0 2mm 8mm rgba(0,0,0,.12); page-break-after: always; }
+.outside { grid-template-columns: 97mm 100mm 100mm; }
+.inside { grid-template-columns: 100mm 100mm 97mm; }
+.panel { position: relative; display: flex; flex-direction: column; padding: 12mm 10mm 10mm; overflow: hidden; }
+.panel + .panel { border-left: .3mm solid var(--line); }
+.panel h2 { margin-top: 1.6mm; font-size: 6mm; line-height: 1.32; }
+.panel .lead { margin-top: 2.6mm; font-size: 3.1mm; line-height: 1.65; color: var(--muted); }
+.grey { }
+
+/* 표지 */
+.cover { text-align: center; }
+.cover .logo { height: 7mm; margin: 0 auto; }
+.cover h1 { margin-top: 14mm; font-size: 9.4mm; line-height: 1.28; }
+.cover p { margin-top: 3.4mm; font-size: 3.2mm; line-height: 1.65; color: var(--muted); }
+.cover .frame { position: relative; margin-top: 22mm; }
+.cover .frame .peek { position: absolute; right: 6mm; top: -15.4mm; width: 23mm; z-index: 1; }
+.cover .window .shot { height: 62mm; }
+.cover .poki { height: 24mm; margin: 6mm auto 0; }
+.cover .note { margin-top: auto; font-size: 2.8mm; color: var(--muted); }
+
+/* 날개: 왜 만들었나 */
+.why .ruled { margin-top: 9mm; gap: 8mm; }
+.why .ruled strong { font-size: 3.8mm; }
+.why .ruled span { font-size: 3.1mm; }
+.why .closing { margin-top: auto; padding-top: 4mm; border-top: .5mm solid var(--gold); }
+.why .closing b { display: block; font-size: 4mm; line-height: 1.45; letter-spacing: -0.02em; }
+.why .closing span { display: block; margin-top: 1.4mm; font-size: 2.9mm; color: var(--muted); line-height: 1.55; }
+
+/* 뒷면: 기술·팀·체험 */
+.stack { margin-top: 4mm; display: grid; grid-template-columns: 1fr 1fr; border-top: .3mm solid var(--line); }
+.stack div { padding: 3.2mm 0; border-bottom: .3mm solid var(--line); font-size: 2.8mm; line-height: 1.45; color: var(--muted); }
+.stack div b { display: block; font-size: 3.1mm; color: var(--ink); }
+.flow { margin-top: 4mm; font-size: 2.9mm; line-height: 1.6; color: var(--muted); }
+.team { margin-top: 10mm; }
+.team ul { list-style: none; margin-top: 3mm; display: grid; gap: 2.6mm; }
+.team li { display: grid; grid-template-columns: 14mm 1fr; font-size: 3.2mm; line-height: 1.45; }
+.team li b { font-weight: 700; }
+.team li span { color: var(--muted); }
+.visit { margin-top: auto; display: flex; gap: 4mm; align-items: center; padding-top: 5mm; border-top: .3mm solid var(--line); }
+.visit b { display: block; font-size: 3.8mm; letter-spacing: -0.02em; }
+.visit span { display: block; margin-top: 1mm; font-size: 2.8mm; color: var(--muted); line-height: 1.5; }
+
+/* 안쪽 1: 사용 방법 */
+.steps { margin-top: 6mm; display: grid; gap: 7mm; }
+.step b { font-size: 2.9mm; color: var(--gold-ink); }
+.step h3 { margin-top: .6mm; font-size: 4mm; }
+.step p { margin-top: 1mm; font-size: 2.9mm; line-height: 1.6; color: var(--muted); }
+.step .shot { margin-top: 3mm; height: 46mm; }
+
+/* 안쪽 2: AI 판단과 포키 */
+.judge { margin-top: 4mm; font-size: 2.9mm; }
+.judge .goal { color: var(--muted); }
+.judge .goal b { color: var(--ink); }
+.judge dl { margin-top: 2.4mm; display: grid; grid-template-columns: 20mm 1fr; border-top: .3mm solid var(--line); }
+.judge dt, .judge dd { padding: 2.6mm 0; border-bottom: .3mm solid var(--line); line-height: 1.45; }
+.judge dt { font-weight: 700; }
+.judge dd { color: var(--muted); }
+.levels { margin-top: 8mm; display: grid; grid-template-columns: repeat(3, 1fr); gap: 3mm; text-align: center; }
+.level img { height: 22mm; margin: 0 auto; }
+.level b { display: block; margin-top: 1.6mm; font-size: 3.1mm; }
+.level em { display: block; font-style: normal; font-size: 2.8mm; font-weight: 700; color: var(--gold-ink); }
+.level span { display: block; margin-top: .8mm; font-size: 2.6mm; line-height: 1.45; color: var(--muted); }
+.extra { margin-top: auto; font-size: 2.8mm; line-height: 1.6; color: var(--muted); }
+.extra b { color: var(--ink); }
+
+/* 안쪽 3: 리포트와 노트 */
+.report .shot.main { margin-top: 6mm; height: 52mm; }
+.report .shot.note { margin-top: 3mm; height: 34mm; }
+.report .ruled { margin-top: auto; grid-template-columns: 1fr 1fr; gap: 4mm 5mm; }
+</style>
+</head>
+<body>
+
+<!-- 바깥면: [안으로 접히는 날개 | 뒷면 | 표지] -->
+<div class="sheet outside">
+  <section class="panel why grey">
+    <p class="kicker">왜 만들었나요</p>
+    <h2>막으면,<br>공부까지 막히니까요</h2>
+    <p class="lead">유튜브와 검색은 공부할 때도, 딴짓할 때도 써요. 차단하면 필요한 자료까지 막혀서 결국 차단을 끄게 돼요.</p>
+    <ul class="ruled">
+      <li><strong>딴짓은 몰래 시작돼요</strong><span>강의를 보다 추천 영상으로, 자료를 찾다 쇼핑몰로.</span></li>
+      <li><strong>같은 사이트도 상황마다 달라요</strong><span>React를 공부하는 날의 React 영상만 공부예요.</span></li>
+      <li><strong>끝나면 기억이 안 나요</strong><span>두 시간 앉아 있었는데 남는 게 없어요.</span></li>
+    </ul>
+    <div class="closing">
+      <b>막지 않고, 오늘 할 일과 비교해서<br>필요할 때만 알려 주기로 했어요.</b>
+          </div>
+  </section>
+
+  <section class="panel back">
+    <p class="kicker">만든 방법</p>
+    <h2>네 부분이 함께 움직여요</h2>
+    <div class="stack">
+      <div><b>macOS 앱</b>Electron · Next.js · React</div>
+      <div><b>Chrome 확장</b>Manifest V3 · Next.js</div>
+      <div><b>서버</b>Spring Boot · PostgreSQL</div>
+      <div><b>AI</b>Python · 화면 판정 · 학습 정리</div>
+    </div>
+    <p class="flow">앱과 확장이 지금 화면의 핵심 정보를 보내면 AI가 오늘 할 일과 비교해요. 서버는 그 결과로 포키가 나올 때를 정하고 리포트를 만들어요.</p>
+    <div class="team">
+      <p class="kicker">What a move 팀</p>
+      <ul>
+        <li><b>이재빈</b><span>AI · 화면 판정과 할 일 연결</span></li>
+        <li><b>김성현</b><span>AI · 할 일 다듬기와 학습 정리</span></li>
+        <li><b>허재원</b><span>프론트엔드 · macOS 앱과 Chrome 확장</span></li>
+        <li><b>박진욱</b><span>백엔드 · 할 일 관리와 학습 노트</span></li>
+        <li><b>양원우</b><span>백엔드 · 화면 분석 연동과 기록</span></li>
+      </ul>
+    </div>
+    <div class="visit">
+      <div class="shot qr"><div><b>QR</b><span>주소 미정</span></div></div>
+      <div><b>부스에서 5분 체험</b><span>할 일을 고르고 딴짓을 하면 포키가 나타나요. 리포트까지 바로 확인할 수 있어요.</span></div>
+    </div>
+  </section>
+
+  <section class="panel cover">
+    <img class="logo" src="assets/focuson-logo.png" alt="FocusOn">
+    <h1>딴 데로 샌 순간,<br>포키가 알려줄게요</h1>
+    <p>AI가 화면을 보고 오늘 할 일과 비교하는<br>macOS 학습 메이트</p>
+    <div class="frame">
+      <img class="peek" src="assets/poki-peek-caught-you.png" alt="">
+      <div class="window">
+        <div class="bar"><i></i><i></i><i></i></div>
+        <div class="shot"><div><b>캡처 A · 딴짓 중 포키 알림</b><span>다른 화면 위로 포키가<br>나타난 전체 화면</span></div></div>
+      </div>
+    </div>
+    <p class="note">macOS 앱 · Chrome 확장 프로그램</p>
+  </section>
+</div>
+
+<!-- 안쪽면: [사용 방법 | AI 판단과 포키 | 돌아보기] -->
+<div class="sheet inside">
+  <section class="panel">
+    <p class="kicker">사용 방법</p>
+    <h2>할 일을 고르고,<br>타이머를 켜요</h2>
+    <div class="steps">
+      <div class="step">
+        <b>01</b><h3>할 일 정하기</h3>
+        <p>오늘 할 일을 3개까지 골라요. 막연하면 AI가 질문해서 범위를 좁혀 줘요.</p>
+        <div class="shot"><div><b>캡처 B · 할 일 다듬기</b><span>AI가 질문하거나 범위를 제안하는 화면</span></div></div>
+      </div>
+      <div class="step">
+        <b>02</b><h3>집중하기</h3>
+        <p>원하는 시간으로 시작해요. 중간에 멈추거나 늘리고, 할 일을 바꿀 수 있어요.</p>
+        <div class="shot"><div><b>캡처 C · 집중 타이머</b><span>타이머와 오늘 할 일이 보이는 화면</span></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel grey">
+    <p class="kicker">AI 판단과 포키</p>
+    <h2>같은 유튜브도<br>할 일에 따라 달라요</h2>
+    <div class="judge">
+      <p class="goal">오늘 할 일이 <b>「React 강의 1편 듣기」</b>라면</p>
+      <dl>
+        <dt>할 일과 연결</dt><dd>React 강의 영상, 공식 문서</dd>
+        <dt>다른 공부</dt><dd>통계 강의 영상</dd>
+        <dt>딴짓</dt><dd>예능, 쇼핑, 커뮤니티</dd>
+        <dt>판단 보류</dt><dd>애매하면 알리지 않아요</dd>
+      </dl>
+    </div>
+    <div class="levels">
+      <div class="level"><img src="assets/poki-sign-gentle.png" alt=""><b>약하게</b><em>3분 넘게</em><span>구석에 팻말만</span></div>
+      <div class="level"><img src="assets/poki-sign-normal.png" alt=""><b>보통</b><em>1분 넘게</em><span>고개를 내밀고<br>반복되면 흐림</span></div>
+      <div class="level"><img src="assets/poki-sign-active.png" alt=""><b>적극적으로</b><em>30초 넘게</em><span>화면을 흐리고<br>크게 등장</span></div>
+    </div>
+    <p class="extra"><b>AI가 헷갈렸다면</b> 「이것도 공부야」를 눌러 알려 줄 수 있어요. 집중이 자주 끊기면 포키가 쉬어 가자고 권해요.</p>
+  </section>
+
+  <section class="panel report">
+    <p class="kicker">돌아보기</p>
+    <h2>무엇을 얼마나<br>공부했는지 남겨요</h2>
+    <div class="shot main"><div><b>캡처 D · 집중 리포트</b><span>집중 흐름과 집중률이 보이는 요약 화면</span></div></div>
+    <div class="shot note"><div><b>캡처 E · 학습 노트</b><span>핵심 개념과 다음 시작 지점</span></div></div>
+    <ul class="ruled two-col">
+      <li><strong>집중 흐름</strong><span>언제 집중하고 언제 흐트러졌는지</span></li>
+      <li><strong>딴짓 종류</strong><span>영상·쇼핑·커뮤니티 중 어디로 샜는지</span></li>
+      <li><strong>학습 노트</strong><span>본 내용의 핵심 개념과 다음 시작 지점</span></li>
+      <li><strong>집중 달력</strong><span>날짜별 공부 시간과 목표 달성</span></li>
+    </ul>
+  </section>
+</div>
+
+</body>
+</html>

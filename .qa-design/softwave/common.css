@@ -1,0 +1,51 @@
+@font-face { font-family: Paperlogy; src: url('assets/Paperlogy-4Regular.ttf'); font-weight: 400; }
+@font-face { font-family: Paperlogy; src: url('assets/Paperlogy-5Medium.ttf'); font-weight: 500; }
+@font-face { font-family: Paperlogy; src: url('assets/Paperlogy-6SemiBold.ttf'); font-weight: 600; }
+@font-face { font-family: Paperlogy; src: url('assets/Paperlogy-7Bold.ttf'); font-weight: 700; }
+@font-face { font-family: Paperlogy; src: url('assets/Paperlogy-8ExtraBold.ttf'); font-weight: 800; }
+/* 랜딩 시안(FocusOn-design/landing.html)의 밝은 테마 토큰을 인쇄 크기로 옮긴다. */
+:root {
+  --surface: #ffffff;
+  --ink: #171717;
+  --muted: #6b6f76;
+  --line: #e5e5e5;
+  --gold: #e3bd88;
+  --gold-ink: #7a4a2a;
+  --gold-soft: #fff4e3;
+  --halted: #f6f7f9;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+body { font-family: Paperlogy, 'Apple SD Gothic Neo', sans-serif; color: var(--ink); background: #e9e9ec; word-break: keep-all; }
+img { display: block; }
+h1, h2, h3 { font-weight: 700; letter-spacing: -0.03em; }
+.kicker { font-size: 3mm; font-weight: 700; color: var(--muted); }
+.muted { color: var(--muted); }
+
+/* 캡처가 들어갈 자리 */
+.shot {
+  display: grid; place-items: center; text-align: center;
+  background: var(--halted); border: .35mm dashed #c7cad1; border-radius: 2mm; color: var(--muted);
+}
+.shot b { display: block; font-size: 3.4mm; color: var(--ink); }
+.shot span { display: block; margin-top: .8mm; font-size: 2.6mm; line-height: 1.45; }
+
+/* 맥 창 틀 */
+.window { border: .3mm solid var(--line); border-radius: 3mm; overflow: hidden; background: var(--surface); }
+.window .bar { display: flex; gap: 1.4mm; padding: 2.2mm 3mm; border-bottom: .3mm solid var(--line); }
+.window .bar i { width: 2.2mm; height: 2.2mm; border-radius: 50%; }
+.window .bar i:nth-child(1) { background: #ff5f57; }
+.window .bar i:nth-child(2) { background: #febc2e; }
+.window .bar i:nth-child(3) { background: #28c840; }
+.window .shot { border: 0; border-radius: 0; }
+
+/* 위에 선을 두는 목록 (랜딩 개인정보 섹션과 같은 방식) */
+.ruled { list-style: none; display: grid; gap: 4mm; }
+.ruled li { padding-top: 2.6mm; border-top: .5mm solid var(--ink); }
+.ruled strong { display: block; font-size: 3.4mm; }
+.ruled span { display: block; margin-top: 1mm; font-size: 2.9mm; line-height: 1.55; color: var(--muted); }
+
+.qr { width: 24mm; height: 24mm; flex: none; }
+
+@media print { body { background: none; } .sheet { margin: 0 !important; box-shadow: none !important; } }

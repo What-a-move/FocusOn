@@ -35,23 +35,6 @@ function Alert({ message, action }: { message: string | null; action: AuthAction
   return <div className="fo-notice" role="alert"><strong>{FAILED_TITLE[action]}</strong><span>{message}</span></div>
 }
 
-// [유지보수] 앱을 켤 때만 로고 화면을 잠깐 보여 준다. 로그인 확인이 빨리 끝나도 이 시간은 채운다(#244).
-// [주의] 홈으로 다시 올 때 페이지를 새로 불러오면 모듈 변수가 초기화된다. 창이 살아 있는 동안 남는 sessionStorage에 기억하고,
-// 앱을 다시 켜면(새 창) 다시 보인다.
-const INTRO_MS = 1800
-const INTRO_KEY = 'focuson.introShown'
-
-function introAlreadyShown(): boolean {
-  try { return sessionStorage.getItem(INTRO_KEY) === '1' } catch { return false }
-}
-
-function LoadingScreen() {
-  return <main className="fo-loading" role="status" aria-label="FocusOn 시작 중">
-    <Image src="/design/poki-floating-logo-base-v1.webp" alt="" width={512} height={512} priority />
-    <Logo />
-  </main>
-}
-
 // 로그인 확인은 보통 수십 ms다. 하지만 Keychain 승인처럼 Main이 오래 기다리면 창은 이미 보이는데 빈 화면이 이어진다.
 // 그래서 250ms를 넘길 때만 점 세 개를 보이고, 빨리 끝나면 아무것도 그리지 않는다. 기다림이 끝나면 이 화면이 사라진다.
 function StartupWait() {
@@ -108,20 +91,6 @@ export default function Page() {
   const running = useRef<AuthAction | null>(null)
   const [action, setAction] = useState<AuthAction>('login')
   const [available, setAvailable] = useState(true)
-  // null: 아직 모름(첫 그림은 빈 화면) · true: 로고를 보여 주는 중 · false: 로고 없이 진행
-  const [intro, setIntro] = useState<boolean | null>(null)
-
-  useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | undefined
-    queueMicrotask(() => {
-      if (introAlreadyShown()) { setIntro(false); return }
-      try { sessionStorage.setItem(INTRO_KEY, '1') } catch { /* 저장 못 해도 이번에는 보여 준다 */ }
-      setIntro(true)
-      timer = setTimeout(() => setIntro(false), INTRO_MS)
-    })
-    return () => clearTimeout(timer)
-  }, [])
-
   useEffect(() => {
     let active = true
     const auth = window.focusOn?.auth
@@ -176,9 +145,8 @@ export default function Page() {
   const view = selectAuthView(snapshot)
   const shownError = requestError ?? snapshot?.error ?? null
   const message = shownError ? errorText(shownError) : null
-  if (intro) return <LoadingScreen />
-  // 두 번째부터는 로그인 확인(보통 수십 ms) 동안 로고 없이 기다린다. 오래 걸릴 때만 점이 보인다.
-  if (intro === null || view === 'loading') return <StartupWait />
+  // 시작 화면 없이 로그인 확인(보통 수십 ms)이 끝나면 바로 홈을 보인다. 250ms를 넘길 때만 점이 보인다.
+  if (view === 'loading') return <StartupWait />
   if (view === 'onboarding' && snapshot?.user) return <OnboardingRedirect reconnect={snapshot.status === 'LINK_REQUIRED'} />
   if (view === 'home' && snapshot?.user) return <HomeDashboard name={snapshot.user.nickname || 'FocusOn 사용자'} onLogout={() => { void logout() }} busy={busy} message={message} />
   return <LoginScreen onLogin={() => { void login() }} onRetry={() => { void retry() }} busy={busy} authenticating={snapshot?.status === 'AUTHENTICATING'} message={message} action={action} available={available} offline={view === 'offline'} />
