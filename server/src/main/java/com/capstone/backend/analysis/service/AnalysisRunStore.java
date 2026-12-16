@@ -138,7 +138,7 @@ public class AnalysisRunStore {
 
   /** 호출 중의 unlink·동의 철회·세션 전이를 다시 확인하고 해당 이력만 완료한다. */
   @Transactional(propagation = Propagation.REQUIRES_NEW)
-  public Response complete(FocusOnPrincipal principal, Prepared prepared, Request request,
+  public Completion complete(FocusOnPrincipal principal, Prepared prepared, Request request,
       AnalysisDecision decision) {
     // These isolated transactions have no pending writes; discard any OSIV snapshot first.
     entityManager.clear();
@@ -148,15 +148,16 @@ public class AnalysisRunStore {
     var consentAtCompletion = requiredConsentStamps(principal.userId());
     var guardAtCompletion = guard(principal.userId(), request, prepared.goals(),
         consentAtCompletion);
-    var decisionToStore = finalDecision(prepared, run, session, guardAtCompletion, decision);
-    run.complete(decisionToStore);
+    var finalized = finalDecision(prepared, run, session, guardAtCompletion, decision);
+    run.complete(finalized.decision());
     if (run.getRelation() == com.capstone.backend.analysis.dto.AnalysisDtos.Relation.UNRELATED) {
       run.categorize(OffTaskClassifier.classify(request));
     }
     final Instant now = Instant.now();
-    if (consentAtCompletion.equals(prepared.evidenceConsents())) {
+    boolean evidenceConsentMatch = consentAtCompletion.equals(prepared.evidenceConsents());
+    if (evidenceConsentMatch) {
       // 같은 문서 버전으로 다시 동의해도 이전 접수에 대한 저장 권한은 복구하지 않는다.
-      var evidence = decisionToStore.reviewEvidence();
+      var evidence = finalized.decision().reviewEvidence();
       if (evidence != null) {
         learningEvidence.record(session.getId(), evidence.conceptLabel(),
             evidence.evidenceType().name(), run.getObservedAt(), run.getContentSource().name(),
@@ -166,18 +167,37 @@ public class AnalysisRunStore {
       }
     }
     interventionPolicy.completed(session, run, now);
-    return run.response();
+    return new Completion(run.response(), finalized.overrideReason(), evidenceConsentMatch);
   }
 
-  static AnalysisDecision finalDecision(Prepared prepared, AnalysisRunEntity run,
+  /** 공개 응답과 커밋 후 로그에 사용할 고정 메타데이터를 전달한다. */
+  public record Completion(Response response, DecisionOverrideReason overrideReason,
+                           boolean evidenceConsentMatch) {}
+
+  /** 서버가 최종 판정을 바꾼 분기를 원문 없이 식별한다. */
+  public enum DecisionOverrideReason {
+    NONE, PREPARE_GUARD, COMPLETION_GUARD, SESSION_NOT_RUNNING, RUNNING_SEGMENT_CHANGED,
+    ORDERING_UNTRUSTED, NOT_CURRENT_ELIGIBLE, NOT_LATEST, GOAL_VERSION_CHANGED, INVALID_MATCHED_GOAL
+  }
+
+  record FinalizedDecision(AnalysisDecision decision, DecisionOverrideReason overrideReason) {
+    private static FinalizedDecision unavailable(DecisionOverrideReason reason) {
+      return new FinalizedDecision(AnalysisDecision.unavailable(), reason);
+    }
+  }
+
+  static FinalizedDecision finalDecision(Prepared prepared, AnalysisRunEntity run,
       LearningSessionEntity session, GuardStatus guard, AnalysisDecision decision) {
     if (guard != null) {
-      return AnalysisDecision.guarded(guard);
+      return new FinalizedDecision(AnalysisDecision.guarded(guard),
+          DecisionOverrideReason.COMPLETION_GUARD);
     }
-    if (session.getStatus() != SessionStatus.RUNNING
-        || !java.util.Objects.equals(session.getLastResumedAt(), prepared.runningSince())) {
-      // pause/resume 동안 도착한 결과로 새 실행 구간을 판정하지 않는다.
-      return AnalysisDecision.unavailable();
+    // pause/resume 동안 도착한 결과로 새 실행 구간을 판정하지 않는다.
+    if (session.getStatus() != SessionStatus.RUNNING) {
+      return FinalizedDecision.unavailable(DecisionOverrideReason.SESSION_NOT_RUNNING);
+    }
+    if (!java.util.Objects.equals(session.getLastResumedAt(), prepared.runningSince())) {
+      return FinalizedDecision.unavailable(DecisionOverrideReason.RUNNING_SEGMENT_CHANGED);
     }
     return eligibleDecision(prepared, run, session, decision);
   }
@@ -188,7 +208,7 @@ public class AnalysisRunStore {
         || run.getReceivedAt().isAfter(session.getEndedAt())) {
       return;
     }
-    var evidence = eligibleDecision(prepared, run, session, decision).reviewEvidence();
+    var evidence = eligibleDecision(prepared, run, session, decision).decision().reviewEvidence();
     if (evidence == null || runs.findCurrent(session.getId(), run.getDevice().getId())
         .filter(current -> current.getId().equals(run.getId())).isEmpty()
         || !foreground.matchesEndingForeground(session.getId(), prepared.runningSince(),
@@ -200,19 +220,28 @@ public class AnalysisRunStore {
         prepared.runningSince());
   }
 
-  private static AnalysisDecision eligibleDecision(Prepared prepared, AnalysisRunEntity run,
+  private static FinalizedDecision eligibleDecision(Prepared prepared, AnalysisRunEntity run,
       LearningSessionEntity session, AnalysisDecision decision) {
-    if (!prepared.latest() || run.isOrderingUntrusted() || !run.isCurrentEligible()
-        || session.getGoalVersion() != prepared.goalVersion()) {
-      return AnalysisDecision.unavailable();
+    if (run.isOrderingUntrusted()) {
+      return FinalizedDecision.unavailable(DecisionOverrideReason.ORDERING_UNTRUSTED);
+    }
+    if (!run.isCurrentEligible()) {
+      return FinalizedDecision.unavailable(DecisionOverrideReason.NOT_CURRENT_ELIGIBLE);
+    }
+    if (!prepared.latest()) {
+      return FinalizedDecision.unavailable(DecisionOverrideReason.NOT_LATEST);
+    }
+    if (session.getGoalVersion() != prepared.goalVersion()) {
+      return FinalizedDecision.unavailable(DecisionOverrideReason.GOAL_VERSION_CHANGED);
     }
     Long matchedGoalId = decision.matchedGoalId();
     if (decision.matchStatus() == MatchStatus.MATCHED
         && (matchedGoalId == null || prepared.goals().stream()
             .noneMatch(goal -> goal.goalId().equals(matchedGoalId.toString())))) {
-      return decision.withoutGoalAttribution();
+      return new FinalizedDecision(decision.withoutGoalAttribution(),
+          DecisionOverrideReason.INVALID_MATCHED_GOAL);
     }
-    return decision;
+    return new FinalizedDecision(decision, DecisionOverrideReason.NONE);
   }
 
   /** AI 호출 중 기기·family가 폐기될 수 있어 필터 인증과 별도로 잠금 아래 재검증한다. */

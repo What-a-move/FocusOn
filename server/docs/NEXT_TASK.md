@@ -1,5 +1,9 @@
 # Backend 다음 작업
 
+## #604 분석 완료 로그
+
+- 적용 이후 분석 요청의 `traceId`로 `ai.call.ok/fail`과 `store.write.ok`를 대조한다.
+
 ## Issue #596 목표 문구 길이 정렬
 
 1. Backend와 V44를 먼저 배포한다. `FOCUSON_ENGLISH_GOALS_100_ENABLED` 기본값은 `false`라 신규 목표는 그대로 최대 40자다.

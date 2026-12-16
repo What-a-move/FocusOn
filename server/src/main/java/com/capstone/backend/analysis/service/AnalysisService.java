@@ -2,6 +2,7 @@ package com.capstone.backend.analysis.service;
 
 import com.capstone.backend.analysis.dto.AnalysisDtos.Request;
 import com.capstone.backend.analysis.dto.AnalysisDtos.Response;
+import com.capstone.backend.analysis.service.AnalysisRunStore.DecisionOverrideReason;
 import com.capstone.backend.auth.persistence.UserDeviceEntity.DeviceType;
 import com.capstone.backend.auth.security.DeviceHeaderValidator;
 import com.capstone.backend.auth.security.FocusOnPrincipal;
@@ -37,19 +38,26 @@ public class AnalysisService {
       var prepared = store.prepare(principal, parseId(sessionId), request);
       SafeApiLog.analysisEvent(prepared.guard() == null ? SafeApiLog.AnalysisEvent.GATE_PASS
           : SafeApiLog.AnalysisEvent.GATE_BLOCK, start);
-      Response result = prepared.initialResponse();
-      if (prepared.guard() == null) {
-        var decision = prepared.latest() ? ai.analyze(prepared, request, principal.userId())
-            : AnalysisDecision.unavailable();
-        result = store.complete(principal, prepared, request, decision);
+      if (prepared.guard() != null) {
+        return logStored(start, prepared.initialResponse(), DecisionOverrideReason.PREPARE_GUARD,
+            null);
       }
-      SafeApiLog.analysisStoreResult(start, result.relation(), result.confidence(),
-          result.reasonCode());
-      return result;
+      var decision = prepared.latest() ? ai.analyze(prepared, request, principal.userId())
+          : AnalysisDecision.unavailable();
+      var completed = store.complete(principal, prepared, request, decision);
+      return logStored(start, completed.response(), completed.overrideReason(),
+          completed.evidenceConsentMatch());
     } catch (org.springframework.dao.DataAccessException exception) {
       SafeApiLog.analysisEvent(SafeApiLog.AnalysisEvent.STORE_FAIL, start);
       throw exception;
     }
+  }
+
+  private static Response logStored(long start, Response result,
+      DecisionOverrideReason overrideReason, Boolean evidenceConsentMatch) {
+    SafeApiLog.analysisStoreResult(start, result.analysisStatus(), result.relation(),
+        result.confidence(), result.reasonCode(), overrideReason, evidenceConsentMatch);
+    return result;
   }
 
   /** 잘못된 식별자도 존재·소유 여부를 노출하지 않는 동일한 세션404로 응답한다. */

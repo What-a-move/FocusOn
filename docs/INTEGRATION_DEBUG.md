@@ -60,6 +60,8 @@ grep '<traceId>' ~/Library/Application\ Support/@focuson/desktop/logs/focuson.lo
 | 전부 있는데 `durMs`가 큼 | 동작은 정상, 성능 문제 | 구간별 `durMs` 비교 |
 | `*.request.fail`의 `errorClass` | `timeout`·`network`·`auth`·`rate_limit`·`bad_response`·`unknown` | `auth`는 토큰·권한, `bad_response`는 응답 형식(계약) |
 
+서버 분석은 같은 `traceId`의 `ai.call.ok/fail`과 `store.write.ok`를 대조한다. 전자는 AI 클라이언트 정규화 후의 판정이고, 후자는 저장된 `analysisStatus`·`relation`·`reasonCode`와 `decisionOverrideReason`을 기록한다. `NONE`은 저장 단계에서 판정을 변경하지 않은 경우다. `evidenceConsentMatch`는 접수·완료 동의를 비교한 경우에만 기록하며, `false`는 해당 요청의 학습 근거 저장이 건너뛰어진 경우다. 실제 동의 상태나 문구는 로그에 기록하지 않는다.
+
 로그가 없는 구간이 있으면 그 모듈의 로거가 아직 없는 것이다. 이때는 `console.log`를 임시로 넣지 말고, 그 모듈의 공용 로거로 정본 event 이름의 OUT·IN 기록을 먼저 추가한다.
 
 ## 4. 고친 뒤 확인
