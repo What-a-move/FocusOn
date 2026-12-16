@@ -1,0 +1,25 @@
+import type { BrowserWindow } from 'electron'
+import { ipcMain } from 'electron'
+import { TELEMETRY_CHANNELS } from '../shared/telemetry-contract.cjs'
+import { isTrustedAuthSender } from './auth-ipc.cjs'
+import type { Telemetry } from './telemetry.cjs'
+
+const INVALID_REQUEST = { success: false, error: { code: 'VALIDATION_ERROR', retryable: false } } as const
+
+export function registerTelemetryIpc(getMainWindow: () => BrowserWindow | null, rendererUrl: string, telemetry: Pick<Telemetry, 'track' | 'getState' | 'setEnabled'>): void {
+  const trusted = (event: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent) => isTrustedAuthSender(event as Electron.IpcMainInvokeEvent, getMainWindow(), rendererUrl)
+  // 이벤트 이름·속성 검사는 Telemetry.track이 허용 목록으로 한다. 여기서는 보낸 창만 확인한다.
+  ipcMain.on(TELEMETRY_CHANNELS.track, (event, ...args: unknown[]) => {
+    if (args.length < 1 || args.length > 2 || !trusted(event)) return
+    telemetry.track(args[0], args[1])
+  })
+  ipcMain.handle(TELEMETRY_CHANNELS.getState, (event, ...args: unknown[]) => {
+    if (args.length !== 0 || !trusted(event)) return INVALID_REQUEST
+    return { success: true, data: telemetry.getState() }
+  })
+  ipcMain.handle(TELEMETRY_CHANNELS.setEnabled, (event, ...args: unknown[]) => {
+    const [value] = args
+    if (args.length !== 1 || typeof value !== 'boolean' || !trusted(event)) return INVALID_REQUEST
+    return { success: true, data: telemetry.setEnabled(value) }
+  })
+}

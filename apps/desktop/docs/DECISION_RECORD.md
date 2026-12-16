@@ -930,3 +930,13 @@ Notion에 조회 응답 필드와 목표 도달 전이 방법이 없어 앱 재�
 
 - 달력 응답이 있어야 날짜를 알 수 있어 달력과 일간은 동시에 보낼 수 없다. 달력의 `sessionCount` 합이 3에 닿는 날짜까지만 일간 요청을 동시에 보내고, 결과·오류는 날짜 순서로 읽는다.
 - 로컬 모의 계측에서 날짜 2개일 때 지난 목표 표시가 약 127ms 줄었고 1개일 때는 같다. 자세한 근거는 [home-recent-sessions-parallel-QA.md](features/home-recent-sessions-parallel-QA.md).
+
+## 결정 059 - 사용 통계는 PostHog(US)로 Main에서만 보내고, 사용자가 설정에서 켠 경우에만 보낸다
+
+- 상태는 잠정이다(2026-12-16, [#614](https://github.com/What-a-move/FocusOn/issues/614)). Datadog은 쓰지 않는다. 기획은 [posthog-PLAN.md](features/posthog-PLAN.md).
+- 동의 방식: 기존 화면 분석 동의와 묶지 않고 설정의 별도 항목으로 켜고 끈다. 선택 전(`undecided`)에는 기기에만 최대 200건·7일 쌓고, 켜면 보내고, 끄면 쌓인 것까지 지운다. 별도 로컬 선택이라 서버 동의 버전은 올리지 않는다.
+- 식별: 기기에서 만든 임의 ID만 쓴다. 계정과 연결하지 않는다.
+- 전송: `@posthog/electron`(beta) 대신 PostHog `/batch/` HTTP를 Main에서 직접 호출한다. 의존성이 늘지 않고 허용 목록을 Main 한 곳에서 지킨다. 네이티브 크래시는 잡히지 않는다.
+- 이벤트·속성은 `electron/shared/telemetry-contract.cts` 허용 목록만 통과한다. Renderer는 IPC(`telemetry:track`)로 이름과 속성만 넘긴다.
+- Project token은 빌드 환경 변수 `FOCUSON_POSTHOG_KEY`로 `build-config.json`에 넣는다. 저장소 파일에는 쓰지 않는다. 키가 없으면 전송하지 않는다.
+- 영향받는 파일: `electron/main/telemetry.cts`, `telemetry-ipc.cts`, `electron/shared/telemetry-contract.cts`, `electron/preload/index.cts`, `electron/main/index.cts`, `scripts/write-build-config.cjs`, `shared/api/telemetry-api.ts`, `docs/DATA_PRIVACY.md`

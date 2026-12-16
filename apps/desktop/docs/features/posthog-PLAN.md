@@ -23,7 +23,7 @@
 
 ## 먼저 풀어야 할 것 (설계 이후 바뀐 사실)
 
-1. **동의 문서에 PostHog가 없다.** 12/9 설계는 "#524·#530에 PostHog를 넣어 동의 버전을 두 번 올리지 않는다"였다. 그러나 2026-12-16에 병합된 동의 문서(버전 `2026-12-05`)와 `docs/DATA_PRIVACY.md`에는 PostHog가 없다. 따라서 수집 전에 동의 문서(국외 이전 고지)에 PostHog를 넣고 동의 버전을 한 번 더 올려야 한다. Desktop(`consent-document.json`)과 서버(`CURRENT_CONSENT_VERSION`)를 같은 날 배포한다.
+1. **(2026-12-16 변경: 설정의 별도 켜기로 정해 서버 동의 버전은 올리지 않는다. 아래는 처음 검토한 방식이다.) 동의 문서에 PostHog가 없다.** 12/9 설계는 "#524·#530에 PostHog를 넣어 동의 버전을 두 번 올리지 않는다"였다. 그러나 2026-12-16에 병합된 동의 문서(버전 `2026-12-05`)와 `docs/DATA_PRIVACY.md`에는 PostHog가 없다. 따라서 수집 전에 동의 문서(국외 이전 고지)에 PostHog를 넣고 동의 버전을 한 번 더 올려야 한다. Desktop(`consent-document.json`)과 서버(`CURRENT_CONSENT_VERSION`)를 같은 날 배포한다.
 2. **동의 방식 결정.** 지표 수집을 기존 화면 분석 동의와 묶을지, 설정에서 따로 끌 수 있는 항목으로 둘지.
 3. **지역과 프로젝트(확정, 2026-12-16).** US Cloud(호스트 `https://us.i.posthog.com`), 프로젝트 `FocusOn Desktop`, 무료 요금제(Capped usage)로 만들었다. Project token(`phc_`, 쓰기 전용 공개 키)은 빌드 환경 변수로 넣고 저장소 파일에는 쓰지 않는다. 미국은 기존 동의 문서의 이전 대상 국가라 고지에는 항목만 추가한다.
 4. **`@posthog/electron`은 beta다.** 설치 전에 현재 버전과 Electron 44 지원, 동의 전 큐 방식을 다시 확인한다. 안 맞으면 `posthog-js`를 renderer에서만 쓰는 방안과 비교한다.
