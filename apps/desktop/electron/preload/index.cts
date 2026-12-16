@@ -11,6 +11,7 @@ import { SETTINGS_CHANNELS } from '../shared/settings-contract.cjs'
 import { INTERVENTION_CHANNELS, isFloatingShow, type FloatingShow } from '../shared/intervention-contract.cjs'
 import { RENDERER_WARNING_CHANNEL } from '../shared/renderer-warning.cjs'
 import { UPDATE_CHANNELS, parseUpdateSnapshot } from '../shared/update-contract.cjs'
+import { TELEMETRY_CHANNELS } from '../shared/telemetry-contract.cjs'
 
 // 포키 창이 구독하기 전에 첫 알림이 도착해도 잃지 않도록 마지막 알림을 보관했다가 구독할 때 다시 전달한다.
 let lastShow: FloatingShow | null = null
@@ -194,6 +195,11 @@ const focusOnApi: FocusOnApi = {
       ipcRenderer.on(UPDATE_CHANNELS.stateChanged, handler)
       return () => ipcRenderer.removeListener(UPDATE_CHANNELS.stateChanged, handler)
     },
+  },
+  telemetry: {
+    track: (event, props) => { ipcRenderer.send(TELEMETRY_CHANNELS.track, ...(props === undefined ? [event] : [event, props])) },
+    getState: () => ipcRenderer.invoke(TELEMETRY_CHANNELS.getState),
+    setEnabled: (enabled) => ipcRenderer.invoke(TELEMETRY_CHANNELS.setEnabled, enabled),
   },
 }
 

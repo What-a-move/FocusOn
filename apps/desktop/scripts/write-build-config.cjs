@@ -16,5 +16,11 @@ if (url.protocol !== 'https:' && !(loopback && url.protocol === 'http:')) {
   console.error(`서버 주소는 https여야 해요: ${apiBaseUrl}`)
   process.exit(1)
 }
-fs.writeFileSync(path.join(__dirname, '../dist-electron/build-config.json'), `${JSON.stringify({ apiBaseUrl, googleClientId })}\n`)
+// PostHog Project token(phc_)은 쓰기 전용 공개 키다. 없으면 사용 통계는 보내지 않는다.
+const posthogKey = process.env.FOCUSON_POSTHOG_KEY?.trim()
+if (posthogKey && !/^phc_[A-Za-z0-9]+$/.test(posthogKey)) {
+  console.error('FOCUSON_POSTHOG_KEY 형식이 맞지 않아요(phc_로 시작).')
+  process.exit(1)
+}
+fs.writeFileSync(path.join(__dirname, '../dist-electron/build-config.json'), `${JSON.stringify({ apiBaseUrl, googleClientId, ...(posthogKey ? { posthogKey } : {}) })}\n`)
 console.log(`build-config: ${url.origin}${loopback ? ' (로컬 서버 — 이 Mac에서만 동작)' : ''}`)

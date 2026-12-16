@@ -22,6 +22,8 @@ import { AuthService } from './auth-service.cjs'
 import { mediaStatus, registerPermissionIpc } from './permission-ipc.cjs'
 import { OnboardingService } from './onboarding-service.cjs'
 import { registerRendererWarningIpc } from './renderer-warning-ipc.cjs'
+import { Telemetry } from './telemetry.cjs'
+import { registerTelemetryIpc } from './telemetry-ipc.cjs'
 import { registerOnboardingIpc } from './onboarding-ipc.cjs'
 import { ReportService, registerReportIpc } from './report-ipc.cjs'
 import { ProgressSurfaces, progressMenuLines } from './progress-surfaces.cjs'
@@ -52,9 +54,12 @@ const useProductionRenderer = app.isPackaged || process.env.FOCUSON_RENDERER_MOD
 const rendererUrl = useProductionRenderer ? PROD_RENDERER_URL : DEV_RENDERER_URL
 // 패키지 앱에는 .env가 없어 빌드할 때 넣은 값을 쓴다(scripts/write-build-config.cjs). 개발 실행은 환경 변수가 우선한다.
 const LEGAL_URLS = new Set(['https://focuson-landing.vercel.app/terms', 'https://focuson-landing.vercel.app/privacy'])
-const buildConfig: { apiBaseUrl?: string; googleClientId?: string } = (() => {
+const buildConfig: { apiBaseUrl?: string; googleClientId?: string; posthogKey?: string } = (() => {
   try { return JSON.parse(readFileSync(path.join(__dirname, '../build-config.json'), 'utf8')) } catch { return {} }
 })()
+
+// 사용 통계(PostHog). 키가 없는 개발·QA 빌드에서는 아무것도 보내지 않는다. whenReady에서 만든다.
+let telemetry: Telemetry | null = null
 
 // [주의] Scheme 권한은 app.whenReady() 전에 등록해야 한다.
 protocol.registerSchemesAsPrivileged([
@@ -170,6 +175,7 @@ if (!hasSingleInstanceLock) {
 
     window.webContents.on('render-process-gone', (_event, details) => {
       recovery.onRenderProcessGone(details.reason)
+      telemetry?.track('render_process_gone', { reason: details.reason })
     })
 
     window.webContents.on('will-navigate', (event, targetUrl) => {
@@ -232,6 +238,16 @@ if (!hasSingleInstanceLock) {
   void app.whenReady().then(() => {
     // 모듈 연동 로그 (Notion 모듈 연동 로깅 규칙). 개발 중에는 터미널에도 찍는다.
     initLogger(createLogger(path.join(app.getPath('userData'), 'logs', 'focuson.log'), { echo: !app.isPackaged }))
+    telemetry = new Telemetry({
+      file: path.join(app.getPath('userData'), 'telemetry.json'),
+      apiKey: process.env.FOCUSON_POSTHOG_KEY?.trim() || buildConfig.posthogKey || null,
+      host: 'https://us.i.posthog.com',
+      appVersion: app.getVersion(),
+      osVersion: process.getSystemVersion(),
+      log: (code) => log('WARN', 'api.request.fail', { component: 'telemetry', code }),
+    })
+    if (telemetry.firstRun) telemetry.track('app_first_launch')
+    app.once('will-quit', () => telemetry?.dispose())
     // 절전 시간을 집중 시간에 넣을지는 아직 정하지 않았다. 판단 근거로 쓰도록 두 시계의 차이만 남긴다.
     let suspendedAt: { mono: number; wall: number } | null = null
     powerMonitor.on('suspend', () => {
@@ -293,6 +309,7 @@ if (!hasSingleInstanceLock) {
     const onboarding = authService ? new OnboardingService(authService, screenReady) : null
     registerOnboardingIpc(() => mainWindow, rendererUrl, onboarding)
     registerRendererWarningIpc(() => mainWindow, rendererUrl)
+    if (telemetry) registerTelemetryIpc(() => mainWindow, rendererUrl, telemetry)
     registerAuthIpc(() => mainWindow, rendererUrl, authStore, oauthFlow, authService)
     const reportService = authService ? new ReportService(authService) : null
     registerReportIpc(() => mainWindow, rendererUrl, reportService)
