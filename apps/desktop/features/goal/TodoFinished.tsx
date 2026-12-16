@@ -105,6 +105,8 @@ export function TodoFinished({ onBack, onChanged }: { onBack: () => void; onChan
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src="/design/poki-celebrate.webp" alt="축하하는 포키" />
     </div>
+    {/* 안내 줄은 목록 아래 빈 자리에 띄워, 있든 없든 목록·포키 위치가 변하지 않고 위아래 여백이 같게 한다. */}
+    <div className="done-group">
     <ul className="done-list" aria-label="끝낸 할 일 목록">
       {first ? [0, 1, 2].map((key) => <li className="sk" key={key} aria-hidden="true" />)
         : items.map((goal, index) => <li key={goal.goalId}>
@@ -122,5 +124,6 @@ export function TodoFinished({ onBack, onChanged }: { onBack: () => void; onChan
     </div>
       : status === 'more-error' ? <div className="note err" role="alert"><span><b>더 불러오지 못했어요.</b></span><button className="btn-text" type="button" onClick={() => { void load(cursor ?? undefined) }}>다시 시도</button></div>
       : <div className="note" role="status">{status === 'loading' && !first ? '불러오고 있어요.' : ''}</div>}
+    </div>
   </div>
 }
