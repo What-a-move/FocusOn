@@ -449,3 +449,33 @@ async def test_shared_clients_handle_concurrent_requests_safely():
     jev.aclose.assert_awaited_once()
     claude.aclose.assert_awaited_once()
     summary_client.close.assert_called_once()
+
+
+def test_learning_summary_uses_dedicated_executor_and_forwards_budget_timeout():
+    captured: dict[str, object] = {}
+
+    def inspect_create(**kwargs):
+        captured["thread_name"] = threading.current_thread().name
+        captured["timeout"] = kwargs.get("timeout")
+        return SimpleNamespace(
+            stop_reason="end_turn",
+            content=[SimpleNamespace(type="text", text=json.dumps(_summary_payload(), ensure_ascii=False))],
+        )
+
+    client_stub = SimpleNamespace(
+        messages=SimpleNamespace(create=inspect_create),
+        close=Mock(),
+    )
+    app = create_app(
+        api_key=KEY,
+        classifier_factory=lambda: None,
+        jev_goal_matcher_factory=lambda: None,
+        learning_summary_client_factory=lambda: client_stub,
+        learning_summary_timeout_seconds=1.25,
+    )
+    with TestClient(app) as client:
+        res = client.post("/internal/v1/learning-summaries", headers=HEADERS, json=_summary_request())
+
+    assert res.status_code == 200
+    assert str(captured["thread_name"]).startswith("learning-summary")
+    assert captured["timeout"] == pytest.approx(1.25)

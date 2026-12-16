@@ -1,5 +1,7 @@
 """Analyze verified Backend input without storing or logging content text."""
 import asyncio
+from concurrent.futures import ThreadPoolExecutor
+from functools import partial
 import json
 import logging
 import re
@@ -43,6 +45,8 @@ DECISION_VERSION = "e5-activity-v1-uncalibrated"
 MAX_REQUEST_BYTES = 65_536
 DEFAULT_ANALYSIS_TOTAL_BUDGET_SECONDS = 4.2
 DEFAULT_LEARNING_SUMMARY_TIMEOUT_SECONDS = 18.0
+# Isolate blocking summary calls from Starlette's shared threadpool used by /analysis-runs.
+_LEARNING_SUMMARY_EXECUTOR = ThreadPoolExecutor(max_workers=8, thread_name_prefix="learning-summary")
 router = APIRouter()
 
 
@@ -555,14 +559,19 @@ async def create_learning_summary(
     )
 
     try:
+        loop = asyncio.get_running_loop()
         outcome = await asyncio.wait_for(
-            run_in_threadpool(
-                generate_synthetic_evidence_summary,
-                body.goal_snapshot,
-                evidences,
-                record_consent=body.record_consent,
-                client=client,
-                trace_id=trace_id,
+            loop.run_in_executor(
+                _LEARNING_SUMMARY_EXECUTOR,
+                partial(
+                    generate_synthetic_evidence_summary,
+                    body.goal_snapshot,
+                    evidences,
+                    record_consent=body.record_consent,
+                    client=client,
+                    trace_id=trace_id,
+                    budget_seconds=timeout_seconds,
+                ),
             ),
             timeout=timeout_seconds,
         )
