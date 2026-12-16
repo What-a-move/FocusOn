@@ -177,13 +177,15 @@ export function AccountPanel({ showToast }: { showToast: ShowToast }) {
 }
 
 const POLL_MS = 3000
+// 해제 뒤 같은 설치로 다시 연결하면 deviceId가 같고 lastUsedAt만 새로 찍혀서, 둘을 함께 비교한다.
+const pairingKey = (device: DeviceStatus['extension']) => device ? `${device.deviceId}|${device.lastUsedAt ?? ''}` : null
 
 /** 기기 연결: 이 Mac에 연결된 Chrome 확장 상태 · 새 연결 코드 · 연결 해제. */
 export function DevicesPanel({ showToast }: { showToast: ShowToast }) {
   const [view, setView] = useState<Load<DeviceStatus>>({ status: 'loading' })
   const showSkeleton = useSkeletonGate(view.status === 'loading')
   const skeleton = view.status !== 'error' && (view.status === 'loading' || showSkeleton)
-  const [code, setCode] = useState<{ value: string; expiresAt: number } | null>(null)
+  const [code, setCode] = useState<{ value: string; expiresAt: number; pairedBefore: string | null } | null>(null)
   const [issuing, setIssuing] = useState(false)
   const [now, setNow] = useState(0)
   const [copied, setCopied] = useState(false)
@@ -213,7 +215,8 @@ export function DevicesPanel({ showToast }: { showToast: ShowToast }) {
       checking = true
       void settingsApi.getDevices().then((result) => {
         checking = false
-        if (!active || !result.success || !result.data.extension) return
+        // 코드를 받을 때 이미 연결돼 있던 기기는 새 연결로 치지 않는다.
+        if (!active || !result.success || !result.data.extension || pairingKey(result.data.extension) === code.pairedBefore) return
         setView({ status: 'ready', data: result.data })
         setCode(null)
         showToast({ text: 'Chrome 확장과 연결됐어요' })
@@ -226,11 +229,13 @@ export function DevicesPanel({ showToast }: { showToast: ShowToast }) {
 
   async function issue() {
     setIssuing(true)
-    const result = await onboardingApi.issuePairingCode()
+    // 화면 상태가 낡았을 수 있어 현재 연결을 다시 읽는다. 읽지 못하면 화면 상태로 대신한다(코드 발급은 막지 않는다).
+    const [result, current] = await Promise.all([onboardingApi.issuePairingCode(), settingsApi.getDevices()])
     setIssuing(false)
     if (!result.success) return showToast({ error: true, text: failText(result.error.code, '연결 코드를 받지') })
     setNow(Date.now())
-    setCode({ value: result.data.code, expiresAt: Date.parse(result.data.expiresAt) })
+    const before = current.success ? current.data.extension : view.status === 'ready' ? view.data.extension : null
+    setCode({ value: result.data.code, expiresAt: Date.parse(result.data.expiresAt), pairedBefore: pairingKey(before) })
   }
 
   async function copyCode(value: string) {
