@@ -8,6 +8,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import java.time.Instant;
 import java.util.List;
 import tools.jackson.databind.JsonNode;
 
@@ -57,7 +58,8 @@ public final class GoalDtos {
 
   /** 저장하거나 조회한 목표의 공개 정보다. */
   public record GoalResponse(String goalId, String goalText,
-      ConfirmationSource confirmationSource, TodoStatus todoStatus, GoalProfile goalProfile) {}
+      ConfirmationSource confirmationSource, TodoStatus todoStatus, GoalProfile goalProfile,
+      Instant createdAt) {}
 
   /** 할 일 목록 한 페이지다. 마지막 페이지면 nextCursor는 null이다. */
   public record GoalListResponse(List<GoalResponse> items, String nextCursor) {}

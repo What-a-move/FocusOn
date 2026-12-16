@@ -73,6 +73,8 @@ class SessionActivityProjectionTests {
         run(1, 0, Relation.RELATED), stale, failed, blocked));
     assertEquals(200_000L, result.durations().get(Relation.RELATED));
     assertEquals(0L, result.durations().get(Relation.UNRELATED));
+    // 보호한 시간은 합계에만 있고 타임라인에는 없다(#545).
+    assertEquals(100_000L, result.durations().get(Relation.PRIVACY_BLOCKED));
     assertEquals(List.of(new Interval(T0, at(200), Relation.RELATED)), result.timeline());
   }
 
@@ -91,6 +93,7 @@ class SessionActivityProjectionTests {
         ContentSource.APP_META, null, null, true);
     var result = SessionActivityProjection.project(T0, at(60), List.of(), List.of(messenger));
     assertEquals(60_000L, result.durations().get(Relation.UNRELATED));
+    assertEquals(0L, result.durations().get(Relation.PRIVACY_BLOCKED));
   }
 
   @Test
@@ -117,6 +120,7 @@ class SessionActivityProjectionTests {
             run(6, 50, Relation.RELATED)));
 
     assertEquals(25_000L, result.durations().get(Relation.EXCLUDED));
+    assertEquals(10_000L, result.durations().get(Relation.PRIVACY_BLOCKED));
     assertEquals(30_000L, result.durations().get(Relation.RELATED));
     assertEquals(0L, result.durations().get(Relation.UNCERTAIN));
     assertEquals(0L, result.durations().get(Relation.UNRELATED));

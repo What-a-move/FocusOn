@@ -46,14 +46,13 @@
 .fo-bar-area { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: var(--bar-h); width: 100%; }
 .fo-bar-val { height: 18px; color: var(--fo-muted); font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; opacity: 0; transition: opacity .2s ease; }
 .fo-bar { width: 6px; height: 6px; border-radius: 50%; background: var(--fo-track); transform-origin: bottom; }
-.fo-day.has-record .fo-bar { width: min(36px, 60%); min-height: 4px; border-radius: 8px 8px 4px 4px; background: color-mix(in srgb, var(--fo-gold) 45%, transparent); animation: fo-bar-grow .55s cubic-bezier(.2, .8, .2, 1) both; }
+.fo-day.has-record .fo-bar { width: min(36px, 60%); min-height: 4px; border-radius: 8px 8px 4px 4px; background: color-mix(in srgb, var(--fo-gold) 45%, transparent); }
 .fo-day[aria-pressed="true"] .fo-bar { background: var(--fo-gold); }
 .fo-day[aria-pressed="true"].has-record .fo-bar-val { opacity: 1; color: var(--fo-ink); }
 .fo-day-name { margin-top: 6px; color: var(--fo-muted); font-size: 12px; font-weight: 600; }
 .fo-day.is-today .fo-day-name { color: var(--fo-ink); }
 .fo-day-num { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; transition: background .15s ease, color .15s ease; }
 .fo-day[aria-pressed="true"] .fo-day-num { background: var(--fo-ink); color: var(--fo-surface); }
-@keyframes fo-bar-grow { from { transform: scaleY(0); } to { transform: none; } }
 
 /* 고른 날: 구분선 아래 큰 숫자 하나, 그다음 회차 목록 */
 .fo-day-section { margin-top: 28px; padding-top: 24px; border-top: 1px solid var(--fo-line); }
@@ -62,12 +61,9 @@
 .fo-day-time { font-size: 44px; font-weight: 700; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
 .fo-day-time small { margin: 0 4px 0 2px; font-size: 20px; font-weight: 600; }
 .fo-day-count { color: var(--fo-muted); font-size: 15px; }
-.fo-swap { animation: fo-settings-fade .4s var(--fo-pop) both; }
 
 .fo-timeline { position: relative; margin: 20px 0 0; padding: 0; list-style: none; }
-.fo-timeline li { position: relative; padding-left: 92px; animation: fo-settings-rise .55s var(--fo-pop) both; }
-.fo-timeline li:nth-child(2) { animation-delay: .05s; }
-.fo-timeline li:nth-child(3) { animation-delay: .1s; }
+.fo-timeline li { position: relative; padding-left: 92px; }
 .fo-timeline li::before { position: absolute; top: 0; bottom: 0; left: 71px; width: 2px; background: var(--fo-line); content: ""; }
 .fo-timeline li:first-child::before { top: 30px; }
 .fo-timeline li:last-child::before { bottom: calc(100% - 30px); }
@@ -85,17 +81,16 @@
 .fo-entry:hover .fo-entry-arrow { transform: translateX(3px); color: var(--fo-ink); }
 
 .fo-records-empty { display: flex; flex-direction: column; align-items: center; padding: 32px 0 8px; text-align: center; }
+.fo-records-skeleton { display: grid; gap: 10px; }
 .fo-records-empty img { width: auto; height: 120px; animation: fo-settings-pop .55s var(--fo-pop) both; }
 .fo-records-empty h2 { margin: 16px 0 0; color: var(--fo-ink); font-size: 18px; font-weight: 700; }
 .fo-records-empty .fo-button { display: inline-grid; place-items: center; margin-top: 20px; text-decoration: none; }
-.fo-records-skeleton i { display: block; height: 56px; margin-bottom: 10px; border-radius: 14px; background: linear-gradient(90deg, var(--fo-track), var(--fo-field), var(--fo-track)); background-size: 200% 100%; animation: fo-records-shimmer 1.2s linear infinite; }
-@keyframes fo-records-shimmer { to { background-position: -200% 0; } }
 
 @media (max-height: 760px) { .fo-week-wrap { --bar-h: 84px; margin-top: 16px; } .fo-day-section { margin-top: 20px; padding-top: 18px; } .fo-day-time { font-size: 38px; } }
 @media (max-height: 600px) { .fo-week-wrap { --bar-h: 64px; } .fo-day-time { font-size: 32px; } .fo-entry { padding: 10px 16px; } }
 @media (max-width: 1000px) { .fo-week-wrap { grid-template-columns: 1fr; gap: 12px; } .fo-week-total { display: flex; align-items: baseline; gap: 10px; padding: 0; } .fo-week-total strong { margin: 0; font-size: 20px; } .fo-week-total em { margin: 0; } }
 @media (max-width: 900px) { .fo-week-range { min-width: 0; } .fo-timeline li { padding-left: 76px; } .fo-timeline li::before { left: 59px; } .fo-dot { left: 54px; } .fo-clock { width: 44px; } }
-@media (prefers-reduced-motion: reduce) { .fo-day.has-record .fo-bar, .fo-timeline li, .fo-swap, .fo-records-empty img { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .fo-records-empty img { animation: none; } }
 
 .fo-records-title { display: flex; align-items: center; gap: clamp(14px, 2.6vw, 32px); }
 .fo-records-tabs { display: flex; gap: clamp(12px, 2vw, 24px); }

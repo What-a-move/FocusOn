@@ -8,7 +8,8 @@ import { getInstalledLearningMessengers, MESSENGER_PRIVACY_NOTE, supportedLearni
 import { MessengerEffect } from '../../shared/ui/MessengerEffect'
 import { errorText } from '../../shared/lib/error-text'
 import { onboardingApi } from '../../shared/api/onboarding-api'
-import { Skel, SkelStatus } from './SettingsSkeleton'
+import { Skel, SkelPack } from './SettingsSkeleton'
+import { useSkeletonGate } from '../../shared/hooks/useSkeletonGate'
 import { failText, type Toast } from '../../shared/ui/SettingsShell'
 import { coreFocusSettings, settingsApi, type FocusSettings } from '../../shared/api/settings-api'
 
@@ -28,6 +29,14 @@ export function AnalysisPanel({ showToast }: { showToast: ShowToast }) {
   const [notification, setNotification] = useState<boolean | null>(null)
   const [notificationSent, setNotificationSent] = useState(false)
   const [checked, setChecked] = useState(false)
+  // 처음 불러올 때만 쓴다(한 번 true가 되면 되돌리지 않는다). 권한 확인(로컬)·카메라·메신저(서버)가 모두 끝나야 본문이 한 번에 나온다.
+  const [cameraSettled, setCameraSettled] = useState(false)
+  const [messengerSettled, setMessengerSettled] = useState(false)
+  const settleCamera = useCallback(() => setCameraSettled(true), [])
+  const settleMessenger = useCallback(() => setMessengerSettled(true), [])
+  const settled = checked && cameraSettled && messengerSettled
+  const showSkeleton = useSkeletonGate(!settled)
+  const skeleton = !settled || showSkeleton
 
   const check = useCallback(async () => {
     const [screenResult, notificationResult] = await Promise.all([onboardingApi.checkScreenRecording(), sessionApi.getNotificationStatus()])
@@ -77,47 +86,49 @@ export function AnalysisPanel({ showToast }: { showToast: ShowToast }) {
 
   const off = [screen, notification].filter((value) => value === false).length
   const unknown = screen === null || notification === null
-  return <>
+  return <SkelPack mixed show={showSkeleton} text="분석 설정을 불러오고 있어요.">
     <div className="fo-group" style={{ '--n': 0 } as CSSProperties}>
       <h2 className="fo-group-title">
         필수 권한
-        {!unknown && <span className={`fo-badge ${off ? 'bad' : 'ok'}`}>{off ? `${off}개 꺼져 있음` : '모두 허용됨'}</span>}
+        {!unknown && !skeleton && <span className={`fo-badge ${off ? 'bad' : 'ok'}`}>{off ? `${off}개 꺼져 있음` : '모두 허용됨'}</span>}
       </h2>
       <div className="fo-card">
-        <PermissionRow name="화면 기록" granted={screen} loading={!checked}
+        <PermissionRow name="화면 기록" granted={screen} loading={skeleton}
           error={screenStep === 'opened' ? '켠 뒤 ‘다시 열기’를 눌러 주세요.' : null}
           action={screen === false ? { label: screenStep === 'idle' ? '시스템 설정 열기' : '다시 열기', run: screenAction } : null} />
-        <PermissionRow name="알림" granted={notification} loading={!checked}
+        <PermissionRow name="알림" granted={notification} loading={skeleton}
           error={notificationSent ? '알림이 보였다면 ‘보였어요’를 눌러 주세요.' : null}
           action={notification === false ? { label: notificationSent ? '보였어요' : '시험 알림 보내기', run: notificationAction } : null} />
       </div>
       {off > 0 && <p className="fo-perm-alert" role="alert">필수 권한을 켜야 집중을 시작할 수 있어요.</p>}
     </div>
     <div className="fo-card" style={{ '--n': 1 } as CSSProperties}>
-      <CameraRow showToast={showToast} />
+      <CameraRow showToast={showToast} skeleton={skeleton} onSettled={settleCamera} />
       {/* 다른 화면으로 가는 줄은 줄 전체가 링크이고 화살표로 표시한다(버튼과 구분). */}
       <Link className="fo-row is-link" href="/settings/exclusions/">
         <span className="fo-row-copy"><strong>분석 제외 목록</strong></span>
         <span className="fo-chev" aria-hidden="true">›</span>
       </Link>
     </div>
-    <LearningMessengerSettings showToast={showToast} />
-  </>
+    <LearningMessengerSettings showToast={showToast} skeleton={skeleton} onSettled={settleMessenger} />
+  </SkelPack>
 }
 
-function LearningMessengerSettings({ showToast }: { showToast: ShowToast }) {
+function LearningMessengerSettings({ showToast, skeleton, onSettled }: { showToast: ShowToast; skeleton: boolean; onSettled: () => void }) {
   const [view, setView] = useState<Load<{ selected: LearningMessenger[]; installed: InstalledLearningMessenger[] }>>({ status: 'loading' })
   const [saving, setSaving] = useState(false)
   const pending = useRef(false)
 
+  const [retrying, setRetrying] = useState(false)
+
   const load = useCallback(async () => {
-    setView({ status: 'loading' })
     const [settings, apps] = await Promise.all([sessionApi.getFocusSettings(), getInstalledLearningMessengers()])
     if (!settings.success) { setView({ status: 'error', code: settings.error.code }); return }
     if (!apps.success) { setView({ status: 'error', code: apps.error.code }); return }
     setView({ status: 'ready', data: { selected: supportedLearningMessengers(settings.data.learningMessengers), installed: apps.data } })
   }, [])
   useEffect(() => { queueMicrotask(() => { void load() }) }, [load])
+  useEffect(() => { if (view.status !== 'loading') onSettled() }, [view.status, onSettled])
 
   async function toggle(messenger: InstalledLearningMessenger['id']) {
     if (pending.current) return
@@ -150,10 +161,10 @@ function LearningMessengerSettings({ showToast }: { showToast: ShowToast }) {
       {/* 오류는 한 줄 행으로 둔다. 권한 안내와 겹쳐도 창 높이를 넘지 않는다. */}
       <div className="fo-row" role="alert">
         <div className="fo-row-copy"><strong>학습용 메신저를 불러오지 못했어요.</strong><span className="fo-error-line">{errorText({ code: view.code })}</span></div>
-        <button className="fo-small-btn" type="button" onClick={() => { void load() }}>다시 시도</button>
+        <button className="fo-small-btn" type="button" disabled={retrying} onClick={() => { setRetrying(true); void load().finally(() => setRetrying(false)) }}>{retrying ? '불러오는 중…' : '다시 시도'}</button>
       </div>
     </div>
-      : view.status === 'loading' ? <><SkelStatus text="학습용 메신저를 불러오고 있어요." /><div className="fo-chips" aria-hidden="true">{[80, 96, 88].map((w) => <Skel key={w} w={w} h={46} round />)}</div></>
+      : view.status === 'loading' || skeleton ? <div className="fo-chips" aria-hidden="true">{[80, 96, 88].map((w) => <Skel key={w} w={w} h={46} round />)}</div>
       : view.data.installed.length === 0 ? <p className="fo-settings-status">이 Mac에서 지원하는 메신저 앱을 찾지 못했어요.</p>
       : <>
         <div className="fo-chips" role="group" aria-labelledby="learning-messenger-title">
@@ -178,7 +189,7 @@ type CameraProblem = keyof typeof CAMERA_PROBLEM
  * 카메라 분석 스위치 (선택, Notion 카메라 분석 2·7, #228). 켜면 macOS 권한 → 카메라 동의 → focus-settings 순서로 맞추고,
  * 끄면 focus-settings를 끈 뒤 카메라 동의도 철회한다. 실패 사유는 macOS 권한이나 집중 중 Main이 본 마지막 사유로 보여 준다.
  */
-function CameraRow({ showToast }: { showToast: ShowToast }) {
+function CameraRow({ showToast, skeleton, onSettled }: { showToast: ShowToast; skeleton: boolean; onSettled: () => void }) {
   const [settings, setSettings] = useState<FocusSettings | null>(null)
   const [problem, setProblem] = useState<CameraProblem | null>(null)
   const [busy, setBusy] = useState(false)
@@ -197,6 +208,7 @@ function CameraRow({ showToast }: { showToast: ShowToast }) {
     // 권한이 꺼져 있으면 켜 둔 경우에만 알린다. 다른 사유는 집중 중 실제로 겪은 것이라 그대로 보여 준다.
     setProblem(denied && focus.success && focus.data.cameraAnalysisEnabled ? 'denied' : issue.success && issue.data.issue === 'missing' ? 'missing' : null)
   }, [])
+  useEffect(() => { if (settings || loadFailed) onSettled() }, [settings, loadFailed, onSettled])
   useEffect(() => {
     queueMicrotask(() => { void check() })
     const onFocus = () => { void check() }
@@ -255,7 +267,7 @@ function CameraRow({ showToast }: { showToast: ShowToast }) {
     <div className="fo-row-control">
       {copy && <button className="fo-small-btn" type="button" onClick={() => { void act() }}>{copy.action}</button>}
       {!copy && loadFailed && <button className="fo-small-btn" type="button" onClick={() => { void check() }}>다시 시도</button>}
-      {!settings && !loadFailed ? <><SkelStatus text="카메라 분석 설정을 불러오고 있어요." /><Skel w={54} h={32} round /></>
+      {!loadFailed && (!settings || skeleton) ? <Skel w={54} h={32} round />
         : <button className="fo-switch" type="button" role="switch" aria-labelledby="camera-title" aria-checked={settings?.cameraAnalysisEnabled ?? false}
           disabled={!settings || busy} onClick={() => { void toggle() }} />}
     </div>
@@ -269,8 +281,8 @@ function PermissionRow({ name, granted, loading, error, action }: {
   // 허용됐으면 이름만 둔다. 꺼졌거나 확인하지 못했을 때, 또는 다음 할 일이 있을 때만 아래 한 줄을 보여 준다.
   const state = granted === null ? '확인하지 못했어요' : granted ? null : '꺼져 있어요'
   // 처음 확인이 끝나기 전에는 허용 표시를 먼저 보이지 않는다.
-  if (loading) return <div className="fo-row fo-perm" aria-busy="true">
-    <Skel w={26} h={26} round /><div className="fo-row-copy"><SkelStatus text={`${name} 권한을 확인하고 있어요.`} /><Skel w={name.length * 17} h={18} /></div>
+  if (loading) return <div className="fo-row fo-perm">
+    <Skel w={26} h={26} round /><div className="fo-row-copy"><Skel w={name.length * 17} h={18} /></div>
   </div>
   return <div className={`fo-row fo-perm${granted === false ? ' is-off' : ''}`}>
     <span className="fo-perm-icon">{granted === false ? OFF : CHECK}</span>

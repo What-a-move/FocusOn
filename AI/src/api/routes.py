@@ -408,7 +408,7 @@ def run_analysis(content, classifier, goals, *, jev_matcher=None, screen_type=No
 from src.api.goal_routes import get_goal_workflow
 
 class ConfirmedProfileRequest(InternalSchema):
-    goal_text: str = Field(alias="goalText", min_length=2, max_length=40, repr=False)
+    goal_text: str = Field(alias="goalText", min_length=2, max_length=100, repr=False)
     locale: str = Field(default="ko-KR", min_length=2, max_length=35, pattern=r"^[A-Za-z0-9-]+$")
 
 
@@ -429,7 +429,7 @@ async def generate_confirmed_profile(
     from src.models.llm_client import ClaudeGoalGenerationClient
 
     goal = request.goal_text.strip()
-    if len(goal) < 2 or contains_sensitive_data(goal):
+    if len(goal) < 2 or len(goal) > 100 or contains_sensitive_data(goal):
         raise HTTPException(422, "INVALID_GOAL_TEXT")
     settings = get_settings().model_copy(update={"goal_assistance_max_retries": 0})
     generator = ClaudeGoalGenerationClient(settings)
@@ -473,7 +473,7 @@ class LearningSummaryEvidenceInput(InternalSchema):
 
 class LearningSummaryRequest(InternalSchema):
     session_id: str = Field(alias="sessionId", min_length=1, max_length=128)
-    goal_snapshot: str = Field(alias="goalSnapshot", min_length=2, max_length=40, repr=False)
+    goal_snapshot: str = Field(alias="goalSnapshot", min_length=2, max_length=100, repr=False)
     record_consent: bool = Field(alias="recordConsent")
     review_evidence: list[LearningSummaryEvidenceInput] = Field(alias="reviewEvidence", max_length=30, repr=False)
 
