@@ -1,5 +1,6 @@
 """Run from the repository root: python3 -m uvicorn AI.src.main:app --http h11."""
 from contextlib import asynccontextmanager
+import inspect
 import os
 from pathlib import Path
 import logging
@@ -14,8 +15,10 @@ from starlette.concurrency import run_in_threadpool
 
 from .api.reception import AnalysisReception
 from .api.routes import DEFAULT_ANALYSIS_TOTAL_BUDGET_SECONDS, router
+from .learning_summary_openai import build_summary_client
 from src.api.goal_routes import router as goal_router
 from src.api.schemas import ErrorResponse
+from src.models.llm_client import ClaudeGoalGenerationClient as _DefaultClaudeGoalClient
 from src.utils.logger import configure_logging, log_event
 from .models.screen_activity.activity import ActivityClassifier
 from .models.screen_activity.deadline_lock import DeadlineLock
@@ -61,12 +64,82 @@ def load_jev_goal_matcher():
     return TypeSafeJevGoalMatcher(settings)
 
 
+def _resolve_goal_settings():
+    from src import config as config_module
+    from src.api import goal_routes
+
+    config_gs = config_module.get_settings
+    goal_gs = goal_routes.get_settings
+    # Some tests monkeypatch goal_routes.get_settings instead of src.config.get_settings.
+    settings_fn = (
+        goal_gs
+        if hasattr(config_gs, "cache_clear") and not hasattr(goal_gs, "cache_clear")
+        else config_gs
+    )
+    return settings_fn().model_copy(update={"goal_assistance_max_retries": 0})
+
+
+def load_goal_jev_client():
+    from src.api import goal_routes
+
+    return goal_routes.TypeSafeJevClient(_resolve_goal_settings())
+
+
+def load_goal_claude_client():
+    from src.api import goal_routes
+    from src.models import llm_client as llm_client_module
+
+    settings = _resolve_goal_settings()
+    # Respect monkeypatches on either goal_routes or src.models.llm_client.
+    client_cls = (
+        goal_routes.ClaudeGoalGenerationClient
+        if goal_routes.ClaudeGoalGenerationClient is not _DefaultClaudeGoalClient
+        else llm_client_module.ClaudeGoalGenerationClient
+    )
+    try:
+        return client_cls(settings, wait_for_fallback_deadline=False)
+    except TypeError:
+        # Some tests substitute a 1-arg factory such as `lambda _: fake_client`.
+        return client_cls(settings)
+
+
+def load_learning_summary_client():
+    return build_summary_client()
+
+
+async def _close_state_client(application: FastAPI, attr: str, *, async_close: bool) -> None:
+    client = getattr(application.state, attr, None)
+    setattr(application.state, attr, None)
+    if client is None:
+        return
+    method_name = "aclose" if async_close else "close"
+    closer = getattr(client, method_name, None)
+    if closer is None:
+        return
+    try:
+        result = closer()
+        if inspect.isawaitable(result):
+            await result
+    except Exception:
+        log_event(
+            logger,
+            "request.fail",
+            level=logging.WARNING,
+            error_code="CLIENT_CLOSE_FAILED",
+            path="/health",
+        )
+
+
 def create_app(
     *,
     api_key: str | None = None,
     classifier_factory=load_activity_classifier,
     jev_goal_matcher_factory=load_jev_goal_matcher,
+    goal_jev_client_factory=load_goal_jev_client,
+    goal_claude_client_factory=load_goal_claude_client,
+    learning_summary_client_factory=load_learning_summary_client,
     analysis_total_budget_seconds: float | None = None,
+    learning_summary_timeout_seconds: float | None = None,
 ) -> FastAPI:
     @asynccontextmanager
     async def lifespan(application: FastAPI):
@@ -76,6 +149,8 @@ def create_app(
         application.state.backend_api_key = key
         application.state.activity_lock = DeadlineLock()
         application.state.commit_sha = _resolve_commit_sha()
+        if learning_summary_timeout_seconds is not None:
+            application.state.learning_summary_timeout_seconds = learning_summary_timeout_seconds
         if analysis_total_budget_seconds is not None:
             application.state.analysis_total_budget_seconds = analysis_total_budget_seconds
         else:
@@ -95,14 +170,24 @@ def create_app(
         except Exception:
             application.state.jev_goal_matcher = None
             log_event(logger, "request.fail", level=logging.WARNING, error_code="ANALYSIS_UNAVAILABLE", path="/health")
+        for attr, factory in (
+            ("goal_jev_client", goal_jev_client_factory),
+            ("goal_claude_client", goal_claude_client_factory),
+            ("learning_summary_client", learning_summary_client_factory),
+        ):
+            try:
+                setattr(application.state, attr, factory() if factory else None)
+            except Exception:
+                setattr(application.state, attr, None)
+                log_event(logger, "request.fail", level=logging.WARNING, error_code="ANALYSIS_UNAVAILABLE", path="/health")
         application.state.model_load_ms = round((perf_counter() - started) * 1000, 1)
         try:
             yield
         finally:
-            matcher = getattr(application.state, "jev_goal_matcher", None)
-            if matcher is not None and hasattr(matcher, "aclose"):
-                await matcher.aclose()
-            application.state.jev_goal_matcher = None
+            await _close_state_client(application, "goal_jev_client", async_close=True)
+            await _close_state_client(application, "goal_claude_client", async_close=True)
+            await _close_state_client(application, "learning_summary_client", async_close=False)
+            await _close_state_client(application, "jev_goal_matcher", async_close=True)
             application.state.activity_classifier = None
             application.state.backend_api_key = ""
 

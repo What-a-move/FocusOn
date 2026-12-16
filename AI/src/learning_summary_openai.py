@@ -639,6 +639,14 @@ def configured_summary_api_key() -> str:
     return os.getenv("ANTHROPIC_API_KEY", "").strip() or os.getenv("CLAUDE_API_KEY", "").strip()
 
 
+def build_summary_client() -> Anthropic | None:
+    """Create a shared synchronous Anthropic client for learning summary generation."""
+    key = configured_summary_api_key()
+    if not key:
+        return None
+    return Anthropic(api_key=key, max_retries=0, timeout=GENERATION_BUDGET_SECONDS)
+
+
 def _serialize(data: object) -> str:
     return json.dumps(data, ensure_ascii=False, separators=(",", ":"))
 
