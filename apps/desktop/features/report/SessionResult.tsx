@@ -37,6 +37,7 @@ type EndedGoals = { goals: SessionGoal[]; doneIds: string[] }
 type View = { kind: 'loading' } | { kind: 'error'; code: string } | { kind: 'ready'; summary: SessionSummary }
 
 const minutes = (ms: number) => Math.round(ms / 60000)
+const underMinute = (ms: number) => ms > 0 && ms < 60_000
 const floorMin = (ms: number) => Math.floor(ms / 60000)
 /** 오후 2:10–2:52처럼 오전·오후가 같으면 뒤에서 뺀다. */
 function timeRange(startedAt: string, endedAt: string) {
@@ -158,8 +159,9 @@ function ReportBody({ summary, fromSession, showRetro, endedGoals }: { summary: 
   const totalMin = floorMin(summary.accumulatedActiveMs)
   // 말풍선·범례가 같은 숫자를 쓰도록 목표 활동 분을 전체 분 안으로 묶는다.
   const relatedMin = analysed ? Math.min(totalMin, minutes(flow.related)) : 0
-  const said = abandoned ? '집중이 자동으로 끝났어' : analysed && totalMin > 0 && relatedMin > 0
-    ? <>{totalMin}분 중 <span className="num">{relatedMin}분</span>, 할 일에 집중했어!</>
+  const relatedShort = analysed && underMinute(flow.related)
+  const said = abandoned ? '집중이 자동으로 끝났어' : analysed && totalMin > 0 && (relatedMin > 0 || relatedShort)
+    ? <>{totalMin}분 중 <span className="num">{relatedShort ? '1분 미만' : `${relatedMin}분`}</span>, 할 일에 집중했어!</>
     : `${totalMin > 0 ? `${totalMin}분` : '잠깐'} 동안 집중했어!`
   const goals = summary.goalFocusTimes?.length ? summary.goalFocusTimes.map(({ goalTextSnapshot }) => goalTextSnapshot) : [summary.goalText]
   const planned = summary.targetDurationMs - (summary.extendedDurationMs ?? 0)
@@ -200,7 +202,7 @@ function ReportBody({ summary, fromSession, showRetro, endedGoals }: { summary: 
     const at = totalBandMs > 0 ? (cumulativeMs + ms / 2) / totalBandMs : 0.5
     cumulativeMs += ms
     const label = BAND[relation].label
-    const detail = timeline ? `${floorMin(from)}–${floorMin(to)}분 · ${Math.max(1, minutes(ms))}분` : `총 ${minutes(ms)}분`
+    const detail = timeline ? `${floorMin(from)}–${floorMin(to)}분 · ${underMinute(ms) ? '1분 미만' : `${Math.max(1, minutes(ms))}분`}` : `총 ${underMinute(ms) ? '1분 미만' : `${minutes(ms)}분`}`
     return { relation, ms, at, label, detail }
   })
   // 팝오버는 마우스·키보드가 트랙 안에 있는 동안만 둔다. 트랙 밖으로 나가거나 Esc를 누르면 닫는다.
@@ -265,7 +267,7 @@ function ReportBody({ summary, fromSession, showRetro, endedGoals }: { summary: 
               </div>}
             </div>
             <ul className="fo-report-legend num">
-              {legend.map(([relation, ms]) => <li key={relation}><span><i className={BAND[relation].cls} />{BAND[relation].label}</span><b>{ms > 0 && ms < 60_000 ? <>1<small>분 미만</small></> : <>{minutes(ms)}<small>분</small></>}</b></li>)}
+              {legend.map(([relation, ms]) => <li key={relation}><span><i className={BAND[relation].cls} />{BAND[relation].label}</span><b>{underMinute(ms) ? <>1<small>분 미만</small></> : <>{minutes(ms)}<small>분</small></>}</b></li>)}
             </ul>
           </>}
       </section>
