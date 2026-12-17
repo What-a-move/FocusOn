@@ -1,5 +1,9 @@
 # Backend 다음 작업
 
+## Issue #624 동의 문서 동시 배포
+
+- Desktop #618을 포함한 빌드의 게시와 서버 PR 병합 시각을 맞춘다. 자동 배포 후 서버의 `currentVersion`이 `2026-12-17`이고 새 앱에서 해당 버전 동의가 저장되는지 확인한다.
+
 ## #604 분석 완료 로그
 
 - 적용 이후 분석 요청의 `traceId`로 `ai.call.ok/fail`과 `store.write.ok`를 대조한다.

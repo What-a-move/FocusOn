@@ -198,18 +198,18 @@ PUT /api/v1/users/me/analysis-excluded-domains
 
 닉네임 확인 전용 API는 추가하지 않는다. `PUT /api/v1/users/me/profile` 저장 결과의 `409 PROFILE_NICKNAME_DUPLICATE`로 중복을 판단한다.
 
-`GET /api/v1/users/me/consents`는 다음 필드명을 사용한다. `currentVersion`은 현재 표시하는 동의 문서 버전으로 응답에 반드시 포함한다. 아래 `2026-12-05`는 현재 버전이며(국외 이전 고지 추가, #479) 이후 실제 동의 문서가 바뀌면 서버의 버전 관리와 함께 변경한다.
+`GET /api/v1/users/me/consents`는 다음 필드명을 사용한다. `currentVersion`은 현재 표시하는 동의 문서 버전으로 응답에 반드시 포함한다. 현재 버전은 `2026-12-17`이다. Desktop 개인정보 처리방침에 PostHog(미국) 사용 통계 전송 고지가 추가됐다(#618, 서버 #624).
 
 ```json
 {
   "data": {
-    "currentVersion": "2026-12-05",
+    "currentVersion": "2026-12-17",
     "consents": [
       {
         "consentType": "TERMS_OF_SERVICE",
         "isGranted": true,
-        "consentVersion": "2026-12-05",
-        "grantedAt": "2026-10-24T03:00:00Z",
+        "consentVersion": "2026-12-17",
+        "grantedAt": "2026-12-17T12:00:00Z",
         "withdrawnAt": null
       }
     ]
@@ -217,7 +217,7 @@ PUT /api/v1/users/me/analysis-excluded-domains
 }
 ```
 
-Desktop은 읽은 `currentVersion`을 `PUT /api/v1/users/me/consents/{consentType}`의 `consentVersion`으로 그대로 보낸다. 이전 초안의 `type`, `agreed`, `version`, `agreedAt`은 사용하지 않는다. Frontend의 임시 fallback이 있어도 서버가 `currentVersion`을 생략해도 된다는 뜻은 아니다.
+Desktop은 읽은 `currentVersion`을 `PUT /api/v1/users/me/consents/{consentType}`의 `consentVersion`으로 보낸다. 서버는 현재 버전만 새 동의로 받으며, 저장된 이전 버전 동의는 조회와 필수 동의 완료 판정에서 유효하다. 이전 초안의 `type`, `agreed`, `version`, `agreedAt`은 사용하지 않는다. Frontend의 임시 fallback이 있어도 서버가 `currentVersion`을 생략해도 된다는 뜻은 아니다.
 
 Extension 연결 화면의 readiness 조회는 3초 간격, 연결 코드의 5분 수명 동안 최대 약 100회다. 기본 약 20회/분이므로 일반 인증 한도 180회/분(#495) 안에 들어간다. 다른 API와 재시도까지 같은 사용자·기기 한도를 공유하므로 중복 polling을 막고, 완료·만료·화면 이탈 시 중단하며 429에서는 `Retry-After`를 따른다.
 
