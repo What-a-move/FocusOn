@@ -44,8 +44,8 @@ export function cleanTelemetryProps(event: TelemetryEventName, props: unknown): 
   if (typeof source !== 'object' || source === null || Array.isArray(source)) return null
   const out: TelemetryProps = {}
   for (const [key, value] of Object.entries(source)) {
+    if (!Object.hasOwn(spec, key)) continue // constructor·toString 같은 프로토타입 이름은 허용 키가 아니다
     const kind = spec[key]
-    if (!kind) continue
     if (!VALID[kind](value)) return null
     out[key] = value as number | boolean | string
   }

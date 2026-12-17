@@ -944,6 +944,7 @@ Notion에 조회 응답 필드와 목표 도달 전이 방법이 없어 앱 재�
 - Project token은 빌드 환경 변수 `FOCUSON_POSTHOG_KEY`로 `build-config.json`에 넣는다. 저장소 파일에는 쓰지 않는다. 키가 없으면 전송하지 않는다.
 - 계정 삭제가 성공하면(서버 204) Renderer가 `telemetryApi.setEnabled(false)`를 호출해 전송을 끄고 쌓인 큐를 지운다. 호출 실패는 삼키고 삭제 흐름을 막지 않는다. 삭제 실패 시에는 호출하지 않는다. 로그아웃은 선택을 바꾸지 않는다. ([#614](https://github.com/What-a-move/FocusOn/issues/614))
 - 릴리스 워크플로(`desktop-release.yml`)는 GitHub secret `FOCUSON_POSTHOG_KEY`를 빌드 단계에 넘긴다. 사용자가 이 secret을 등록해야 하며, 비어 있으면 키 없이 빌드된다.
+- 속성 키 검사는 `Object.hasOwn`으로 하고(`constructor` 같은 프로토타입 이름은 허용 밖 키로 제거), `telemetry:track` IPC 핸들러는 예외를 삼킨다. ([#614](https://github.com/What-a-move/FocusOn/issues/614))
 - 영향받는 파일: `electron/main/telemetry.cts`, `telemetry-ipc.cts`, `electron/shared/telemetry-contract.cts`, `electron/preload/index.cts`, `electron/main/index.cts`, `scripts/write-build-config.cjs`, `shared/api/telemetry-api.ts`, `docs/DATA_PRIVACY.md`
 
 - 2026-12-17 동의 문서 버전을 `2026-12-05` → `2026-12-17`로 올린다(`electron/shared/consent-document.json`). 서버 `UserConfigurationService.CURRENT_CONSENT_VERSION`과 같은 날 배포해야 한다. 다르면 온보딩·설정이 `LOCAL_CONSENT_VERSION_MISMATCH`로 막힌다. 옛 버전 동의는 그대로 유효하다(서버 결정 2026-12-06).

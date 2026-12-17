@@ -64,6 +64,15 @@ test('허용 목록 밖 이벤트·형식이 틀린 속성·키 없음·http 주
   assert.equal(calls.length, 0)
 })
 
+test('프로토타입 이름 키는 던지지 않고 허용 키만 남긴다', () => {
+  for (const key of ['__proto__', 'constructor', 'toString']) {
+    const props = JSON.parse(`{"${key}":"x"}`)
+    assert.deepEqual(cleanTelemetryProps('renderer_error', { code: 'LOCAL_APP_ERROR', ...props }), { code: 'LOCAL_APP_ERROR' })
+    assert.equal(cleanTelemetryProps('login_done', props)?.[key] === 'x', false)
+  }
+  assert.deepEqual(cleanTelemetryProps('login_done', {}), {})
+})
+
 test('전송 실패 시 큐를 유지하고 다음에 다시 보낸다, 재실행해도 선택이 남는다', async () => {
   const failing = make({ ok: false })
   failing.telemetry.setEnabled(true)
