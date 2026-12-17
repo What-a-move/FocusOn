@@ -237,7 +237,13 @@ if (!hasSingleInstanceLock) {
 
   void app.whenReady().then(() => {
     // 모듈 연동 로그 (Notion 모듈 연동 로깅 규칙). 개발 중에는 터미널에도 찍는다.
-    initLogger(createLogger(path.join(app.getPath('userData'), 'logs', 'focuson.log'), { echo: !app.isPackaged }))
+    const fileLogger = createLogger(path.join(app.getPath('userData'), 'logs', 'focuson.log'), { echo: !app.isPackaged })
+    // ERROR 로그에 이미 남기는 오류 코드만 main_error로 센다(상태 전이는 도착 상태 이름, 예: RENDERER_CRASH_LOOP). 코드 형식이 아니면 허용 목록이 버린다.
+    initLogger((level, event, fields) => {
+      fileLogger(level, event, fields)
+      const code = event === 'state.transition' ? fields?.to : fields?.code
+      if (level === 'ERROR' && typeof code === 'string') telemetry?.track('main_error', { code })
+    })
     telemetry = new Telemetry({
       file: path.join(app.getPath('userData'), 'telemetry.json'),
       apiKey: process.env.FOCUSON_POSTHOG_KEY?.trim() || buildConfig.posthogKey || null,

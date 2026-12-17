@@ -7,7 +7,7 @@ import { describeError, onboardingApi, type Notice } from '../../shared/api/onbo
 import { cameraDetail, requiredConsents, type Detail } from '../../shared/lib/consent-docs'
 import consentDocument from '../../electron/shared/consent-document.json'
 import { ConsentDocument } from '../../shared/ui/ConsentDocument'
-import { telemetryApi } from '../../shared/api/telemetry-api'
+import { telemetryApi, telemetryEvents } from '../../shared/api/telemetry-api'
 import { enableTelemetryAfterConsent } from '../../shared/lib/telemetry-choice'
 
 type PermName = 'screen' | 'camera' | 'notify'
@@ -300,6 +300,7 @@ export function PermissionsStep() {
       setFeedback(describeError(result.error, '동의와 권한을 저장하지 못했어요.'))
       return
     }
+    telemetryEvents.permissionsDone()
     writeDraft(savedConsents.draftKey, null)
     router.push('/onboarding/sites/')
   }

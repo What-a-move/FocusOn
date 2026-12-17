@@ -9,6 +9,7 @@ import {
   clearLastSessionPreset, currentUserId, formatMinutes, readLastSessionPreset, sessionApi,
   type LastSessionPreset,
 } from '../../shared/api/session-api'
+import { telemetryEvents } from '../../shared/api/telemetry-api'
 import { writePicked } from '../../shared/api/goal-api'
 import { errorText } from '../../shared/lib/error-text'
 import { CHANNELS } from '../../shared/lib/intervention-options'
@@ -322,7 +323,9 @@ export function HomeDashboard({ name, onLogout, busy, message }: { name: string;
       // 같은 설정으로 다시 누르면 같은 Idempotency-Key를 보내 세션이 두 번 만들어지지 않게 한다.
       const fingerprint = `${userId}:${JSON.stringify(payload)}`
       if (restartAttemptRef.current?.fingerprint !== fingerprint) restartAttemptRef.current = { fingerprint, key: crypto.randomUUID() }
+      telemetryEvents.focusStartBegin()
       const result = await sessionApi.start({ ...payload, idempotencyKey: restartAttemptRef.current.key })
+      if (!result.success) telemetryEvents.focusStartCancel()
       if (result.success || result.error.code === 'SESSION_ACTIVE_EXISTS') {
         restartAttemptRef.current = null
         router.push('/session/')

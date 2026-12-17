@@ -8,6 +8,7 @@ import { selectAuthView } from '../shared/lib/auth-view'
 import { errorText } from '../shared/lib/error-text'
 import { onboardingApi, STEP_ROUTES } from '../shared/api/onboarding-api'
 import { HomeDashboard } from '../features/dashboard/HomeDashboard'
+import { telemetryEvents } from '../shared/api/telemetry-api'
 import { useSkeletonGate } from '../shared/hooks/useSkeletonGate'
 
 const signedOut: AuthSessionSnapshot = {
@@ -91,6 +92,7 @@ export default function Page() {
   const running = useRef<AuthAction | null>(null)
   const [action, setAction] = useState<AuthAction>('login')
   const [available, setAvailable] = useState(true)
+  const lastStatus = useRef<AuthSessionSnapshot['status'] | null>(null)
   useEffect(() => {
     let active = true
     const auth = window.focusOn?.auth
@@ -101,6 +103,9 @@ export default function Page() {
     // [주의] Event를 먼저 구독하고 Snapshot을 조회한다. 늦게 온 이전 revision은 버린다.
     const applySnapshot = (next: AuthSessionSnapshot) => {
       if (!active) return
+      // 로그인 진행 중(AUTHENTICATING)이던 창이 로그인된 상태로 바뀔 때만 센다. 앱을 다시 열 때 복구되는 로그인은 세지 않는다.
+      if (lastStatus.current === 'AUTHENTICATING' && (next.status === 'SIGNED_IN' || next.status === 'LINK_REQUIRED')) telemetryEvents.loginDone()
+      lastStatus.current = next.status
       setSnapshot((current) => !current || next.revision > current.revision ? next : current)
       setRequestError(null)
       setAction(running.current ?? 'login')
