@@ -62,6 +62,8 @@
 
 ### 완료된 작업
 
+- Main 프로세스 잡히지 않은 예외·거부를 코드만 기록(`main_error`)하고, 세션 감시 루프 비동기 예외를 막았다. auth-api·감시 루프·IPC 신뢰 발신자·업데이트 주기 테스트를 추가했다. [#635](https://github.com/What-a-move/FocusOn/issues/635)
+
 - 재동의 화면은 현재 문서에 동의한 필수 항목과 기존 카메라 동의를 불러온다. 바꾸지 않은 카메라 동의는 저장 대상에서 제외한다. [#461](https://github.com/What-a-move/FocusOn/issues/461)
 
 - Desktop 할 일 교체, 목표 진행·하루 달성·연속 기록, 종료 회고, 설정·온보딩에서 설치된 학습용 메신저 선택을 지원한다. 지원 메신저는 캡처·OCR 없이 보호 상태와 고정 ID만 보낸다. 달성일 포키와 체크 배지의 표시 영역을 분리했다. [#391](https://github.com/What-a-move/FocusOn/issues/391) · [결과](features/desktop-session-redesign-REPORT.md)

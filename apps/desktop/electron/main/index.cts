@@ -16,6 +16,7 @@ import { GoogleOAuthFlow } from './google-oauth.cjs'
 import { AuthApiClient, resolveAuthApiBaseUrl } from './auth-api.cjs'
 import { createReadKeepAliveFetch } from './read-keepalive-fetch.cjs'
 import { createLogger, initLogger, log } from './logger.cjs'
+import { installMainErrorGuard } from './main-error-guard.cjs'
 import { MacKeychainRefreshTokenVault } from './auth-keychain.cjs'
 import { getDesktopDeviceName, getInstallationId } from './desktop-identity.cjs'
 import { AuthService } from './auth-service.cjs'
@@ -49,6 +50,7 @@ import { startSessionMonitoringLoop } from './session-monitoring-loop.cjs'
 import { UPDATE_CHANNELS } from '../shared/update-contract.cjs'
 import { AppUpdaterController, createElectronUpdaterDriver } from './app-updater.cjs'
 import { registerUpdateIpc } from './update-ipc.cjs'
+import { scheduleUpdateChecks } from './update-schedule.cjs'
 
 const useProductionRenderer = app.isPackaged || process.env.FOCUSON_RENDERER_MODE === 'production'
 const rendererUrl = useProductionRenderer ? PROD_RENDERER_URL : DEV_RENDERER_URL
@@ -60,6 +62,9 @@ const buildConfig: { apiBaseUrl?: string; googleClientId?: string; posthogKey?: 
 
 // 사용 통계(PostHog). 키가 없는 개발·QA 빌드에서는 아무것도 보내지 않는다. whenReady에서 만든다.
 let telemetry: Telemetry | null = null
+
+// 잡히지 않은 예외·거부는 코드만 남긴다. 로거는 whenReady에서 연결되므로 그 전 오류는 기록되지 않는다.
+installMainErrorGuard()
 
 // [주의] Scheme 권한은 app.whenReady() 전에 등록해야 한다.
 protocol.registerSchemesAsPrivileged([
@@ -203,8 +208,8 @@ if (!hasSingleInstanceLock) {
     const devStartPath = app.isPackaged ? '' : process.env.FOCUSON_DEV_START_PATH?.trim() ?? ''
     const devStartUrl = devStartPath.startsWith('/') ? new URL(devStartPath, rendererUrl).toString() : ''
     const startUrl = devStartUrl && isAllowedNavigation(devStartUrl, rendererUrl) ? devStartUrl : rendererUrl
-    void window.loadURL(startUrl).catch((error: unknown) => {
-      console.error('Renderer를 열지 못했어요.', error)
+    void window.loadURL(startUrl).catch(() => {
+      log('WARN', 'api.request.fail', { component: 'main-window', path: '/', code: 'LOCAL_APP_ERROR' })
     })
   }
 
@@ -427,8 +432,6 @@ if (!hasSingleInstanceLock) {
         rendererUrl,
       })
     }
-    const UPDATE_CHECK_INITIAL_DELAY_MS = 5_000
-    const UPDATE_CHECK_INTERVAL_MS = 4 * 60 * 60 * 1000
     const appUpdater = new AppUpdaterController({
       isPackaged: app.isPackaged,
       currentVersion: app.getVersion(),
@@ -444,15 +447,9 @@ if (!hasSingleInstanceLock) {
       log: (level, event, fields) => log(level, event, fields),
     })
     registerUpdateIpc(() => mainWindow, rendererUrl, appUpdater)
-    const initialUpdateTimer = app.isPackaged
-      ? setTimeout(() => { void appUpdater.checkForUpdates() }, UPDATE_CHECK_INITIAL_DELAY_MS)
-      : null
-    const periodicUpdateTimer = app.isPackaged
-      ? setInterval(() => { void appUpdater.checkForUpdates() }, UPDATE_CHECK_INTERVAL_MS)
-      : null
+    const stopUpdateChecks = scheduleUpdateChecks(app.isPackaged, () => { void appUpdater.checkForUpdates() })
     app.once('will-quit', () => {
-      if (initialUpdateTimer !== null) clearTimeout(initialUpdateTimer)
-      if (periodicUpdateTimer !== null) clearInterval(periodicUpdateTimer)
+      stopUpdateChecks()
       appUpdater.dispose()
     })
     createMainWindow()

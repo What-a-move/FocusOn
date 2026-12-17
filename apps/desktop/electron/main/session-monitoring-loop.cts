@@ -31,6 +31,7 @@ export type SessionMonitoringLoopDeps = {
 /** 실행 중 세션의 타이머·화면 분석·카메라 감시·Heartbeat 주기 루프를 시작한다. */
 export function startSessionMonitoringLoop(deps: SessionMonitoringLoopDeps): void {
   const { runtime, reminder, helper, observer, sender, context, cameraMonitor, floating, showMainWindow, getMainWindow, rendererUrl } = deps
+  const loopFailed = () => log('WARN', 'api.request.fail', { component: 'session-loop', code: 'LOCAL_APP_ERROR' })
   let observing = false
   let frontChrome = false
   const chromeCameraReady = () => {
@@ -116,6 +117,8 @@ export function startSessionMonitoringLoop(deps: SessionMonitoringLoopDeps): voi
           now: () => new Date(),
         }, session.sessionId, observation)
       })
+      // [주의] 처리 중 예외가 잡히지 않은 거부로 번지지 않게 한다. 원문은 남기지 않는다.
+      .catch(loopFailed)
       .finally(() => { observing = false })
   }, 1000)
 
@@ -155,7 +158,7 @@ export function startSessionMonitoringLoop(deps: SessionMonitoringLoopDeps): voi
       const level = runtime.sessionOptions().interventionLevel
       void floating.show({ interventionId: CAMERA_ID, kind: 'OFF_TASK', level, goalText: current.goalText, ...COPY[level] })
       log('INFO', 'notify.fire', { component: 'camera', interventionType: 'CAMERA_AWAY', channels: ['MOLE_UI'] })
-    }).finally(() => { cameraBusy = false })
+    }).catch(loopFailed).finally(() => { cameraBusy = false })
   }, 2000)
 
   setInterval(() => {
@@ -170,7 +173,7 @@ export function startSessionMonitoringLoop(deps: SessionMonitoringLoopDeps): voi
       if (current?.status === 'RUNNING') floating.pollAlerts(current.sessionId, current.goalText, runtime.sessionOptions())
       else if (floating.hasPendingDisconnected()) floating.hide()
     }
-    void runtime.heartbeat(heartbeatContext).then((ok) => { if (ok && heartbeatContext) context?.renewed(heartbeatContext) }).finally(pollAlerts)
+    void runtime.heartbeat(heartbeatContext).then((ok) => { if (ok && heartbeatContext) context?.renewed(heartbeatContext) }).catch(loopFailed).finally(pollAlerts)
     setTimeout(pollAlerts, 5_000)
   }, 10_000)
 }
