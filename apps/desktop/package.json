@@ -10,7 +10,7 @@
         "preview:electron": "pnpm build && FOCUSON_RENDERER_MODE=production electron .",
         "build:electron": "tsc -p tsconfig.electron.json && node scripts/build-electron-preload.cjs && node scripts/build-native.cjs",
         "build": "tsc --noEmit && pnpm build:electron && next build --webpack",
-        "test:electron": "pnpm build:electron && node --test tests/electron/*.test.cjs",
+        "test:electron": "pnpm build:electron && install-electron && node --test tests/electron/*.test.cjs",
         "lint": "eslint .",
         "dist": "pnpm build && node scripts/write-build-config.cjs && electron-builder --mac --publish never"
     },
