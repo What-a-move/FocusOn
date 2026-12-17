@@ -1,5 +1,6 @@
 # Desktop 작업 컨텍스트
 
+- 2026-12-17 [#636](https://github.com/What-a-move/FocusOn/issues/636) 릴리스 워크플로에 가드를 넣었다. 공개 릴리스(태그 푸시, `publish=true`)는 서명 시크릿(`CSC_LINK`·`CSC_KEY_PASSWORD`)이나 공증 시크릿(`APPLE_*`)이 비면 실패하고, 태그 커밋이 `origin/main`·`origin/dev`에 없어도 실패한다. 드라이런(`publish=false`)은 경고만 한다(결정 060). 위젯 버전은 `build-native.cjs`가 앱 버전으로 주입한다.
 - 2026-12-17 [#614](https://github.com/What-a-move/FocusOn/issues/614) 허용 목록의 이벤트 8개(`login_done`, `permissions_done`, `extension_connected`, `focus_first_start`, `focus_start_latency`, `goal_confirm_latency`, `renderer_error`, `main_error`)를 앱 흐름에 연결했다. Renderer는 `telemetryEvents`(`shared/api/telemetry-api.ts`) 한 곳을, Main은 `index.cts`의 로거 감싸기 한 곳을 쓴다. 전송 지점과 ms 구간은 [posthog-PLAN.md](features/posthog-PLAN.md)의 `이벤트별 전송 지점` 표를 따른다.
 - 2026-12-17 [#614](https://github.com/What-a-move/FocusOn/issues/614) 계정 삭제가 성공하면 설정 계정 탭이 `telemetryApi.setEnabled(false)`를 호출해 사용 통계 전송을 끄고 기기 큐를 지운다(결정 059). 호출 실패는 삼키고 삭제 흐름을 막지 않는다.
 - 2026-12-17 [#614](https://github.com/What-a-move/FocusOn/issues/614) 사용 통계를 개인정보 처리방침 동의 문서에 포함했다. 현재 버전의 필수 동의와 권한 단계가 서버에 저장되면 Main이 사용 통계를 켠다. 동의 문서 버전은 `2026-12-17`로 올렸다(서버와 같은 날 배포, 결정 059). 설정에서 화면 분석 동의 철회가 성공하거나 계정을 삭제하면 전송을 중단하고 기기 대기열을 삭제한다. 릴리스 빌드에서 전송하려면 사용자가 GitHub secret `FOCUSON_POSTHOG_KEY`를 등록해야 한다.

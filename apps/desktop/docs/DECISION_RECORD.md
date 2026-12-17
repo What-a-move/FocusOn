@@ -951,3 +951,8 @@ Notion에 조회 응답 필드와 목표 도달 전이 방법이 없어 앱 재�
 - 2026-12-17 동의 문서 버전을 `2026-12-05` → `2026-12-17`로 올린다(`electron/shared/consent-document.json`). 서버 `UserConfigurationService.CURRENT_CONSENT_VERSION`과 같은 날 배포해야 한다. 다르면 온보딩·설정이 `LOCAL_CONSENT_VERSION_MISMATCH`로 막힌다. 옛 버전 동의는 그대로 유효하다(서버 결정 2026-12-06).
 
 - 2026-12-17 Main 프로세스의 `uncaughtException`·`unhandledRejection`은 `electron/main/main-error-guard.cts`가 받아 코드(`MAIN_UNCAUGHT_EXCEPTION`·`MAIN_UNHANDLED_REJECTION`)만 ERROR 로그(`state.transition`)로 남기고, 기존 로거 연결이 `main_error{code}`로 센다. 오류 객체(메시지·스택)는 읽지 않고, 앱을 종료·재시작하지 않으며, 같은 코드는 60초에 5번까지만 남긴다. 리스너가 있으면 Electron 기본 오류 창이 뜨지 않는다. 세션 감시 루프의 비동기 처리 3곳(관측·카메라·생존 신호)에는 `.catch`를 붙여 예외를 WARN `LOCAL_APP_ERROR`로만 남긴다. `console.*`은 `logger.cts`의 개발용 echo 한 곳만 쓴다. 업데이트 주기 확인은 동작 변화 없이 `update-schedule.cts`로 옮겼다. ([#635](https://github.com/What-a-move/FocusOn/issues/635))
+
+## 결정 060 - 공개 릴리스는 Developer ID 서명·공증과 main/dev 포함 커밋을 요구한다
+
+- 태그 푸시나 `publish=true`(`publish_mode=always`)에서 `CSC_LINK`·`CSC_KEY_PASSWORD`가 없거나 `APPLE_ID`·`APPLE_APP_SPECIFIC_PASSWORD`·`APPLE_TEAM_ID` 중 하나라도 비면 `desktop-release.yml`이 실패한다. 임시 서명 릴리스가 자동 업데이트 대상으로 공개되는 것을 막기 위해서다. 드라이런(`publish=false`)은 경고만 하고 서명 없이도 돈다.
+- 같은 경우 릴리스 커밋이 `origin/main` 또는 `origin/dev`에 포함돼야 한다. 위젯 `Info.plist`의 버전은 커밋에 두지 않고 `scripts/build-native.cjs`가 `package.json` 버전(CI가 태그에 맞춰 갱신)으로 주입한다. ([#636](https://github.com/What-a-move/FocusOn/issues/636))
