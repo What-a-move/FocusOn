@@ -303,7 +303,9 @@ if (!hasSingleInstanceLock) {
     // 화면 모드는 창을 만들기 전에 적용해야 첫 화면부터 맞는 색으로 그린다.
     const themePreference = new ThemePreference(path.join(app.getPath('userData'), 'preferences.json'))
     nativeTheme.themeSource = themePreference.read()
-    const settings = authService ? new SettingsService(authService, () => { void progressSurfaces?.refresh(true) }) : null
+    const settings = authService ? new SettingsService(authService, () => {
+      void progressSurfaces?.refresh(true)
+    }, (enabled) => { telemetry?.setEnabled(enabled) }) : null
     registerSettingsIpc(() => mainWindow, rendererUrl, settings, {
       get: () => nativeTheme.themeSource,
       set: (theme) => { themePreference.write(theme); nativeTheme.themeSource = theme },
@@ -312,7 +314,9 @@ if (!hasSingleInstanceLock) {
     registerPermissionIpc(() => mainWindow, rendererUrl, notificationReadiness, { issue: () => cameraMonitor.issue(), clear: () => cameraMonitor.clearIssue() })
     // [주의] 화면 기록 준비 상태는 Renderer 주장이 아니라 Main이 macOS에서 직접 확인한 값으로 서버에 보낸다.
     const screenReady = () => mediaStatus('screen') === 'granted'
-    const onboarding = authService ? new OnboardingService(authService, screenReady) : null
+    const onboarding = authService ? new OnboardingService(authService, screenReady, () => {
+      telemetry?.setEnabled(true)
+    }) : null
     registerOnboardingIpc(() => mainWindow, rendererUrl, onboarding)
     registerRendererWarningIpc(() => mainWindow, rendererUrl)
     if (telemetry) registerTelemetryIpc(() => mainWindow, rendererUrl, telemetry)

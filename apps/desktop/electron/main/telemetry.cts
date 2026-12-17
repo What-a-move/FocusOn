@@ -1,8 +1,9 @@
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
+import { version as displayedConsentVersion } from '../shared/consent-document.json'
 import { cleanTelemetryProps, isTelemetryEvent, type TelemetryState } from '../shared/telemetry-contract.cjs'
 
-type Stored = { choice: TelemetryState['choice']; distinctId: string; queue: Array<{ event: string; properties: Record<string, unknown>; timestamp: string }> }
+type Stored = { choice: TelemetryState['choice']; consentVersion: string | null; distinctId: string; queue: Array<{ event: string; properties: Record<string, unknown>; timestamp: string }> }
 export type TelemetryDeps = {
   file: string
   apiKey: string | null
@@ -20,13 +21,13 @@ const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000
 const BATCH = 50
 
 /**
- * PostHog 이벤트 전송. 동의 전(undecided)에는 기기에만 쌓고, 켜면(on) 보내고, 끄면(off) 쌓인 것까지 지운다. 현재 UI는 동의 문서에서 on으로만 바꾸고 off 스위치는 없다.
+ * PostHog 이벤트 전송. 동의 전에는 기기에만 쌓고, 온보딩 저장이 끝나면 보낸다. 동의 철회나 계정 삭제 시 전송을 멈추고 큐를 비운다.
  * [주의] 키가 없거나(개발·QA 빌드) 주소가 https가 아니면 아무것도 보내지 않는다.
  */
 export class Telemetry {
   private data: Stored
   private timer: ReturnType<typeof setTimeout> | null = null
-  private flushing = false
+  private activeFlush: AbortController | null = null
   private readonly send: typeof fetch
   private readonly now: () => Date
   private readonly active: boolean
@@ -39,13 +40,20 @@ export class Telemetry {
     this.active = Boolean(deps.apiKey) && /^https:\/\//.test(deps.host)
     this.firstRun = !existsSync(deps.file)
     this.data = this.load()
+    if (!this.firstRun && this.data.choice === 'off') this.save()
   }
 
   getState(): TelemetryState { return { choice: this.data.choice } }
 
   setEnabled(enabled: boolean): TelemetryState {
     this.data.choice = enabled ? 'on' : 'off'
-    if (!enabled) this.data.queue = []
+    this.data.consentVersion = enabled ? displayedConsentVersion : null
+    if (!enabled) {
+      this.dispose()
+      this.activeFlush?.abort()
+      this.activeFlush = null
+      this.data.queue = []
+    }
     this.save()
     if (enabled) this.schedule()
     return this.getState()
@@ -64,24 +72,27 @@ export class Telemetry {
 
   /** 테스트와 종료 직전에 바로 보낸다. */
   async flush(): Promise<void> {
-    if (!this.active || this.data.choice !== 'on' || this.flushing || this.data.queue.length === 0) return
-    this.flushing = true
+    if (!this.active || this.data.choice !== 'on' || this.activeFlush || this.data.queue.length === 0) return
+    const controller = new AbortController()
+    this.activeFlush = controller
     try {
       const batch = this.data.queue.slice(0, BATCH)
       const response = await this.send(`${this.deps.host.replace(/\/$/, '')}/batch/`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ api_key: this.deps.apiKey, batch: batch.map((item) => ({ event: item.event, timestamp: item.timestamp, properties: { ...item.properties, distinct_id: this.data.distinctId } })) }),
-        signal: AbortSignal.timeout(10_000),
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]),
       })
+      if (controller.signal.aborted) return
       if (!response.ok) { this.deps.log?.('TELEMETRY_SEND_FAILED'); return }
-      this.data.queue = this.data.queue.slice(batch.length)
+      const sent = new Set(batch)
+      this.data.queue = this.data.queue.filter((item) => !sent.has(item))
       this.save()
       if (this.data.queue.length > 0) this.schedule()
     } catch {
-      this.deps.log?.('TELEMETRY_SEND_FAILED')
+      if (!controller.signal.aborted) this.deps.log?.('TELEMETRY_SEND_FAILED')
     } finally {
-      this.flushing = false
+      if (this.activeFlush === controller) this.activeFlush = null
     }
   }
 
@@ -101,10 +112,17 @@ export class Telemetry {
   private load(): Stored {
     try {
       const raw = JSON.parse(readFileSync(this.deps.file, 'utf8')) as Partial<Stored>
-      const choice = raw.choice === 'on' || raw.choice === 'off' ? raw.choice : 'undecided'
-      return { choice, distinctId: typeof raw.distinctId === 'string' && raw.distinctId ? raw.distinctId : randomUUID(), queue: choice === 'off' ? [] : Array.isArray(raw.queue) ? raw.queue.slice(-MAX_QUEUE) : [] }
+      let choice: Stored['choice'] = 'undecided'
+      if (raw.choice === 'off') choice = 'off'
+      if (raw.choice === 'on') choice = raw.consentVersion === displayedConsentVersion ? 'on' : 'off'
+      return {
+        choice,
+        consentVersion: choice === 'on' ? displayedConsentVersion : null,
+        distinctId: typeof raw.distinctId === 'string' && raw.distinctId ? raw.distinctId : randomUUID(),
+        queue: choice !== 'off' && Array.isArray(raw.queue) ? raw.queue.slice(-MAX_QUEUE) : [],
+      }
     } catch {
-      return { choice: 'undecided', distinctId: randomUUID(), queue: [] }
+      return { choice: 'undecided', consentVersion: null, distinctId: randomUUID(), queue: [] }
     }
   }
 
