@@ -127,6 +127,7 @@ jobs:
         env:
           FOCUSON_API_BASE_URL: ${{ secrets.FOCUSON_API_BASE_URL || vars.FOCUSON_API_BASE_URL }}
           FOCUSON_GOOGLE_CLIENT_ID: ${{ secrets.FOCUSON_GOOGLE_CLIENT_ID || vars.FOCUSON_GOOGLE_CLIENT_ID }}
+          FOCUSON_POSTHOG_KEY: ${{ secrets.FOCUSON_POSTHOG_KEY }}
         run: |
           pnpm build
           node scripts/write-build-config.cjs
