@@ -12,6 +12,7 @@ import { flowOf, pauseRecord, projectTimeline } from '../../electron/shared/repo
 import { LoadError, SettingsShell } from '../../shared/ui/SettingsShell'
 import { SkelPack } from '../../shared/ui/Skeleton'
 import { useSkeletonGate } from '../../shared/hooks/useSkeletonGate'
+import { wholeMinutes } from '../../shared/lib/minutes'
 import './session-result.css'
 
 // 디자인 원본: FocusOn-design/redesign/d-rich.html `s-report` (D안).
@@ -36,9 +37,10 @@ type EndedGoals = { goals: SessionGoal[]; doneIds: string[] }
 
 type View = { kind: 'loading' } | { kind: 'error'; code: string } | { kind: 'ready'; summary: SessionSummary }
 
+// 계획·연장·멈춤 시간은 길이를 그대로 보이는 값이라 반올림, 집중 시간(말풍선·범례·구간)은 내림이다.
 const minutes = (ms: number) => Math.round(ms / 60000)
 const underMinute = (ms: number) => ms > 0 && ms < 60_000
-const floorMin = (ms: number) => Math.floor(ms / 60000)
+const floorMin = wholeMinutes
 /** 오후 2:10–2:52처럼 오전·오후가 같으면 뒤에서 뺀다. */
 function timeRange(startedAt: string, endedAt: string) {
   const from = timeFormat.format(new Date(startedAt))
@@ -157,8 +159,8 @@ function ReportBody({ summary, fromSession, showRetro, endedGoals }: { summary: 
   const flow = flowOf(summary, timeline)
   const analysed = flow !== null && flow.related + flow.unrelated + flow.uncertain + (flow.excluded ?? 0) > 0
   const totalMin = floorMin(summary.accumulatedActiveMs)
-  // 말풍선·범례가 같은 숫자를 쓰도록 목표 활동 분을 전체 분 안으로 묶는다.
-  const relatedMin = analysed ? Math.min(totalMin, minutes(flow.related)) : 0
+  // 말풍선·범례는 같은 내림 규칙을 쓴다. 목표 활동은 전체 활동의 일부라 내림해도 전체 분을 넘지 않는다.
+  const relatedMin = analysed ? Math.min(totalMin, floorMin(flow.related)) : 0
   const relatedShort = analysed && underMinute(flow.related)
   const said = abandoned ? '집중이 자동으로 끝났어' : analysed && totalMin > 0 && (relatedMin > 0 || relatedShort)
     ? <>{totalMin}분 중 <span className="num">{relatedShort ? '1분 미만' : `${relatedMin}분`}</span>, 할 일에 집중했어!</>
@@ -202,7 +204,7 @@ function ReportBody({ summary, fromSession, showRetro, endedGoals }: { summary: 
     const at = totalBandMs > 0 ? (cumulativeMs + ms / 2) / totalBandMs : 0.5
     cumulativeMs += ms
     const label = BAND[relation].label
-    const detail = timeline ? `${floorMin(from)}–${floorMin(to)}분 · ${underMinute(ms) ? '1분 미만' : `${Math.max(1, minutes(ms))}분`}` : `총 ${underMinute(ms) ? '1분 미만' : `${minutes(ms)}분`}`
+    const detail = timeline ? `${floorMin(from)}–${floorMin(to)}분 · ${underMinute(ms) ? '1분 미만' : `${Math.max(1, floorMin(ms))}분`}` : `총 ${underMinute(ms) ? '1분 미만' : `${floorMin(ms)}분`}`
     return { relation, ms, at, label, detail }
   })
   // 팝오버는 마우스·키보드가 트랙 안에 있는 동안만 둔다. 트랙 밖으로 나가거나 Esc를 누르면 닫는다.
@@ -267,7 +269,7 @@ function ReportBody({ summary, fromSession, showRetro, endedGoals }: { summary: 
               </div>}
             </div>
             <ul className="fo-report-legend num">
-              {legend.map(([relation, ms]) => <li key={relation}><span><i className={BAND[relation].cls} />{BAND[relation].label}</span><b>{underMinute(ms) ? <>1<small>분 미만</small></> : <>{minutes(ms)}<small>분</small></>}</b></li>)}
+              {legend.map(([relation, ms]) => <li key={relation}><span><i className={BAND[relation].cls} />{BAND[relation].label}</span><b>{underMinute(ms) ? <>1<small>분 미만</small></> : <>{floorMin(ms)}<small>분</small></>}</b></li>)}
             </ul>
           </>}
       </section>
