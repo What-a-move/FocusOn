@@ -20,7 +20,7 @@ export const TELEMETRY_EVENTS = {
 
 export type TelemetryEventName = keyof typeof TELEMETRY_EVENTS
 export type TelemetryProps = Record<string, number | boolean | string>
-/** undecided: 아직 고르지 않음(기기에만 쌓음) · on: 보냄 · off: 보내지 않고 쌓인 것도 지움 */
+/** undecided: 동의 전(기기에만 쌓음) · on: 보냄 · off: 보내지 않고 쌓인 것도 지움(현재 off로 바꾸는 UI 없음) */
 export type TelemetryState = { choice: 'undecided' | 'on' | 'off' }
 export type TelemetryApi = {
   track(event: TelemetryEventName, props?: TelemetryProps): void

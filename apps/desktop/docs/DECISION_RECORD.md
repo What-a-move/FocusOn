@@ -935,7 +935,8 @@ Notion에 조회 응답 필드와 목표 도달 전이 방법이 없어 앱 재�
 
 - 상태는 잠정이다(2026-12-16, [#614](https://github.com/What-a-move/FocusOn/issues/614)). Datadog은 쓰지 않는다. 기획은 [posthog-PLAN.md](features/posthog-PLAN.md).
 - 동의 방식(2026-12-17 변경): 별도 선택 항목·설정 스위치 방식에서 개인정보 처리방침 동의 문서에 포함하는 방식으로 바꿨다. 온보딩에서 필수 동의를 마치고 다음 단계로 넘어갈 때 `telemetry.setEnabled(true)`를 한 번 호출한다(실패해도 온보딩은 막지 않는다). 그 전(`undecided`)에는 기기에만 최대 200건·7일 쌓는다. 설정에서 끄는 스위치는 없고, 거부 방법은 동의 철회·계정 삭제다. 이미 동의를 마친 기존 사용자는 이번에 건드리지 않는다.
-- 동의 문서 버전(`consent-document.json`)은 올리지 않았다. 서버 `CURRENT_CONSENT_VERSION`과 함께 움직여야 하므로 사용자 결정 뒤에 따로 올린다. 그때까지 기존 동의자에게는 안내되지 않는다.
+- 동의 문서 버전(`consent-document.json`)은 아래 2026-12-17 항목대로 올렸다. 서버 `CURRENT_CONSENT_VERSION`과 함께 움직여야 한다.
+- 저장 상태 `choice`는 `undecided`·`on`·`off`를 지원한다. 현재 UI는 동의 문서에서 `on`으로 설정하는 경로만 있고 `off` 스위치는 없다. 계정 삭제 시 전송 중단 구현은 별도 PR에서 진행 중이다. IP는 저장하지 않고 autocapture·세션 리플레이는 쓰지 않으며 보관은 1년이다.
 - 식별: 기기에서 만든 임의 ID만 쓴다. 계정과 연결하지 않는다.
 - 전송: `@posthog/electron`(beta) 대신 PostHog `/batch/` HTTP를 Main에서 직접 호출한다. 의존성이 늘지 않고 허용 목록을 Main 한 곳에서 지킨다. 네이티브 크래시는 잡히지 않는다.
 - 이벤트·속성은 `electron/shared/telemetry-contract.cts` 허용 목록만 통과한다. Renderer는 IPC(`telemetry:track`)로 이름과 속성만 넘긴다.

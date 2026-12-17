@@ -20,7 +20,7 @@ const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000
 const BATCH = 50
 
 /**
- * PostHog 이벤트 전송. 선택 전(undecided)에는 기기에만 쌓고, 켜면 보내고, 끄면 쌓인 것까지 지운다.
+ * PostHog 이벤트 전송. 동의 전(undecided)에는 기기에만 쌓고, 켜면(on) 보내고, 끄면(off) 쌓인 것까지 지운다. 현재 UI는 동의 문서에서 on으로만 바꾸고 off 스위치는 없다.
  * [주의] 키가 없거나(개발·QA 빌드) 주소가 https가 아니면 아무것도 보내지 않는다.
  */
 export class Telemetry {
