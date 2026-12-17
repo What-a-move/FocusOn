@@ -941,6 +941,7 @@ Notion에 조회 응답 필드와 목표 도달 전이 방법이 없어 앱 재�
 - 전송: `@posthog/electron`(beta) 대신 PostHog `/batch/` HTTP를 Main에서 직접 호출한다. 의존성이 늘지 않고 허용 목록을 Main 한 곳에서 지킨다. 네이티브 크래시는 잡히지 않는다.
 - 이벤트·속성은 `electron/shared/telemetry-contract.cts` 허용 목록만 통과한다. Renderer는 IPC(`telemetry:track`)로 이름과 속성만 넘긴다.
 - Project token은 빌드 환경 변수 `FOCUSON_POSTHOG_KEY`로 `build-config.json`에 넣는다. 저장소 파일에는 쓰지 않는다. 키가 없으면 전송하지 않는다.
+- 계정 삭제가 성공하면(서버 204) Renderer가 `telemetryApi.setEnabled(false)`를 호출해 전송을 끄고 쌓인 큐를 지운다. 호출 실패는 삼키고 삭제 흐름을 막지 않는다. 삭제 실패 시에는 호출하지 않는다. 로그아웃은 선택을 바꾸지 않는다. ([#614](https://github.com/What-a-move/FocusOn/issues/614))
 - 릴리스 워크플로(`desktop-release.yml`)는 GitHub secret `FOCUSON_POSTHOG_KEY`를 빌드 단계에 넘긴다. 사용자가 이 secret을 등록해야 하며, 비어 있으면 키 없이 빌드된다.
 - 영향받는 파일: `electron/main/telemetry.cts`, `telemetry-ipc.cts`, `electron/shared/telemetry-contract.cts`, `electron/preload/index.cts`, `electron/main/index.cts`, `scripts/write-build-config.cjs`, `shared/api/telemetry-api.ts`, `docs/DATA_PRIVACY.md`
 
