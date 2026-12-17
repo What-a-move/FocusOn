@@ -1,5 +1,7 @@
 # Desktop 작업 컨텍스트
 
+- 2026-12-17 [#614](https://github.com/What-a-move/FocusOn/issues/614) 허용 목록의 이벤트 8개(`login_done`, `permissions_done`, `extension_connected`, `focus_first_start`, `focus_start_latency`, `goal_confirm_latency`, `renderer_error`, `main_error`)를 앱 흐름에 연결했다. Renderer는 `telemetryEvents`(`shared/api/telemetry-api.ts`) 한 곳을, Main은 `index.cts`의 로거 감싸기 한 곳을 쓴다. 전송 지점과 ms 구간은 [posthog-PLAN.md](features/posthog-PLAN.md)의 `이벤트별 전송 지점` 표를 따른다.
+- 2026-12-17 [#614](https://github.com/What-a-move/FocusOn/issues/614) 사용 통계를 개인정보 처리방침 동의 문서에 포함했다. 온보딩 필수 동의를 마치고 다음으로 넘어갈 때 `telemetryApi.setEnabled(true)`를 한 번 부른다(실패해도 진행). 설정 스위치는 없다. 동의 문서 버전은 `2026-12-17`로 올렸다(서버와 같은 날 배포, 결정 059). `off` 스위치 UI는 없고 거부는 동의 철회·계정 삭제다(계정 삭제 시 전송 중단은 별도 PR 진행 중).
 - 2026-12-17 [#614](https://github.com/What-a-move/FocusOn/issues/614) 계정 삭제가 성공하면 설정 계정 탭이 `telemetryApi.setEnabled(false)`를 호출해 사용 통계 전송을 끄고 기기 큐를 지운다(결정 059). 호출 실패는 삼키고 삭제 흐름을 막지 않는다.
 - 2026-12-17 [#614](https://github.com/What-a-move/FocusOn/issues/614) 사용 통계를 개인정보 처리방침 동의 문서에 포함했다. 온보딩 필수 동의를 마치고 다음으로 넘어갈 때 `telemetryApi.setEnabled(true)`를 한 번 부른다(실패해도 진행). 설정 스위치는 없다. 동의 문서 버전은 `2026-12-17`로 올렸다(서버와 같은 날 배포, 결정 059). `off` 스위치 UI는 없고 거부는 동의 철회·계정 삭제다(계정 삭제 시 전송 중단은 별도 PR 진행 중). 릴리스 빌드에서 전송하려면 사용자가 GitHub secret `FOCUSON_POSTHOG_KEY`를 등록해야 한다.
 - 2026-12-05 #479: 동의 문서에 국외 이전 고지를 넣고 동의 버전을 `2026-12-05`로 올렸다. 서버 동의 버전과 함께 배포해야 한다(결정 054).

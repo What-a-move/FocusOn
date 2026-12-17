@@ -6,6 +6,7 @@ import { OnboardingShell } from './OnboardingShell'
 import { describeError, onboardingApi, type Notice } from '../../shared/api/onboarding-api'
 import { reportRendererWarning } from '../../shared/lib/renderer-warning'
 import { settingsApi } from '../../shared/api/settings-api'
+import { telemetryEvents } from '../../shared/api/telemetry-api'
 
 const CODE_TTL_MS = 5 * 60 * 1000
 const defaultHint = '5분 동안 유효 · 3번까지 입력할 수 있어요'
@@ -71,6 +72,7 @@ export function ExtensionStep() {
       void settingsApi.getDevices().then((result) => {
         if (result.success && result.data.extension) {
           setStatus('connected')
+          telemetryEvents.extensionConnected()
           setHint({ kind: 'success', text: 'Chrome 확장 프로그램이 연결됐어요.' })
           setFeedback(null)
         }

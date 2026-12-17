@@ -8,6 +8,7 @@ import {
   goalApi, readPicked, reconcilePicked, writePicked, goalLength, goalMaxLength, isValidGoalText, goalLengthOverText, goalLengthFullText, goalLengthRangeText,
   GOAL_LENGTH_HINT, MAX_GOAL_LENGTH, MAX_GOAL_LENGTH_ENGLISH, MAX_QUESTIONS, MAX_TODO_PICK, TODO_SAVED_KEY, type ClarifyResult,
 } from '../../shared/api/goal-api'
+import { telemetryEvents } from '../../shared/api/telemetry-api'
 import { useOpenGoals } from '../../shared/api/useOpenGoals'
 import { errorText } from '../../shared/lib/error-text'
 import '../../shared/styles/onboarding-window.css'
@@ -157,8 +158,10 @@ export function GoalSetting() {
     setFeedback(null)
     setLine({ text: '할 일을 살펴보고 있어요', typing: true })
     // 서버는 conversationTurn이 보낸 답 개수와 같아야 받는다. 실패·문장 수정 뒤에는 받은 질문 수(asked)와 답 개수가 달라질 수 있다.
+    const confirmed = telemetryEvents.goalConfirmStart()
     const result = await goalApi.clarify({ goalText, conversationTurn: previousAnswers.length, previousAnswers, ...(clarificationSessionId ? { clarificationSessionId } : {}) })
     // [주의] 응답을 기다리는 동안 입력이 바뀌었으면(요청 번호가 달라졌으면) 늦게 온 결과를 버린다.
+    confirmed(id !== request.current)
     if (id !== request.current) return
     setBusy(false)
     if (!result.success) {

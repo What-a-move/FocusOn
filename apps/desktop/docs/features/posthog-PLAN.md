@@ -52,6 +52,21 @@
 | 반응 속도 | `goal_confirm_latency` | 목표 확인 요청 → 응답 ms, 응답 전 이탈 여부 |
 | 오류 | `renderer_error`, `render_process_gone`, `main_error` | 오류 코드, 앱 버전, macOS 버전. 메시지 원문과 스택 경로는 코드 이름만 남기고 정리한다 |
 
+## 이벤트별 전송 지점
+
+| 이벤트 | 속성 | 전송 지점(파일) | 중복 방지 |
+| --- | --- | --- | --- |
+| `app_first_launch` | 없음 | Main 시작 시 상태 파일이 없을 때(`electron/main/index.cts`) | 첫 실행 한 번 |
+| `login_done` | 없음 | 로그인 진행 중(`AUTHENTICATING`)이던 창이 `SIGNED_IN`·`LINK_REQUIRED`로 바뀔 때(`app/page.tsx`). 앱을 다시 열어 복구되는 로그인은 세지 않는다 | 이 기기에서 한 번 |
+| `permissions_done` | 없음 | 동의·권한 저장 성공 직후(`features/onboarding/PermissionsStep.tsx`) | 이 기기에서 한 번 |
+| `extension_connected` | 없음 | 연결된 확장이 확인돼 `connected`가 될 때(`features/onboarding/ExtensionStep.tsx`) | 이 기기에서 한 번 |
+| `focus_first_start` | 없음 | 처음 `focus_start_latency`를 보낼 때 함께 | 이 기기에서 한 번 |
+| `focus_start_latency` | `ms` | 시작: 집중 `시작` 클릭(집중 준비의 `집중 시작하기`, 홈의 다시 시작) 직후 시작 API 요청 직전. 끝: 집중 화면이 시작한 세션 상태를 받는 순간(`features/session/FocusSession.tsx`). 시작 API가 실패하면 보내지 않는다 | 클릭 한 번에 한 번 |
+| `goal_confirm_latency` | `ms`, `abandoned` | 시작: 목표 확인(`clarify`) 요청 직전. 끝: 응답을 받은 순간. 응답 전에 입력이 바뀌어 결과를 버렸으면 `abandoned=true`(`features/goal/GoalSetting.tsx`) | 요청마다 한 번 |
+| `renderer_error` | `code` | 잡히지 않은 화면 오류·거부된 Promise에서 기존 코드 `LOCAL_APP_ERROR`만(`shared/ui/RendererErrorReporter.tsx`). 메시지·스택은 읽지 않는다 | 화면을 연 동안 코드당 한 번 |
+| `render_process_gone` | `reason` | Renderer 프로세스 종료 시(`electron/main/index.cts`) | - |
+| `main_error` | `code` | ERROR 로그의 기존 `code`(상태 전이는 도착 상태 이름, 예 `RENDERER_CRASH_LOOP`)를 로거 감싸기에서(`electron/main/index.cts`). 코드 형식이 아니면 허용 목록이 버린다 | 없음(ERROR 로그 건수만큼) |
+
 ## 보내지 않는 것
 
 - 할 일 문장, 창 제목, URL, OCR 글자, 카메라 정보, 이메일, 이름, 토큰

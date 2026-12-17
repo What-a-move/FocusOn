@@ -7,6 +7,7 @@ import { formatMinutes, MAX_MINUTES, MIN_MINUTES, sessionApi, type SessionSnapsh
 import type { SessionGoal } from '../../electron/shared/session-contract.cjs'
 import { AddSessionGoal } from './AddSessionGoal'
 import { errorText } from '../../shared/lib/error-text'
+import { telemetryEvents } from '../../shared/api/telemetry-api'
 import { ENDED_GOALS_KEY } from '../../shared/api/goal-api'
 import '../../shared/styles/onboarding-window.css'
 import '../../shared/styles/d-flow.css'
@@ -79,7 +80,7 @@ export function FocusSession() {
     if (!(status.success && status.data.status === 'granted')) await permissions.relaunch()
   }
 
-  const apply = (next: SessionSnapshot | null) => { const at = performance.now(); setView({ snapshot: next, receivedAt: at }); setNow(at) }
+  const apply = (next: SessionSnapshot | null) => { if (next) telemetryEvents.focusShown(); const at = performance.now(); setView({ snapshot: next, receivedAt: at }); setNow(at) }
 
   useEffect(() => {
     const unsubscribeAuth = window.focusOn?.auth.onSessionChanged((auth) => { if (auth.status === 'SIGNED_OUT') router.replace('/') })

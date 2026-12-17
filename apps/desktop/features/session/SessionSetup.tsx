@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import type { SessionGoal } from '../../electron/shared/session-contract.cjs'
 import type { GoalProfile } from '../../electron/shared/goal-contract.cjs'
+import { telemetryEvents } from '../../shared/api/telemetry-api'
 import { readPicked, readPickedProfiles, writePickedProfiles } from '../../shared/api/goal-api'
 import {
   currentUserId, formatMinutes, isValidMinutes, MAX_MINUTES, MIN_MINUTES, sessionApi, writeLastSessionPreset,
@@ -175,9 +176,11 @@ export function SessionSetup() {
     if (attempt.current?.fingerprint !== fingerprint) attempt.current = { fingerprint, key: crypto.randomUUID() }
     setBusy(true)
     setFeedback(null)
+    telemetryEvents.focusStartBegin()
     const result = await sessionApi.start({ ...payload, idempotencyKey: attempt.current.key })
     setBusy(false)
     if (!result.success) {
+      telemetryEvents.focusStartCancel()
       setNotifyCheck(result.error.code === 'LOCAL_NOTIFICATION_NOT_CONFIRMED' ? 'ask' : null)
       // 서버는 빠진 조건을 알려 주지 않는다. 화면 기록 권한은 이 기기에서 확인할 수 있어 그것만 따로 안내한다.
       const screen = result.error.code === 'SESSION_START_REQUIREMENT_MISSING' ? await window.focusOn?.permissions?.getScreenStatus() : undefined
