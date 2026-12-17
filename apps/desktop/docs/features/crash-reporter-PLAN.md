@@ -69,4 +69,5 @@
 - [x] 예외 상황 확인
 - [x] 테스트 완료
 - [ ] 앱 빌드에서 크래시를 일으켜 덤프 생성 확인(못 함)
-- [x] `CONTEXT.md` 갱신
+- [x] `crash-reporter-REPORT.md` 작성
+- [x] `CONTEXT.md`, `NEXT_TASK.md` 갱신

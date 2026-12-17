@@ -58,7 +58,7 @@ spctl --assess --type open --context context:primary-signature --verbose=4 "$dmg
 
 ## 크래시 덤프
 
-앱이 네이티브 수준으로 죽으면 기기에만 덤프가 남고 서버로 보내지 않는다. 설치한 앱의 위치는 `~/Library/Application Support/FocusOn/Crashpad/pending`이다. 이슈를 보고할 때 이 폴더의 최신 `.dmp`를 직접 전달한다. 덤프에는 화면 제목 같은 정보가 섞일 수 있으니 신뢰하는 담당자에게만 준다. 지우려면 `Crashpad` 폴더 안의 `.dmp`를 삭제하면 되고, 30일이 지났거나 최신 5개 밖의 것은 앱이 시작할 때 지운다.
+앱이 네이티브 수준으로 죽으면 기기에만 덤프가 남고 서버로 보내지 않는다. 설치한 앱의 위치는 `~/Library/Application Support/FocusOn/Crashpad/pending`이다. 이슈를 보고할 때 이 폴더의 최신 `.dmp`를 직접 전달한다. 지우려면 `Crashpad` 폴더 안의 `.dmp`를 삭제하면 되고, 30일이 지났거나 최신 5개 밖의 것은 앱이 시작할 때 지운다.
 
 ## GitHub 릴리즈
 
