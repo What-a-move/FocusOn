@@ -1,5 +1,5 @@
 import { useRef, useState, type RefObject } from 'react'
-import { goalApi, goalLength, goalMaxLength, goalLengthOverText, goalLengthRangeText, isValidGoalText, MAX_GOAL_LENGTH_ENGLISH } from '../../shared/api/goal-api'
+import { goalApi, goalLength, goalMaxLength, goalLengthOverText, isValidGoalText, MAX_GOAL_LENGTH_ENGLISH } from '../../shared/api/goal-api'
 import { sessionApi, type SessionSnapshot } from '../../shared/api/session-api'
 import { errorText } from '../../shared/lib/error-text'
 import { useOpenGoals } from '../../shared/api/useOpenGoals'
@@ -54,7 +54,7 @@ export function AddSessionGoal({ session, onClose, onAdded, submittingRef }: {
           const created = await goalApi.create({ goalText: value, confirmationSource: 'MANUAL_CONFIRMED', idempotencyKey: saved.current.key })
           if (!created.success) {
             return setFailure(created.error.code === 'GOAL_TEXT_INVALID'
-              ? { title: goalLengthRangeText(value) }
+              ? { title: errorText(created.error) }
               : { title: failureTitle, body: errorText(created.error) })
           }
           saved.current.goalId = created.data.goalId

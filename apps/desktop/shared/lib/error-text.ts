@@ -14,6 +14,8 @@ export function errorText(error: { code: string }): string {
     case 'LOCAL_CONSENT_VERSION_MISMATCH': return '동의 문서가 바뀌었어요. 최신 앱에서 내용을 확인해 주세요.'
     // 서버 한도는 일반 API 1분, 로그인·갱신·연결 코드 10분이다(AuthRateLimiter). 어느 쪽인지 화면에서 알 수 없어 시간을 적지 않는다.
     case 'TOO_MANY_REQUESTS': return '요청이 많았어요. 잠시 뒤에 다시 시도해 주세요.'
+    // 서버 상한은 환경 설정(영어 100자 허용 여부)에 따라 달라지고 오류 응답에 상한이 없어 숫자를 적지 않는다.
+    case 'GOAL_TEXT_INVALID': return '할 일이 너무 길어요. 조금 줄여 주세요.'
     case 'VALIDATION_ERROR': return '입력한 내용을 확인해 주세요.'
     case 'AUTH_RELOGIN_REQUIRED':
     case 'AUTH_TOKEN_REUSE_DETECTED':

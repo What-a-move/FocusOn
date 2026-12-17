@@ -220,8 +220,8 @@ export function GoalSetting() {
         if (!result.success) {
           if (result.error.code === 'GOAL_TEXT_INVALID' && !target.candidates) {
             setDraft(target.goal)
-            toEntry(goalLengthRangeText(target.goal))
-            setHint({ text: goalLengthRangeText(target.goal), error: true })
+            toEntry(errorText(result.error))
+            setHint({ text: errorText(result.error), error: true })
           } else {
             if (!target.candidates) setLine({ text: ASK })
             setFeedback({ title: '할 일을 저장하지 못했어요.', body: errorText(result.error) })
