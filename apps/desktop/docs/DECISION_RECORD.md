@@ -956,3 +956,9 @@ Notion에 조회 응답 필드와 목표 도달 전이 방법이 없어 앱 재�
 
 - 태그 푸시나 `publish=true`(`publish_mode=always`)에서 `CSC_LINK`·`CSC_KEY_PASSWORD`가 없거나 `APPLE_ID`·`APPLE_APP_SPECIFIC_PASSWORD`·`APPLE_TEAM_ID` 중 하나라도 비면 `desktop-release.yml`이 실패한다. 임시 서명 릴리스가 자동 업데이트 대상으로 공개되는 것을 막기 위해서다. 드라이런(`publish=false`)은 경고만 하고 서명 없이도 돈다.
 - 같은 경우 릴리스 커밋이 `origin/main` 또는 `origin/dev`에 포함돼야 한다. 위젯 `Info.plist`의 버전은 커밋에 두지 않고 `scripts/build-native.cjs`가 `package.json` 버전(CI가 태그에 맞춰 갱신)으로 주입한다. ([#636](https://github.com/What-a-move/FocusOn/issues/636))
+
+## 결정 061 - 네이티브 크래시 덤프는 기기에만 저장하고 업로드하지 않는다
+
+- `crashReporter.start({ uploadToServer: false })`만 쓴다. 미니덤프에 프로세스 메모리가 들어 제목·URL 같은 개인 정보가 섞일 수 있어 서버 업로드는 만들지 않는다. 업로드가 필요하면 `docs/DATA_PRIVACY.md`와 동의 문서를 먼저 바꾼다(사용자 결정).
+- 새 통계 이벤트·설정·UI는 없다. 기존 `render_process_gone`·`main_error` 흐름과 겹치지 않도록 정리 실패 로그는 WARN 코드만 남긴다.
+- 보관은 `app.getPath('crashDumps')`의 `pending/`·`completed/`에서 30일 초과분과 최신 5개 밖을 지운다. ([#639](https://github.com/What-a-move/FocusOn/issues/639))

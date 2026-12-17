@@ -1,5 +1,6 @@
 # Desktop 작업 컨텍스트
 
+- 2026-12-17 [#639](https://github.com/What-a-move/FocusOn/issues/639) 네이티브 크래시 미니덤프를 기기에만 남긴다(`crashReporter`, 업로드 없음). 덤프는 `userData/Crashpad`에 두고 30일·최신 5개만 보관한다(결정 061). [기획](features/crash-reporter-PLAN.md)
 - 2026-12-17 [#636](https://github.com/What-a-move/FocusOn/issues/636) 릴리스 워크플로에 가드를 넣었다. 공개 릴리스(태그 푸시, `publish=true`)는 서명 시크릿(`CSC_LINK`·`CSC_KEY_PASSWORD`)이나 공증 시크릿(`APPLE_*`)이 비면 실패하고, 태그 커밋이 `origin/main`·`origin/dev`에 없어도 실패한다. 드라이런(`publish=false`)은 경고만 한다(결정 060). 위젯 버전은 `build-native.cjs`가 앱 버전으로 주입한다.
 - 2026-12-17 [#614](https://github.com/What-a-move/FocusOn/issues/614) 허용 목록의 이벤트 8개(`login_done`, `permissions_done`, `extension_connected`, `focus_first_start`, `focus_start_latency`, `goal_confirm_latency`, `renderer_error`, `main_error`)를 앱 흐름에 연결했다. Renderer는 `telemetryEvents`(`shared/api/telemetry-api.ts`) 한 곳을, Main은 `index.cts`의 로거 감싸기 한 곳을 쓴다. 전송 지점과 ms 구간은 [posthog-PLAN.md](features/posthog-PLAN.md)의 `이벤트별 전송 지점` 표를 따른다.
 - 2026-12-17 [#614](https://github.com/What-a-move/FocusOn/issues/614) 계정 삭제가 성공하면 설정 계정 탭이 `telemetryApi.setEnabled(false)`를 호출해 사용 통계 전송을 끄고 기기 큐를 지운다(결정 059). 호출 실패는 삼키고 삭제 흐름을 막지 않는다.

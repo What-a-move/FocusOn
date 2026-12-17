@@ -56,6 +56,10 @@ spctl --assess --type open --context context:primary-signature --verbose=4 "$dmg
 
 수동 실행 `publish=false`(드라이런)는 서명·공증 시크릿이 없어도 경고만 하고 임시 서명으로 빌드한다. 위젯 `Info.plist`의 버전은 빌드할 때 앱 버전으로 채워진다.
 
+## 크래시 덤프
+
+앱이 네이티브 수준으로 죽으면 기기에만 덤프가 남고 서버로 보내지 않는다. 설치한 앱의 위치는 `~/Library/Application Support/FocusOn/Crashpad/pending`이다. 이슈를 보고할 때 이 폴더의 최신 `.dmp`를 직접 전달한다. 지우려면 `Crashpad` 폴더 안의 `.dmp`를 삭제하면 되고, 30일이 지났거나 최신 5개 밖의 것은 앱이 시작할 때 지운다.
+
 ## GitHub 릴리즈
 
 확장 프로그램은 같은 서버 주소로 빌드해 zip으로 함께 올린다(웹 스토어 등록 전까지 압축해제 로드 방식).

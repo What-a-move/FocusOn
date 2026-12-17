@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { app, BrowserWindow, Menu, nativeImage, nativeTheme, net, Notification, powerMonitor, protocol, shell, Tray } from 'electron'
+import { app, BrowserWindow, crashReporter, Menu, nativeImage, nativeTheme, net, Notification, powerMonitor, protocol, shell, Tray } from 'electron'
 import {
   APP_HOST,
   DEV_RENDERER_URL,
@@ -17,6 +17,7 @@ import { AuthApiClient, resolveAuthApiBaseUrl } from './auth-api.cjs'
 import { createReadKeepAliveFetch } from './read-keepalive-fetch.cjs'
 import { createLogger, initLogger, log } from './logger.cjs'
 import { installMainErrorGuard } from './main-error-guard.cjs'
+import { pruneCrashDumps, startCrashReporter, CRASH_CODES } from './crash-reporter.cjs'
 import { MacKeychainRefreshTokenVault } from './auth-keychain.cjs'
 import { getDesktopDeviceName, getInstallationId } from './desktop-identity.cjs'
 import { AuthService } from './auth-service.cjs'
@@ -79,6 +80,8 @@ const hasSingleInstanceLock = app.requestSingleInstanceLock()
 if (!hasSingleInstanceLock) {
   app.quit()
 } else {
+  // 네이티브 크래시 덤프는 기기에만 남긴다(업로드 없음). userData 지정 뒤·창 생성 전에 시작해야 렌더러·GPU도 잡힌다.
+  const crashReporterStarted = startCrashReporter(crashReporter)
   let mainWindow: BrowserWindow | null = null
   let sessionRuntime: SessionRuntime | null = null
   let isQuitting = false
@@ -249,6 +252,9 @@ if (!hasSingleInstanceLock) {
       const code = event === 'state.transition' ? fields?.to : fields?.code
       if (level === 'ERROR' && typeof code === 'string') telemetry?.track('main_error', { code })
     })
+    // 로거가 연결된 뒤에야 시작 실패를 남길 수 있다. WARN만 쓴다(ERROR는 main_error 통계로 센다).
+    if (!crashReporterStarted) log('WARN', 'state.transition', { component: 'crash', code: CRASH_CODES.start })
+    pruneCrashDumps(app.getPath('crashDumps'))
     telemetry = new Telemetry({
       file: path.join(app.getPath('userData'), 'telemetry.json'),
       apiKey: process.env.FOCUSON_POSTHOG_KEY?.trim() || buildConfig.posthogKey || null,
