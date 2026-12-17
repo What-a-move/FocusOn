@@ -28,6 +28,9 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v6
+        with:
+          # 태그 커밋이 main/dev에 포함됐는지 확인하려면 전체 이력이 필요하다.
+          fetch-depth: 0
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
@@ -67,6 +70,17 @@ jobs:
           fs.appendFileSync(outFile, `publish_mode=${publishMode}\n`)
           NODE
 
+      - name: Require release commit on main or dev
+        if: steps.meta.outputs.publish_mode == 'always'
+        run: |
+          commit=$(git rev-parse "$GITHUB_SHA^{commit}")
+          if git merge-base --is-ancestor "$commit" origin/main || git merge-base --is-ancestor "$commit" origin/dev; then
+            echo "Release commit is contained in origin/main or origin/dev."
+          else
+            echo "::error::Release commit is not contained in origin/main or origin/dev. Merge it first, then re-tag."
+            exit 1
+          fi
+
       - name: Test (Electron main + Swift helper build)
         run: pnpm --filter @focuson/desktop test:electron
 
@@ -88,6 +102,7 @@ jobs:
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           WIDGET_APP_GROUP_VAR: ${{ vars.FOCUSON_WIDGET_APP_GROUP }}
+          PUBLISH_MODE: ${{ steps.meta.outputs.publish_mode }}
         run: |
           if [ -z "$FOCUSON_API_BASE_URL" ] || [ -z "$FOCUSON_GOOGLE_CLIENT_ID" ]; then
             echo "::error::FOCUSON_API_BASE_URL and FOCUSON_GOOGLE_CLIENT_ID must be configured as repository secrets or variables."
@@ -104,12 +119,18 @@ jobs:
             elif [ -n "$APPLE_TEAM_ID" ]; then
               echo "FOCUSON_WIDGET_APP_GROUP=${APPLE_TEAM_ID}.com.focuson.desktop" >> "$GITHUB_ENV"
             fi
+          elif [ "$PUBLISH_MODE" = "always" ]; then
+            echo "::error::CSC_LINK/CSC_KEY_PASSWORD not configured; refusing to publish an ad-hoc signed release."
+            exit 1
           else
             echo "::warning::CSC_LINK/CSC_KEY_PASSWORD not configured; building ad-hoc signed bundle. Live macOS auto-update requires Developer ID signing & notarization."
           fi
 
           if [ "$signed" = "true" ] && [ -n "$APPLE_ID" ] && [ -n "$APPLE_APP_SPECIFIC_PASSWORD" ] && [ -n "$APPLE_TEAM_ID" ]; then
             config_args="$config_args -c.mac.notarize=true"
+          elif [ "$signed" = "true" ] && [ "$PUBLISH_MODE" = "always" ]; then
+            echo "::error::Apple notarization secrets incomplete (APPLE_ID / APPLE_APP_SPECIFIC_PASSWORD / APPLE_TEAM_ID); refusing to publish an unnotarized release."
+            exit 1
           elif [ "$signed" = "true" ]; then
             echo "::warning::Apple notarization secrets incomplete (APPLE_ID / APPLE_APP_SPECIFIC_PASSWORD / APPLE_TEAM_ID); skipping notarization."
           fi

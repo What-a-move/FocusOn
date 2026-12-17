@@ -38,7 +38,7 @@
 ## macOS 권한 및 시스템 기능
 
 - 필요한 권한: 추가 macOS 개인정보 권한 없음(GitHub Releases HTTPS 다운로드).
-- 주의사항: macOS에서 실제 인앱 자동 업데이트(`Squirrel.Mac`)는 Developer ID 서명·공증된 `.zip` 릴리스에서 완전히 동작한다. 서명 시크릿이 없는 환경에서는 워크플로가 경고(`::warning::`)와 함께 임시 서명(`-`) 빌드로 폴백한다.
+- 주의사항: macOS에서 실제 인앱 자동 업데이트(`Squirrel.Mac`)는 Developer ID 서명·공증된 `.zip` 릴리스에서 완전히 동작한다. 서명 시크릿이 없으면 드라이런(`publish=false`)만 경고(`::warning::`)와 함께 임시 서명(`-`) 빌드로 진행하고, 공개 릴리스(태그 푸시·`publish=true`)는 서명·공증 시크릿이 하나라도 비면 실패한다. 태그 커밋은 `origin/main`·`origin/dev`에 있어야 한다([#636](https://github.com/What-a-move/FocusOn/issues/636)).
 
 ## 화면 및 사용자 경험
 

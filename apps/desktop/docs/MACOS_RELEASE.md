@@ -46,6 +46,16 @@ spctl --assess --type open --context context:primary-signature --verbose=4 "$dmg
 
 배포 전에 DMG에서 앱을 설치하고, 더블클릭으로 실행되는지, Google 로그인이 되는지, 화면 기록·알림과 선택 카메라 권한이 동작하는지 확인한다. 기존 설치본에서 업데이트할 때는 권한과 로그인 유지 여부도 확인한다.
 
+## CI 릴리스 가드
+
+`.github/workflows/desktop-release.yml`은 공개 릴리스(`v*` 태그 푸시 또는 수동 실행 `publish=true`)에서 아래 조건을 어기면 실패한다.
+
+- `CSC_LINK`·`CSC_KEY_PASSWORD`가 없으면 실패한다. 임시(ad-hoc) 서명으로 이어 가지 않는다.
+- `APPLE_ID`·`APPLE_APP_SPECIFIC_PASSWORD`·`APPLE_TEAM_ID` 중 하나라도 없으면 실패한다.
+- 릴리스 커밋이 `origin/main` 또는 `origin/dev`에 포함돼 있지 않으면 실패한다.
+
+수동 실행 `publish=false`(드라이런)는 서명·공증 시크릿이 없어도 경고만 하고 임시 서명으로 빌드한다. 위젯 `Info.plist`의 버전은 빌드할 때 앱 버전으로 채워진다.
+
 ## GitHub 릴리즈
 
 확장 프로그램은 같은 서버 주소로 빌드해 zip으로 함께 올린다(웹 스토어 등록 전까지 압축해제 로드 방식).
