@@ -67,5 +67,6 @@
   .d-pick .p1 { gap: 14px; }
   .d-pick .p1-hero img { width: clamp(130px, 22vh, 180px); }
 }
-.d-pick .p1-done { padding-bottom: var(--pb); }
+.d-pick .done-group { position: relative; width: min(640px, 100%); }
+.d-pick .done-group .note { position: absolute; top: 100%; right: 0; left: 0; margin-top: 4px; }
 .d-pick .done-list li.more { justify-content: center; border: 0; background: none; }

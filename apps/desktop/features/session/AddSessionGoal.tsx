@@ -86,7 +86,11 @@ export function AddSessionGoal({ session, onClose, onAdded, submittingRef }: {
         value={text} disabled={busy} aria-invalid={invalid || over} aria-describedby={failure ? 'add-error' : undefined}
         onChange={(event) => { setText(event.target.value); setFailure(null) }}
         onKeyDown={(event) => { if (event.key === 'Enter' && (event.repeat || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229)) event.preventDefault() }} />
-      <span className={`add-count${over ? ' is-over' : length === limit ? ' is-full' : ''}`}>{length}/{limit}</span>
+      {/* 오류는 입력칸 바로 아래 글자 수와 한 줄에 둔다(왼쪽 오류, 오른쪽 글자 수). */}
+      <div className="add-meta">
+        {failure && <div className="add-error" id="add-error" role="alert"><strong>{failure.title}</strong>{failure.body && <span>{failure.body}</span>}</div>}
+        <span className={`add-count${over ? ' is-over' : length === limit ? ' is-full' : ''}`}>{length}/{limit}</span>
+      </div>
     </div>
     {full && <fieldset className="add-field replace-field">
       <legend className="replace-head">할 일은 3개까지라 하나를 바꿔요</legend>
@@ -97,7 +101,6 @@ export function AddSessionGoal({ session, onClose, onAdded, submittingRef }: {
         </label></li>)}
       </ul>
     </fieldset>}
-    {failure && <div className="add-error" id="add-error" role="alert"><strong>{failure.title}</strong>{failure.body && <span>{failure.body}</span>}</div>}
     <div className="dialog-actions">
       <div className="row"><button className="btn btn-primary" type="submit" disabled={busy || (full && !replaceGoalId) || session.status !== 'RUNNING' || !text.trim()}>
         {busy ? '저장하는 중…' : action}

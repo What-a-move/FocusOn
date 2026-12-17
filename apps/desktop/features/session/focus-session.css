@@ -104,7 +104,8 @@
 .focus-window .add-input:focus { border-color: var(--ink); }
 .focus-window .add-input:focus-visible { box-shadow: 0 0 0 3px var(--focus); }
 .focus-window .add-input[aria-invalid="true"] { border-color: var(--danger); }
-.focus-window .add-count { display: block; margin-top: 6px; color: var(--muted); font-size: 12px; text-align: right; font-variant-numeric: tabular-nums; }
+.focus-window .add-meta { display: flex; align-items: baseline; gap: 12px; margin-top: 6px; }
+.focus-window .add-count { display: block; flex: none; margin: 0 0 0 auto; color: var(--muted); font-size: 12px; text-align: right; font-variant-numeric: tabular-nums; }
 .focus-window .add-count.is-full { color: var(--ink); font-weight: 700; }
 /* 상한(한국어 40·영어 100)을 넘으면 오류 색. --danger는 onboarding-window.css가 라이트·다크 값을 둔다. */
 .focus-window .add-count.is-over { color: var(--danger); font-weight: 700; }
@@ -115,7 +116,7 @@
 .focus-window .replace-list input { width: 18px; height: 18px; flex: 0 0 18px; accent-color: var(--brand); }
 .focus-window .replace-list label:has(input:checked) { border-color: var(--brand); }
 .focus-window .replace-list label:has(input:focus-visible) { outline: 3px solid var(--focus); outline-offset: 2px; }
-.focus-window .add-error { margin-top: 12px; }
+.focus-window .add-error { flex: 1; min-width: 0; }
 .focus-window .add-error strong { display: block; color: var(--danger); font-size: 14px; }
 .focus-window .add-error span { display: block; margin-top: 2px; color: var(--ink); font-size: 14px; }
 .focus-window .toast { position: fixed; left: 50%; bottom: 72px; z-index: 5; padding: 12px 18px; border-radius: 12px; background: var(--ink); color: var(--surface); font-size: 14px; font-weight: 600; transform: translateX(-50%); animation: onboarding-fade-in .3s ease-out; }
