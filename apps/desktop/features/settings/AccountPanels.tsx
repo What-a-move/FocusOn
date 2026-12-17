@@ -10,6 +10,7 @@ import { onboardingApi } from '../../shared/api/onboarding-api'
 import { Skel, SkelPack } from './SettingsSkeleton'
 import { useSkeletonGate } from '../../shared/hooks/useSkeletonGate'
 import { LoadError, failText, knownNickname, type Toast } from '../../shared/ui/SettingsShell'
+import { telemetryApi } from '../../shared/api/telemetry-api'
 import { settingsApi, type ConsentList, type DeviceStatus } from '../../shared/api/settings-api'
 
 // 디자인 원본: FocusOn-design/settings.html 계정(D25)·기기 연결(D24) 패널. 철회·해제·삭제는 오류가 아니므로 빨간색을 쓰지 않는다(결정 031).
@@ -106,6 +107,7 @@ export function AccountPanel({ showToast }: { showToast: ShowToast }) {
     const result = await window.focusOn?.auth.deleteAccount()
     setDeleting(false)
     if (!result?.success) return showToast({ error: true, text: failText(result?.error.code ?? 'LOCAL_APP_ERROR', '계정을 삭제하지') })
+    await telemetryApi.setEnabled(false) // 삭제 약속(결정 059): 통계 전송을 끄고 기기 큐를 지운다. 실패는 삼켜진다.
     router.replace('/')
   }
 
