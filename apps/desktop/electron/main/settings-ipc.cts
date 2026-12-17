@@ -2,7 +2,7 @@ import { readFileSync, renameSync, writeFileSync } from 'node:fs'
 import type { BrowserWindow, IpcMainInvokeEvent } from 'electron'
 import { ipcMain } from 'electron'
 import type { IpcResult } from '../shared/auth-contract.cjs'
-import { isValidDomainList } from '../shared/onboarding-contract.cjs'
+import { REQUIRED_CONSENTS, isValidDomainList } from '../shared/onboarding-contract.cjs'
 import { version as displayedConsentVersion } from '../shared/consent-document.json'
 import { isFocusSettingsInput, parseFocusSettings, type FocusSettings } from '../shared/session-contract.cjs'
 import { parseReadiness } from '../shared/onboarding-contract.cjs'
@@ -21,9 +21,12 @@ const parseDomains = (value: unknown): { domains: string[] } | null => (isRecord
 
 /** 설정 화면 Backend 계약 (Notion FocusOn API 명세서 focus-settings·analysis-excluded-domains). */
 export class SettingsService {
+  private screenConsentRevision = 0
+
   constructor(
     private readonly auth: Pick<AuthService, 'authorizedRequest' | 'currentDeviceId' | 'updateOnboardingStatus'>,
     private readonly onFocusSettingsSaved: () => void = () => {},
+    private readonly onTelemetryConsentChanged: (enabled: boolean) => void = () => {},
   ) {}
 
   /** 전체 객체를 저장한다. 서버가 저장한 값을 돌려준다(200 저장된 설정 전체). */
@@ -53,6 +56,7 @@ export class SettingsService {
    * 철회하면 서버 온보딩 상태가 미완료가 되어 새 집중을 시작할 수 없다. 바뀐 상태를 화면 상태에도 반영한다.
    */
   async setScreenConsent(granted: boolean): Promise<ApiResult<ConsentList>> {
+    const revision = ++this.screenConsentRevision
     const current = await this.getConsents()
     if (!current.success) return current
     if (!current.data.currentVersion) return { success: false, error: { code: 'INVALID_RESPONSE', retryable: false } }
@@ -64,10 +68,19 @@ export class SettingsService {
       body: { isGranted: granted, consentVersion: current.data.currentVersion, consentSource: 'DESKTOP_SETTINGS' },
     })
     if (!saved.success) return saved
-    await this.syncOnboardingStatus()
+    if (!granted) this.onTelemetryConsentChanged(false)
+    const readiness = await this.syncOnboardingStatus()
     // [주의] 저장은 이미 끝났다. 다시 읽기가 실패해도 실패로 보이지 않게 저장한 값으로 목록을 맞춘다.
     const after = await this.getConsents()
-    if (after.success) return after
+    if (after.success) {
+      if (granted && revision === this.screenConsentRevision && readiness?.screenAnalysisReady && readiness.requiredConsentsCompleted &&
+        after.data.currentVersion === displayedConsentVersion &&
+        REQUIRED_CONSENTS.every((type) => after.data.items.some(
+          (item) => item.type === type && item.granted && item.version === displayedConsentVersion,
+        ))
+      ) this.onTelemetryConsentChanged(true)
+      return after
+    }
     const now = new Date().toISOString()
     return { success: true, data: { ...current.data, items: current.data.items.map((item) => item.type !== 'SCREEN_ANALYSIS' ? item
       : { ...item, granted, grantedAt: granted ? now : item.grantedAt, withdrawnAt: granted ? null : now }) } }
@@ -108,9 +121,11 @@ export class SettingsService {
   }
 
   // 실패해도 철회·해제 결과는 그대로다. 다음 화면 이동 때 readiness를 다시 읽는다.
-  private async syncOnboardingStatus(): Promise<void> {
+  private async syncOnboardingStatus() {
     const readiness = await this.auth.authorizedRequest({ path: '/api/v1/users/me/onboarding-readiness', method: 'GET', expectedStatus: 200, parse: parseReadiness })
-    if (readiness.success) this.auth.updateOnboardingStatus(readiness.data.onboardingStatus)
+    if (!readiness.success) return null
+    this.auth.updateOnboardingStatus(readiness.data.onboardingStatus)
+    return readiness.data.steps
   }
 }
 

@@ -7,8 +7,7 @@ import { describeError, onboardingApi, type Notice } from '../../shared/api/onbo
 import { cameraDetail, requiredConsents, type Detail } from '../../shared/lib/consent-docs'
 import consentDocument from '../../electron/shared/consent-document.json'
 import { ConsentDocument } from '../../shared/ui/ConsentDocument'
-import { telemetryApi, telemetryEvents } from '../../shared/api/telemetry-api'
-import { enableTelemetryAfterConsent } from '../../shared/lib/telemetry-choice'
+import { telemetryEvents } from '../../shared/api/telemetry-api'
 
 type PermName = 'screen' | 'camera' | 'notify'
 type PermState = { state: 'idle' | 'opened' | 'granted' | 'denied' | 'requested'; error: string | null }
@@ -277,8 +276,6 @@ export function PermissionsStep() {
         setFeedback({ title: '필수 항목에 동의해 주세요.', body: '필수 항목 3개에 모두 동의해야 시작할 수 있어요.', info: true })
         return
       }
-      // 개인정보 처리방침에 포함된 사용 통계를 켠다. 저장하지 못해도 온보딩은 막지 않는다.
-      void enableTelemetryAfterConsent(telemetryApi)
       setView('permission')
       writeDraft(savedConsents.draftKey, { accepted: [...accepted], cameraConsent })
       setFeedback(null)

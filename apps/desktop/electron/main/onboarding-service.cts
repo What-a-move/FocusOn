@@ -32,6 +32,7 @@ export class OnboardingService {
   constructor(
     private readonly auth: Pick<AuthService, 'authorizedRequest' | 'updateNickname' | 'updateOnboardingStatus' | 'currentNickname'>,
     private readonly screenAnalysisReady: () => boolean,
+    private readonly onPermissionsSaved: () => void = () => {},
   ) {}
 
   /** 앱이 실제 macOS 권한을 다시 확인해 서버에 갱신한 뒤 이어갈 단계를 조회한다 (onboarding-readiness 비고). */
@@ -77,10 +78,14 @@ export class OnboardingService {
       if (!result.success) return result
     }
     const readiness = await this.auth.authorizedRequest({
-      path: '/api/v1/users/me/onboarding-readiness', method: 'PUT', expectedStatus: 200, parse: anything,
+      path: '/api/v1/users/me/onboarding-readiness', method: 'PUT', expectedStatus: 200, parse: parseReadiness,
       body: { screenAnalysisReady: this.screenAnalysisReady() },
     })
-    return readiness.success ? { success: true, data: { saved: true } } : readiness
+    if (!readiness.success) return readiness
+    if (readiness.data.steps.screenAnalysisReady && readiness.data.steps.requiredConsentsCompleted) {
+      this.onPermissionsSaved()
+    }
+    return { success: true, data: { saved: true } }
   }
 
   /** 제외 목록을 전체 교체로 저장한 뒤에만 단계 완료 marker를 보낸다. 빈 배열도 사용자가 건너뛰기를 고른 경우다. */

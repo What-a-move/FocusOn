@@ -63,7 +63,7 @@ test('화면 모드는 이 기기에 저장하고, 없거나 깨진 파일이면
   fs.rmSync(dir, { recursive: true })
 })
 
-function accountFixture(routes) {
+function accountFixture(routes, onTelemetryConsentChanged) {
   const requests = []
   const statuses = []
   const service = new SettingsService({
@@ -72,12 +72,12 @@ function accountFixture(routes) {
     authorizedRequest: async (request) => {
       requests.push(request)
       const reply = routes[`${request.method} ${request.path}`]
-      const raw = typeof reply === 'function' ? reply(request) : reply
+      const raw = typeof reply === 'function' ? await reply(request) : reply
       if (raw && raw.fail) return { success: false, error: { code: raw.fail, retryable: false } }
       const data = request.parse(raw)
       return data ? { success: true, data } : { success: false, error: { code: 'INVALID_RESPONSE', retryable: false } }
     },
-  })
+  }, undefined, onTelemetryConsentChanged)
   return { service, requests, statuses }
 }
 
@@ -88,15 +88,101 @@ const consents = (screen) => ({ currentVersion: '2026-12-17', consents: [
 
 test('화면 분석 동의 철회는 서버 현재 버전으로 PUT하고 온보딩 상태를 다시 읽어 반영한다', async () => {
   let granted = true
+  let telemetryDisabled = false
   const { service, requests, statuses } = accountFixture({
     'GET /api/v1/users/me/consents': () => ({ ...consents(granted), currentVersion: '2026-10-01' }),
     'PUT /api/v1/users/me/consents/SCREEN_ANALYSIS': (request) => { granted = request.body.isGranted; return { consentType: 'SCREEN_ANALYSIS' } },
-    'GET /api/v1/users/me/onboarding-readiness': { onboardingStatus: 'INCOMPLETE', currentStep: 'PERMISSIONS_AND_CONSENTS', steps: { profileCompleted: true, extensionLinked: true, screenAnalysisReady: true, requiredConsentsCompleted: false, analysisExcludedDomainsStepCompleted: true } },
+    'GET /api/v1/users/me/onboarding-readiness': () => {
+      assert.equal(telemetryDisabled, true)
+      return { onboardingStatus: 'INCOMPLETE', currentStep: 'PERMISSIONS_AND_CONSENTS', steps: { profileCompleted: true, extensionLinked: true, screenAnalysisReady: true, requiredConsentsCompleted: false, analysisExcludedDomainsStepCompleted: true } }
+    },
+  }, (enabled) => {
+    assert.equal(enabled, false)
+    assert.equal(granted, false)
+    telemetryDisabled = true
   })
   const result = await service.setScreenConsent(false)
   assert.equal(result.data.items.find((item) => item.type === 'SCREEN_ANALYSIS').granted, false)
   assert.deepEqual(requests.find((r) => r.method === 'PUT').body, { isGranted: false, consentVersion: '2026-10-01', consentSource: 'DESKTOP_SETTINGS' })
   assert.deepEqual(statuses, ['INCOMPLETE'])
+  assert.equal(telemetryDisabled, true)
+})
+
+test('서버가 동의 철회를 거절하면 완료 콜백을 호출하지 않는다', async () => {
+  const { service } = accountFixture({
+    'GET /api/v1/users/me/consents': consents(true),
+    'PUT /api/v1/users/me/consents/SCREEN_ANALYSIS': { fail: 'SERVICE_UNAVAILABLE' },
+  }, () => assert.fail('철회가 저장된 뒤에만 전송을 멈춰야 한다'))
+  assert.equal((await service.setScreenConsent(false)).success, false)
+})
+
+test('재동의 시 현재 버전 필수 동의와 화면 준비 상태가 확인된 경우에만 통계를 켠다', async () => {
+  for (const { privacyVersion, screenReady, enabled } of [
+    { privacyVersion: '2026-12-17', screenReady: true, enabled: true },
+    { privacyVersion: '2026-12-05', screenReady: true, enabled: false },
+    { privacyVersion: '2026-12-17', screenReady: false, enabled: false },
+    { privacyVersion: '2026-12-17', screenReady: null, enabled: false },
+  ]) {
+    let granted = false
+    const choices = []
+    const { service } = accountFixture({
+      'GET /api/v1/users/me/consents': () => {
+        const current = consents(granted)
+        current.consents.push({ consentType: 'PRIVACY_POLICY', isGranted: true, consentVersion: privacyVersion })
+        return current
+      },
+      'PUT /api/v1/users/me/consents/SCREEN_ANALYSIS': () => {
+        granted = true
+        return { consentType: 'SCREEN_ANALYSIS' }
+      },
+      'GET /api/v1/users/me/onboarding-readiness': screenReady === null ? { fail: 'SERVICE_UNAVAILABLE' } : {
+        onboardingStatus: 'COMPLETED',
+        currentStep: 'COMPLETED',
+        steps: { profileCompleted: true, extensionLinked: true, screenAnalysisReady: screenReady, requiredConsentsCompleted: true, analysisExcludedDomainsStepCompleted: true },
+      },
+    }, (value) => choices.push(value))
+
+    assert.equal((await service.setScreenConsent(true)).success, true)
+    assert.deepEqual(choices, enabled ? [true] : [])
+  }
+})
+
+test('재동의 조회가 늦게 돌아와도 이후 철회로 꺼진 통계를 다시 켜지 않는다', async () => {
+  let granted = false
+  let delayNextRead = false
+  let finishRead
+  let notifyReadStarted
+  const readStarted = new Promise((resolve) => { notifyReadStarted = resolve })
+  const choices = []
+  const { service } = accountFixture({
+    'GET /api/v1/users/me/consents': () => {
+      const current = consents(granted)
+      current.consents.push({ consentType: 'PRIVACY_POLICY', isGranted: true, consentVersion: '2026-12-17' })
+      if (!delayNextRead) return current
+      delayNextRead = false
+      return new Promise((resolve) => {
+        finishRead = () => resolve(current)
+        notifyReadStarted()
+      })
+    },
+    'PUT /api/v1/users/me/consents/SCREEN_ANALYSIS': (request) => {
+      granted = request.body.isGranted
+      delayNextRead = granted
+      return { consentType: 'SCREEN_ANALYSIS' }
+    },
+    'GET /api/v1/users/me/onboarding-readiness': {
+      onboardingStatus: 'COMPLETED',
+      currentStep: 'COMPLETED',
+      steps: { profileCompleted: true, extensionLinked: true, screenAnalysisReady: true, requiredConsentsCompleted: true, analysisExcludedDomainsStepCompleted: true },
+    },
+  }, (enabled) => choices.push(enabled))
+
+  const grant = service.setScreenConsent(true)
+  await readStarted
+  assert.equal((await service.setScreenConsent(false)).success, true)
+  finishRead()
+  assert.equal((await grant).success, true)
+  assert.deepEqual(choices, [false])
 })
 
 test('설정에서 표시한 화면 분석 동의 버전이 서버와 다르면 재동의를 저장하지 않는다', async () => {

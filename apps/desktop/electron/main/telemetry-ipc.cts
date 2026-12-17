@@ -23,7 +23,8 @@ export function registerTelemetryIpc(getMainWindow: () => BrowserWindow | null, 
   })
   ipcMain.handle(TELEMETRY_CHANNELS.setEnabled, (event, ...args: unknown[]) => {
     const [value] = args
-    if (args.length !== 1 || typeof value !== 'boolean' || !trusted(event)) return INVALID_REQUEST
-    return { success: true, data: telemetry.setEnabled(value) }
+    // 계정 삭제 화면은 통계를 끌 수 있다. 켜기는 Main의 동의 저장 흐름에서만 한다.
+    if (args.length !== 1 || value !== false || !trusted(event)) return INVALID_REQUEST
+    return { success: true, data: telemetry.setEnabled(false) }
   })
 }

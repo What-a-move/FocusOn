@@ -8,6 +8,7 @@ const { parseReadiness, isValidDomainList, isValidConsentList, isValidNickname }
 const future = () => new Date(Date.now() + 15 * 60 * 1000).toISOString()
 const identity = { user: { userId: 'user-1', nickname: null }, device: { deviceId: 'desktop-1', deviceType: 'DESKTOP' }, onboardingStatus: 'INCOMPLETE' }
 const readiness = { onboardingStatus: 'INCOMPLETE', currentStep: 'EXTENSION', steps: { profileCompleted: true, extensionLinked: false, screenAnalysisReady: false, requiredConsentsCompleted: false, analysisExcludedDomainsStepCompleted: false } }
+const readyForTelemetry = { ...readiness, steps: { ...readiness.steps, screenAnalysisReady: true, requiredConsentsCompleted: true } }
 
 function vault(initial) {
   let saved = initial
@@ -112,11 +113,17 @@ test('권한·동의 단계는 표시한 문구 버전으로 필수 3개와 카�
     'PUT /api/v1/users/me/consents/PRIVACY_POLICY': { success: true, data: {} },
     'PUT /api/v1/users/me/consents/SCREEN_ANALYSIS': { success: true, data: {} },
     'PUT /api/v1/users/me/consents/CAMERA_ANALYSIS': { success: true, data: {} },
-    'PUT /api/v1/users/me/onboarding-readiness': { success: true, data: {} },
+    'PUT /api/v1/users/me/onboarding-readiness': { success: true, data: readyForTelemetry },
   })
   await auth.restore()
-  const result = await new OnboardingService(auth, () => true).savePermissionsStep(['TERMS_OF_SERVICE', 'PRIVACY_POLICY', 'SCREEN_ANALYSIS'], false)
+  let enabled = false
+  const service = new OnboardingService(auth, () => true, () => {
+    assert.equal(calls.at(-1).path, '/api/v1/users/me/onboarding-readiness')
+    enabled = true
+  })
+  const result = await service.savePermissionsStep(['TERMS_OF_SERVICE', 'PRIVACY_POLICY', 'SCREEN_ANALYSIS'], false)
   assert.equal(result.success, true)
+  assert.equal(enabled, true)
   assert.equal(calls.length, 6)
   assert.equal(calls[0].path, '/api/v1/users/me/consents')
   assert.deepEqual(calls[4].body, { isGranted: false, consentVersion: '2026-12-17', consentSource: 'ONBOARDING' })
@@ -129,9 +136,40 @@ test('동의 버전이 다르거나 없으면 온보딩에서 어떤 동의도 �
       'GET /api/v1/users/me/consents': { success: true, data: { currentVersion, consents: [] } },
     })
     await auth.restore()
-    const result = await new OnboardingService(auth, () => true).savePermissionsStep(['TERMS_OF_SERVICE', 'PRIVACY_POLICY', 'SCREEN_ANALYSIS'], false)
+    const service = new OnboardingService(auth, () => true, () => assert.fail('버전 불일치 상태에서 통계를 켤 수 없다'))
+    const result = await service.savePermissionsStep(['TERMS_OF_SERVICE', 'PRIVACY_POLICY', 'SCREEN_ANALYSIS'], false)
     assert.deepEqual(result, { success: false, error: { code: 'LOCAL_CONSENT_VERSION_MISMATCH', retryable: false } })
     assert.deepEqual(calls.map(({ method }) => method), ['GET'])
+  }
+})
+
+test('개인정보 동의 저장이 실패하면 사용 통계를 켜지 않는다', async () => {
+  const { auth } = signedIn({
+    'GET /api/v1/users/me/consents': { success: true, data: { currentVersion: '2026-12-17', consents: [] } },
+    'PUT /api/v1/users/me/consents/TERMS_OF_SERVICE': { success: true, data: {} },
+    'PUT /api/v1/users/me/consents/PRIVACY_POLICY': { success: false, error: { code: 'VALIDATION_ERROR', retryable: false } },
+  })
+  await auth.restore()
+  const service = new OnboardingService(auth, () => true, () => assert.fail('개인정보 동의가 저장되어야 통계를 켠다'))
+  const result = await service.savePermissionsStep(['TERMS_OF_SERVICE', 'PRIVACY_POLICY', 'SCREEN_ANALYSIS'], null)
+  assert.equal(result.success, false)
+})
+
+test('준비 상태 응답에 화면 기록이나 필수 동의가 완료되지 않았으면 통계를 켜지 않는다', async () => {
+  for (const missing of ['screenAnalysisReady', 'requiredConsentsCompleted']) {
+    const { auth } = signedIn({
+      'GET /api/v1/users/me/consents': { success: true, data: { currentVersion: '2026-12-17', consents: [] } },
+      'PUT /api/v1/users/me/consents/TERMS_OF_SERVICE': { success: true, data: {} },
+      'PUT /api/v1/users/me/consents/PRIVACY_POLICY': { success: true, data: {} },
+      'PUT /api/v1/users/me/consents/SCREEN_ANALYSIS': { success: true, data: {} },
+      'PUT /api/v1/users/me/onboarding-readiness': {
+        success: true, data: { ...readyForTelemetry, steps: { ...readyForTelemetry.steps, [missing]: false } },
+      },
+    })
+    await auth.restore()
+    const service = new OnboardingService(auth, () => true, () => assert.fail('필수 준비 상태를 확인해야 한다'))
+    const result = await service.savePermissionsStep(['TERMS_OF_SERVICE', 'PRIVACY_POLICY', 'SCREEN_ANALYSIS'], null)
+    assert.equal(result.success, true)
   }
 })
 
@@ -147,7 +185,7 @@ test('화면 분석 재동의는 기존 필수 동의와 변경하지 않은 카
     'GET /api/v1/users/me/consents': { success: true, data: { currentVersion: version, consents } },
     'PUT /api/v1/users/me/consents/SCREEN_ANALYSIS': { success: true, data: {} },
     'PUT /api/v1/users/me/consents/CAMERA_ANALYSIS': { success: true, data: {} },
-    'PUT /api/v1/users/me/onboarding-readiness': { success: true, data: {} },
+    'PUT /api/v1/users/me/onboarding-readiness': { success: true, data: readyForTelemetry },
   })
   await auth.restore()
   const service = new OnboardingService(auth, () => true)
