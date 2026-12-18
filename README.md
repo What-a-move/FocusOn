@@ -1,8 +1,110 @@
-# FocusOn
+<div align="center">
 
-FocusOn은 사용자가 설정한 학습 목표를 기준으로 macOS 앱과 Chrome 브라우저의 학습 흐름을 기록하고, 집중 상태를 확인하도록 돕는 데스크톱 기반 학습 보조 서비스다.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/logo-dark.png">
+  <img src="docs/images/logo.png" alt="FocusOn" width="320">
+</picture>
 
-## 핵심 구성
+**목표 하나만 정하면 포키가 곁에서 집중을 도와줘요.**
+
+macOS 앱과 Chrome 확장 프로그램으로 학습 흐름을 살펴보고, 목표에서 벗어나면 알려 주는 학습 보조 서비스예요.
+
+[**macOS 앱 다운로드**](https://github.com/What-a-move/FocusOn/releases/latest)
+
+<img src="docs/images/main.jpg" alt="FocusOn 홈 화면" width="800">
+
+</div>
+
+## 소개
+
+- 학습 할 일을 적으면 범위를 정리해 주고, 한 번의 집중에 최대 3개까지 담을 수 있어요.
+- 집중하는 동안 활성 앱과 Chrome 페이지가 할 일과 관련 있는지 살펴봐요.
+- 목표에서 벗어난 시간이 이어지면 포키가 알려 줘요. 알려 주는 정도와 방식은 직접 고를 수 있어요.
+- 끝나면 시간 흐름 리포트와 핵심 개념을 정리한 학습 노트를 만들어 줘요.
+- 카메라 분석은 선택이에요. 동의한 경우에만 기기 안에서 분석해요.
+
+## 주요 기능
+
+| 기능 | 설명 |
+| --- | --- |
+| 할 일 설정 | 할 일을 적으면 범위를 정리하고, 필요하면 질문으로 구체화해요. |
+| 집중 시간 | 5분부터 12시간까지 정하고, 멈추거나 시간을 늘릴 수 있어요. |
+| 화면 관련성 판단 | 활성 앱과 Chrome 페이지가 할 일과 관련 있는지 판단해요. |
+| 포키 알림 | 약하게·보통·적극적으로 중에서 고르고, 화면 위 포키·macOS 알림·소리로 알려 줘요. |
+| 휴식 제안 | 목표에서 벗어난 시간이 반복되면 쉬어 가자고 제안해요. |
+| 집중 리포트 | 목표 활동·다른 활동·판단 보류·분석 제외 시간을 시간 흐름으로 보여 줘요. |
+| 집중 기록 | 날짜별 집중과 시간대·할 일 유형별 패턴을 확인해요. |
+| 학습 노트 | 세션마다 한눈에 보기, 핵심 개념, 다음에 할 일을 정리해요. |
+| 집중 달력 | 홈에서 오늘 집중 시간, 연속 일수, 달력을 확인해요. |
+| 분석 제외 | 분석하지 않을 앱과 사이트를 직접 정해요. |
+
+## 화면
+
+| 집중 준비 | 집중 중 |
+| --- | --- |
+| ![집중 준비 화면](docs/images/setup.jpg) | ![집중 중 화면](docs/images/session.jpg) |
+| 집중 시간과 알림 정도를 고르고 시작해요. | 남은 시간과 이번에 할 일을 보여 줘요. |
+
+| 집중 리포트 | 날짜별 기록 |
+| --- | --- |
+| ![집중 리포트 화면](docs/images/report.jpg) | ![날짜별 기록 화면](docs/images/records.jpg) |
+| 끝난 집중의 시간 흐름을 확인해요. | 하루 활동 흐름과 세션을 날짜별로 봐요. |
+
+| 패턴 | 학습 노트 |
+| --- | --- |
+| ![패턴 화면](docs/images/patterns.jpg) | ![학습 노트 화면](docs/images/notes.jpg) |
+| 잘 집중한 시간대와 처음 딴짓한 때를 봐요. | 세션에서 다룬 핵심 개념을 모아 봐요. |
+
+| 설정 | Chrome 연결 |
+| --- | --- |
+| ![설정 화면](docs/images/settings.jpg) | ![Chrome 연결 화면](docs/images/extension.jpg) |
+| 알림 정도·방식과 분석 범위를 바꿔요. | 앱에 나온 연결 코드를 확장 프로그램에 입력해요. |
+
+> 화면은 가상의 예시 데이터로 만들었어요.
+
+## 설치
+
+macOS 14 이상, Apple 실리콘(M1 이상) Mac에서 쓸 수 있어요.
+
+### 앱
+
+1. [최신 릴리스](https://github.com/What-a-move/FocusOn/releases/latest)에서 `FocusOn-<버전>-arm64.dmg`를 받아요.
+2. dmg를 열고 FocusOn을 `응용 프로그램` 폴더로 옮겨요.
+3. FocusOn을 열고 Google로 로그인한 뒤, 안내에 따라 화면 기록과 알림 권한을 허용해요.
+
+릴리스 dmg는 Developer ID로 서명하고 Apple 공증을 거쳐요. 서명과 공증 절차는 [macOS 배포 서명과 공증](apps/desktop/docs/MACOS_RELEASE.md)에 있어요.
+
+### Chrome 확장 프로그램
+
+Chrome 웹 스토어에 등록하기 전이라 압축해제 방식으로 설치해요.
+
+1. 같은 릴리스에서 `focuson-extension.zip`을 받아 지우지 않을 폴더에 압축을 풀어요.
+2. Chrome에서 `chrome://extensions`를 열고 `개발자 모드`를 켜요.
+3. `압축해제된 확장 프로그램 로드`를 눌러 압축을 푼 폴더를 골라요.
+4. 앱 온보딩의 연결 코드를 Chrome 오른쪽 위의 FocusOn 아이콘을 눌러 입력해요.
+
+## 개인정보
+
+- 카메라는 동의한 뒤에만 쓰고 기기 안에서 분석해요. 카메라 영상과 화면 캡처 원본은 저장하거나 전송하지 않아요.
+- 서버에는 계정 식별 정보, 입력한 할 일과 설정, 세션 기록, 앱 이름, 브라우저 도메인, 페이지 제목이 저장돼요. 세션 이력은 종료 후 1년 보관해요.
+- 공부로 판정된 화면의 제목과 본문 텍스트(최대 2,000자, 민감정보 마스킹 후)는 할 일 매칭을 위해 미국의 AI 제공자 TypeSafe로 보내요. 입력한 할 일은 목표 보조·학습 정리에서 OpenAI 또는 Anthropic으로 보내요.
+- 사용 통계는 PostHog(미국)로 보내요. 목표 문장, URL, 창 제목, 화면 본문은 보내지 않아요.
+- 제외한 앱과 사이트는 화면 분석에서 빠져요. 개인정보 처리방침과 동의 화면의 국외 이전 항목은 보완 중이에요. 자세한 내용은 [데이터 처리 기준](docs/DATA_PRIVACY.md)에 있어요.
+
+## 개발
+
+FocusOn은 Desktop, Extension, Server, AI로 나뉜 모노레포예요.
+
+| 구분 | 기술 |
+| --- | --- |
+| Desktop | Electron, Next.js, React, TypeScript |
+| Extension | Chrome Extension Manifest V3, Next.js, React, TypeScript |
+| Server | Java 25, Spring Boot 4.1.1, Gradle, PostgreSQL 17, Flyway |
+| AI | Python 서비스 scaffold (실행 환경 미구현) |
+| 카메라 분석 | macOS AVFoundation, Apple Vision |
+| 작업 관리 | pnpm Workspace, Turborepo |
+
+### 구성
 
 - `apps/desktop`: Electron + Next.js + React 기반 macOS 데스크톱 앱
 - `apps/extension`: Chrome Extension + Next.js + React 기반 브라우저 분석 모듈
@@ -12,18 +114,7 @@ FocusOn은 사용자가 설정한 학습 목표를 기준으로 macOS 앱과 Chr
 - `AI`: Python AI 분석 서비스 scaffold와 설계 문서
 - `docs`: 공통 개발 문서
 
-## 현재 MVP 방향
-
-- 학습 목표와 학습 시간 설정
-- 데스크톱 앱의 타이머와 학습 세션 관리
-- 현재 활성 앱과 Chrome 페이지 흐름 기록
-- 목표와 화면·페이지의 기본 관련성 판단
-- 목표 이탈 알림과 집중·비집중 시간 기록
-- 분석 제외 앱·도메인 설정
-- 사용자 선택에 따른 카메라 및 MediaPipe 분석
-- 학습 종료 후 집중 상태와 활동 리포트 제공
-
-## 시작하기
+### 시작하기
 
 ```bash
 pnpm install
@@ -35,7 +126,7 @@ pnpm dev:server
 
 Desktop 개발 서버는 `3000`, Extension UI 개발 서버는 `3001` 포트를 사용한다.
 
-## 빌드
+### 빌드
 
 ```bash
 pnpm build
@@ -49,7 +140,9 @@ pnpm lint
 
 Extension을 테스트할 때는 Build 결과물인 `apps/extension/out/`를 Chrome의 `chrome://extensions`에서 개발자 모드로 불러온다.
 
-## 작업 시작 순서
+## 문서
+
+### 작업 시작 순서
 
 1. [공통 문서 안내](docs/README.md) 확인
 2. [개발 워크플로우](docs/WORKFLOW.md) 확인
@@ -58,7 +151,7 @@ Extension을 테스트할 때는 Build 결과물인 `apps/extension/out/`를 Chr
 5. 작업 영역의 `CONTEXT.md`, `NEXT_TASK.md`, `DECISION_RECORD.md` 확인
 6. 작업 완료 후 `.github/PULL_REQUEST_TEMPLATE.md`로 PR 작성
 
-## 기술 문서
+### 기술 문서
 
 - [시스템 아키텍처](docs/ARCHITECTURE.md)
 - [API 계약](docs/API_CONTRACT.md)
