@@ -42,7 +42,9 @@ a.fo-nav-item:focus-visible { outline: 3px solid var(--fo-focus); outline-offset
   .fo-sidebar { align-items: center; padding: 16px 10px; }
   .fo-sidebar-logo { width: 52px; }
   .fo-nav-item { width: 52px; justify-content: center; padding: 0; }
-  .fo-nav-item span, .fo-profile > div { display: none; }
+  .fo-profile > div { display: none; }
+  /* 라벨은 화면에서만 숨기고 링크 이름으로는 남긴다(display:none이면 이름이 비어 버린다). */
+  .fo-nav-item span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .fo-nav-item.active::before { left: -6px; }
   .fo-profile { padding: 8px; }
   .fo-sidebar-logout { width: 52px; font-size: 12px; }
