@@ -13,6 +13,12 @@ from uuid import uuid4
 
 import httpx
 from anthropic import APITimeoutError, Anthropic, transform_schema
+from openai import (
+    APITimeoutError as OpenAIAPITimeoutError,
+    ContentFilterFinishReasonError as OpenAIContentFilterFinishReasonError,
+    LengthFinishReasonError as OpenAILengthFinishReasonError,
+    OpenAI,
+)
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from .learning_summary_demo import (
@@ -51,6 +57,7 @@ SYNTHETIC_DOM_PAGES = [
     )
 ]
 DEFAULT_MODEL = "claude-sonnet-4-6"
+DEFAULT_OPENAI_MODEL = "gpt-4.1-mini"
 PROMPT_VERSION = "learning-summary-mvp-v6"
 # Backend LearningSummaryAiClient waits 20 seconds for the whole HTTP exchange.
 # Keep every model call, including the optional repair, inside that window.
@@ -114,7 +121,7 @@ _ISSUE_GUIDANCE = {
 }
 FAILURE_MESSAGES = {
     "INVALID_INPUT": "목표나 근거 입력을 확인해 주세요.",
-    "KEY_MISSING": "Claude API 키를 확인해 주세요.",
+    "KEY_MISSING": "LLM API 키를 확인해 주세요.",
     "PROVIDER_ERROR": "모델 호출에 실패했습니다.",
     "BUDGET_EXHAUSTED": "생성 또는 수정 시간이 초과되었습니다.",
     "NO_DRAFT": "모델이 정리 초안을 반환하지 않았습니다.",
@@ -542,8 +549,15 @@ def _validated_summary(
     )
 
 
-def resolve_summary_model(model: str | None = None) -> str:
-    return model or os.environ.get("FOCUSON_SUMMARY_MODEL") or DEFAULT_MODEL
+def resolve_summary_model(model: str | None = None, *, client: Any = None) -> str:
+    if model:
+        return model
+    configured = os.environ.get("FOCUSON_SUMMARY_MODEL")
+    if configured:
+        return configured
+    if _use_openai_summary(client):
+        return os.environ.get("OPENAI_SUMMARY_MODEL") or DEFAULT_OPENAI_MODEL
+    return DEFAULT_MODEL
 
 
 def generate_synthetic_dom_summary(
@@ -640,7 +654,7 @@ def _generate_synthetic_evidence_summary(
     if fitted is None:
         return DemoOutcome("FAILED", accepted_count=len(evidence), failure_codes=("INVALID_INPUT",))
     payload, selected_evidence = fitted
-    selected_model = resolve_summary_model(model)
+    selected_model = resolve_summary_model(model, client=client)
     effective_budget = (
         GENERATION_BUDGET_SECONDS
         if budget_seconds is None
@@ -656,13 +670,28 @@ def _generate_synthetic_evidence_summary(
             goal=goal,
             budget_seconds=effective_budget,
         )
+    timeout = httpx.Timeout(effective_budget, connect=min(5.0, effective_budget))
+    if _use_openai_summary():
+        openai_key = configured_summary_openai_api_key()
+        if not openai_key:
+            return DemoOutcome("FAILED", accepted_count=len(selected_evidence), failure_codes=("KEY_MISSING",))
+        with OpenAI(api_key=openai_key, max_retries=0, timeout=timeout) as owned_client:
+            return _generate_with_repair(
+                payload,
+                selected_evidence,
+                owned_client,
+                selected_model,
+                trace_id,
+                goal=goal,
+                budget_seconds=effective_budget,
+            )
     key = configured_summary_api_key()
     if not key:
         return DemoOutcome("FAILED", accepted_count=len(selected_evidence), failure_codes=("KEY_MISSING",))
     with Anthropic(
         api_key=key,
         max_retries=0,
-        timeout=httpx.Timeout(effective_budget, connect=min(5.0, effective_budget)),
+        timeout=timeout,
     ) as owned_client:
         return _generate_with_repair(
             payload,
@@ -679,15 +708,39 @@ def configured_summary_api_key() -> str:
     return os.getenv("ANTHROPIC_API_KEY", "").strip() or os.getenv("CLAUDE_API_KEY", "").strip()
 
 
-def build_summary_client() -> Anthropic | None:
-    """Create a shared synchronous Anthropic client for learning summary generation."""
+def configured_summary_openai_api_key() -> str:
+    return os.getenv("OPENAI_API_KEY", "").strip()
+
+
+def _use_openai_summary(client: Any = None) -> bool:
+    if client is not None:
+        if hasattr(client, "messages"):
+            return False
+        if hasattr(client, "chat"):
+            return True
+    provider = os.getenv("AI_LLM_PROVIDER", "auto").strip().lower()
+    if provider == "anthropic":
+        return False
+    if provider == "openai":
+        return True
+    return bool(configured_summary_openai_api_key())
+
+
+def build_summary_client() -> OpenAI | Anthropic | None:
+    """Create a shared synchronous LLM client for learning summary generation."""
+    timeout = httpx.Timeout(GENERATION_BUDGET_SECONDS, connect=5.0)
+    if _use_openai_summary():
+        openai_key = configured_summary_openai_api_key()
+        if not openai_key:
+            return None
+        return OpenAI(api_key=openai_key, max_retries=0, timeout=timeout)
     key = configured_summary_api_key()
     if not key:
         return None
     return Anthropic(
         api_key=key,
         max_retries=0,
-        timeout=httpx.Timeout(GENERATION_BUDGET_SECONDS, connect=5.0),
+        timeout=timeout,
     )
 
 
@@ -704,30 +757,67 @@ def _request_draft(
     started = time.perf_counter()
     log_event(logger, "ai.call.start", durMs=0, **log_fields)
     output, error = None, None
+    system_prompt = SUMMARY_INSTRUCTIONS + f"\nOutput language: {language}.\n" + (REPAIR_INSTRUCTIONS if repair else "")
     try:
-        response = client.messages.create(
-            model=model,
-            timeout=timeout,
-            max_tokens=2500,
-            output_config={"format": {"type": "json_schema", "schema": _OUTPUT_SCHEMAS[repair]}},
-            system=SUMMARY_INSTRUCTIONS + f"\nOutput language: {language}.\n" + (REPAIR_INSTRUCTIONS if repair else ""),
-            messages=[{"role": "user", "content": serialized}],
-        )
-        stop_reason = getattr(response, "stop_reason", None)
-        raw = "".join(block.text for block in response.content if block.type == "text")
-        if len(raw) > MAX_PROVIDER_RESPONSE_CHARS:
-            error = "INVALID_FORMAT"
-        elif _has_sensitive_value(raw):
-            error = "SENSITIVE_OUTPUT"
-        elif stop_reason == "max_tokens":
-            output = {}
-        elif stop_reason == "refusal" or not raw:
-            error = "NO_DRAFT"
+        if hasattr(client, "messages"):
+            response = client.messages.create(
+                model=model,
+                timeout=timeout,
+                max_tokens=2500,
+                output_config={"format": {"type": "json_schema", "schema": _OUTPUT_SCHEMAS[repair]}},
+                system=system_prompt,
+                messages=[{"role": "user", "content": serialized}],
+            )
+            stop_reason = getattr(response, "stop_reason", None)
+            raw = "".join(block.text for block in response.content if block.type == "text")
+            if len(raw) > MAX_PROVIDER_RESPONSE_CHARS:
+                error = "INVALID_FORMAT"
+            elif _has_sensitive_value(raw):
+                error = "SENSITIVE_OUTPUT"
+            elif stop_reason == "max_tokens":
+                output = {}
+            elif stop_reason == "refusal" or not raw:
+                error = "NO_DRAFT"
+            else:
+                output = json.loads(raw)
         else:
-            output = json.loads(raw)
-    except (json.JSONDecodeError, ValidationError):
+            schema_cls = RepairDraft if repair else SummaryDraft
+            response = client.chat.completions.parse(
+                model=model,
+                timeout=timeout,
+                max_completion_tokens=2500,
+                response_format=schema_cls,
+                messages=[
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": serialized},
+                ],
+            )
+            choice = response.choices[0]
+            message = choice.message
+            finish_reason = getattr(choice, "finish_reason", None)
+            refusal = getattr(message, "refusal", None)
+            raw = getattr(message, "content", None) or ""
+            parsed = getattr(message, "parsed", None)
+            if len(raw) > MAX_PROVIDER_RESPONSE_CHARS:
+                error = "INVALID_FORMAT"
+            elif _has_sensitive_value(raw):
+                error = "SENSITIVE_OUTPUT"
+            elif finish_reason == "length":
+                output = {}
+            elif refusal or (parsed is None and not raw):
+                error = "NO_DRAFT"
+            elif parsed is not None:
+                output = parsed.model_dump(mode="json", exclude_none=True)
+                if _has_sensitive_value(_serialize(output)):
+                    error = "SENSITIVE_OUTPUT"
+                    output = None
+            else:
+                output = json.loads(raw)
+    except (json.JSONDecodeError, ValidationError, OpenAILengthFinishReasonError):
         output = {}
-    except (APITimeoutError, TimeoutError):
+    except OpenAIContentFilterFinishReasonError:
+        error = "NO_DRAFT"
+    except (APITimeoutError, OpenAIAPITimeoutError, TimeoutError):
         error = "BUDGET_EXHAUSTED"
     except Exception:
         error = "PROVIDER_ERROR"

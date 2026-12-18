@@ -605,6 +605,6 @@ async def create_learning_summary(
         summary=summary_payload,
         acceptedCount=outcome.accepted_count,
         failureCodes=list(outcome.failure_codes),
-        modelVersion=resolve_summary_model(),
+        modelVersion=resolve_summary_model(client=client),
         promptVersion=PROMPT_VERSION,
     )

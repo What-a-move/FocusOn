@@ -46,7 +46,19 @@ class Settings(BaseSettings):
         default=None,
         validation_alias=AliasChoices("ANTHROPIC_API_KEY", "CLAUDE_API_KEY", "anthropic_api_key"),
     )
+    openai_api_key: SecretStr | None = Field(
+        default=None,
+        validation_alias=AliasChoices("OPENAI_API_KEY", "openai_api_key"),
+    )
+    llm_provider: str = Field(
+        default="auto",
+        validation_alias=AliasChoices("AI_LLM_PROVIDER", "GOAL_LLM_PROVIDER", "llm_provider"),
+    )
     claude_model: str = "claude-haiku-4-5-20251001"
+    openai_model: str = Field(
+        default="gpt-4.1-mini",
+        validation_alias=AliasChoices("OPENAI_GOAL_MODEL", "OPENAI_MODEL", "openai_model"),
+    )
     claude_max_tokens: int = Field(default=1_200, ge=100, le=4_000)
     claude_question_parallelism: int = Field(default=2, ge=1, le=2)
     claude_question_deadline_seconds: float = Field(default=10.0, ge=10)
