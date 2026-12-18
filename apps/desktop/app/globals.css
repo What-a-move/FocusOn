@@ -200,7 +200,7 @@ a.fo-button { display: inline-flex; align-items: center; justify-content: center
   .fo-google-button { margin-top: 24px; }
   .fo-legal { margin-top: 12px; }
 }
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } }
 
 /* 불러오기 실패 화면(LoadError). 오류지만 화면을 채우는 상태라 빨간 상자 대신 원인 아이콘과 기본색 글씨로 보여 준다.
    모든 줄을 가운데에 쌓고 문장 폭을 고정해 줄바꿈과 버튼 위치가 흔들리지 않게 한다. */

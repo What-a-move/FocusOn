@@ -172,7 +172,7 @@
 @media (prefers-reduced-motion: reduce) {
   .onboarding-window *,
   .onboarding-window *::before,
-  .onboarding-window *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+  .onboarding-window *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
 
 /* 낮은 창: 스크롤 없이 들어가게 */
