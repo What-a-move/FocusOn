@@ -1,0 +1,7 @@
+{
+  "DISCORD": ["com.hnc.discord"],
+  "SLACK": ["com.tinyspeck.slackmacgap"],
+  "KAKAOTALK": ["com.kakao.kakaotalkmac"],
+  "TEAMS": ["com.microsoft.teams", "com.microsoft.teams2"],
+  "OTHER": ["com.apple.mobilesms", "ru.keepcoder.telegram", "net.whatsapp.whatsapp", "jp.naver.line.mac"]
+}

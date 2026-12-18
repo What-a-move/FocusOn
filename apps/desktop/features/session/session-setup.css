@@ -1,0 +1,109 @@
+/* 집중 준비 — FocusOn-design/redesign/d-rich.html `.s-setup`(D안). 왼쪽 설정 세 묶음, 오른쪽 이번에 할 일·끝나는 시각·시작.
+   오른쪽 할 일을 누르면 공부로 볼 범위를 보고 고친다(따로 있던 범위 확인 단계를 여기로 옮김). */
+.d-setup .p2 { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) clamp(320px, 30vw, 380px); align-content: center; gap: clamp(32px, 5vw, 72px); width: 100%; max-width: 1180px; margin: 0 auto; padding: clamp(20px, 4vh, 40px) clamp(32px, 5vw, 64px) var(--pb); }
+.d-setup .p2-main { display: flex; flex-direction: column; justify-content: space-between; gap: clamp(28px, 6.5vh, 60px); min-height: 0; }
+.d-setup .grp-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 14px; }
+.d-setup .grp-head h2 { font-size: 17px; font-weight: 600; }
+.d-setup .dur { display: grid; gap: 16px; }
+.d-setup .dur-ctl { display: flex; align-items: center; gap: 16px; height: 44px; }
+.d-setup .readout { display: flex; align-items: baseline; gap: 14px; }
+.d-setup .readout strong { font-size: clamp(36px, 6vh, 48px); font-weight: 600; letter-spacing: -.02em; }
+.d-setup .readout span { color: var(--muted); font-size: 15px; white-space: nowrap; }
+.d-setup .readout span.err { color: var(--danger); font-weight: 500; }
+.d-setup .pills { display: flex; gap: 8px; }
+.d-setup .pill { height: 42px; padding: 0 18px; border: 1.5px solid var(--line); border-radius: 21px; background: var(--surface); color: var(--muted); font-size: 15px; font-weight: 500; cursor: pointer; }
+.d-setup .pill:hover { color: var(--ink); }
+.d-setup .pill[aria-checked="true"] { border-color: var(--ink); color: var(--ink); }
+.d-setup .custom { display: flex; align-items: center; gap: 8px; animation: d-flow-fade .2s ease both; }
+.d-setup .stepper { width: 40px; height: 40px; border: 1.5px solid var(--line); border-radius: 50%; background: var(--surface); color: var(--ink); font-size: 20px; line-height: 1; cursor: pointer; }
+.d-setup .custom input { width: 84px; height: 40px; border: 1.5px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); font-size: 16px; text-align: center; outline: none; -moz-appearance: textfield; }
+.d-setup .custom input:focus { border-color: var(--ink); }
+.d-setup .custom input:focus-visible { box-shadow: 0 0 0 3px var(--focus); }
+.d-setup .custom input[aria-invalid="true"] { border-color: var(--danger); color: var(--danger); }
+.d-setup .custom input::-webkit-inner-spin-button, .d-setup .custom input::-webkit-outer-spin-button { margin: 0; -webkit-appearance: none; }
+.d-setup .tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.d-setup .tile { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: clamp(14px, 2.4vh, 22px) 14px; border: 1.5px solid var(--line); border-radius: 20px; background: var(--surface); color: var(--ink); text-align: center; cursor: pointer; transition: border-color .2s ease, transform .25s var(--ease); }
+.d-setup .tile:hover { transform: translateY(-2px); }
+.d-setup .tile img { height: clamp(64px, 13vh, 112px); max-width: 100%; margin-bottom: 6px; object-fit: contain; }
+.d-setup .tile { position: relative; }
+/* 선택은 색만이 아니라 진한 테두리 + 모서리 체크로도 드러낸다. */
+.d-setup .tile[aria-checked="true"] { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
+.d-setup .tile .tile-check { position: absolute; inset: 10px 10px auto auto; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--ink); color: var(--surface); }
+.d-setup .tile-check svg { width: 12px; height: 12px; }
+.d-setup .tile b { font-size: 17px; font-weight: 600; }
+.d-setup .tile span { color: var(--muted); font-size: 13px; word-break: keep-all; }
+.d-setup .checks { display: flex; flex-wrap: wrap; gap: 10px; }
+.d-setup .checks .chip { display: inline-flex; align-items: center; gap: 10px; height: 48px; padding: 0 20px 0 14px; border: 1.5px solid var(--line); border-radius: 24px; background: var(--surface); color: var(--ink); font-size: 15px; font-weight: 500; cursor: pointer; transition: border-color .2s ease; }
+.d-setup .checks .chip:hover { border-color: var(--dim); }
+.d-setup .checks .chip[aria-checked="true"] { border-color: var(--gold); }
+.d-setup .tick { display: inline-grid; place-items: center; width: 22px; height: 22px; border: 1.5px solid var(--dim); border-radius: 7px; color: transparent; }
+.d-setup .tick svg { width: 14px; height: 14px; }
+.d-setup .chip[aria-checked="true"] .tick { border: 0; background: var(--brand); color: var(--on-brand); }
+.d-setup .pill:focus-visible, .d-setup .tile:focus-visible, .d-setup .chip:focus-visible, .d-setup .stepper:focus-visible, .d-setup .order button:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.d-setup .p2-main > section:last-child { position: relative; }
+.d-setup .group-error { position: absolute; top: 100%; left: 0; margin-top: 10px; color: var(--danger); font-size: 14px; font-weight: 500; }
+
+/* 오른쪽: 이번 집중 */
+.d-setup .p2-side { display: flex; flex-direction: column; min-height: 0; padding-left: clamp(28px, 4vw, 48px); border-left: 1.5px solid var(--line); }
+.d-setup .p2-side .poki { width: clamp(110px, 20vh, 170px); align-self: center; animation: d-flow-float 4s ease-in-out infinite; }
+.d-setup .p2-side h2 { display: flex; align-items: baseline; justify-content: space-between; margin-top: clamp(14px, 3vh, 28px); font-size: 17px; font-weight: 600; }
+.d-setup .p2-side h2 a { color: var(--muted); font-size: 14px; font-weight: 500; text-decoration: none; }
+.d-setup .p2-side h2 a:hover { color: var(--ink); }
+.d-setup .order { display: grid; gap: 4px; margin: 10px 0 0; padding: 0; list-style: none; }
+.d-setup .order button { display: flex; align-items: center; gap: 12px; width: calc(100% + 16px); height: clamp(40px, 6vh, 50px); margin: 0 -8px; padding: 0 8px; border: 0; border-radius: 12px; background: none; color: var(--ink); font-size: 16px; font-weight: 500; text-align: left; cursor: pointer; transition: background-color .15s ease; }
+.d-setup .order button:hover { background: var(--hover); }
+.d-setup .order .txt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.d-setup .order .go { color: var(--faint); font-size: 14px; font-weight: 500; white-space: nowrap; }
+.d-setup .order button:hover .go { color: var(--muted); }
+.d-setup .feedback { display: block; margin-top: auto; padding-top: 16px; }
+.d-setup .feedback strong { display: block; color: var(--danger); font-size: 15px; font-weight: 600; }
+.d-setup .feedback.info strong { color: var(--ink); }
+.d-setup .feedback span { display: block; margin-top: 6px; color: var(--muted); font-size: 14px; word-break: keep-all; }
+.d-setup .feedback .acts { display: flex; gap: 10px; margin: 6px 0 0 -6px; }
+.d-setup .feedback + .side-meta { margin-top: 18px; }
+.d-setup .side-meta { display: grid; gap: 16px; margin: auto 0 26px; padding-top: 24px; border-top: 1.5px solid var(--line); font-size: 15px; }
+.d-setup .side-meta div { display: flex; justify-content: space-between; }
+.d-setup .side-meta dt { color: var(--muted); }
+.d-setup .side-meta dd { margin: 0; font-weight: 500; }
+.d-setup .p2-side .btn { width: 100%; }
+
+/* 공부로 볼 범위 창 */
+.d-scope { width: min(620px, calc(100vw - 64px)); max-height: calc(100vh - 64px); padding: 0; border: 1.5px solid var(--line); border-radius: 22px; background: var(--surface); color: var(--ink); }
+.d-scope::backdrop { background: var(--scrim); }
+.d-scope[open] { display: flex; flex-direction: column; animation: d-scope-in .4s var(--ease) both; }
+@keyframes d-scope-in { from { opacity: 0; transform: translateY(10px); } }
+.d-scope .scope-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 28px 32px 8px; }
+.d-scope .scope-head { display: flex; align-items: center; gap: 12px; }
+.d-scope .scope-head h2 { flex: 1; min-width: 0; font-size: 22px; font-weight: 600; letter-spacing: -.02em; overflow-wrap: anywhere; }
+.d-scope .label { margin-top: 24px; color: var(--muted); font-size: 14px; font-weight: 600; }
+.d-scope .core { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0 0; padding: 0; list-style: none; }
+.d-scope .core li:not(.add-li) { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; height: 42px; padding: 0 8px 0 16px; border: 1.5px solid var(--gold); border-radius: 21px; font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
+.d-scope .subs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
+.d-scope .items { display: grid; margin: 8px 0 0; padding: 0; list-style: none; }
+.d-scope .items li { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 42px; font-size: 15px; overflow-wrap: anywhere; }
+.d-scope .items li + li { border-top: 1px solid var(--line); }
+.d-scope .x { width: 26px; height: 26px; flex: 0 0 26px; border: 0; border-radius: 7px; background: none; color: var(--faint); font-size: 12px; cursor: pointer; opacity: 0; transition: opacity .15s ease; }
+.d-scope li:hover .x, .d-scope .x:focus-visible { opacity: 1; }
+.d-scope .x:hover:not(:disabled) { background: var(--field); color: var(--ink); }
+.d-scope .add-inline { height: 34px; margin: 4px 0 0 -6px; padding: 0 6px; border: 0; background: none; color: var(--muted); font-size: 14px; font-weight: 600; cursor: pointer; }
+.d-scope .add-inline:hover:not(:disabled) { color: var(--ink); }
+.d-scope .add-inline:disabled { display: none; }
+.d-scope .add-input { display: block; width: 220px; max-width: 100%; height: 36px; margin-top: 4px; padding: 0 12px; border: 1.5px solid var(--ink); border-radius: 9px; background: var(--surface); color: var(--ink); font-size: 15px; outline: none; }
+.d-scope .add-input:focus-visible { box-shadow: 0 0 0 3px var(--focus); }
+.d-scope .add-note { margin-top: 6px; color: var(--muted); font-size: 13px; }
+.d-scope .missing { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 20px; }
+.d-scope .missing strong, .d-scope .scope-error strong { display: block; font-size: 16px; font-weight: 600; }
+.d-scope .scope-error strong { color: var(--danger); }
+.d-scope .missing span, .d-scope .scope-error span { display: block; margin-top: 4px; color: var(--muted); font-size: 14px; }
+.d-scope .scope-error { margin-top: 16px; }
+.d-scope .scope-foot { display: flex; justify-content: flex-end; padding: 16px 32px 28px; }
+
+@media (max-height: 760px) {
+  .d-setup .p2 { padding-top: 16px; }
+  .d-setup .p2-main { gap: 22px; }
+  .d-setup .tile { gap: 4px; padding-block: 10px; }
+  .d-setup .tile img { height: 56px; margin-bottom: 2px; }
+  .d-setup .side-meta { gap: 10px; margin-bottom: 18px; padding-top: 16px; }
+  .d-setup .p2-side:has(.feedback) .poki { width: 84px; }
+}
+.d-setup .order li { min-width: 0; }

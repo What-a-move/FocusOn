@@ -1,0 +1,16 @@
+# 배포 설치 파일(Developer ID 서명 + Hardened Runtime). 절차는 docs/MACOS_RELEASE.md(#271).
+extends: ./electron-builder.yml
+directories:
+  output: release/distribution
+forceCodeSigning: true
+mac:
+  identity: ""
+  hardenedRuntime: true
+  # Hardened Runtime에서 카메라를 쓰려면 device.camera가 필요하다. 나머지는 Electron 기본값.
+  entitlements: resources/entitlements.mac.plist
+  entitlementsInherit: resources/entitlements.mac.plist
+  # 공증은 배포할 DMG를 대상으로 한 번 실행한다.
+  notarize: false
+dmg:
+  sign: true
+  writeUpdateInfo: false

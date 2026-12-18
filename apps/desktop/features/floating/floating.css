@@ -1,0 +1,187 @@
+/* 화면 위 포키 (2026-11-08 사용자 확정). 포키가 주인공이다: 먼저 화면 오른쪽 아래에서 크게 고개를 내밀어 표정으로 알리고,
+   0.6초 뒤 흰 카드가 포키 바로 왼쪽에 떠서 말과 버튼을 보여 준다. 움직임은 튀지 않게. 세기는 포키 표정과 말투로 구분한다. */
+html:has(.floating-root), html:has(.floating-root) body { min-width: 0; background: transparent; overflow: hidden; }
+.floating-root { position: fixed; inset: 0; }
+.floating-root .stack { position: absolute; inset: 0; transform: translateY(calc(var(--lift, 0px) * -1)); transition: transform .6s cubic-bezier(.34, 1.56, .64, 1); }
+/* Dock 위 ↔ 화면 맨 아래로 옮길 때 살짝 지나쳤다 돌아오는 '또잉' 움직임(사용자 요청 2026-11-13). */
+/* Dock이 숨겨져 있어도 포키가 떠 보이지 않게 몸 아래에 옅은 갈색 바닥 그림자를 깐다(B안, #225 후속 검토). 클릭은 통과한다. */
+.floating-root .stack::before { content: ''; position: absolute; right: -88px; bottom: -70px; width: 480px; height: 150px; border-radius: 50%; background: radial-gradient(closest-side, rgba(89, 56, 40, .38), rgba(89, 56, 40, .16) 55%, rgba(89, 56, 40, 0)); pointer-events: none; z-index: 0; animation: floating-ground .55s ease-out both; }
+@keyframes floating-ground { from { opacity: 0; } to { opacity: 1; } }
+.floating-root .poki { position: absolute; right: -28px; bottom: -3px; width: 360px; height: auto; z-index: 1; animation: floating-peek .55s cubic-bezier(.22, 1, .36, 1) both; }
+@keyframes floating-peek { from { transform: translateY(100%); } to { transform: none; } }
+.floating-root .card { position: absolute; right: 288px; bottom: 24px; width: max-content; min-width: 300px; max-width: 360px; padding: 24px 26px 22px; border: 1.5px solid #ece6dd; border-radius: 24px; background: var(--fo-surface); box-shadow: 0 12px 32px rgba(89, 56, 40, .10); color: var(--fo-ink); animation: floating-card .4s .6s cubic-bezier(.22, 1, .36, 1) both; transform-origin: right bottom; }
+@keyframes floating-card { from { opacity: 0; transform: translateX(16px) scale(.97); } to { opacity: 1; transform: none; } }
+.floating-root .card-body { animation: floating-fade .3s ease-out both; }
+@keyframes floating-fade { from { opacity: 0; } to { opacity: 1; } }
+.floating-root .who { display: inline-block; margin-bottom: 10px; padding: 4px 10px; border-radius: 8px; background: var(--fo-gold-soft); color: var(--fo-brand); font-size: 13px; font-style: normal; font-weight: 800; }
+.floating-root .card span { display: block; padding-right: 26px; font-size: 21px; font-weight: 800; line-height: 1.38; letter-spacing: -.01em; }
+.floating-root .card small { display: block; margin-top: 6px; color: var(--fo-muted); font-size: 16px; font-weight: 600; line-height: 1.5; white-space: pre-line; }
+.floating-root .say-actions { display: flex; gap: 8px; margin-top: 18px; }
+.floating-root .say-actions button { height: 44px; padding: 0 18px; border: 2px solid var(--fo-line); border-radius: 13px; background: var(--fo-surface); box-shadow: 0 4px 0 var(--fo-ghost-edge); color: var(--fo-ink); font-size: 16px; font-weight: 800; cursor: pointer; transition: transform .1s ease-out, box-shadow .1s ease-out; }
+.floating-root .say-actions button.primary { border-color: transparent; background: var(--fo-brand); color: var(--fo-on-brand); box-shadow: 0 4px 0 var(--fo-brand-edge); }
+.floating-root .say-actions button:active { transform: translateY(4px); box-shadow: none; }
+.floating-root button:focus-visible { outline: 3px solid var(--fo-gold); outline-offset: 2px; }
+.floating-root .close { position: absolute; top: 16px; right: 16px; width: 28px; height: 28px; display: grid; place-items: center; border: 0; border-radius: 8px; background: none; color: var(--fo-faint); cursor: pointer; }
+.floating-root .close:hover { background: var(--fo-field); color: var(--fo-ink); }
+.floating-root .close svg { width: 12px; height: 12px; }
+/* F07 연결 끊김은 시스템 오류라 빨간 선·글자(결정 031). 카드 바탕은 흰색으로 같다. */
+.floating-root .card.is-error { border-color: var(--fo-danger-line); color: var(--fo-danger); }
+.floating-root .card.is-error small { color: var(--fo-danger); }
+.floating-root .card.is-error .who { background: var(--fo-danger-soft); color: var(--fo-danger); }
+/* 이탈 알림·휴식 제안: 팻말 + 누르면 쏙 (#246, #253). 안내·버튼은 팻말과 같은 나무색, 단색 + 아래 두께 눌림. */
+.floating-root .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.sign-alert .poki-hit { position: absolute; right: -28px; bottom: -14px; width: 360px; padding: 0; border: 0; background: none; cursor: pointer; z-index: 1; animation: floating-peek .55s cubic-bezier(.22, 1, .36, 1) both; transform-origin: 50% 100%; }
+.sign-alert .poki-hit .poki { position: static; width: 100%; animation: none; transition: transform .18s ease-out; }
+.sign-alert .poki-hit:hover .poki { transform: translateY(-6px); }
+.sign-alert .poki-hit:active .poki { transform: translateY(4px) scaleY(.96); }
+.sign-alert .poki-hit:focus-visible { outline: 3px solid var(--fo-gold); outline-offset: -8px; border-radius: 40% 40% 0 0; }
+.sign-alert .sign { position: absolute; right: 268px; bottom: -14px; width: 262px; z-index: 2; pointer-events: none; transform-origin: 60% 100%; animation: sign-up .5s .35s cubic-bezier(.22, 1.3, .4, 1) both; }
+@keyframes sign-up { from { transform: translateY(110%) rotate(-8deg); } 70% { transform: translateY(-4%) rotate(3deg); } to { transform: none; } }
+.sign-alert.is-ducking .poki-hit { animation: poki-duck .45s cubic-bezier(.55, 0, .75, .2) forwards; }
+@keyframes poki-duck { 0% { transform: none; } 22% { transform: scale(1.04, .9); } 100% { transform: translateY(110%) scale(.96, 1); } }
+.sign-alert.is-ducking .sign { animation: sign-down .35s ease-in forwards; }
+@keyframes sign-down { from { transform: none; } to { transform: translateY(115%) rotate(-6deg); } }
+.sign-alert .sign-hint { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .2s ease-out; }
+.sign-alert.is-open .sign-hint { opacity: 1; }
+.sign-alert .sign-tip { position: absolute; right: 286px; bottom: 226px; padding: 9px 14px 8px; border-radius: 12px; background: #ecd0a6; box-shadow: 0 3px 0 #c9975f; color: #5a3218; text-align: right; white-space: nowrap; font-family: var(--fo-font-display); line-height: 1.3; }
+.sign-alert .sign-tip strong { display: block; font-size: 15px; font-weight: 700; }
+.sign-alert .sign-tip small { display: block; margin-top: 3px; color: #8a5a36; font-size: 12px; font-weight: 600; }
+.sign-alert .sign-rest { position: absolute; right: 540px; bottom: 26px; padding: 9px 16px 8px; border: 0; border-radius: 12px; background: #8a5a36; box-shadow: 0 4px 0 #5e3a20; color: #fff8ec; font-family: var(--fo-font-display); font-size: 14px; font-weight: 700; white-space: nowrap; cursor: pointer; transition: transform .08s ease-out, box-shadow .08s ease-out; }
+.sign-alert.is-open .sign-rest { pointer-events: auto; }
+.sign-alert .sign-rest:hover { background: #7d5131; }
+.sign-alert .sign-rest:active { transform: translateY(4px); box-shadow: 0 0 0 #5e3a20; }
+.sign-alert .sign-rest:focus-visible { outline: 3px solid var(--fo-gold); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .sign-alert .poki-hit, .sign-alert .sign, .sign-alert.is-ducking .poki-hit, .sign-alert.is-ducking .sign { animation-duration: .01s; animation-delay: 0s; } }
+@media (prefers-reduced-motion: reduce) { .floating-root .stack { transition: none; } .floating-root .stack::before, .floating-root .poki, .floating-root .card, .floating-root .card-body { animation: none; } }
+
+/* 강도별 딴짓 알림. 크기와 움직임은 poki-intensity-preview.html 기준이다. */
+.off-task-corner, .off-task-backdrop { position: absolute; inset: 0; }
+.off-task-corner { bottom: var(--lift); overflow: hidden; }
+.gentle-sign, .peek-alert button, .stage-poki, .stage-sign {
+  position: absolute;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.gentle-sign, .peek-alert button, .off-task-stage.is-ready button { cursor: pointer; }
+.off-task-corner img, .off-task-art img { display: block; width: 100%; pointer-events: none; user-select: none; }
+
+.gentle-sign {
+  --inset: clamp(16px, calc(var(--screen-width) * .05), 80px);
+  bottom: 0;
+  width: clamp(160px, calc(var(--screen-width) * .18), 240px);
+  transform: translateY(105%);
+}
+.gentle-sign.left { left: var(--inset); }
+.gentle-sign.right { right: var(--inset); }
+.gentle-sign.is-up { transform: translateY(6%); }
+.gentle-sign.is-up:is(:hover, :focus-visible) { transform: translateY(2%); }
+
+.peek-alert { position: absolute; inset: auto 0 0; height: 300px; pointer-events: none; }
+.peek-alert.left { transform: scaleX(-1); }
+.peek-alert button { bottom: -14px; pointer-events: auto; transform: translateY(105%); }
+.peek-alert.is-up button { transform: translateY(0); }
+.peek-alert .peek-poki { right: -28px; width: 360px; }
+.peek-alert .peek-sign { right: 268px; width: 262px; }
+.peek-alert.left .peek-sign img { scale: -1 1; }
+.peek-alert.is-up:has(button:is(:hover, :focus-visible)) img { transform: translateY(-6px); }
+
+.off-task-backdrop { background: rgba(36, 23, 15, 0); transition: background-color 1s ease; }
+.off-task-backdrop.normal.is-up { background-color: rgba(36, 23, 15, .22); }
+.off-task-backdrop.active.is-up { background-color: rgba(36, 23, 15, .38); }
+.off-task-stage {
+  --w: min(140vh, 120vw);
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--w) / 2 * -.06);
+  width: var(--w);
+  height: calc(var(--w) / 2);
+  transform: translate(-50%, 108%);
+  font-family: -apple-system, "Apple SD Gothic Neo", sans-serif;
+}
+.off-task-stage.normal { --w: min(100vh, 110vw); }
+.off-task-stage.is-up { transform: translate(-50%, 0); }
+.off-task-art { position: absolute; inset: 0; pointer-events: none; }
+.off-task-art img { height: 100%; }
+.off-task-stage.is-ready:has(button:is(:hover, :focus-visible)) .off-task-art { transform: translateY(calc(var(--w) * -.0125)); }
+.stage-poki { left: 21%; right: 21%; top: 1%; height: 57%; border-radius: 50% 50% 0 0 / 70% 70% 0 0; }
+.stage-sign { left: 3.8%; right: 4.1%; top: 55.8%; bottom: 0; border-radius: 18px; }
+.floating-root .stage-sign:focus-visible { outline-color: #5e3a20; outline-offset: -8px; }
+
+.off-task-actions {
+  --s: clamp(30px, calc(var(--w) * .032), 52px);
+  position: absolute;
+  right: max(7%, calc((var(--w) - 100vw) / 2 + 16px));
+  bottom: calc(6% + clamp(10px, 3%, 28px));
+  display: flex;
+  align-items: center;
+  gap: calc(var(--s) * .3);
+}
+.off-task-count {
+  display: grid;
+  place-items: center;
+  width: var(--s);
+  height: var(--s);
+  border-radius: 50%;
+  background: #8a5a36;
+  color: #fff;
+  font-size: calc(var(--s) * .48);
+  font-weight: 800;
+  box-shadow: 0 3px 0 #5e3a20;
+  transition: opacity .4s ease, width .4s ease, margin .4s ease;
+}
+.off-task-stage.is-ready .off-task-count, .off-task-count[aria-hidden="true"] { opacity: 0; width: 0; margin-right: calc(var(--s) * -.3); }
+.off-task-study {
+  height: var(--s);
+  border: 0;
+  border-radius: calc(var(--s) * .32);
+  padding: 0 calc(var(--s) * .42);
+  font: inherit;
+  font-size: calc(var(--s) * .4);
+  font-weight: 700;
+  white-space: nowrap;
+  background: #fff;
+  color: #111;
+  box-shadow: 0 3px 0 #c9b08c;
+  transition: opacity .4s ease;
+}
+.off-task-study:disabled { opacity: .55; }
+.off-task-study:not(:disabled):active { transform: translateY(2px); box-shadow: 0 1px 0 #c9b08c; }
+
+.off-task-toast {
+  position: absolute;
+  top: 70px;
+  left: 50%;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  padding: 12px 18px;
+  border-radius: 12px;
+  background: #fff;
+  color: #111;
+  font: 700 15px -apple-system, "Apple SD Gothic Neo", sans-serif;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .18);
+  transform: translate(-50%, -10px);
+  opacity: 0;
+  pointer-events: none;
+}
+.off-task-toast.is-up { transform: translate(-50%, 0); opacity: 1; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .gentle-sign { transition: transform .7s cubic-bezier(.22, .8, .3, 1); }
+  .peek-alert .peek-poki { transition: transform .6s cubic-bezier(.22, .8, .3, 1); }
+  .peek-alert .peek-sign { transition: transform .5s cubic-bezier(.22, .8, .3, 1) .25s; }
+  .peek-alert.is-down .peek-sign { transition-delay: 0s; }
+  .peek-alert img { transition: transform .18s ease-out; }
+  .off-task-stage { transition: transform 1.3s cubic-bezier(.22, .8, .3, 1); }
+  .off-task-art { transition: transform .35s ease; }
+  .off-task-toast { transition: opacity .3s ease, transform .3s ease; }
+}
+@media (prefers-reduced-motion: reduce) {
+  /* 공통 CSS의 0.01ms도 포키 이동에는 적용하지 않는다. */
+  .gentle-sign, .peek-alert button, .peek-alert img, .off-task-stage, .off-task-art, .off-task-toast { transition: none !important; }
+  .gentle-sign.is-up:is(:hover, :focus-visible) { transform: translateY(6%); }
+  .peek-alert.is-up:has(button:is(:hover, :focus-visible)) img,
+  .off-task-stage.is-ready:has(button:is(:hover, :focus-visible)) .off-task-art,
+  .off-task-study:not(:disabled):active { transform: none; }
+  .off-task-count { transition-property: opacity; }
+}
