@@ -8,7 +8,7 @@ import type { SessionGoal } from '../../electron/shared/session-contract.cjs'
 import { reportRendererWarning } from '../../shared/lib/renderer-warning'
 import { PostSessionWrapUp } from './PostSessionWrapUp'
 import { sessionResultApi, type SessionPause, type SessionSummary } from '../../shared/api/session-result-api'
-import { flowOf, pauseRecord, projectTimeline } from '../../electron/shared/report-timeline'
+import { buildDisplayFlow, flowOf, pauseRecord, projectTimeline, type DisplayRelation, type DisplaySegment } from '../../electron/shared/report-timeline'
 import { LoadError, SettingsShell } from '../../shared/ui/SettingsShell'
 import { SkelPack } from '../../shared/ui/Skeleton'
 import { useSkeletonGate } from '../../shared/hooks/useSkeletonGate'
@@ -20,17 +20,15 @@ import './session-result.css'
 
 const timeFormat = new Intl.DateTimeFormat('ko-KR', { hour: 'numeric', minute: '2-digit' })
 const AUTO_PAUSE_LABEL: Record<string, string> = { REQUIRED_PERMISSION: '권한 꺼짐', EXTENSION_UNLINKED: '연결 끊김', APP_RESTART: '앱 재시작', SYSTEM: '시스템' }
-const BAND = {
+const BAND: Record<DisplayRelation, { cls: string; label: string }> = {
   RELATED: { cls: '', label: '목표 활동' },
   UNRELATED: { cls: 'o', label: '다른 활동' },
   UNCERTAIN: { cls: 'u', label: '판단 보류' },
-  EXCLUDED: { cls: 'x', label: '제외 사이트' },
-  UNAVAILABLE: { cls: 'n', label: '분석 안 됨' },
-} as const
-type Relation = keyof typeof BAND
+  UNANALYSED: { cls: 'x', label: '분석 제외' },
+}
 // 타임라인 호버·포커스 팝오버(WCAG 1.4.13): 포인터를 올리거나 포커스·클릭하면 열리고 Esc로 닫는다.
 type ActiveTip =
-  | { kind: 'seg'; label: string; detail: string; relation: Relation; at: number }
+  | { kind: 'seg'; label: string; detail: string; relation: DisplayRelation; at: number }
   | { kind: 'pin'; label: string; detail: string; at: number }
 
 type EndedGoals = { goals: SessionGoal[]; doneIds: string[] }
@@ -157,11 +155,11 @@ function ReportBody({ summary, fromSession, showRetro, endedGoals }: { summary: 
   const abandoned = summary.status === 'ABANDONED'
   const timeline = Array.isArray(pauses) ? projectTimeline(summary, pauses) : null
   const flow = flowOf(summary, timeline)
-  const analysed = flow !== null && flow.related + flow.unrelated + flow.uncertain + (flow.excluded ?? 0) > 0
+  const { analysed, legend, segments: bandParts } = buildDisplayFlow(flow, timeline)
   const totalMin = floorMin(summary.accumulatedActiveMs)
   // 말풍선·범례는 같은 내림 규칙을 쓴다. 목표 활동은 전체 활동의 일부라 내림해도 전체 분을 넘지 않는다.
-  const relatedMin = analysed ? Math.min(totalMin, floorMin(flow.related)) : 0
-  const relatedShort = analysed && underMinute(flow.related)
+  const relatedMin = analysed && flow ? Math.min(totalMin, floorMin(flow.related)) : 0
+  const relatedShort = analysed && flow !== null && underMinute(flow.related)
   const said = abandoned ? '집중이 자동으로 끝났어' : analysed && totalMin > 0 && (relatedMin > 0 || relatedShort)
     ? <>{totalMin}분 중 <span className="num">{relatedShort ? '1분 미만' : `${relatedMin}분`}</span>, 할 일에 집중했어!</>
     : `${totalMin > 0 ? `${totalMin}분` : '잠깐'} 동안 집중했어!`
@@ -185,36 +183,13 @@ function ReportBody({ summary, fromSession, showRetro, endedGoals }: { summary: 
       return { id: interventionId, at: Math.min(1, offset / summary.accumulatedActiveMs), minute: floorMin(offset) }
     }) : []
 
-  const totals: Array<[Relation, number]> = analysed ? [['RELATED', flow.related], ['UNRELATED', flow.unrelated], ['UNCERTAIN', flow.uncertain], ['EXCLUDED', flow.excluded ?? 0], ['UNAVAILABLE', flow.unavailable]] : []
-  // 순서가 있는 흐름을 못 그리면(구간 불일치) 확정 합계로 띠를 그린다.
-  const bandParts: Array<{ relation: Relation; ms: number; from: number; to: number }> = []
-  if (timeline) {
-    // 일시정지로 나뉜 같은 종류 구간은 한 칸으로 잇는다.
-    let from = 0
-    for (const { relation, durationMs, offsetMs } of timeline.segments) {
-      const last = bandParts[bandParts.length - 1]
-      if (last?.relation === relation) last.ms += durationMs
-      else { from = offsetMs; bandParts.push({ relation, ms: durationMs, from, to: 0 }) }
-      bandParts[bandParts.length - 1].to = offsetMs + durationMs
-    }
-  } else bandParts.push(...totals.filter(([, ms]) => ms > 0).map(([relation, ms]) => ({ relation, ms, from: 0, to: 0 })))
-  const totalBandMs = bandParts.reduce((sum, part) => sum + part.ms, 0)
-  let cumulativeMs = 0
-  const segments = bandParts.map(({ relation, ms, from, to }) => {
-    const at = totalBandMs > 0 ? (cumulativeMs + ms / 2) / totalBandMs : 0.5
-    cumulativeMs += ms
-    const label = BAND[relation].label
-    const detail = timeline ? `${floorMin(from)}–${floorMin(to)}분 · ${underMinute(ms) ? '1분 미만' : `${Math.max(1, floorMin(ms))}분`}` : `총 ${underMinute(ms) ? '1분 미만' : `${floorMin(ms)}분`}`
-    return { relation, ms, at, label, detail }
-  })
+  const segments = buildTimelineSegments(bandParts, timeline !== null)
   // 팝오버는 마우스·키보드가 트랙 안에 있는 동안만 둔다. 트랙 밖으로 나가거나 Esc를 누르면 닫는다.
   const openTip = (tip: ActiveTip) => setActiveTip((current) => current && current.kind === tip.kind && current.at === tip.at && current.detail === tip.detail ? current : tip)
   const leaveTrack = (event: FocusEvent<HTMLDivElement> | React.MouseEvent<HTMLDivElement>) => {
     if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setActiveTip(null)
   }
   const escapeTrack = (event: KeyboardEvent<HTMLDivElement>) => { if (event.key === 'Escape' && activeTip) { event.stopPropagation(); setActiveTip(null) } }
-  // 제외 사이트·분석 안 됨은 있을 때만 범례에 둔다. 1분 미만은 기록 화면과 같이 '1분 미만'으로 쓴다.
-  const legend = totals.filter(([relation, ms]) => (relation !== 'EXCLUDED' && relation !== 'UNAVAILABLE') || ms > 0)
 
   return <>
     <div className="fo-report-page">
@@ -269,7 +244,7 @@ function ReportBody({ summary, fromSession, showRetro, endedGoals }: { summary: 
               </div>}
             </div>
             <ul className="fo-report-legend num">
-              {legend.map(([relation, ms]) => <li key={relation}><span><i className={BAND[relation].cls} />{BAND[relation].label}</span><b>{underMinute(ms) ? <>1<small>분 미만</small></> : <>{floorMin(ms)}<small>분</small></>}</b></li>)}
+              {legend.map(([relation, ms]) => <li key={relation}><span><i className={BAND[relation].cls} aria-hidden="true" />{BAND[relation].label}</span><b>{underMinute(ms) ? <>1<small>분 미만</small></> : <>{floorMin(ms)}<small>분</small></>}</b></li>)}
             </ul>
           </>}
       </section>
@@ -283,8 +258,10 @@ function ReportBody({ summary, fromSession, showRetro, endedGoals }: { summary: 
         completedGoalIds={endedGoals.doneIds} onGoalStatus={(goalId, completed) => rememberGoalStatus(summary.sessionId, goalId, completed)} />}
     </div>
     <div className="fo-report-foot">
-      <Link className="fo-text-button" href={`/notes/?session=${encodeURIComponent(summary.sessionId)}`} onClick={fromSession ? clearEndedGoals : undefined}>학습 노트에서 보기</Link>
-      <Link className="fo-button fo-button-primary" href="/records/" onClick={fromSession ? clearEndedGoals : undefined}>기록으로</Link>
+      <div className="fo-report-foot-inner">
+        <Link className="fo-text-button" href={`/notes/?session=${encodeURIComponent(summary.sessionId)}`} onClick={fromSession ? clearEndedGoals : undefined}>학습 노트에서 보기</Link>
+        <Link className="fo-button fo-button-primary" href="/records/" onClick={fromSession ? clearEndedGoals : undefined}>기록으로</Link>
+      </div>
     </div>
   </>
 }
@@ -302,10 +279,28 @@ function Skeleton({ canExit, show }: { canExit: boolean; show: boolean }) {
       <dl className="fo-report-meta num">{['직접 멈춤', '자동 멈춤', '포키가 부름'].map((label) => <div key={label}><dt>{label}</dt><dd><span className="sk">1번</span></dd></div>)}</dl>
     </div>
     </SkelPack>
-    <div className="fo-report-foot">
-      {canExit && <Link className="fo-text-button" href="/records/">기록으로</Link>}
-    </div>
+    {canExit && <div className="fo-report-foot">
+      <div className="fo-report-foot-inner">
+        <Link className="fo-text-button" href="/records/">기록으로</Link>
+      </div>
+    </div>}
   </>
+}
+
+function buildTimelineSegments(bandParts: DisplaySegment[], hasTimeline: boolean) {
+  const totalBandMs = bandParts.reduce((sum, part) => sum + part.ms, 0)
+  let cumulativeMs = 0
+  const segments: Array<{ relation: DisplayRelation; ms: number; at: number; label: string; detail: string }> = []
+  for (const { relation, ms, from, to } of bandParts) {
+    const at = totalBandMs > 0 ? (cumulativeMs + ms / 2) / totalBandMs : 0.5
+    cumulativeMs += ms
+    const label = BAND[relation].label
+    const detail = hasTimeline
+      ? `${floorMin(from)}–${floorMin(to)}분 · ${underMinute(ms) ? '1분 미만' : `${Math.max(1, floorMin(ms))}분`}`
+      : `총 ${underMinute(ms) ? '1분 미만' : `${floorMin(ms)}분`}`
+    segments.push({ relation, ms, at, label, detail })
+  }
+  return segments
 }
 
 function useReportPauses(sessionId: string | null) {

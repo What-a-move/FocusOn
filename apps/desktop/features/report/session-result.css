@@ -1,19 +1,24 @@
 /* 집중 리포트 — FocusOn-design/redesign/d-rich.html `.s-report`(D안)을 옮겼다. 사이드바·색 토큰은 .fo-settings 틀과 같다.
    연한 배경 패널 없이 위 요약 → 이어진 흐름 띠 → 기록 한 줄. 세로 간격은 창 높이(vh)에 맞춰 늘고 준다. */
-.fo-report-standalone { min-height: 100dvh; overflow-y: auto; }
-.fo-report-standalone .fo-report { min-height: 100dvh; }
+.fo-report-standalone { height: 100dvh; overflow-y: auto; scroll-padding-bottom: 96px; }
+.fo-settings:has(.fo-report) { scroll-padding-bottom: 96px; }
 .fo-report {
-  --gap: clamp(18px, 3.4vh, 34px); --pb: clamp(44px, 7.5vh, 64px);
+  --gap: clamp(18px, 3.4vh, 34px);
   --f-on: #c9975c; --f-mid: #dfc196; --f-off: #efe2cc; --f-none: #e6e1d8;
+  --fo-shadow: rgba(0, 0, 0, .10);
   display: flex; flex-direction: column; min-height: 100%;
 }
 @media (prefers-color-scheme: dark) {
-  .fo-report { --f-on: #cda577; --f-mid: #7d6444; --f-off: #4a3d2c; --f-none: #3a3833; }
+  .fo-report { --f-on: #cda577; --f-mid: #7d6444; --f-off: #4a3d2c; --f-none: #3a3833; --fo-shadow: rgba(0, 0, 0, .45); }
 }
 .fo-report .num { font-variant-numeric: tabular-nums; }
-.fo-report-page { display: flex; flex: 1; flex-direction: column; justify-content: space-between; gap: var(--gap); width: 100%; max-width: calc(var(--fo-page-max) + var(--fo-page-x) * 2); margin: 0 auto; padding: clamp(28px, 5vh, 48px) var(--fo-page-x) 0; box-sizing: border-box; }
-.fo-report-foot { display: flex; align-items: center; justify-content: flex-end; gap: 16px; width: 100%; max-width: calc(var(--fo-page-max) + var(--fo-page-x) * 2); min-height: 52px; margin: 0 auto; padding: 20px var(--fo-page-x) var(--pb); box-sizing: border-box; }
+.fo-report-page { display: flex; flex: 1 0 auto; flex-direction: column; justify-content: space-between; gap: var(--gap); width: 100%; max-width: calc(var(--fo-page-max) + var(--fo-page-x) * 2); margin: 0 auto; padding: clamp(28px, 5vh, 48px) var(--fo-page-x) clamp(20px, 3vh, 32px); box-sizing: border-box; }
+.fo-report-foot { position: sticky; bottom: 0; z-index: 10; width: 100%; background: var(--fo-surface); container-type: scroll-state; container-name: report-footer; }
+.fo-report-foot-inner { display: flex; align-items: center; justify-content: flex-end; gap: 16px; width: 100%; max-width: calc(var(--fo-page-max) + var(--fo-page-x) * 2); min-height: 52px; margin: 0 auto; padding: 14px var(--fo-page-x) 18px; border-top: 1px solid var(--fo-line); background: var(--fo-surface); box-sizing: border-box; transition: box-shadow .2s ease; }
 .fo-report-foot .fo-text-button { font-size: 15px; font-weight: 600; text-decoration: none; }
+@container report-footer scroll-state(stuck: bottom) {
+  .fo-report-foot-inner { box-shadow: 0 -6px 18px -6px var(--fo-shadow, rgba(0, 0, 0, .14)); }
+}
 
 /* 위: 포키 + 말풍선 · 계획·연장·비율 */
 .fo-report-top { display: flex; align-items: center; justify-content: space-between; gap: 28px; }
@@ -47,7 +52,6 @@
 .fo-report-band button.u { background: var(--f-mid); }
 .fo-report-band button.o { background: var(--f-off); }
 .fo-report-band button.x { background: var(--f-none); }
-.fo-report-band button.n { background: repeating-linear-gradient(135deg, var(--f-none) 0 6px, var(--fo-surface) 6px 11px); }
 .fo-report-band button:hover { filter: brightness(.92); }
 .fo-report-band.is-loading { background: var(--fo-track); animation: none; }
 /* 띠 칸·포키 핀을 가리키면 바로 뜨는 팝오버(WCAG 1.4.13: 올려도 유지, Esc로 닫기). 트랙 안에 있어 포인터가 팝오버로 옮겨 가도 닫히지 않는다. */
@@ -64,12 +68,11 @@
 .fo-tip-swatch.u { background: var(--f-mid); }
 .fo-tip-swatch.o { background: var(--f-off); }
 .fo-tip-swatch.x { background: var(--f-none); }
-.fo-tip-swatch.n { border: 1px solid var(--f-none); background: repeating-linear-gradient(135deg, var(--f-none) 0 3px, var(--fo-surface) 3px 5px); }
 .fo-tip-swatch.is-poki { width: 24px; height: 24px; border-radius: 50%; background: var(--fo-gold-soft) url('/design/poki-floating-logo-base-v1.webp') 50% 62% / 165% no-repeat; }
 @keyframes fo-tip-in { from { opacity: 0; transform: translateX(-50%) translateY(3px); } }
 @media (prefers-reduced-motion: reduce) {
   .fo-timeline-popover { animation: none; }
-  .fo-report-band button { transition: none; }
+  .fo-report-band button, .fo-report-foot-inner { transition: none; }
 }
 @keyframes fo-report-grow { from { clip-path: inset(0 100% 0 0 round 14px); } to { clip-path: inset(0 0 0 0 round 14px); } }
 .fo-report-legend { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); row-gap: 16px; margin: clamp(22px, 4.4vh, 40px) 0 0; padding: 0; list-style: none; }
@@ -80,7 +83,6 @@
 .fo-report-legend span i.u { background: var(--f-mid); }
 .fo-report-legend span i.o { background: var(--f-off); }
 .fo-report-legend span i.x { background: var(--f-none); }
-.fo-report-legend span i.n { border: 1px solid var(--f-none); background: repeating-linear-gradient(135deg, var(--f-none) 0 3px, var(--fo-surface) 3px 5px); }
 .fo-report-legend b { font-size: clamp(26px, 4.4vh, 36px); font-weight: 600; letter-spacing: -.01em; }
 .fo-report-legend b small { margin-left: 2px; font-size: 17px; font-weight: 500; }
 .fo-report-empty { margin: 14px 0 0; color: var(--fo-muted); font-size: 15px; }
@@ -89,7 +91,7 @@
 .fo-report-fail .fo-text-button { flex: none; color: var(--fo-ink); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 
 /* 기록 한 줄 */
-.fo-report-meta { display: grid; grid-template-columns: repeat(4, 1fr); margin: 0 0 clamp(12px, 3vh, 28px); padding-top: clamp(18px, 3.4vh, 30px); border-top: 1.5px solid var(--fo-line); }
+.fo-report-meta { display: grid; grid-template-columns: repeat(4, 1fr); margin: 0; padding-top: clamp(18px, 3.4vh, 30px); border-top: 1.5px solid var(--fo-line); }
 .fo-report-meta div { display: flex; flex-direction: column; gap: 6px; padding-left: 20px; border-left: 1.5px solid var(--fo-line); }
 .fo-report-meta div:first-child { padding-left: 0; border-left: 0; }
 .fo-report-meta dt { color: var(--fo-muted); font-size: 15px; }
@@ -121,11 +123,8 @@
   .fo-report-kpis dd small { font-size: 15px; }
 }
 @media (max-height: 760px) {
-  .fo-report { --pb: 28px; }
   .fo-report-page { padding-top: 24px; }
   .fo-report-pins { height: 40px; margin-top: 6px; }
-  .fo-report-meta { margin-bottom: 4px; }
-  .fo-report-foot { padding-top: 12px; }
 }
 
 /* 세션 직후 마무리: 끝낸 할 일 체크 · 한 줄 회고 */
