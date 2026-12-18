@@ -187,6 +187,7 @@ const focusOnApi: FocusOnApi = {
     downloadUpdate: () => ipcRenderer.invoke(UPDATE_CHANNELS.download),
     installUpdate: () => ipcRenderer.invoke(UPDATE_CHANNELS.install),
     dismiss: () => ipcRenderer.invoke(UPDATE_CHANNELS.dismiss),
+    openReleasePage: () => ipcRenderer.invoke(UPDATE_CHANNELS.openRelease),
     onStateChanged(listener) {
       const handler = (_event: Electron.IpcRendererEvent, payload: unknown): void => {
         const snapshot = parseUpdateSnapshot(payload)

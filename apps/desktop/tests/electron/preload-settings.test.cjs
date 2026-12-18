@@ -87,6 +87,7 @@ test('Preload updates API는 채널 호출·상태 검증·구독 해제를 수�
   await api.updates.downloadUpdate()
   await api.updates.installUpdate()
   await api.updates.dismiss()
+  await api.updates.openReleasePage()
 
   assert.deepEqual(invoked, [
     { channel: UPDATE_CHANNELS.getState, args: [] },
@@ -94,6 +95,7 @@ test('Preload updates API는 채널 호출·상태 검증·구독 해제를 수�
     { channel: UPDATE_CHANNELS.download, args: [] },
     { channel: UPDATE_CHANNELS.install, args: [] },
     { channel: UPDATE_CHANNELS.dismiss, args: [] },
+    { channel: UPDATE_CHANNELS.openRelease, args: [] },
   ])
 
   const received = []
@@ -107,6 +109,7 @@ test('Preload updates API는 채널 호출·상태 검증·구독 해제를 수�
     progressPercent: null,
     dismissed: false,
     errorCode: null,
+    required: false,
   }
   emit(UPDATE_CHANNELS.stateChanged, valid)
   unsubscribe()

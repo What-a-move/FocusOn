@@ -966,3 +966,11 @@ Notion에 조회 응답 필드와 목표 도달 전이 방법이 없어 앱 재�
 ## 결정 062 - test:electron은 테스트 전에 Electron 바이너리를 한 번 설치한다
 
 - Electron 44는 설치 스크립트가 없고 `require('electron')` 시점에 바이너리를 내려받는다. `node --test`의 병렬 프로세스가 동시에 받으면 `os error 17`로 실패하므로 `test:electron`이 `install-electron`을 먼저 실행한다. `pnpm-workspace.yaml`의 `allowBuilds`에 electron을 넣는 방법은 실행할 스크립트가 없어 쓰지 않는다. ([#641](https://github.com/What-a-move/FocusOn/issues/641))
+
+## 결정 063 - 앱 버전 헤더를 보내고 426 APP_UPDATE_REQUIRED를 받으면 업데이트 필요 상태로 둔다
+
+- 모든 서버 요청에 `X-FocusOn-App-Version: x.y.z`를 붙인다(`AuthApiClient`, `logout()` 포함). 서버가 최소 버전보다 낮다고 판단하면 `426` + `APP_UPDATE_REQUIRED`를 돌려주고, 앱은 `UpdateSnapshot.required`로 닫을 수 없는 업데이트 모달을 띄운다. 서버 계약은 `docs/APP_VERSION_CHECK.md`(제안, 백엔드 확인 전).
+- 첫 426 이후에는 앱을 다시 켤 때까지 서버 요청을 보내지 않는다(계정 삭제·로그아웃 제외). 하트비트·분석·복구가 같은 클라이언트를 지나므로 한 곳에서 폭주를 막는다. 서버 최소 버전이 내려가도 재시작 전엔 풀리지 않는다.
+- 헤더가 없는 요청은 서버가 막지 않는다. `v0.1.0`처럼 헤더·자동 업데이트가 없는 앱과 Extension을 막으면 업데이트 수단이 없는 사용자가 앱을 못 쓰게 된다.
+- 릴리스 페이지는 Renderer가 주소를 정하지 못하게 Main 고정 주소로 연다. ([#653](https://github.com/What-a-move/FocusOn/issues/653))
+

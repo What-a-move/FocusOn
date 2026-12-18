@@ -9,7 +9,7 @@ const INVALID_REQUEST = { success: false, error: { code: 'VALIDATION_ERROR', ret
 export function registerUpdateIpc(
   getMainWindow: () => BrowserWindow | null,
   rendererUrl: string,
-  controller: Pick<AppUpdaterController, 'getSnapshot' | 'checkForUpdates' | 'downloadUpdate' | 'installUpdate' | 'dismiss'>,
+  controller: Pick<AppUpdaterController, 'getSnapshot' | 'checkForUpdates' | 'downloadUpdate' | 'installUpdate' | 'dismiss' | 'openReleasePage'>,
 ): void {
   const isAuthorized = (event: Electron.IpcMainInvokeEvent, args: unknown[]) =>
     args.length === 0 && isTrustedAuthSender(event, getMainWindow(), rendererUrl)
@@ -37,5 +37,10 @@ export function registerUpdateIpc(
   ipcMain.handle(UPDATE_CHANNELS.dismiss, (event, ...args) => {
     if (!isAuthorized(event, args)) return INVALID_REQUEST
     return { success: true, data: controller.dismiss() }
+  })
+
+  ipcMain.handle(UPDATE_CHANNELS.openRelease, async (event, ...args) => {
+    if (!isAuthorized(event, args)) return INVALID_REQUEST
+    return { success: true, data: await controller.openReleasePage() }
   })
 }

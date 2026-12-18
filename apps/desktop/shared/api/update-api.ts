@@ -23,6 +23,7 @@ export const updateApi = {
   downloadUpdate: () => viaUpdates((api) => api.downloadUpdate()),
   installUpdate: () => viaUpdates((api) => api.installUpdate()),
   dismiss: () => viaUpdates((api) => api.dismiss()),
+  openReleasePage: () => viaUpdates((api) => api.openReleasePage()),
   onStateChanged(listener: (snapshot: UpdateSnapshot) => void): () => void {
     const api = typeof window === 'undefined' ? undefined : window.focusOn?.updates
     if (!api) return () => {}

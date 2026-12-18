@@ -1,5 +1,8 @@
 import { autoUpdater } from 'electron-updater'
 import type { UpdateErrorCode, UpdateSnapshot } from '../shared/update-contract.cjs'
+import { compareAppVersions, RELEASES_URL } from '../shared/app-version.cjs'
+
+type SnapshotInput = Omit<UpdateSnapshot, 'required'>
 
 export type UpdaterInfo = {
   version?: unknown
@@ -29,7 +32,7 @@ export type UpdaterDriver = {
 export type UpdaterLogger = (
   level: 'INFO' | 'WARN',
   event: 'state.transition' | 'api.request.fail',
-  fields: { component: 'updater'; from?: string; to?: string; code?: string },
+  fields: { component: 'updater'; from?: string; to?: string; code?: string; appVersion?: string; minimumAppVersion?: string },
 ) => void
 
 export type AppUpdaterDeps = {
@@ -40,6 +43,7 @@ export type AppUpdaterDeps = {
   prepareForQuit: () => void
   log?: UpdaterLogger
   autoInstallDelayMs?: number
+  openExternal?: (url: string) => Promise<void>
 }
 
 const DEFAULT_AUTO_INSTALL_DELAY_MS = 800
@@ -70,6 +74,8 @@ export class AppUpdaterController {
   private checkErrorHandled = false
   private downloadErrorHandled = false
   private installing = false
+  private updateRequired = false
+  private minimumVersion: string | null = null
   private autoInstallTimer: ReturnType<typeof setTimeout> | null = null
 
   private readonly onCheckingForUpdateListener = () => {
@@ -82,8 +88,13 @@ export class AppUpdaterController {
       this.handleCheckFailure()
       return
     }
+    // 서버가 요구한 최소 버전보다 낮은 업데이트는 해결책이 아니므로 '찾지 못함'으로 본다.
+    if (this.updateRequired && this.minimumVersion && (compareAppVersions(version, this.minimumVersion) ?? 0) < 0) {
+      this.setSnapshot(this.idleSnapshot())
+      return
+    }
     const releaseDate = nonEmptyText(info?.releaseDate)
-    const alreadyDismissed = this.dismissedVersion === version
+    const alreadyDismissed = !this.updateRequired && this.dismissedVersion === version
     this.setSnapshot({
       status: 'AVAILABLE',
       currentVersion: this.deps.currentVersion,
@@ -154,6 +165,7 @@ export class AppUpdaterController {
       progressPercent: null,
       dismissed: false,
       errorCode: null,
+      required: false,
     }
     if (deps.isPackaged && deps.driver) {
       deps.driver.autoDownload = false
@@ -282,7 +294,33 @@ export class AppUpdaterController {
     }
   }
 
+  /** 서버가 426 APP_UPDATE_REQUIRED로 이 버전을 거절했다. 모달을 닫을 수 없게 하고 업데이트 확인을 바로 시작한다. */
+  markUpdateRequired(minimumVersion: string | null): void {
+    if (this.updateRequired) return
+    this.updateRequired = true
+    this.minimumVersion = minimumVersion
+    this.dismissedVersion = null
+    this.deps.log?.('WARN', 'state.transition', {
+      component: 'updater', from: 'NORMAL', to: 'UPDATE_REQUIRED', code: 'APP_UPDATE_REQUIRED',
+      appVersion: this.deps.currentVersion, ...(minimumVersion ? { minimumAppVersion: minimumVersion } : {}),
+    })
+    this.setSnapshot({ ...this.snapshot, dismissed: false })
+    void this.checkForUpdates({ interactive: true })
+  }
+
+  async openReleasePage(): Promise<{ opened: boolean }> {
+    if (!this.deps.openExternal) return { opened: false }
+    try {
+      await this.deps.openExternal(RELEASES_URL)
+      return { opened: true }
+    } catch {
+      this.deps.log?.('WARN', 'api.request.fail', { component: 'updater', code: 'UPDATE_RELEASE_OPEN_FAILED' })
+      return { opened: false }
+    }
+  }
+
   dismiss(): UpdateSnapshot {
+    if (this.updateRequired) return this.getSnapshot()
     if (this.snapshot.status !== 'AVAILABLE' && this.snapshot.status !== 'ERROR') {
       return this.getSnapshot()
     }
@@ -324,11 +362,23 @@ export class AppUpdaterController {
     }
   }
 
+  private idleSnapshot(): SnapshotInput {
+    return {
+      status: 'IDLE',
+      currentVersion: this.deps.currentVersion,
+      latestVersion: null,
+      releaseDate: null,
+      progressPercent: null,
+      dismissed: false,
+      errorCode: null,
+    }
+  }
+
   private handleCheckFailure(): void {
     if (this.checkErrorHandled) return
     this.checkErrorHandled = true
     this.logError('UPDATE_CHECK_FAILED')
-    if (this.interactiveCheck) {
+    if (this.interactiveCheck || this.updateRequired) {
       this.setSnapshot({
         ...this.snapshot,
         status: 'ERROR',
@@ -367,9 +417,9 @@ export class AppUpdaterController {
     this.deps.log?.('WARN', 'api.request.fail', { component: 'updater', code })
   }
 
-  private setSnapshot(next: UpdateSnapshot): void {
+  private setSnapshot(next: SnapshotInput): void {
     const prevStatus = this.snapshot.status
-    this.snapshot = next
+    this.snapshot = { ...next, required: this.updateRequired }
     if (prevStatus !== next.status) {
       this.deps.log?.('INFO', 'state.transition', { component: 'updater', from: prevStatus, to: next.status })
     }
