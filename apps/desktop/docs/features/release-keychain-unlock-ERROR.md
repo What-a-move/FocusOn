@@ -10,7 +10,7 @@
 - 발생 일시: 2026-12-18
 - 작성자: Claude
 - 심각도: 높음 (릴리스 드라이런·배포 불가)
-- 상태: 조사 중
+- 상태: 해결
 - 관련 Issue·PR: #655
 
 ## 오류 제목
@@ -54,12 +54,17 @@ security: SecKeychainUnlock: The user name or passphrase you entered is not corr
 
 ## 확인 결과
 
-- [ ] 같은 방법으로 재현되지 않는다. (드라이런 결과 아래 기록)
+- [x] 같은 방법으로 재현되지 않는다.
 - [ ] 권한 허용·거부 양쪽을 확인했다. (해당 없음)
 - [ ] 앱 재실행 후 정상 동작한다. (해당 없음)
-- [ ] 관련 기능의 회귀가 없다.
+- [ ] 관련 기능의 회귀가 없다. (설치 파일 실행은 못 함)
 
-실행 결과: 아래 갱신.
+실행한 명령과 결과:
+
+- `gh workflow run desktop-release.yml --ref fix/655-release-keychain -f publish=false`
+  - run 50317120147: 러너 미할당으로 취소 2회, 3회차에서 `Prepare signing keychain` 통과, `Package and publish macOS artifacts`는 `apps/desktop not a file`로 실패. 원인은 빈 문자열 `CSC_LINK`를 electron-builder에 넘긴 것이다(확인한 원인: 로그 `empty password will be used for code signing` 직후 오류). 변수를 아예 넘기지 않게 고쳤다.
+  - run 50323522614: 전체 단계 성공. 서명(`executing custom sign`), 공증(`notarization successful`), zip·DMG 생성, `Upload dry-run release artifacts` 성공(파일 6개).
+- 로컬 확인: 워크플로 YAML 문법, 신원 이름 추출 `sed` 동작. 설치 파일 실행과 stapling 검증은 못 함.
 
 ## 재발 방지 및 남은 작업
 
