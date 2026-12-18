@@ -158,14 +158,14 @@
 .fo-ex-tabs button { height: 44px; padding: 0; border: 0; background: none; color: var(--fo-muted); font-size: 15px; font-weight: 600; cursor: pointer; }
 .fo-ex-tabs button[aria-selected="true"] { color: var(--fo-ink); font-weight: 700; }
 .fo-ex-tabs button:focus-visible { border-radius: 6px; outline: 3px solid var(--fo-focus); outline-offset: -3px; }
-.fo-count { margin-left: 6px; color: var(--fo-faint); font-variant-numeric: tabular-nums; }
+.fo-count { margin-left: 6px; color: var(--fo-muted); font-variant-numeric: tabular-nums; }
 .fo-ex-ink { position: absolute; bottom: -1px; left: 0; height: 2px; border-radius: 2px; background: var(--fo-ink); transition: transform .3s cubic-bezier(.2, .8, .2, 1), width .3s cubic-bezier(.2, .8, .2, 1); }
 .fo-ex-panel { padding-top: 28px; animation: fo-settings-fade .4s var(--fo-pop) both; }
 .fo-add-row { display: flex; gap: 10px; }
 .fo-input-wrap { position: relative; flex: 1; }
 .fo-input-wrap svg { position: absolute; top: 50%; left: 16px; width: 18px; height: 18px; color: var(--fo-faint); transform: translateY(-50%); pointer-events: none; }
 .fo-text-input { width: 100%; height: 52px; padding: 0 16px 0 44px; border: 1.5px solid var(--fo-line); border-radius: 14px; background: var(--fo-field); color: var(--fo-ink); font-size: 16px; font-weight: 600; outline: none; transition: border-color .15s ease, background .15s ease; }
-.fo-text-input::placeholder { color: var(--fo-faint); font-weight: 500; }
+.fo-text-input::placeholder { color: var(--fo-muted); font-weight: 500; }
 .fo-text-input:focus { border-color: var(--fo-ink); background: var(--fo-surface); }
 .fo-text-input:focus-visible { box-shadow: 0 0 0 3px var(--fo-focus); }
 .fo-text-input.is-error { border-color: var(--fo-danger); background: var(--fo-danger-soft); }

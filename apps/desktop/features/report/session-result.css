@@ -39,7 +39,7 @@
 .fo-report-kpis dt { color: var(--fo-muted); font-size: 14px; white-space: nowrap; }
 .fo-report-kpis dd { margin: 8px 0 0; font-size: clamp(32px, 5vh, 40px); font-weight: 600; letter-spacing: -.02em; white-space: nowrap; }
 .fo-report-kpis dd small { margin-left: 2px; font-size: 18px; font-weight: 500; }
-.fo-report .is-empty { color: var(--fo-faint); }
+.fo-report .is-empty { color: var(--fo-muted); }
 
 /* 흐름: 포키 핀 → 이어진 띠 → 범례 */
 .fo-report-flow h2 { margin: 0; font-size: 16px; font-weight: 600; }

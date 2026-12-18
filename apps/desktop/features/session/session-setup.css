@@ -53,7 +53,7 @@
 .d-setup .order button { display: flex; align-items: center; gap: 12px; width: calc(100% + 16px); height: clamp(40px, 6vh, 50px); margin: 0 -8px; padding: 0 8px; border: 0; border-radius: 12px; background: none; color: var(--ink); font-size: 16px; font-weight: 500; text-align: left; cursor: pointer; transition: background-color .15s ease; }
 .d-setup .order button:hover { background: var(--hover); }
 .d-setup .order .txt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.d-setup .order .go { color: var(--faint); font-size: 14px; font-weight: 500; white-space: nowrap; }
+.d-setup .order .go { color: var(--muted); font-size: 14px; font-weight: 500; white-space: nowrap; }
 .d-setup .order button:hover .go { color: var(--muted); }
 .d-setup .feedback { display: block; margin-top: auto; padding-top: 16px; }
 .d-setup .feedback strong { display: block; color: var(--danger); font-size: 15px; font-weight: 600; }

@@ -20,7 +20,7 @@ dialog:modal { margin: auto; overscroll-behavior: contain; }
   --fo-gold-soft: #fff4e3;
   --fo-ghost-edge: #e2ddd5;
   --fo-track: #efefef;
-  --fo-faint: #a3a3a3;
+  --fo-faint: #858585;
   --fo-danger: #d92d20;
   --fo-danger-line: #f5b5ae;
   --fo-danger-soft: #fef2f1;
@@ -64,7 +64,7 @@ dialog:modal { margin: auto; overscroll-behavior: contain; }
     --fo-gold-soft: #2b2418;
     --fo-ghost-edge: #34343b;
     --fo-track: #29292e;
-    --fo-faint: #6f6d69;
+    --fo-faint: #85827d;
     --fo-danger: #ff7a6e;
     --fo-danger-line: #7d2e26;
     --fo-danger-soft: #3a1915;

@@ -3,7 +3,7 @@
 .onboarding-window .name-row { display: flex; gap: 8px; }
 .onboarding-window .text-input { width: 100%; height: 60px; padding: 0 64px 0 20px; border: 1.5px solid var(--line); border-radius: 14px; background: var(--field); font-size: 18px; font-weight: 600; outline: none; transition: border-color .15s ease, background .15s ease; }
 .onboarding-window .text-input.no-counter { padding-right: 20px; }
-.onboarding-window .text-input::placeholder { color: var(--faint); font-weight: 400; }
+.onboarding-window .text-input::placeholder { color: var(--muted); font-weight: 400; }
 .onboarding-window .text-input:focus { border-color: var(--ink); background: var(--surface); }
 .onboarding-window .text-input:focus-visible { box-shadow: 0 0 0 3px var(--focus); }
 .onboarding-window .text-input.is-error { border-color: var(--danger); background: var(--danger-soft); }

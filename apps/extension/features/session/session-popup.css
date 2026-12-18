@@ -31,7 +31,7 @@
 .pairing-stage .timer-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 76px; }
 .pairing-stage .timer { display: block; font-size: 48px; font-weight: 700; line-height: 1; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 .pairing-stage .timer.is-long { font-size: 36px; }
-.pairing-stage .timer.is-dim { color: var(--faint); }
+.pairing-stage .timer.is-dim { color: var(--muted); }
 .pairing-stage .timer-cap { display: block; margin-top: 6px; color: var(--muted); font-size: 13px; font-weight: 600; }
 .pairing-stage .timer-row .poki { width: auto; height: 76px; }
 .pairing-stage .progress { height: 8px; overflow: hidden; border-radius: 99px; background: var(--track); }
