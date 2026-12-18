@@ -18,7 +18,7 @@
 .d-setup .stepper { width: 40px; height: 40px; border: 1.5px solid var(--line); border-radius: 50%; background: var(--surface); color: var(--ink); font-size: 20px; line-height: 1; cursor: pointer; }
 .d-setup .custom input { width: 84px; height: 40px; border: 1.5px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); font-size: 16px; text-align: center; outline: none; -moz-appearance: textfield; }
 .d-setup .custom input:focus { border-color: var(--ink); }
-.d-setup .custom input:focus-visible { box-shadow: 0 0 0 3px var(--focus); }
+.d-setup .custom input:focus-visible { box-shadow: 0 0 0 2px var(--focus); }
 .d-setup .custom input[aria-invalid="true"] { border-color: var(--danger); color: var(--danger); }
 .d-setup .custom input::-webkit-inner-spin-button, .d-setup .custom input::-webkit-outer-spin-button { margin: 0; -webkit-appearance: none; }
 .d-setup .tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
@@ -39,7 +39,7 @@
 .d-setup .tick { display: inline-grid; place-items: center; width: 22px; height: 22px; border: 1.5px solid var(--dim); border-radius: 7px; color: transparent; }
 .d-setup .tick svg { width: 14px; height: 14px; }
 .d-setup .chip[aria-checked="true"] .tick { border: 0; background: var(--brand); color: var(--on-brand); }
-.d-setup .pill:focus-visible, .d-setup .tile:focus-visible, .d-setup .chip:focus-visible, .d-setup .stepper:focus-visible, .d-setup .order button:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.d-setup .pill:focus-visible, .d-setup .tile:focus-visible, .d-setup .chip:focus-visible, .d-setup .stepper:focus-visible, .d-setup .order button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .d-setup .p2-main > section:last-child { position: relative; }
 .d-setup .group-error { position: absolute; top: 100%; left: 0; margin-top: 10px; color: var(--danger); font-size: 14px; font-weight: 500; }
 
@@ -89,7 +89,7 @@
 .d-scope .add-inline:hover:not(:disabled) { color: var(--ink); }
 .d-scope .add-inline:disabled { display: none; }
 .d-scope .add-input { display: block; width: 220px; max-width: 100%; height: 36px; margin-top: 4px; padding: 0 12px; border: 1.5px solid var(--ink); border-radius: 9px; background: var(--surface); color: var(--ink); font-size: 15px; outline: none; }
-.d-scope .add-input:focus-visible { box-shadow: 0 0 0 3px var(--focus); }
+.d-scope .add-input:focus-visible { box-shadow: 0 0 0 2px var(--focus); }
 .d-scope .add-note { margin-top: 6px; color: var(--muted); font-size: 13px; }
 .d-scope .missing { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 20px; }
 .d-scope .missing strong, .d-scope .scope-error strong { display: block; font-size: 16px; font-weight: 600; }

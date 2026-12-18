@@ -16,7 +16,7 @@
 .fo-settings-tabs button:hover { color: var(--fo-ink); }
 .fo-settings-tabs button[aria-selected="true"] { color: var(--fo-ink); }
 .fo-settings-tabs button[aria-selected="true"]::after { position: absolute; right: 0; bottom: -3.5px; left: 0; height: 3px; border-radius: 99px; background: var(--fo-gold); content: ""; }
-.fo-settings-tabs button:focus-visible { border-radius: 6px; outline: 3px solid var(--fo-focus); outline-offset: 2px; }
+.fo-settings-tabs button:focus-visible { border-radius: 6px; outline: 2px solid var(--fo-focus); outline-offset: 2px; }
 
 /* 패널: 묶음 사이는 gap 하나로, 창 높이에 맞춰 늘고 줄어든다. 탭 아래 남은 높이 안에서 세로 가운데. */
 .fo-settings-panel { display: flex; flex-direction: column; justify-content: center; gap: clamp(30px, 5.2vh, 52px); padding-top: clamp(28px, 5vh, 44px); }
@@ -49,7 +49,7 @@
 .fo-row .fo-switch { margin-right: 6px; }
 .fo-row.is-link { color: inherit; text-decoration: none; transition: background .15s ease; }
 .fo-row.is-link:hover { background: var(--fo-field); }
-.fo-row.is-link:focus-visible { outline: 3px solid var(--fo-focus); outline-offset: -3px; }
+.fo-row.is-link:focus-visible { outline: 2px solid var(--fo-focus); outline-offset: -3px; }
 .fo-card > .fo-row.is-link:first-child { border-radius: 16px 16px 0 0; }
 .fo-card > .fo-row.is-link:last-child { border-radius: 0 0 16px 16px; }
 .fo-chev { display: grid; place-items: center; width: 32px; height: 32px; margin-right: 4px; color: var(--fo-muted); font-size: 20px; font-weight: 600; transition: transform .2s var(--fo-pop), color .2s ease; }
@@ -84,7 +84,7 @@
 .fo-chip[aria-checked="true"] { border-color: var(--fo-gold); }
 .fo-chip::before { width: 18px; height: 18px; border: 1.5px solid var(--fo-dim); border-radius: 6px; background: var(--fo-surface); content: ""; }
 .fo-chip[aria-checked="true"]::before { border-color: var(--fo-brand); background: var(--fo-brand) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 12px no-repeat; animation: fo-settings-pop .55s var(--fo-pop); }
-.fo-switch:focus-visible, .fo-segmented button:focus-visible, .fo-small-btn:focus-visible, .fo-chip:focus-visible, .fo-theme-tile:focus-visible, .fo-remove:focus-visible, .fo-level-tile:focus-visible, .fo-step:focus-visible { outline: 3px solid var(--fo-focus); outline-offset: 2px; }
+.fo-switch:focus-visible, .fo-segmented button:focus-visible, .fo-small-btn:focus-visible, .fo-chip:focus-visible, .fo-theme-tile:focus-visible, .fo-remove:focus-visible, .fo-level-tile:focus-visible, .fo-step:focus-visible { outline: 2px solid var(--fo-focus); outline-offset: 2px; }
 
 /* 집중: 알려주는 정도 — 팻말 포키 타일 (집중 준비와 같은 그림) */
 .fo-level-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
@@ -157,7 +157,7 @@
 .fo-ex-tabs { position: relative; display: flex; gap: 28px; margin-top: 24px; border-bottom: 1px solid var(--fo-line); }
 .fo-ex-tabs button { height: 44px; padding: 0; border: 0; background: none; color: var(--fo-muted); font-size: 15px; font-weight: 600; cursor: pointer; }
 .fo-ex-tabs button[aria-selected="true"] { color: var(--fo-ink); font-weight: 700; }
-.fo-ex-tabs button:focus-visible { border-radius: 6px; outline: 3px solid var(--fo-focus); outline-offset: -3px; }
+.fo-ex-tabs button:focus-visible { border-radius: 6px; outline: 2px solid var(--fo-focus); outline-offset: -3px; }
 .fo-count { margin-left: 6px; color: var(--fo-muted); font-variant-numeric: tabular-nums; }
 .fo-ex-ink { position: absolute; bottom: -1px; left: 0; height: 2px; border-radius: 2px; background: var(--fo-ink); transition: transform .3s cubic-bezier(.2, .8, .2, 1), width .3s cubic-bezier(.2, .8, .2, 1); }
 .fo-ex-panel { padding-top: 28px; animation: fo-settings-fade .4s var(--fo-pop) both; }
@@ -167,7 +167,7 @@
 .fo-text-input { width: 100%; height: 52px; padding: 0 16px 0 44px; border: 1.5px solid var(--fo-line); border-radius: 14px; background: var(--fo-field); color: var(--fo-ink); font-size: 16px; font-weight: 600; outline: none; transition: border-color .15s ease, background .15s ease; }
 .fo-text-input::placeholder { color: var(--fo-muted); font-weight: 500; }
 .fo-text-input:focus { border-color: var(--fo-ink); background: var(--fo-surface); }
-.fo-text-input:focus-visible { box-shadow: 0 0 0 3px var(--fo-focus); }
+.fo-text-input:focus-visible { box-shadow: 0 0 0 2px var(--fo-focus); }
 .fo-text-input.is-error { border-color: var(--fo-danger); background: var(--fo-danger-soft); }
 .fo-add-row .fo-button { min-width: 96px; height: 52px; padding: 0 22px; }
 .fo-hint { display: flex; align-items: center; gap: 6px; min-height: 22px; margin: 10px 0 0; color: var(--fo-muted); font-size: 14px; }

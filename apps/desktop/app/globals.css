@@ -24,7 +24,7 @@ dialog:modal { margin: auto; overscroll-behavior: contain; }
   --fo-danger: #d92d20;
   --fo-danger-line: #f5b5ae;
   --fo-danger-soft: #fef2f1;
-  --fo-focus: rgba(89, 56, 40, .35);
+  --fo-focus: #593828;
   /* 할 일 1·2·3: 같은 금색을 연한 것→진한 것. 3번 위 글씨는 흰색. */
   --fo-todo-1: #f0d9b3;
   --fo-todo-2: #dcae6e;
@@ -68,7 +68,7 @@ dialog:modal { margin: auto; overscroll-behavior: contain; }
     --fo-danger: #ff7a6e;
     --fo-danger-line: #7d2e26;
     --fo-danger-soft: #3a1915;
-    --fo-focus: rgba(205, 165, 119, .5);
+    --fo-focus: #cda577;
     --fo-flow-other: #a5784f;
     --fo-flow-hold: #5c4b35;
     --fo-stripe-1: #3a3024;
@@ -82,7 +82,7 @@ dialog:modal { margin: auto; overscroll-behavior: contain; }
 html, body { margin: 0; min-width: 320px; }
 body { background: var(--fo-surface); color: var(--fo-ink); word-break: keep-all; -webkit-font-smoothing: antialiased; }
 button, input { font: inherit; }
-button:focus-visible, input:focus-visible { outline: 3px solid var(--fo-focus); outline-offset: 3px; }
+button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid var(--fo-focus); outline-offset: 3px; }
 
 .fo-logo { display: inline-block; line-height: 0; }
 .fo-logo img { display: block; width: 100%; height: auto; }
@@ -211,7 +211,7 @@ a.fo-button { display: inline-flex; align-items: center; justify-content: center
 .fo-error-retry { height: 40px; margin-top: 18px; padding: 0 18px; border: 1.5px solid var(--fo-ghost-edge); border-radius: 10px; background: var(--fo-surface); box-shadow: 0 3px 0 var(--fo-ghost-edge); color: var(--fo-ink); font-size: 14px; font-weight: 700; cursor: pointer; transition: background .2s ease, transform .1s ease-out, box-shadow .1s ease-out; }
 .fo-error-retry:hover { background: var(--fo-field); }
 .fo-error-retry:active { transform: translateY(3px); box-shadow: 0 0 0 var(--fo-ghost-edge); }
-.fo-error-retry:focus-visible { outline: 3px solid var(--fo-focus); outline-offset: 2px; }
+.fo-error-retry:focus-visible { outline: 2px solid var(--fo-focus); outline-offset: 2px; }
 .fo-error-state.is-compact { padding: 16px; }
 .fo-error-state.is-compact strong { font-size: 16px; }
 .fo-error-state.is-compact .fo-error-copy { max-width: 280px; font-size: 13px; }

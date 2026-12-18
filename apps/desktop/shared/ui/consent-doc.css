@@ -7,7 +7,7 @@ dialog.consent-dialog:not(.app-dialog)[open], dialog.fo-docs-dialog[open] { disp
 .fo-doc-tabs button { position: relative; padding: 0 0 12px; border: 0; background: none; color: var(--fo-muted); font-size: 15px; font-weight: 600; white-space: nowrap; cursor: pointer; transition: color .15s ease; }
 .fo-doc-tabs button[aria-selected="true"] { color: var(--fo-ink); font-weight: 700; }
 .fo-doc-tabs button[aria-selected="true"]::after { position: absolute; right: 0; bottom: -1px; left: 0; height: 2px; border-radius: 2px; background: var(--fo-ink); content: ''; }
-.fo-doc-tabs button:focus-visible { outline: 3px solid var(--fo-focus); outline-offset: 4px; border-radius: 4px; }
+.fo-doc-tabs button:focus-visible { outline: 2px solid var(--fo-focus); outline-offset: 4px; border-radius: 4px; }
 .fo-doc .fo-doc-meta { display: flex; align-items: center; gap: 10px; margin: 0; color: var(--fo-muted); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .fo-doc-meta span { padding: 1px 8px; border: 1px solid var(--fo-line); border-radius: 6px; color: var(--fo-muted); font-weight: 700; }
 .fo-doc-meta span.is-required { border-color: var(--fo-ink); color: var(--fo-ink); }

@@ -5,7 +5,7 @@
 
 .d-flow .btn-text { display: inline-flex; align-items: center; justify-content: center; height: 40px; padding: 0 6px; border: 0; background: none; color: var(--muted); font-size: 15px; font-weight: 700; white-space: nowrap; text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 4px; cursor: pointer; transition: color .2s ease, text-decoration-color .2s ease; }
 .d-flow .btn-text:hover:not(:disabled) { color: var(--ink); text-decoration-color: currentColor; }
-.d-flow .btn-text:focus-visible { border-radius: 8px; outline: 3px solid var(--focus); outline-offset: 2px; }
+.d-flow .btn-text:focus-visible { border-radius: 8px; outline: 2px solid var(--focus); outline-offset: 2px; }
 .d-flow .btn-text:disabled { color: var(--faint); cursor: default; }
 .d-flow a.btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
 
