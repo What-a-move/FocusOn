@@ -1,5 +1,6 @@
 # Desktop 다음 작업
 
+- [#651](https://github.com/What-a-move/FocusOn/issues/651) 동의 화면 문구(OpenAI 표기) 디자인 확인 뒤 병합. OpenAI 조직 계정의 데이터 보관 설정 확인이 남았다.
 - [#639](https://github.com/What-a-move/FocusOn/issues/639) 서명된 패키지 앱에서 크래시를 일으켜(`process.crash()` 등) `~/Library/Application Support/FocusOn/Crashpad/pending`에 덤프가 생기는지, 개발 실행의 덤프 위치를 확인한다. [결과](features/crash-reporter-REPORT.md)
 - [#614](https://github.com/What-a-move/FocusOn/issues/614) 개인정보 처리방침 `자세히` 디자인 확인. 동의 문서 버전은 `2026-12-17`로 올렸으므로 서버 `CURRENT_CONSENT_VERSION`과 같은 날 배포한다. 계정 삭제 시 전송 중단은 #619로 반영했다.
 - [PR #590](https://github.com/What-a-move/FocusOn/pull/590) 통합 QA에서 기존 한글 41~100자 목표 재사용, 새 영어 100자 목표의 서버·AI 연동, 첫 설치 macOS 알림 및 회고 저장 중 상태를 확인한다. 가이드 디자인은 후속 확인한다.
