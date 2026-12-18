@@ -30,7 +30,7 @@
 .focus-window .session-goals { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .focus-window .session-goals li { display: flex; align-items: center; gap: 14px; min-width: 0; min-height: 48px; font-size: 18px; font-weight: 500; animation: d-flow-fade .45s ease both; }
 .focus-window .session-goals li span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.focus-window .session-goals .k { width: 30px; height: 30px; flex-basis: 30px; font-size: 14px; }
+.focus-window .session-goals .k { --k-size: 30px; font-size: 14px; }
 .focus-window .add-goal { align-self: flex-start; margin: -10px 0 0 -6px; }
 
 /* 조작 */

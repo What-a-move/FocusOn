@@ -38,10 +38,17 @@ type TourStep = {
 }
 
 function CalloutBadge({ cx, cy, label }: { cx: number; cy: number; label: string }) {
+  const digits = label.trim().length
+  const radius = 13
+  const width = digits >= 2 ? Math.max(radius * 2, digits * 9 + 14) : radius * 2
   return (
     <g className="fo-tour-callout">
-      <circle cx={cx} cy={cy} r={13} />
-      <text x={cx} y={cy + 1} textAnchor="middle" dominantBaseline="central">
+      {digits >= 2 ? (
+        <rect x={cx - width / 2} y={cy - radius} width={width} height={radius * 2} rx={radius} />
+      ) : (
+        <circle cx={cx} cy={cy} r={radius} />
+      )}
+      <text x={cx} y={cy} dy="-0.06em" textAnchor="middle" dominantBaseline="central">
         {label}
       </text>
     </g>
@@ -109,8 +116,8 @@ function StepOneStage() {
           d="M 362 152 C 386 168, 404 184, 428 190"
           markerEnd="url(#fo-tour-arrowhead-1)"
         />
-        <CalloutBadge cx={38} cy={40} label="①" />
-        <CalloutBadge cx={412} cy={160} label="②" />
+        <CalloutBadge cx={38} cy={40} label="1" />
+        <CalloutBadge cx={412} cy={160} label="2" />
       </svg>
     </div>
   )
@@ -170,8 +177,8 @@ function StepTwoStage() {
           d="M 380 56 C 330 22, 268 22, 214 42"
           markerEnd="url(#fo-tour-arrowhead-2)"
         />
-        <CalloutBadge cx={560} cy={44} label="①" />
-        <CalloutBadge cx={298} cy={28} label="②" />
+        <CalloutBadge cx={560} cy={44} label="1" />
+        <CalloutBadge cx={298} cy={28} label="2" />
       </svg>
     </div>
   )
@@ -240,8 +247,8 @@ function StepThreeStage() {
           d="M 218 138 C 196 164, 206 188, 240 194"
           markerEnd="url(#fo-tour-arrowhead-3)"
         />
-        <CalloutBadge cx={554} cy={38} label="①" />
-        <CalloutBadge cx={194} cy={176} label="②" />
+        <CalloutBadge cx={554} cy={38} label="1" />
+        <CalloutBadge cx={194} cy={176} label="2" />
       </svg>
     </div>
   )
@@ -313,8 +320,8 @@ function StepFourStage() {
           d="M 308 158 C 330 172, 346 168, 366 150"
           markerEnd="url(#fo-tour-arrowhead-4)"
         />
-        <CalloutBadge cx={36} cy={42} label="①" />
-        <CalloutBadge cx={338} cy={176} label="②" />
+        <CalloutBadge cx={36} cy={42} label="1" />
+        <CalloutBadge cx={338} cy={176} label="2" />
       </svg>
     </div>
   )

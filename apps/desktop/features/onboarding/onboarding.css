@@ -67,7 +67,7 @@
 .onboarding-window .code-tiles.is-connected span:not(.dash) { border-color: var(--success-line); background: var(--success-soft); color: var(--success); }
 .onboarding-window .code-meta { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; }
 .onboarding-window .countdown { min-width: 48px; font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; }
-.onboarding-window .steps-guide { margin: 20px 0 0; padding-left: 20px; list-style: decimal; color: var(--muted); font-size: 15px; line-height: 1.9; }
+.onboarding-window .steps-guide { margin: 20px 0 0; color: var(--muted); font-size: 15px; line-height: 1.65; }
 .onboarding-window .steps-guide b { color: var(--ink); font-weight: 700; }
 .onboarding-window .steps-guide code { padding: 1px 6px; border-radius: 6px; background: var(--field); color: var(--ink); font: inherit; font-weight: 700; letter-spacing: .04em; }
 .onboarding-window .link-button { border: 0; background: none; color: var(--ink); font-size: 15px; font-weight: 600; text-decoration: underline; cursor: pointer; }
@@ -87,7 +87,7 @@
   .onboarding-window .text-input,
   .onboarding-window .check-button { height: 52px; }
   .onboarding-window .code-tiles span { width: 48px; height: 58px; font-size: 26px; }
-  .onboarding-window .steps-guide { line-height: 1.7; }
+  .onboarding-window .steps-guide { gap: 8px; line-height: 1.55; }
 }
 
 @media (max-width: 760px) {
@@ -185,9 +185,8 @@
 .onboarding-window .gv-ring { fill: none; stroke: var(--gold); stroke-width: 2.5; }
 .onboarding-window .gv-badge, .onboarding-window .gv-callout { fill: var(--brand); }
 .onboarding-window .gv-badge-text { fill: var(--on-brand); font-weight: 700; text-anchor: middle; }
-.onboarding-window .guide-steps { display: grid; gap: 10px; margin: 16px 0 0; padding: 0; list-style: none; counter-reset: guide; }
-.onboarding-window .guide-steps li { display: flex; align-items: center; gap: 12px; counter-increment: guide; }
-.onboarding-window .guide-steps li::before { content: counter(guide); flex: 0 0 26px; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; background: var(--brand); color: var(--on-brand); font-size: 14px; font-weight: 700; }
+.onboarding-window .guide-visual text.gv-badge-num { font-size: 10px; font-variant-numeric: tabular-nums; }
+.onboarding-window .guide-steps { margin: 16px 0 0; }
 .onboarding-window .guide-step-copy { flex: 1; min-width: 0; }
 .onboarding-window .guide-step-copy strong { display: block; font-size: 15px; font-weight: 700; line-height: 1.5; word-break: keep-all; }
 .onboarding-window .guide-step-copy small { display: block; margin-top: 2px; color: var(--muted); font-size: 13px; line-height: 1.5; word-break: keep-all; }

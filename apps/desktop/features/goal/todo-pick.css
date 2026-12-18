@@ -10,11 +10,11 @@
 @keyframes todo-draw { to { transform: scaleX(1); } }
 
 /* 1·2·3 배지: 같은 금색을 연한 것→진한 것 (globals --fo-todo-*) */
-.todo-window .badge { display: inline-grid; place-items: center; width: 26px; height: 26px; flex: 0 0 26px; border-radius: 50%; background: var(--c, var(--track)); color: #2a1d14; font-size: 13px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.todo-window .badge { --fo-num-badge-bg: var(--c, var(--fo-track)); --fo-num-badge-ink: #2a1d14; }
 .todo-window [data-c="1"] { --c: var(--fo-todo-1); }
 .todo-window [data-c="2"] { --c: var(--fo-todo-2); }
 .todo-window [data-c="3"] { --c: var(--fo-todo-3); }
-.todo-window [data-c="3"] .badge { color: #fff; }
+.todo-window [data-c="3"] .badge { --fo-num-badge-ink: #fff; }
 
 .todo-window .footer .btn { flex: 0 0 auto; }
 .todo-window .btn .arrow { display: inline-block; margin-left: 6px; transition: transform .2s ease; }

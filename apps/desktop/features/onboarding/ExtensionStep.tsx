@@ -180,9 +180,9 @@ export function ExtensionStep() {
       </div>
       <p className={`hint${hint.kind ? ` is-${hint.kind}` : ''}`} aria-live="polite">{hint.text}</p>
 
-      <ol className="steps-guide">
-        <li>Chrome 오른쪽 위의 <b>FocusOn 아이콘</b>을 눌러 주세요.</li>
-        <li>위 코드를 <code>ABC-123</code> 형식 그대로 입력해 주세요.</li>
+      <ol className="fo-step-list steps-guide">
+        <li><span>Chrome 오른쪽 위의 <b>FocusOn 아이콘</b>을 눌러 주세요.</span></li>
+        <li><span>위 코드를 <code>ABC-123</code> 형식 그대로 입력해 주세요.</span></li>
       </ol>
 
       <div className="ext-install-bar">
@@ -214,15 +214,15 @@ export function ExtensionStep() {
           <rect className="gv-switch-on" x="306" y="43" width="34" height="18" rx="9" />
           <circle className="gv-knob" cx="331" cy="52" r="7" />
           <rect className="gv-ring" x="224" y="39" width="124" height="26" rx="13" />
-          <circle className="gv-badge" cx="214" cy="52" r="9" />
-          <text className="gv-badge-text" x="214" y="56">①</text>
+          <circle className="gv-badge" cx="214" cy="52" r="9.5" />
+          <text className="gv-badge-text gv-badge-num" x="214" y="52" dominantBaseline="central">1</text>
           <rect className="gv-btn" x="16" y="80" width="196" height="26" rx="8" />
           <text className="gv-btn-text" x="28" y="97">압축해제된 확장 프로그램을 로드합니다</text>
           <rect className="gv-ring" x="10" y="75" width="208" height="36" rx="12" />
-          <circle className="gv-badge" cx="232" cy="93" r="9" />
-          <text className="gv-badge-text" x="232" y="97">②</text>
+          <circle className="gv-badge" cx="232" cy="93" r="9.5" />
+          <text className="gv-badge-text gv-badge-num" x="232" y="93" dominantBaseline="central">2</text>
         </svg>
-        <ol className="guide-steps">
+        <ol className="fo-step-list guide-steps">
           <li>
             <span className="guide-step-copy"><strong><code>focuson-extension.zip</code> 받기 및 압축 풀기</strong><small>내려받은 ZIP 파일을 더블클릭해 폴더로 풀어 주세요.</small></span>
           </li>
