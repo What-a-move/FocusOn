@@ -482,3 +482,107 @@ test('연장 대기 구간을 빼고 흐름을 시간순으로 배치한다', ()
   assert.equal(parseWaitingIntervals([{ startedAt: at(2), endedAt: at(1) }]), undefined)
   assert.deepEqual(parseWaitingIntervals([]), [])
 })
+
+test('화면 표시 흐름은 제외 사이트와 분석 안 됨을 분석 제외 하나로 합치고 없으면 범례에서 뺀다', () => {
+  const { parseSessionSummary } = require('../../dist-electron/shared/report-contract.cjs')
+  const { buildDisplayFlow, flowOf, mergeDisplaySegments, projectTimeline, toDisplayRelation, wholeMinutes } = require('../../dist-electron/shared/report-timeline.js')
+  const t = (sec) => new Date(Date.UTC(2026, 11, 17, 5, 0, sec)).toISOString()
+
+  assert.deepEqual(
+    ['RELATED', 'UNRELATED', 'UNCERTAIN', 'EXCLUDED', 'UNAVAILABLE'].map(toDisplayRelation),
+    ['RELATED', 'UNRELATED', 'UNCERTAIN', 'UNANALYSED', 'UNANALYSED'],
+  )
+
+  // (a) 연속 EXCLUDED(30s) + UNAVAILABLE(40s) -> 하나의 분석 제외(70s -> 1분), 역순도 동일
+  const mergedSummary = parseSessionSummary({
+    sessionId: '644', goalSnapshot: '목표', targetDurationMs: 300_000, accumulatedActiveMs: 250_000,
+    startedAt: t(0), endedAt: t(250),
+    relatedDurationMs: 120_000, unrelatedDurationMs: 60_000, uncertainDurationMs: 0, excludedDurationMs: 30_000,
+    activityTimeline: [
+      { startedAt: t(0), endedAt: t(120), relation: 'RELATED' },
+      { startedAt: t(120), endedAt: t(180), relation: 'UNRELATED' },
+      { startedAt: t(180), endedAt: t(210), relation: 'EXCLUDED' },
+    ],
+  })
+  const timeline = projectTimeline(mergedSummary, [])
+  const flow = flowOf(mergedSummary, timeline)
+  const display = buildDisplayFlow(flow, timeline)
+  assert.equal(display.analysed, true)
+  assert.deepEqual(display.segments, [
+    { relation: 'RELATED', ms: 120_000, from: 0, to: 120_000 },
+    { relation: 'UNRELATED', ms: 60_000, from: 120_000, to: 180_000 },
+    { relation: 'UNANALYSED', ms: 70_000, from: 180_000, to: 250_000 },
+  ])
+  assert.deepEqual(display.legend, [
+    ['RELATED', 120_000],
+    ['UNRELATED', 60_000],
+    ['UNCERTAIN', 0],
+    ['UNANALYSED', 70_000],
+  ])
+  assert.equal(wholeMinutes(display.legend[3][1]), 1)
+  assert.deepEqual(mergeDisplaySegments([
+    { offsetMs: 0, relation: 'UNAVAILABLE', durationMs: 40_000 },
+    { offsetMs: 40_000, relation: 'EXCLUDED', durationMs: 30_000 },
+  ]), [{ relation: 'UNANALYSED', ms: 70_000, from: 0, to: 70_000 }])
+  // 타임라인 없는 폴백 막대도 합산된 분석 제외 1칸으로 그린다.
+  const fallback = buildDisplayFlow(flow, null)
+  assert.deepEqual(fallback.segments, [
+    { relation: 'RELATED', ms: 120_000, from: 0, to: 0 },
+    { relation: 'UNRELATED', ms: 60_000, from: 0, to: 0 },
+    { relation: 'UNANALYSED', ms: 70_000, from: 0, to: 0 },
+  ])
+
+  // (b) EXCLUDED만 > 0 (UNAVAILABLE === 0)
+  const excludedOnlySummary = parseSessionSummary({
+    sessionId: '644-b', goalSnapshot: '목표', targetDurationMs: 200_000, accumulatedActiveMs: 200_000,
+    startedAt: t(0), endedAt: t(200),
+    relatedDurationMs: 140_000, unrelatedDurationMs: 0, uncertainDurationMs: 0, excludedDurationMs: 60_000,
+    activityTimeline: [
+      { startedAt: t(0), endedAt: t(140), relation: 'RELATED' },
+      { startedAt: t(140), endedAt: t(200), relation: 'EXCLUDED' },
+    ],
+  })
+  const excludedOnlyTimeline = projectTimeline(excludedOnlySummary, [])
+  const excludedOnly = buildDisplayFlow(flowOf(excludedOnlySummary, excludedOnlyTimeline), excludedOnlyTimeline)
+  assert.deepEqual(excludedOnly.legend[3], ['UNANALYSED', 60_000])
+  assert.deepEqual(excludedOnly.segments.map((s) => s.relation), ['RELATED', 'UNANALYSED'])
+
+  // (c) UNAVAILABLE만 > 0 (EXCLUDED === 0 및 null)
+  const unavailableOnlySummary = parseSessionSummary({
+    sessionId: '644-c', goalSnapshot: '목표', targetDurationMs: 200_000, accumulatedActiveMs: 200_000,
+    startedAt: t(0), endedAt: t(200),
+    relatedDurationMs: 140_000, unrelatedDurationMs: 0, uncertainDurationMs: 0, excludedDurationMs: 0,
+    activityTimeline: [{ startedAt: t(0), endedAt: t(140), relation: 'RELATED' }],
+  })
+  const unavailableOnlyTimeline = projectTimeline(unavailableOnlySummary, [])
+  const unavailableOnly = buildDisplayFlow(flowOf(unavailableOnlySummary, unavailableOnlyTimeline), unavailableOnlyTimeline)
+  assert.deepEqual(unavailableOnly.legend[3], ['UNANALYSED', 60_000])
+  assert.deepEqual(unavailableOnly.segments.map((s) => s.relation), ['RELATED', 'UNANALYSED'])
+  const legacyUnavailable = buildDisplayFlow(flowOf(parseSessionSummary({
+    sessionId: '644-c2', goalSnapshot: '목표', targetDurationMs: 200_000, accumulatedActiveMs: 200_000,
+    relatedDurationMs: 140_000, unrelatedDurationMs: 0, uncertainDurationMs: 0,
+  }), null), null)
+  assert.deepEqual(legacyUnavailable.legend[3], ['UNANALYSED', 60_000])
+
+  // (d) EXCLUDED === 0 && UNAVAILABLE === 0 -> 범례에서 제외(3항목)
+  const noneSummary = parseSessionSummary({
+    sessionId: '644-d', goalSnapshot: '목표', targetDurationMs: 180_000, accumulatedActiveMs: 180_000,
+    startedAt: t(0), endedAt: t(180),
+    relatedDurationMs: 120_000, unrelatedDurationMs: 60_000, uncertainDurationMs: 0, excludedDurationMs: 0,
+    activityTimeline: [
+      { startedAt: t(0), endedAt: t(120), relation: 'RELATED' },
+      { startedAt: t(120), endedAt: t(180), relation: 'UNRELATED' },
+    ],
+  })
+  const noneTimeline = projectTimeline(noneSummary, [])
+  const noneDisplay = buildDisplayFlow(flowOf(noneSummary, noneTimeline), noneTimeline)
+  assert.deepEqual(noneDisplay.legend.map(([relation]) => relation), ['RELATED', 'UNRELATED', 'UNCERTAIN'])
+  assert.deepEqual(noneDisplay.segments.map((s) => s.relation), ['RELATED', 'UNRELATED'])
+
+  // 분석 구간이 전혀 없으면(모두 UNAVAILABLE) analysed=false 유지
+  const unanalysed = buildDisplayFlow(flowOf(parseSessionSummary({
+    sessionId: '644-e', goalSnapshot: '목표', targetDurationMs: 180_000, accumulatedActiveMs: 180_000,
+    relatedDurationMs: 0, unrelatedDurationMs: 0, uncertainDurationMs: 0, excludedDurationMs: 0,
+  }), null), null)
+  assert.deepEqual(unanalysed, { analysed: false, totals: [], legend: [], segments: [] })
+})

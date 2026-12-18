@@ -1,14 +1,19 @@
 import type { SessionPause, SessionSummary } from './report-contract.cjs'
 
 export type TimelineRelation = 'RELATED' | 'UNRELATED' | 'UNCERTAIN' | 'EXCLUDED'
+export type RawTimelineRelation = TimelineRelation | 'UNAVAILABLE'
+export type DisplayRelation = 'RELATED' | 'UNRELATED' | 'UNCERTAIN' | 'UNANALYSED'
 export type ActivityInterval = { startedAt: string; endedAt: string; relation: TimelineRelation }
-type Segment = { offsetMs: number; relation: TimelineRelation | 'UNAVAILABLE'; durationMs: number }
+type Segment = { offsetMs: number; relation: RawTimelineRelation; durationMs: number }
+export type DisplaySegment = { relation: DisplayRelation; ms: number; from: number; to: number }
 const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/u
 type FlowTotals = Pick<SessionSummary, 'relatedDurationMs' | 'unrelatedDurationMs' | 'uncertainDurationMs' | 'excludedDurationMs'>
 
+export const wholeMinutes = (ms: number): number => Math.floor(ms / 60_000)
+
 export function formatFlowDuration(ms: number): string {
   if (ms > 0 && ms < 60_000) return '1분 미만'
-  const minutes = Math.floor(ms / 60_000)
+  const minutes = wholeMinutes(ms)
   const remainder = minutes % 60
   return minutes < 60 ? `${minutes}분` : `${Math.floor(minutes / 60)}시간${remainder ? ` ${remainder}분` : ''}`
 }
@@ -165,4 +170,53 @@ export function pauseRecord(pauses: SessionPause[], endedAt: string | null) {
     if (Number.isFinite(to)) totalPausedMs += Math.max(0, to - Date.parse(pausedAt))
   }
   return { pauseCount, totalPausedMs, autoPauseCount: autoReasons.length, autoReasons }
+}
+
+export type FlowSummary = NonNullable<ReturnType<typeof flowOf>>
+export type TimelineProjection = NonNullable<ReturnType<typeof projectTimeline>>
+export type DisplayFlow = {
+  analysed: boolean
+  totals: Array<[DisplayRelation, number]>
+  legend: Array<[DisplayRelation, number]>
+  segments: DisplaySegment[]
+}
+
+/** 화면 표시(띠·범례·팝오버)에서는 제외 사이트(EXCLUDED)와 분석 안 됨(UNAVAILABLE)을 하나의 분석 제외(UNANALYSED)로 합친다. */
+export function toDisplayRelation(relation: RawTimelineRelation): DisplayRelation {
+  return relation === 'EXCLUDED' || relation === 'UNAVAILABLE' ? 'UNANALYSED' : relation
+}
+
+/** 구간 목록을 화면 표시 분류로 바꾼 뒤 연속된 같은 분류를 한 칸으로 잇는다(예: 연속 EXCLUDED + UNAVAILABLE). */
+export function mergeDisplaySegments(segments: ReadonlyArray<Pick<Segment, 'offsetMs' | 'relation' | 'durationMs'>>): DisplaySegment[] {
+  const merged: DisplaySegment[] = []
+  for (const { offsetMs, relation, durationMs } of segments) {
+    if (durationMs <= 0) continue
+    const displayRelation = toDisplayRelation(relation)
+    const last = merged[merged.length - 1]
+    if (last?.relation === displayRelation) {
+      last.ms += durationMs
+      last.to = offsetMs + durationMs
+    } else {
+      merged.push({ relation: displayRelation, ms: durationMs, from: offsetMs, to: offsetMs + durationMs })
+    }
+  }
+  return merged
+}
+
+/** flowOf와 projectTimeline 결과를 4분류(목표·다른·보류·분석 제외) 합계·범례·타임라인 구간으로 정리한다. */
+export function buildDisplayFlow(flow: FlowSummary | null, timeline: TimelineProjection | null): DisplayFlow {
+  const analysed = flow !== null && flow.related + flow.unrelated + flow.uncertain + (flow.excluded ?? 0) > 0
+  if (!analysed) return { analysed: false, totals: [], legend: [], segments: [] }
+  const excludedMs = (flow.excluded ?? 0) + flow.unavailable
+  const totals: Array<[DisplayRelation, number]> = [
+    ['RELATED', flow.related],
+    ['UNRELATED', flow.unrelated],
+    ['UNCERTAIN', flow.uncertain],
+    ['UNANALYSED', excludedMs],
+  ]
+  const legend = totals.filter(([relation, ms]) => relation !== 'UNANALYSED' || ms > 0)
+  const segments = timeline
+    ? mergeDisplaySegments(timeline.segments)
+    : totals.filter(([, ms]) => ms > 0).map(([relation, ms]) => ({ relation, ms, from: 0, to: 0 }))
+  return { analysed: true, totals, legend, segments }
 }
