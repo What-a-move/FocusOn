@@ -6,14 +6,20 @@ import { usePathname } from 'next/navigation'
 import { updateApi, type UpdateErrorCode, type UpdateSnapshot } from '../api/update-api'
 
 const VISIBLE_STATUSES = new Set(['AVAILABLE', 'DOWNLOADING', 'DOWNLOADED', 'ERROR'])
+// 업데이트가 필요한 상태에서는 확인 중·새 버전 없음도 보여 주고 닫지 못하게 한다.
+const isDownloadFailure = (code: UpdateErrorCode | null) => code === 'UPDATE_DOWNLOAD_FAILED' || code === 'UPDATE_INSTALL_FAILED'
 
-function pokiImageFor(status: UpdateSnapshot['status']): string {
+function pokiImageFor(status: UpdateSnapshot['status'], required: boolean): string {
+  if (required && status === 'CHECKING') return '/design/poki-thinking.webp'
+  if (required && (status === 'AVAILABLE' || status === 'IDLE')) return '/design/poki-worried.webp'
   if (status === 'DOWNLOADING') return '/design/poki-thinking.webp'
   if (status === 'ERROR') return '/design/poki-worried.webp'
   return '/design/poki-celebrate.webp'
 }
 
-function titleFor(status: UpdateSnapshot['status']): string {
+function titleFor(status: UpdateSnapshot['status'], required: boolean, errorCode: UpdateErrorCode | null): string {
+  if (required && (status === 'AVAILABLE' || status === 'CHECKING' || status === 'IDLE'
+    || (status === 'ERROR' && !isDownloadFailure(errorCode)))) return '업데이트가 필요해요'
   switch (status) {
     case 'DOWNLOADING':
       return '업데이트를 받고 있어요'
@@ -26,7 +32,13 @@ function titleFor(status: UpdateSnapshot['status']): string {
   }
 }
 
-function bodyFor(status: UpdateSnapshot['status'], errorCode: UpdateErrorCode | null): string {
+function bodyFor(status: UpdateSnapshot['status'], errorCode: UpdateErrorCode | null, required: boolean): string {
+  if (required) {
+    if (status === 'AVAILABLE') return '이 버전은 더 이상 쓸 수 없어요. 업데이트하면 바로 이어서 쓸 수 있어요.'
+    if (status === 'CHECKING') return '새 버전을 확인하고 있어요.'
+    if (status === 'IDLE') return '새 버전을 아직 찾지 못했어요. 릴리스 페이지에서 직접 받아 주세요.'
+    if (status === 'ERROR' && !isDownloadFailure(errorCode)) return '새 버전을 확인하지 못했어요. 인터넷 연결을 확인하거나 릴리스 페이지에서 직접 받아 주세요.'
+  }
   if (status === 'DOWNLOADING') {
     return '다운로드가 끝나면 FocusOn을 자동으로 다시 시작해요.'
   }
@@ -66,10 +78,10 @@ export function UpdateModal() {
     }
   }, [isFloatingRoute])
 
+  const required = snapshot?.required === true
   const visible = !isFloatingRoute
     && snapshot !== null
-    && !snapshot.dismissed
-    && VISIBLE_STATUSES.has(snapshot.status)
+    && (required || (!snapshot.dismissed && VISIBLE_STATUSES.has(snapshot.status)))
 
   useEffect(() => {
     const dialog = dialogRef.current
@@ -89,8 +101,8 @@ export function UpdateModal() {
     ? (snapshot.latestVersion ? `v${snapshot.currentVersion} → v${snapshot.latestVersion}` : `v${snapshot.currentVersion}`)
     : ''
   const showProgress = status === 'DOWNLOADING' || status === 'DOWNLOADED'
-  const canDismiss = status === 'AVAILABLE' || status === 'ERROR'
-  const isSingleAction = status === 'DOWNLOADING' || status === 'DOWNLOADED'
+  const canDismiss = !required && (status === 'AVAILABLE' || status === 'ERROR')
+  const isSingleAction = status === 'DOWNLOADING' || status === 'DOWNLOADED' || status === 'CHECKING' || (required && status === 'AVAILABLE')
 
   const handleRetry = () => {
     if (snapshot?.errorCode === 'UPDATE_INSTALL_FAILED') {
@@ -117,11 +129,11 @@ export function UpdateModal() {
     >
       {snapshot && visible && (
         <div className="fo-update-body">
-          <Image className="fo-update-poki" src={pokiImageFor(status)} alt="" width={116} height={116} />
+          <Image className="fo-update-poki" src={pokiImageFor(status, required)} alt="" width={116} height={116} />
           {versionLabel && <span className="fo-update-version">{versionLabel}</span>}
-          <h2 id="fo-update-title">{titleFor(status)}</h2>
-          <p id="fo-update-copy" className={status === 'ERROR' ? 'fo-update-copy is-error' : 'fo-update-copy'}>
-            {bodyFor(status, snapshot.errorCode)}
+          <h2 id="fo-update-title">{titleFor(status, required, snapshot.errorCode)}</h2>
+          <p id="fo-update-copy" className={status === 'ERROR' && !(required && !isDownloadFailure(snapshot.errorCode)) ? 'fo-update-copy is-error' : 'fo-update-copy'}>
+            {bodyFor(status, snapshot.errorCode, required)}
           </p>
 
           {showProgress && (
@@ -141,7 +153,30 @@ export function UpdateModal() {
           )}
 
           <div className={isSingleAction ? 'fo-update-actions single' : 'fo-update-actions'}>
-            {status === 'AVAILABLE' && (
+            {required && status === 'CHECKING' && (
+              <button className="fo-button fo-button-primary" type="button" disabled>
+                확인 중...
+              </button>
+            )}
+
+            {required && (status === 'IDLE' || (status === 'ERROR' && !isDownloadFailure(snapshot.errorCode))) && (
+              <>
+                <button className="fo-button fo-button-ghost" type="button" onClick={() => { void updateApi.checkForUpdates() }}>
+                  다시 확인
+                </button>
+                <button className="fo-button fo-button-primary" type="button" onClick={() => { void updateApi.openReleasePage() }}>
+                  릴리스 페이지 열기
+                </button>
+              </>
+            )}
+
+            {required && status === 'AVAILABLE' && (
+              <button className="fo-button fo-button-primary" type="button" onClick={() => { void updateApi.downloadUpdate() }}>
+                지금 업데이트
+              </button>
+            )}
+
+            {!required && status === 'AVAILABLE' && (
               <>
                 <button className="fo-button fo-button-ghost" type="button" onClick={() => { void updateApi.dismiss() }}>
                   나중에
@@ -164,11 +199,17 @@ export function UpdateModal() {
               </button>
             )}
 
-            {status === 'ERROR' && (
+            {status === 'ERROR' && (!required || isDownloadFailure(snapshot.errorCode)) && (
               <>
-                <button className="fo-button fo-button-ghost" type="button" onClick={() => { void updateApi.dismiss() }}>
-                  나중에
-                </button>
+                {required ? (
+                  <button className="fo-button fo-button-ghost" type="button" onClick={() => { void updateApi.openReleasePage() }}>
+                    릴리스 페이지 열기
+                  </button>
+                ) : (
+                  <button className="fo-button fo-button-ghost" type="button" onClick={() => { void updateApi.dismiss() }}>
+                    나중에
+                  </button>
+                )}
                 <button className="fo-button fo-button-primary" type="button" onClick={handleRetry}>
                   다시 시도
                 </button>

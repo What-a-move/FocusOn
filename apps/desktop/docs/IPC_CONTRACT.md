@@ -118,7 +118,8 @@ type AuthSessionSnapshot = {
 | `app:update:check` | Renderer → Main | `void` | `UpdateSnapshot` |
 | `app:update:download` | Renderer → Main | `void` | `UpdateSnapshot` |
 | `app:update:install` | Renderer → Main | `void` | `{ restarting: boolean }` |
-| `app:update:dismiss` | Renderer → Main | `void` | `UpdateSnapshot` |
+| `app:update:dismiss` | Renderer → Main | `void` | `UpdateSnapshot` (업데이트 필요 상태에서는 무시) |
+| `app:update:open-release` | Renderer → Main | `void` | `{ opened: boolean }` (Main이 고정 릴리스 주소만 연다) |
 | `app:update:state-changed` | Main → Renderer (Event) | — | `UpdateSnapshot` |
 
 실제 Channel을 추가하면 입력·출력 Type을 `electron/shared/`에 정의하고 이 표를 갱신한다.

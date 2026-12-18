@@ -6,6 +6,7 @@ export const UPDATE_CHANNELS = {
   download: 'app:update:download',
   install: 'app:update:install',
   dismiss: 'app:update:dismiss',
+  openRelease: 'app:update:open-release',
   stateChanged: 'app:update:state-changed',
 } as const
 
@@ -20,6 +21,8 @@ export type UpdateSnapshot = {
   progressPercent: number | null
   dismissed: boolean
   errorCode: UpdateErrorCode | null
+  /** 서버가 426 APP_UPDATE_REQUIRED로 이 버전을 거절했다. true면 모달을 닫을 수 없다. */
+  required: boolean
 }
 
 export type UpdatesApi = {
@@ -28,6 +31,7 @@ export type UpdatesApi = {
   downloadUpdate(): Promise<IpcResult<UpdateSnapshot>>
   installUpdate(): Promise<IpcResult<{ restarting: boolean }>>
   dismiss(): Promise<IpcResult<UpdateSnapshot>>
+  openReleasePage(): Promise<IpcResult<{ opened: boolean }>>
   onStateChanged(listener: (snapshot: UpdateSnapshot) => void): () => void
 }
 
@@ -56,6 +60,7 @@ export function parseUpdateSnapshot(value: unknown): UpdateSnapshot | null {
     return null
   }
   if (typeof value.dismissed !== 'boolean') return null
+  if (typeof value.required !== 'boolean') return null
   if (value.errorCode !== null && !UPDATE_ERROR_CODES.includes(value.errorCode as UpdateErrorCode)) return null
 
   return {
@@ -66,5 +71,6 @@ export function parseUpdateSnapshot(value: unknown): UpdateSnapshot | null {
     progressPercent: value.progressPercent,
     dismissed: value.dismissed,
     errorCode: value.errorCode as UpdateErrorCode | null,
+    required: value.required,
   }
 }

@@ -50,8 +50,10 @@ test('parseUpdateSnapshot은 유효한 스냅샷만 통과시키고 잘못된 �
     progressPercent: 64,
     dismissed: false,
     errorCode: null,
+    required: false,
   }
   assert.deepEqual(parseUpdateSnapshot(valid), valid)
+  assert.equal(parseUpdateSnapshot({ ...valid, required: undefined }), null)
   assert.equal(parseUpdateSnapshot(null), null)
   assert.equal(parseUpdateSnapshot({ ...valid, status: 'UNKNOWN' }), null)
   assert.equal(parseUpdateSnapshot({ ...valid, currentVersion: '' }), null)
@@ -286,4 +288,66 @@ test('registerUpdateIpc는 신뢰된 Main 발신자와 빈 인자만 허용한�
     Module._load = load
     delete require.cache[ipcPath]
   }
+})
+
+test('업데이트 필요: 래치·닫기 불가·확인 시작, 낮은 업데이트는 찾지 못함으로 본다', async () => {
+  const driver = new FakeUpdaterDriver()
+  const states = []
+  const logs = []
+  const controller = new AppUpdaterController({
+    isPackaged: true,
+    currentVersion: '0.1.0',
+    driver,
+    onStateChanged: (s) => states.push(s),
+    prepareForQuit: () => {},
+    log: (level, event, fields) => logs.push({ level, event, ...fields }),
+  })
+  driver.onCheck = async () => { driver.emit('update-available', { version: '0.1.5', releaseDate: '2026-12-10T00:00:00Z' }) }
+
+  controller.markUpdateRequired('0.2.0')
+  controller.markUpdateRequired('0.2.0')
+  await new Promise((resolve) => setImmediate(resolve))
+
+  assert.equal(driver.checkCalls, 1)
+  assert.equal(states[0].required, true)
+  // 0.1.5 < 최소 0.2.0 이므로 새 버전 없음(IDLE)
+  assert.equal(controller.getSnapshot().status, 'IDLE')
+  assert.equal(controller.getSnapshot().required, true)
+  assert.equal(controller.dismiss().dismissed, false)
+  assert.deepEqual(logs.filter((l) => l.code === 'APP_UPDATE_REQUIRED').map((l) => [l.appVersion, l.minimumAppVersion]), [['0.1.0', '0.2.0']])
+
+  driver.onCheck = async () => { driver.emit('update-available', { version: '0.2.0' }) }
+  await controller.checkForUpdates({ interactive: true })
+  assert.equal(controller.getSnapshot().status, 'AVAILABLE')
+  assert.equal(controller.getSnapshot().dismissed, false)
+  assert.equal(controller.dismiss().dismissed, false)
+  controller.dispose()
+})
+
+test('업데이트 필요: 개발 실행은 IDLE로 남고 확인 실패는 조용히 숨기지 않으며 릴리스 페이지는 고정 주소로 연다', async () => {
+  const opened = []
+  const dev = new AppUpdaterController({
+    isPackaged: false, currentVersion: '0.1.0', driver: null, onStateChanged: () => {}, prepareForQuit: () => {},
+    openExternal: async (url) => { opened.push(url) },
+  })
+  dev.markUpdateRequired(null)
+  assert.equal(dev.getSnapshot().status, 'IDLE')
+  assert.equal(dev.getSnapshot().required, true)
+  assert.deepEqual(await dev.openReleasePage(), { opened: true })
+  assert.deepEqual(opened, ['https://github.com/What-a-move/FocusOn/releases/latest'])
+
+  const failing = new AppUpdaterController({
+    isPackaged: false, currentVersion: '0.1.0', driver: null, onStateChanged: () => {}, prepareForQuit: () => {},
+    openExternal: async () => { throw new Error('x') },
+  })
+  assert.deepEqual(await failing.openReleasePage(), { opened: false })
+
+  const driver = new FakeUpdaterDriver()
+  const packaged = new AppUpdaterController({ isPackaged: true, currentVersion: '0.1.0', driver, onStateChanged: () => {}, prepareForQuit: () => {} })
+  driver.onCheck = async () => { throw new Error('offline') }
+  packaged.markUpdateRequired(null)
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(packaged.getSnapshot().status, 'ERROR')
+  assert.equal(packaged.getSnapshot().errorCode, 'UPDATE_CHECK_FAILED')
+  packaged.dispose()
 })

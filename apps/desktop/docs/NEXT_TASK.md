@@ -303,3 +303,9 @@
 - PR #60에서 logout 만료 401을 구분하고 refresh 뒤 한 번 재요청하도록 수정했다. 이 Desktop 재시도 수정 자체는 endpoint를 추가하지 않는다. PR #60의 Server 작업은 POST /api/v1/auth/refresh와 POST /api/v1/auth/logout을 추가한다.
 - Mac 잠금 해제 후 실제 Google 테스트 계정으로 시스템 브라우저 인증→callback→교환→온보딩/홈→재실행→logout을 확인한다.
 - SwiftBridging의 오래된 중복 modulemap 때문에 일반 빌드가 실패한다. 임시 VFS 환경에서는 전체 build 성공을 확인했지만 정식 Command Line Tools 설치 복구는 관리자 인증 후 별도 진행한다. 배포 앱 사용자에게 이 임시 환경을 요구하지 않는다.
+
+## 최소 앱 버전 검사 후속 (2026-12-18, #653)
+
+- Backend: `docs/APP_VERSION_CHECK.md`의 필터·설정을 구현한다. 설정값은 빈 값으로 배포하고, 헤더를 보내는 앱이 릴리스된 뒤에만 올린다.
+- 사용자: Notion 정본 `API 명세`에 `X-FocusOn-App-Version`과 `APP_UPDATE_REQUIRED`를 반영할지 확인한다(저장소 문서는 제안 상태).
+- 실제 패키지 앱에서 426 응답을 받아 모달·업데이트 확인·재시작까지 이어지는지 QA로 확인한다(단위 테스트·모의 캡처만 했다).

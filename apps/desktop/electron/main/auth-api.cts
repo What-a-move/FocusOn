@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { GoogleAuthorizationCode } from './google-oauth.cjs'
 import { errorClassOf, log, type ErrorClass } from './logger.cjs'
+import { APP_UPDATE_REQUIRED_CODE, APP_VERSION_HEADER, isAppVersion } from '../shared/app-version.cjs'
 
 export type AuthApiError = { code: string; retryable: boolean }
 export type ApiResult<T> = { success: true; data: T } | { success: false; error: AuthApiError }
@@ -17,6 +18,8 @@ const SERVICE_UNAVAILABLE: AuthApiError = { code: 'SERVICE_UNAVAILABLE', retryab
 // [유지보수] 성공 상태인데 계약과 다른 본문은 일시 장애가 아니므로 재시도 대상에서 뺀다.
 const INVALID_RESPONSE: AuthApiError = { code: 'INVALID_RESPONSE', retryable: false }
 const NETWORK_UNAVAILABLE: AuthApiError = { code: 'LOCAL_NETWORK_UNAVAILABLE', retryable: true }
+// 서버가 보낸 코드다(LOCAL_* 아님). 재시도·재로그인 대상이 아니다.
+const UPDATE_REQUIRED: AuthApiError = { code: APP_UPDATE_REQUIRED_CODE, retryable: false }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -98,7 +101,26 @@ export function resolveAuthApiBaseUrl(value: string | undefined): string | null 
 }
 
 export class AuthApiClient {
-  constructor(private readonly baseUrl: string, private readonly request: typeof fetch = fetch) {}
+  // shortcut: 426을 받으면 앱을 다시 켤 때까지 서버 요청을 보내지 않는다. 서버 최소 버전이 내려가도 재시작 전엔 풀리지 않는다. 문제가 되면 쿨다운으로 바꾼다.
+  private updateRequired = false
+
+  constructor(
+    private readonly baseUrl: string,
+    private readonly request: typeof fetch = fetch,
+    private readonly options: { appVersion?: string; onUpdateRequired?: (minimumAppVersion: string | null) => void } = {},
+  ) {}
+
+  private versionHeader(): Record<string, string> {
+    return isAppVersion(this.options.appVersion) ? { [APP_VERSION_HEADER]: this.options.appVersion } : {}
+  }
+
+  // 426 처리. 본문이 JSON이 아니어도(프록시 HTML 등) 같은 코드로 돌려주고, 첫 426에서만 콜백을 부른다.
+  private markUpdateRequired(payload: unknown): void {
+    if (this.updateRequired) return
+    this.updateRequired = true
+    const minimum = isRecord(payload) && isRecord(payload.details) ? payload.details.minimumAppVersion : null
+    this.options.onUpdateRequired?.(isAppVersion(minimum) ? minimum : null)
+  }
 
   // [유지보수] 인증 API와 이후 인증이 필요한 API가 같은 요청·오류 해석 규칙을 쓰도록 공개한다. 토큰 처리는 AuthService가 맡는다.
   async call<T>(
@@ -112,6 +134,8 @@ export class AuthApiClient {
     logFields: Record<string, unknown> = {},
     timeoutMs = 10_000,
   ): Promise<ApiResult<T>> {
+    // 계정 삭제는 막지 않는다. 나머지는 426을 한 번 받은 뒤 네트워크를 쓰지 않는다.
+    if (this.updateRequired && !(method === 'DELETE' && path === '/api/v1/users/me')) return { success: false, error: UPDATE_REQUIRED }
     // 요청을 시작하는 쪽이 traceId를 정했으면(재시도·analysis-runs) 그대로 쓰고, 없으면 여기서 만든다.
     const traceId = extraHeaders['X-Trace-Id'] ?? randomUUID()
     const trace = traceRequest(path, method, traceId, logFields)
@@ -123,6 +147,7 @@ export class AuthApiClient {
           ...(body ? { 'Content-Type': 'application/json' } : {}),
           ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
           ...extraHeaders,
+          ...this.versionHeader(),
           'X-Trace-Id': traceId,
         },
         body: body ? JSON.stringify(body) : undefined,
@@ -140,6 +165,10 @@ export class AuthApiClient {
     }
     // [주의] 로그인 요청의 redirect를 자동 추적하면 code나 token이 다른 주소로 넘어갈 수 있다.
     if (response.status !== expectedStatus) {
+      if (response.status === 426) {
+        this.markUpdateRequired(await response.json().catch(() => null))
+        return trace.fail(UPDATE_REQUIRED, 426)
+      }
       try {
         const payload: unknown = await response.json()
         if (response.status === 400 && path.endsWith('/retrospective') && isRecord(payload)
@@ -183,10 +212,14 @@ export class AuthApiClient {
     const trace = traceRequest('/api/v1/auth/logout', 'POST', randomUUID())
     try {
       const response = await this.request(`${this.baseUrl}/api/v1/auth/logout`, {
-        method: 'POST', headers: { Authorization: `Bearer ${accessToken}`, 'X-Trace-Id': trace.traceId }, redirect: 'manual', signal: AbortSignal.timeout(10_000),
+        method: 'POST', headers: { Authorization: `Bearer ${accessToken}`, ...this.versionHeader(), 'X-Trace-Id': trace.traceId }, redirect: 'manual', signal: AbortSignal.timeout(10_000),
       })
       // 만료 401은 서버 폐기가 실행된 것이 아니다. 오류 코드를 서비스에 전달해 갱신 후 재시도한다.
       if (response.status === 204) return trace.ok({ success: true, data: { loggedOut: true } }, 204)
+      if (response.status === 426) {
+        this.markUpdateRequired(await response.json().catch(() => null))
+        return trace.fail(UPDATE_REQUIRED, 426)
+      }
       try { return trace.fail(parseError(await response.json()), response.status) }
       catch { return trace.fail(SERVICE_UNAVAILABLE, response.status) }
     } catch (error) {
