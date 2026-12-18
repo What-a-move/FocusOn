@@ -2,8 +2,10 @@
    설정 틀 토큰·토스트는 shared/styles/settings-shell.css를 쓴다. */
 /* 사이드바 화면 공통: 내용 시작은 창 높이에 맞춰 32~64px. 세로로 꽉 채워, 짧은 상태(오류·빈 화면)를 남은 공간 가운데에 둘 수 있게 한다. */
 .fo-settings-page { display: flex; flex-direction: column; min-height: 100%; width: min(820px, calc(100% - var(--fo-page-x) * 2)); margin: 0 auto; padding: var(--fo-page-top) 0 var(--fo-page-bottom); }
-.fo-settings-page .fo-body-gate-content > .fo-settings-panel { flex: 1; display: flex; flex-direction: column; }
-.fo-settings-panel > .fo-error-state:only-child { margin: auto; }
+.fo-settings-page .fo-body-gate-content > .fo-settings-panel,
+.fo-settings-page .fo-body-gate-content > .fo-ex-panel { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.fo-settings-panel > .fo-error-state:only-child,
+.fo-ex-panel > .fo-error-state:only-child { margin: auto; }
 
 /* 설정 본 화면: 제목·포키 없이 탭으로 시작. 폭 800, 아래 여백 넉넉히. */
 .fo-settings-page.is-tabbed { width: min(800px, calc(100% - var(--fo-page-x) * 2)); padding-bottom: max(var(--fo-page-bottom, 40px), 72px); }
@@ -178,9 +180,10 @@
 .fo-suggest button::before { margin-right: 4px; color: var(--fo-muted); content: "+"; }
 .fo-suggest button:hover:not(:disabled) { border-color: var(--fo-ink); }
 .fo-list-head { margin: 36px 0 8px; }
+.fo-app-add + .fo-list-head { margin-top: 28px; }
 .fo-list-head strong { font-size: 16px; font-weight: 700; }
-.fo-ex-list { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
-.fo-ex-item { display: flex; align-items: center; gap: 14px; min-height: 60px; margin-inline: -12px; padding: 8px 12px; border-radius: 14px; transition: background .15s ease; animation: fo-settings-rise .55s var(--fo-pop) both; }
+.fo-ex-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; margin: 0; padding: 0; list-style: none; }
+.fo-ex-item { display: flex; align-items: center; gap: 14px; min-width: 0; min-height: 60px; margin-inline: -12px; padding: 8px 12px; border-radius: 14px; transition: background .15s ease; animation: fo-settings-rise .55s var(--fo-pop) both; }
 .fo-ex-item:hover { background: var(--fo-field); }
 .fo-ex-item.is-new { animation: fo-settings-rise .55s var(--fo-pop) both, fo-ex-added 1.4s ease; }
 @keyframes fo-ex-added { 0%, 40% { background: var(--fo-gold-soft); } 100% { background: transparent; } }
@@ -191,27 +194,33 @@
 .fo-item-copy { flex: 1; min-width: 0; }
 .fo-item-copy strong { display: block; overflow: hidden; font-size: 16px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .fo-item-copy small { display: block; color: var(--fo-muted); font-size: 13px; }
-.fo-remove { height: 36px; padding: 0 12px; border: 0; border-radius: 10px; background: none; color: var(--fo-muted); font-size: 14px; font-weight: 600; cursor: pointer; opacity: .7; transition: opacity .15s ease, background .15s ease, color .15s ease; }
+.fo-remove { flex: none; height: 36px; padding: 0 12px; border: 0; border-radius: 10px; background: none; color: var(--fo-muted); font-size: 14px; font-weight: 600; white-space: nowrap; cursor: pointer; opacity: .7; transition: opacity .15s ease, background .15s ease, color .15s ease; }
 .fo-ex-item:hover .fo-remove, .fo-remove:focus-visible { opacity: 1; }
 .fo-remove:hover:not(:disabled) { background: var(--fo-field); color: var(--fo-ink); }
 .fo-ex-empty { display: flex; flex-direction: column; align-items: center; padding: 40px 0 8px; color: var(--fo-muted); font-size: 15px; text-align: center; }
 .fo-ex-empty img { width: auto; height: 96px; margin-bottom: 12px; animation: fo-settings-rise .55s var(--fo-pop) both; }
-.fo-app-add { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-.fo-app-add p { margin: 0; color: var(--fo-muted); font-size: 14px; }
+.fo-app-add { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
+.fo-app-add.is-empty { margin: auto; padding: 16px 0 32px; }
+.fo-app-poki { display: block; width: 84px; height: 84px; object-fit: contain; animation: fo-settings-rise .55s var(--fo-pop) both; }
+.fo-app-add.is-empty .fo-app-poki { width: 96px; height: 96px; }
+.fo-app-empty-copy { margin: 0; color: var(--fo-muted); font-size: 15px; line-height: 1.5; }
 .fo-app-add .fo-button { height: 48px; }
+.fo-app-add.is-empty .fo-button { margin-top: 4px; }
+.fo-app-limit { margin: 0; color: var(--fo-muted); font-size: 14px; line-height: 1.5; }
 
 /* 대화상자 · 토스트 */
 .fo-dialog { width: min(420px, calc(100% - 48px)); max-height: min(640px, calc(100dvh - 48px)); padding: 28px; border: 0; border-radius: 20px; background: var(--fo-surface); box-shadow: 0 24px 64px var(--fo-shadow, rgba(0, 0, 0, .18)); color: var(--fo-ink); }
 .fo-dialog[open] { animation: fo-settings-pop .55s var(--fo-pop); }
-.fo-dialog::backdrop { background: var(--fo-scrim); backdrop-filter: blur(3px); }
+.fo-dialog::backdrop { overflow: hidden; overscroll-behavior: contain; background: var(--fo-scrim); backdrop-filter: blur(3px); }
 .fo-dialog h2 { margin: 0; font-size: 20px; font-weight: 700; }
 .fo-dialog p { margin: 8px 0 0; color: var(--fo-muted); font-size: 14px; line-height: 1.6; }
-.fo-app-list { display: grid; gap: 6px; max-height: 360px; margin-top: 16px; overflow-y: auto; overscroll-behavior: contain; }
-.fo-app-option { display: flex; align-items: center; gap: 12px; flex: 0 0 auto; min-height: 52px; padding: 0 14px; border: 1.5px solid var(--fo-line); border-radius: 14px; background: var(--fo-surface); color: var(--fo-ink); font-size: 15px; font-weight: 600; text-align: left; cursor: pointer; }
+.fo-app-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; max-height: 360px; margin-top: 16px; overflow-y: auto; overscroll-behavior: contain; }
+.fo-app-option { display: flex; align-items: center; gap: 12px; flex: 0 0 auto; min-width: 0; min-height: 52px; padding: 0 14px; border: 1.5px solid var(--fo-line); border-radius: 14px; background: var(--fo-surface); color: var(--fo-ink); font-size: 15px; font-weight: 600; text-align: left; cursor: pointer; }
 .fo-app-option:hover:not(:disabled) { background: var(--fo-field); }
 .fo-app-option:disabled { color: var(--fo-faint); cursor: default; }
 .fo-app-option .fo-item-icon { flex-basis: 32px; width: 32px; height: 32px; border-radius: 8px; }
-.fo-app-option small { margin-left: auto; color: var(--fo-muted); font-size: 12px; }
+.fo-app-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fo-app-option small { flex: none; margin-left: auto; color: var(--fo-muted); font-size: 12px; white-space: nowrap; }
 .fo-app-error { display: grid; justify-items: start; gap: 10px; margin-top: 12px; }
 .fo-dialog-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 22px; }
 .fo-dialog-actions.single { grid-template-columns: 1fr; }

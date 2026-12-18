@@ -119,9 +119,9 @@ export function Exclusions() {
               }))} onRetry={() => { void loadSites() }} onRemove={(item) => remove('sites', item.id, item.label)} />
           </section>
           : <section className="fo-ex-panel" id="apps-panel" role="tabpanel" aria-labelledby="tab-apps" key="apps">
-            <AppPicker apps={apps.status === 'ready' ? apps.data : null} installed={installed} load={loadInstalled} saving={saving} showToast={showToast}
-              onAdd={async (app) => { if (apps.status !== 'ready') return; const error = await saveApps([app, ...apps.data]); if (error) showToast({ text: error }); else { setJustAdded(app.bundleId); showToast({ text: `제외했어요 · ${app.name}` }) } }} />
-            <ExclusionList view={apps} saving={saving} justAdded={justAdded} title="제외한 앱" sub="macOS 앱" empty="아직 제외한 앱이 없어요"
+            {apps.status === 'ready' && <AppPicker apps={apps.data} installed={installed} load={loadInstalled} saving={saving} showToast={showToast}
+              onAdd={async (app) => { const error = await saveApps([app, ...apps.data]); if (error) showToast({ text: error }); else { setJustAdded(app.bundleId); showToast({ text: `제외했어요 · ${app.name}` }) } }} />}
+            <ExclusionList view={apps} saving={saving} justAdded={justAdded} title="제외한 앱" sub="macOS 앱" empty={null}
               toItems={(data) => data.map((app) => ({ id: app.bundleId, label: app.name, icon: icons.get(app.bundleId) }))} onRetry={() => { void loadApps() }} onRemove={(item) => remove('apps', item.id, item.label)} />
           </section>}
       </BodyGate>
@@ -197,7 +197,7 @@ function SiteForm({ sites, saving, onAdd }: { sites: string[] | null; saving: bo
 
 /** 앱 추가: 시안의 예시 목록 대신 이 Mac에 설치된 앱(실행 중인 앱 먼저)을 보여 준다(Issue #54와 같음). */
 function AppPicker({ apps, installed, load, saving, showToast, onAdd }: {
-  apps: ExcludedApp[] | null; installed: Installed; load: () => Promise<void>
+  apps: ExcludedApp[]; installed: Installed; load: () => Promise<void>
   saving: boolean; showToast: (toast: Toast) => void; onAdd: (app: ExcludedApp) => Promise<void>
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null)
@@ -205,11 +205,15 @@ function AppPicker({ apps, installed, load, saving, showToast, onAdd }: {
   const [open, setOpen] = useState(false)
   const showSkeleton = useSkeletonGate(open && installed === 'loading')
 
-  const full = (apps?.length ?? 0) >= MAX_APPS
+  const empty = apps.length === 0
+  const full = apps.length >= MAX_APPS
   return <>
-    <div className="fo-app-add">
-      <button className="fo-button fo-button-primary" type="button" disabled={!apps || saving}
-        onClick={() => { if (full) return showToast({ text: `제외 앱은 ${MAX_APPS}개까지 추가할 수 있어요.` }); setOpen(true); dialogRef.current?.showModal(); void load() }}>앱 추가</button>
+    <div className={`fo-app-add${empty ? ' is-empty' : ''}`}>
+      <Image className="fo-app-poki" src="/design/poki-floating-excluded-v2.webp" alt="" width={96} height={96} />
+      {empty && <p className="fo-app-empty-copy">아직 제외한 앱이 없어요</p>}
+      <button className="fo-button fo-button-primary" type="button" disabled={saving}
+        onClick={() => { if (full) return showToast({ text: `제외 앱은 ${MAX_APPS}개까지 추가할 수 있어요.` }); setOpen(true); dialogRef.current?.showModal(); void load() }}>{saving ? '저장 중…' : '앱 추가'}</button>
+      {full && <p className="fo-app-limit">제외 앱은 {MAX_APPS}개까지 추가할 수 있어요.</p>}
     </div>
     <dialog ref={dialogRef} className="fo-dialog" aria-labelledby="app-dialog-title" onClose={() => setOpen(false)}>
       <h2 id="app-dialog-title">제외할 앱 고르기</h2>
@@ -220,11 +224,11 @@ function AppPicker({ apps, installed, load, saving, showToast, onAdd }: {
       </div>}
       {Array.isArray(installed) && !showSkeleton && <div className="fo-app-list">
         {installed.map((app) => {
-          const added = apps?.some((item) => item.bundleId === app.bundleId) ?? false
+          const added = apps.some((item) => item.bundleId === app.bundleId)
           return <button className="fo-app-option" type="button" key={app.bundleId} disabled={added || saving}
             onClick={() => { dialogRef.current?.close(); void onAdd({ bundleId: app.bundleId, name: app.name }) }}>
             <ItemIcon icon={app.icon} label={app.name} />
-            {app.name}
+            <span className="fo-app-name">{app.name}</span>
             {added ? <small>추가됨</small> : app.running ? <small>실행 중</small> : null}
           </button>
         })}
@@ -245,7 +249,7 @@ function ItemIcon({ icon, label }: Pick<Item, 'icon' | 'label'>) {
 }
 
 function ExclusionList<T>({ view, saving, justAdded, title, sub, empty, toItems, onRetry, onRemove }: {
-  view: Load<T>; saving: boolean; justAdded: string; title: string; sub: string; empty: string
+  view: Load<T>; saving: boolean; justAdded: string; title: string; sub: string; empty: string | null
   toItems: (data: T) => Item[]; onRetry: () => void; onRemove: (item: Item) => Promise<void>
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null)
@@ -256,9 +260,9 @@ function ExclusionList<T>({ view, saving, justAdded, title, sub, empty, toItems,
   if (view.status === 'error') return <LoadError code={view.code} what="제외 목록을" onRetry={onRetry} />
 
   const items = toItems(view.data)
-  if (items.length === 0) return <div className="fo-ex-empty">
+  if (items.length === 0) return empty ? <div className="fo-ex-empty">
     <Image src="/design/poki-floating-excluded-v2.webp" alt="" width={96} height={96} />{empty}
-  </div>
+  </div> : null
 
   return <>
     <div className="fo-list-head"><strong>{title}</strong></div>
