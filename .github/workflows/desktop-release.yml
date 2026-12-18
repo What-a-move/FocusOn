@@ -197,9 +197,8 @@ jobs:
         working-directory: apps/desktop
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # 서명 시에는 위에서 만든 키체인을 쓰고, 미서명(드라이런)이면 모두 빈 값이다.
-          CSC_LINK: ''
-          CSC_KEY_PASSWORD: ''
+          # CSC_LINK는 빈 문자열이어도 파일 경로로 읽혀 실패하므로 아예 넘기지 않는다.
+          # 서명 시에는 위에서 만든 키체인을 쓰고, 미서명이면 아래 두 값이 비어 있다.
           CSC_KEYCHAIN: ${{ env.FOCUSON_KEYCHAIN_PATH }}
           CSC_NAME: ${{ env.FOCUSON_CSC_NAME }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
