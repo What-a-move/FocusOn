@@ -155,7 +155,7 @@ export function UpdateModal() {
           <div className={isSingleAction ? 'fo-update-actions single' : 'fo-update-actions'}>
             {required && status === 'CHECKING' && (
               <button className="fo-button fo-button-primary" type="button" disabled>
-                확인 중...
+                확인 중…
               </button>
             )}
 
@@ -189,7 +189,7 @@ export function UpdateModal() {
 
             {status === 'DOWNLOADING' && (
               <button className="fo-button fo-button-primary" type="button" disabled>
-                다운로드 중...
+                다운로드 중…
               </button>
             )}
 
