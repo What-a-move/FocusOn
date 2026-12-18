@@ -2,7 +2,7 @@
    목표 설정 화면만 다른 부분을 .goal-window로 덮어쓴다. */
 .onboarding-window.goal-window { --gold-tint: #fffaf2; --danger-strong: #d92d20; }
 @media (prefers-color-scheme: dark) {
-  .onboarding-window.goal-window { --gold-tint: #201c15; --danger-strong: #e5484d; }
+  .onboarding-window.goal-window { --gold-tint: #201c15; --danger-strong: #d92d20; }
 }
 
 .goal-window .top { width: min(680px, calc(100% - 64px)); }
