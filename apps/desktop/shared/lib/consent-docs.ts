@@ -48,8 +48,8 @@ export const requiredConsents: Consent[] = [
           '남겨 주신 회고는 FocusOn을 개선하는 데만 써요.',
         ] },
         { heading: '국외로 보내는 정보', items: [
-          '입력한 목표와 질문 답변: 목표를 구체화하려고 미국의 AI 서비스(TypeSafe JEV, Anthropic Claude)로 보내요.',
-          '세션 목표와 학습 개념 이름: 학습 정리를 만들려고 미국의 Anthropic Claude로 보내요.',
+          '입력한 목표와 질문 답변: 목표를 구체화하려고 미국의 AI 서비스(TypeSafe JEV, OpenAI)로 보내요. 서비스 설정에 따라 Anthropic Claude로 보낼 수도 있어요.',
+          '세션 목표와 학습 개념 이름: 학습 정리를 만들려고 미국의 OpenAI로 보내요. 서비스 설정에 따라 Anthropic Claude로 보낼 수도 있어요.',
           '보낸 정보는 AI 학습에 쓰이지 않아요.',
           '사용 통계: 앱 버전, 오류 코드, 응답 시간 같은 값을 미국의 PostHog로 보내요.',
         ] },

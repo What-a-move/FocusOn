@@ -108,7 +108,7 @@ test('제외 사이트 저장이 실패하면 완료 marker를 보내지 않는�
 
 test('권한·동의 단계는 표시한 문구 버전으로 필수 3개와 카메라 동의를 항목별로 저장하고 화면 기록 상태를 기록한다', async () => {
   const { auth, calls } = signedIn({
-    'GET /api/v1/users/me/consents': { success: true, data: { currentVersion: '2026-12-17', consents: [] } },
+    'GET /api/v1/users/me/consents': { success: true, data: { currentVersion: '2026-12-18', consents: [] } },
     'PUT /api/v1/users/me/consents/TERMS_OF_SERVICE': { success: true, data: {} },
     'PUT /api/v1/users/me/consents/PRIVACY_POLICY': { success: true, data: {} },
     'PUT /api/v1/users/me/consents/SCREEN_ANALYSIS': { success: true, data: {} },
@@ -126,7 +126,7 @@ test('권한·동의 단계는 표시한 문구 버전으로 필수 3개와 카�
   assert.equal(enabled, true)
   assert.equal(calls.length, 6)
   assert.equal(calls[0].path, '/api/v1/users/me/consents')
-  assert.deepEqual(calls[4].body, { isGranted: false, consentVersion: '2026-12-17', consentSource: 'ONBOARDING' })
+  assert.deepEqual(calls[4].body, { isGranted: false, consentVersion: '2026-12-18', consentSource: 'ONBOARDING' })
   assert.deepEqual(calls[5].body, { screenAnalysisReady: true })
 })
 
@@ -145,7 +145,7 @@ test('동의 버전이 다르거나 없으면 온보딩에서 어떤 동의도 �
 
 test('개인정보 동의 저장이 실패하면 사용 통계를 켜지 않는다', async () => {
   const { auth } = signedIn({
-    'GET /api/v1/users/me/consents': { success: true, data: { currentVersion: '2026-12-17', consents: [] } },
+    'GET /api/v1/users/me/consents': { success: true, data: { currentVersion: '2026-12-18', consents: [] } },
     'PUT /api/v1/users/me/consents/TERMS_OF_SERVICE': { success: true, data: {} },
     'PUT /api/v1/users/me/consents/PRIVACY_POLICY': { success: false, error: { code: 'VALIDATION_ERROR', retryable: false } },
   })
@@ -158,7 +158,7 @@ test('개인정보 동의 저장이 실패하면 사용 통계를 켜지 않는�
 test('준비 상태 응답에 화면 기록이나 필수 동의가 완료되지 않았으면 통계를 켜지 않는다', async () => {
   for (const missing of ['screenAnalysisReady', 'requiredConsentsCompleted']) {
     const { auth } = signedIn({
-      'GET /api/v1/users/me/consents': { success: true, data: { currentVersion: '2026-12-17', consents: [] } },
+      'GET /api/v1/users/me/consents': { success: true, data: { currentVersion: '2026-12-18', consents: [] } },
       'PUT /api/v1/users/me/consents/TERMS_OF_SERVICE': { success: true, data: {} },
       'PUT /api/v1/users/me/consents/PRIVACY_POLICY': { success: true, data: {} },
       'PUT /api/v1/users/me/consents/SCREEN_ANALYSIS': { success: true, data: {} },
@@ -174,7 +174,7 @@ test('준비 상태 응답에 화면 기록이나 필수 동의가 완료되지 
 })
 
 test('화면 분석 재동의는 기존 필수 동의와 변경하지 않은 카메라 동의를 다시 쓰지 않는다', async () => {
-  const version = '2026-12-17'
+  const version = '2026-12-18'
   const required = ['TERMS_OF_SERVICE', 'PRIVACY_POLICY', 'SCREEN_ANALYSIS']
   const consents = [...required, 'CAMERA_ANALYSIS'].map((consentType) => ({
     consentType,

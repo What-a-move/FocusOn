@@ -967,7 +967,13 @@ Notion에 조회 응답 필드와 목표 도달 전이 방법이 없어 앱 재�
 
 - Electron 44는 설치 스크립트가 없고 `require('electron')` 시점에 바이너리를 내려받는다. `node --test`의 병렬 프로세스가 동시에 받으면 `os error 17`로 실패하므로 `test:electron`이 `install-electron`을 먼저 실행한다. `pnpm-workspace.yaml`의 `allowBuilds`에 electron을 넣는 방법은 실행할 스크립트가 없어 쓰지 않는다. ([#641](https://github.com/What-a-move/FocusOn/issues/641))
 
-## 결정 063 - 앱 버전 헤더를 보내고 426 APP_UPDATE_REQUIRED를 받으면 업데이트 필요 상태로 둔다
+## 결정 063 - 동의 문서에 OpenAI를 추가하고 동의 버전을 2026-12-18로 올린다
+
+- 2026-12-18, #651. AI [#650](https://github.com/What-a-move/FocusOn/pull/650)으로 목표 보조·학습 정리의 LLM은 `OPENAI_API_KEY`가 있으면 OpenAI `gpt-4.1-mini`, 없으면 Anthropic Claude를 쓴다(호출 실패 시 자동 전환은 없다). 목표 판정은 그대로 TypeSafe JEV다. 결정 054의 '국외로 보내는 정보' 문구를 고치고(TypeSafe JEV·OpenAI, 설정에 따라 Anthropic Claude) 개인정보 처리방침 국외 이전 항목은 랜딩과 함께 맞춘다. 기존 054 기록은 그대로 둔다.
+- '보낸 정보는 AI 학습에 쓰이지 않아요'는 OpenAI 공식 문서(API 데이터는 기본값으로 모델 학습에 쓰지 않음)로 확인했다. 보관 기간은 문구에 쓰지 않았고, 조직 계정의 보관 설정은 `docs/DATA_PRIVACY.md` 미완료에 남겼다.
+- 동의 버전 `2026-12-17` → `2026-12-18`(`electron/shared/consent-document.json`). 서버 `CURRENT_CONSENT_VERSION`과 같은 PR에 담아 병합 순서로 `LOCAL_CONSENT_VERSION_MISMATCH`가 나지 않게 한다. 법률 검토는 대신하지 않는다.
+
+## 결정 064 - 앱 버전 헤더를 보내고 426 APP_UPDATE_REQUIRED를 받으면 업데이트 필요 상태로 둔다
 
 - 모든 서버 요청에 `X-FocusOn-App-Version: x.y.z`를 붙인다(`AuthApiClient`, `logout()` 포함). 서버가 최소 버전보다 낮다고 판단하면 `426` + `APP_UPDATE_REQUIRED`를 돌려주고, 앱은 `UpdateSnapshot.required`로 닫을 수 없는 업데이트 모달을 띄운다. 서버 계약은 `docs/APP_VERSION_CHECK.md`(제안, 백엔드 확인 전).
 - 첫 426 이후에는 앱을 다시 켤 때까지 서버 요청을 보내지 않는다(계정 삭제·로그아웃 제외). 하트비트·분석·복구가 같은 클라이언트를 지나므로 한 곳에서 폭주를 막는다. 서버 최소 버전이 내려가도 재시작 전엔 풀리지 않는다.
