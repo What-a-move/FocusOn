@@ -12,7 +12,7 @@
 .d-pick .chip:active:not(.add) { box-shadow: 0 0 0 var(--line); transform: translateY(3px); }
 .d-pick .chip:focus-visible, .d-pick .rm:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .d-pick .chip .txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.d-pick .chip .k { width: 30px; height: 30px; flex-basis: 30px; font-size: 14px; }
+.d-pick .chip .k { --k-size: 30px; font-size: 14px; }
 .d-pick .chip .k0 { background: none; }
 .d-pick .chip.c1 { --cf: var(--todo-1); --ce: #d8b886; }
 .d-pick .chip.c2 { --cf: var(--todo-2); --ce: #b4854a; }
@@ -48,9 +48,9 @@
 .d-pick .slots { display: grid; grid-template-columns: repeat(3, minmax(0, 220px)); gap: 20px; flex: 1; min-width: 0; margin: 0; padding: 0; list-style: none; }
 .d-pick .slots li { display: flex; align-items: center; gap: 10px; min-width: 0; font-size: 15px; font-weight: 500; }
 .d-pick .slots li > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.d-pick .slots .k { width: 26px; height: 26px; flex-basis: 26px; font-size: 12px; }
+.d-pick .slots .k { --k-size: var(--fo-num-badge-size); font-size: var(--fo-num-badge-font-size); }
 .d-pick .slots li.empty { color: var(--faint); font-weight: 400; }
-.d-pick .slots li.empty .k { border: 1.5px dashed var(--dim); background: none; color: var(--faint); }
+.d-pick .slots li.empty .k { border: 1.5px dashed var(--dim); background: none; color: var(--muted); }
 .d-pick .p-foot .btn { flex: none; min-width: 160px; }
 
 /* 끝낸 할 일: 같은 자리에 줄 목록. 아래 3칸이 없어 그 높이만큼 목록이 길다. */

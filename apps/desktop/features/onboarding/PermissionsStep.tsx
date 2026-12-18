@@ -457,9 +457,9 @@ export function PermissionsStep() {
               <circle className="gv-knob" cx="331" cy="87" r="6" />
               <rect className="gv-ring" x="302" y="72" width="44" height="30" rx="15" />
               <rect className="gv-callout" x="214" y="108" width="108" height="18" rx="9" />
-              <text className="gv-badge-text" x="268" y="121">여기를 켜요</text>
+              <text className="gv-badge-text" x="268" y="117" dominantBaseline="central">여기를 켜요</text>
             </svg>
-            <ol className="guide-steps">
+            <ol className="fo-step-list guide-steps">
               <li><span className="guide-step-copy"><strong>목록에서 <b>FocusOn</b> 스위치를 켜 주세요.</strong></span></li>
               <li><span className="guide-step-copy"><strong>Mac 암호 또는 Touch ID로 확인해 주세요.</strong></span></li>
               <li><span className="guide-step-copy"><strong>FocusOn으로 돌아와 <b>‘다시 열기’</b>를 눌러 주세요.</strong><small>macOS는 앱을 다시 열어야 권한이 적용돼요.</small></span></li>
@@ -494,7 +494,7 @@ export function PermissionsStep() {
               <rect className="gv-field" x="274" y="76" width="64" height="42" rx="8" />
               <text className="gv-text" x="306" y="101" textAnchor="middle">알림</text>
             </svg>
-            <ol className="guide-steps">
+            <ol className="fo-step-list guide-steps">
               <li><span className="guide-step-copy"><strong>알림 목록에서 <b>FocusOn</b>을 선택해 주세요.</strong></span></li>
               <li><span className="guide-step-copy"><strong><b>알림 허용</b>을 켜고 알림 스타일을 ‘배너’ 또는 ‘알림’으로 두세요.</strong></span></li>
               <li><span className="guide-step-copy"><strong>앱으로 돌아와 <b>‘다시 보내기’</b>를 누른 뒤 알림이 보이면 <b>‘보였어요’</b>를 눌러 주세요.</strong></span></li>

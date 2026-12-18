@@ -42,6 +42,9 @@ dialog:modal { margin: auto; overscroll-behavior: contain; }
   --fo-head-gap: 32px;
   --fo-section-gap: 48px;
   --fo-block-gap: 20px;
+  /* 공용 순서·단계 동그라미 배지 크기 기준 */
+  --fo-num-badge-size: 26px;
+  --fo-num-badge-font-size: 13px;
   font-family: Pretendard, -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
@@ -103,6 +106,47 @@ a.fo-button { display: inline-flex; align-items: center; justify-content: center
 .fo-notice span { margin-top: 4px; color: var(--fo-ink); }
 /* 오류가 아닌 안내(진행 중·막힌 이유). 빨간색을 쓰지 않는다. */
 .fo-notice.is-info { border-color: var(--fo-line); background: var(--fo-field); color: var(--fo-ink); }
+
+/* 공용 순서·단계 동그라미 배지. 1자리는 정원, 2자리(10+)는 알약형으로 늘어난다.
+   text-box는 상속되지 않으므로 숫자를 담은 요소·의사요소에 직접 선언한다. */
+.fo-num-badge,
+.fo-step-list > li::before {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  min-width: var(--fo-num-badge-size);
+  min-height: var(--fo-num-badge-size);
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: var(--fo-num-badge-bg, var(--fo-brand));
+  color: var(--fo-num-badge-ink, var(--fo-on-brand));
+  font-size: var(--fo-num-badge-font-size);
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  text-box: trim-both cap alphabetic;
+}
+
+.fo-step-list {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: fo-step;
+}
+
+.fo-step-list > li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  counter-increment: fo-step;
+}
+
+.fo-step-list > li::before {
+  content: counter(fo-step);
+  content: counter(fo-step) / "";
+}
 
 /* 로그인: 중앙의 문구와 오른쪽 포키 배치를 원본 시안의 480/460 열에 맞춘다. */
 .fo-auth-window { display: flex; flex-direction: column; min-height: 100dvh; overflow: auto; background: var(--fo-surface); }

@@ -15,7 +15,7 @@
 .d-flow .flowbar > :last-child { justify-self: end; margin-right: -6px; }
 .d-flow .steps { display: flex; align-items: center; gap: 12px; margin: 0; padding: 0; color: var(--faint); font-size: 15px; font-weight: 500; list-style: none; }
 .d-flow .steps li { display: flex; align-items: center; gap: 8px; }
-.d-flow .steps li b { display: inline-grid; place-items: center; width: 26px; height: 26px; border: 1.5px solid var(--line); border-radius: 50%; font-size: 13px; font-weight: 600; }
+.d-flow .steps li b { display: inline-grid; place-items: center; flex: none; min-width: var(--fo-num-badge-size); min-height: var(--fo-num-badge-size); padding: 2px 6px; border: 1.5px solid var(--line); border-radius: 999px; font-size: var(--fo-num-badge-font-size); font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; text-box: trim-both cap alphabetic; }
 .d-flow .steps li.on { color: var(--ink); }
 .d-flow .steps li.on b { border: 0; background: var(--brand); color: var(--on-brand); }
 .d-flow .steps li.done { color: var(--muted); }
@@ -29,7 +29,7 @@
 .d-flow .say::after { bottom: -9px; border-width: 10px 7.5px 0; border-color: var(--surface) transparent transparent; }
 
 /* 순서 배지 1·2·3: 같은 금색 연한 것 → 진한 것 */
-.d-flow .k { display: inline-grid; place-items: center; width: 28px; height: 28px; flex: 0 0 28px; border-radius: 50%; color: #2a1d14; font-size: 13px; font-weight: 600; line-height: 1; }
+.d-flow .k { --k-size: 28px; display: inline-grid; place-items: center; flex: none; min-width: var(--k-size); min-height: var(--k-size); padding: 2px 6px; border-radius: 999px; color: #2a1d14; font-size: var(--fo-num-badge-font-size); font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; text-box: trim-both cap alphabetic; }
 .d-flow .k1 { background: var(--todo-1); }
 .d-flow .k2 { background: var(--todo-2); }
 .d-flow .k3 { background: var(--todo-3); color: #fff; }

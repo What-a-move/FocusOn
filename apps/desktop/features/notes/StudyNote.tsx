@@ -151,7 +151,7 @@ function Notebook({ summary, learning }: { summary: SessionSummary; learning: Le
     {concepts.length > 0 && <section className="fo-nb-topics">
       <h2>핵심 개념 <small>{concepts.length}</small></h2>
       <ol className="fo-nb-concepts" tabIndex={0} aria-label="핵심 개념">{concepts.map((item, index) => <li key={`${index}/${item.name}`}>
-        <b><span aria-hidden="true">{index + 1}</span>{item.name}</b>
+        <b><span className="fo-num-badge" aria-hidden="true">{index + 1}</span>{item.name}</b>
         <p>{item.briefExplanation}</p>
         {item.sessionEvidence && <small><strong>세션에서 확인</strong> {item.sessionEvidence}</small>}
       </li>)}</ol>

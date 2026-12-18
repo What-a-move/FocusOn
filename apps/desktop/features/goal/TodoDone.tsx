@@ -73,7 +73,7 @@ export function TodoDone() {
           </div>
           <ul className="done-list" aria-label="이번 집중의 할 일">
             {goals.map((goal, index) => <li className="done-row" data-c={index + 1} key={goal.goalId} style={{ animationDelay: `${index * .06}s` }}>
-              <span className="badge" aria-hidden="true">{index + 1}</span>
+              <span className="badge fo-num-badge" aria-hidden="true">{index + 1}</span>
               <strong>{goal.goalText}</strong>
               <button className="toggle" type="button" aria-pressed={finished.includes(goal.goalId)} disabled={busy} onClick={() => toggle(goal.goalId)}>
                 <span className="tick">{TICK}</span>다 했어요

@@ -234,7 +234,8 @@ dialog.fo-tour-dialog button:focus-visible {
   stroke-linejoin: round;
 }
 
-.fo-tour-callout circle {
+.fo-tour-callout circle,
+.fo-tour-callout rect {
   fill: var(--fo-tour-badge-bg);
   stroke: var(--fo-tour-stage-bg);
   stroke-width: 2.5;
@@ -244,7 +245,8 @@ dialog.fo-tour-dialog button:focus-visible {
   fill: var(--fo-tour-badge-ink);
   font-family: Pretendard, -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', sans-serif;
   font-size: 13px;
-  font-weight: 800;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 
 /* 공용 미니 UI 조각 */

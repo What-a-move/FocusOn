@@ -83,7 +83,7 @@ a.fo-sheet::after { position: absolute; top: -1px; right: 20px; width: 14px; hei
 .fo-nb-concepts { min-height: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; gap: 14px; margin: 0; padding: 3px 4px 8px; overflow-y: auto; list-style: none; scrollbar-width: thin; }
 .fo-nb-concepts li { display: flex; flex-direction: column; gap: 10px; padding: clamp(13px, 2.3vh, 22px) clamp(15px, 2vw, 23px); }
 .fo-nb-concepts b { display: flex; align-items: center; gap: 10px; font-size: 17px; }
-.fo-nb-concepts b span { display: grid; flex: none; place-items: center; width: 25px; height: 25px; border-radius: 50%; background: var(--fo-gold); color: #2a1d14; font-size: 12px; }
+.fo-nb-concepts b .fo-num-badge { --fo-num-badge-bg: var(--fo-gold); --fo-num-badge-ink: #2a1d14; }
 .fo-nb-concepts p { margin: 0; line-height: 1.6; }
 .fo-nb-concepts small { margin-top: auto; color: var(--fo-muted); }
 .fo-nb-concepts strong { color: var(--fo-ink); white-space: nowrap; }
