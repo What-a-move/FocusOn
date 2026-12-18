@@ -64,6 +64,8 @@
 
 ### 완료된 작업
 
+- `test:electron`이 테스트 전에 Electron 바이너리를 한 번 설치해 병렬 테스트의 동시 설치 충돌(os error 17)을 막았다. [#641](https://github.com/What-a-move/FocusOn/issues/641) · [오류 문서](features/desktop-test-electron-install-race-ERROR.md)
+
 - Main 프로세스 잡히지 않은 예외·거부를 코드만 기록(`main_error`)하고, 세션 감시 루프 비동기 예외를 막았다. auth-api·감시 루프·IPC 신뢰 발신자·업데이트 주기 테스트를 추가했다. [#635](https://github.com/What-a-move/FocusOn/issues/635)
 
 - 재동의 화면은 현재 문서에 동의한 필수 항목과 기존 카메라 동의를 불러온다. 바꾸지 않은 카메라 동의는 저장 대상에서 제외한다. [#461](https://github.com/What-a-move/FocusOn/issues/461)

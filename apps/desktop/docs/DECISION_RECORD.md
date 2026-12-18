@@ -962,3 +962,7 @@ Notion에 조회 응답 필드와 목표 도달 전이 방법이 없어 앱 재�
 - `crashReporter.start({ uploadToServer: false })`만 쓴다. 미니덤프에 프로세스 메모리가 들어 제목·URL 같은 개인 정보가 섞일 수 있어 서버 업로드는 만들지 않는다. 업로드가 필요하면 `docs/DATA_PRIVACY.md`와 동의 문서를 먼저 바꾼다(사용자 결정).
 - 새 통계 이벤트·설정·UI는 없다. 기존 `render_process_gone`·`main_error` 흐름과 겹치지 않도록 정리 실패 로그는 WARN 코드만 남긴다.
 - 보관은 `app.getPath('crashDumps')`의 `pending/`·`completed/`에서 30일 초과분과 최신 5개 밖을 지운다. ([#639](https://github.com/What-a-move/FocusOn/issues/639))
+
+## 결정 062 - test:electron은 테스트 전에 Electron 바이너리를 한 번 설치한다
+
+- Electron 44는 설치 스크립트가 없고 `require('electron')` 시점에 바이너리를 내려받는다. `node --test`의 병렬 프로세스가 동시에 받으면 `os error 17`로 실패하므로 `test:electron`이 `install-electron`을 먼저 실행한다. `pnpm-workspace.yaml`의 `allowBuilds`에 electron을 넣는 방법은 실행할 스크립트가 없어 쓰지 않는다. ([#641](https://github.com/What-a-move/FocusOn/issues/641))
