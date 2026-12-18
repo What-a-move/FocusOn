@@ -267,6 +267,7 @@ def test_lifespan_starts_and_health_succeeds_without_api_keys(monkeypatch):
     monkeypatch.delenv("TYPESAFE_API_KEY", raising=False)
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     monkeypatch.delenv("CLAUDE_API_KEY", raising=False)
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     monkeypatch.setattr("src.config.get_settings", lambda: Settings(_env_file=None))
 
     assert summary_module.build_summary_client() is None

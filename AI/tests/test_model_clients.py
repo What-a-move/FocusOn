@@ -360,10 +360,11 @@ async def test_claude_rejects_incomplete_results_after_one_repair(stop_reason):
 
 
 @pytest.mark.asyncio
-async def test_claude_missing_key_does_not_fall_back_to_revoked_openai_key(monkeypatch):
+async def test_explicit_anthropic_mode_raises_without_anthropic_key_even_when_openai_key_set(monkeypatch):
     for name in ("ANTHROPIC_API_KEY", "CLAUDE_API_KEY"):
         monkeypatch.delenv(name, raising=False)
-    monkeypatch.setenv("OPENAI_API_KEY", "revoked-test-key")
+    monkeypatch.setenv("OPENAI_API_KEY", "openai-test-key")
+    monkeypatch.setenv("AI_LLM_PROVIDER", "anthropic")
     client = ClaudeGoalGenerationClient(Settings(_env_file=None))
     with pytest.raises(ModelConfigurationError):
         await client._generate(RecommendedGoal, "safe prompt")

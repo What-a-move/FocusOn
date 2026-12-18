@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import re
+from types import SimpleNamespace
 from typing import Any, Callable, Protocol, TypeVar
 from unicodedata import name
 
@@ -14,6 +15,18 @@ from anthropic import (
     BadRequestError,
     NotFoundError,
     PermissionDeniedError,
+)
+from openai import (
+    APIConnectionError as OpenAIAPIConnectionError,
+    APIStatusError as OpenAIAPIStatusError,
+    APITimeoutError as OpenAIAPITimeoutError,
+    AsyncOpenAI,
+    AuthenticationError as OpenAIAuthenticationError,
+    BadRequestError as OpenAIBadRequestError,
+    ContentFilterFinishReasonError as OpenAIContentFilterFinishReasonError,
+    LengthFinishReasonError as OpenAILengthFinishReasonError,
+    NotFoundError as OpenAINotFoundError,
+    PermissionDeniedError as OpenAIPermissionDeniedError,
 )
 from pydantic import BaseModel, ValidationError
 from pydantic_core import from_json
@@ -185,18 +198,43 @@ class ClaudeGoalGenerationClient:
         self._question_deadline_seconds = settings.claude_question_deadline_seconds
         self._wait_for_fallback_deadline = wait_for_fallback_deadline
         self._english_goals_100_enabled = settings.english_goals_100_enabled
-        self._model = settings.claude_model
         self._max_tokens = settings.claude_max_tokens
-        api_key = settings.anthropic_api_key
-        self._client = (
-            AsyncAnthropic(
-                api_key=api_key.get_secret_value(),
-                timeout=settings.goal_assistance_timeout_seconds,
-                max_retries=settings.goal_assistance_max_retries,
-            )
-            if api_key and api_key.get_secret_value().strip()
-            else None
+
+        openai_key = (
+            settings.openai_api_key.get_secret_value().strip()
+            if getattr(settings, "openai_api_key", None)
+            else ""
         )
+        anthropic_key = (
+            settings.anthropic_api_key.get_secret_value().strip()
+            if settings.anthropic_api_key
+            else ""
+        )
+        mode = getattr(settings, "llm_provider", "auto").strip().lower()
+        if mode == "openai" or (mode != "anthropic" and openai_key):
+            self._provider = "openai"
+            self._model = getattr(settings, "openai_model", "gpt-4.1-mini")
+            self._client: Any = (
+                AsyncOpenAI(
+                    api_key=openai_key,
+                    timeout=settings.goal_assistance_timeout_seconds,
+                    max_retries=settings.goal_assistance_max_retries,
+                )
+                if openai_key
+                else None
+            )
+        else:
+            self._provider = "anthropic"
+            self._model = settings.claude_model
+            self._client = (
+                AsyncAnthropic(
+                    api_key=anthropic_key,
+                    timeout=settings.goal_assistance_timeout_seconds,
+                    max_retries=settings.goal_assistance_max_retries,
+                )
+                if anthropic_key
+                else None
+            )
 
     async def aclose(self) -> None:
         if self._client is not None:
@@ -276,14 +314,58 @@ class ClaudeGoalGenerationClient:
     def _provider_error(exc: Exception) -> Exception:
         # Do not expose provider bodies (which can contain input text or credentials).
         if isinstance(
-            exc, (AuthenticationError, PermissionDeniedError, BadRequestError, NotFoundError)
+            exc,
+            (
+                AuthenticationError,
+                PermissionDeniedError,
+                BadRequestError,
+                NotFoundError,
+                OpenAIAuthenticationError,
+                OpenAIPermissionDeniedError,
+                OpenAIBadRequestError,
+                OpenAINotFoundError,
+            ),
         ):
             return ModelConfigurationError(
-                "Claude API Key·잔액 또는 문장 생성 모델 설정을 확인해 주세요."
+                "LLM API Key·잔액 또는 문장 생성 모델 설정을 확인해 주세요."
             )
-        if isinstance(exc, APIStatusError) and exc.status_code == 402:
-            return ModelConfigurationError("Claude 사용 가능 잔액 또는 결제 설정을 확인해 주세요.")
-        return ModelUnavailableError("Claude 생성 서비스를 일시적으로 사용할 수 없습니다.")
+        if isinstance(exc, (APIStatusError, OpenAIAPIStatusError)) and exc.status_code == 402:
+            return ModelConfigurationError("LLM 사용 가능 잔액 또는 결제 설정을 확인해 주세요.")
+        return ModelUnavailableError("LLM 생성 서비스를 일시적으로 사용할 수 없습니다.")
+
+    async def _call_provider_parse(
+        self,
+        schema: type[SchemaT],
+        messages: list[dict[str, str]],
+    ) -> Any:
+        provider = getattr(self, "_provider", "anthropic")
+        if provider == "openai":
+            try:
+                completion = await self._client.chat.completions.parse(
+                    model=self._model,
+                    max_completion_tokens=self._max_tokens,
+                    messages=[{"role": "system", "content": SYSTEM_PROMPT}, *messages],
+                    response_format=schema,
+                )
+            except (
+                OpenAILengthFinishReasonError,
+                OpenAIContentFilterFinishReasonError,
+            ) as exc:
+                raise ValueError("OpenAI structured output incomplete or filtered") from exc
+            choice = completion.choices[0]
+            message = choice.message
+            finish_reason = getattr(choice, "finish_reason", "stop")
+            if getattr(message, "refusal", None) or getattr(message, "parsed", None) is None:
+                raise ValueError("OpenAI structured output missing or refused")
+            stop_reason = "max_tokens" if finish_reason == "length" else "end_turn"
+            return SimpleNamespace(stop_reason=stop_reason, parsed_output=message.parsed)
+        return await self._client.messages.parse(
+            model=self._model,
+            max_tokens=self._max_tokens,
+            system=SYSTEM_PROMPT,
+            messages=messages,
+            output_format=schema,
+        )
 
     async def _generate(
         self,
@@ -294,18 +376,12 @@ class ClaudeGoalGenerationClient:
         request: GoalClarifyRequest | None = None,
     ) -> SchemaT:
         if self._client is None:
-            raise ModelConfigurationError("Claude API Key 설정을 확인해 주세요.")
+            raise ModelConfigurationError("LLM API Key 설정을 확인해 주세요.")
         messages = [{"role": "user", "content": prompt}]
         last_schema_error: Exception | None = None
         for attempt in range(2):
             try:
-                result = await self._client.messages.parse(
-                    model=self._model,
-                    max_tokens=self._max_tokens,
-                    system=SYSTEM_PROMPT,
-                    messages=messages,
-                    output_format=schema,
-                )
+                result = await self._call_provider_parse(schema, messages)
                 return self._validated_output(
                     result,
                     schema,
@@ -342,12 +418,20 @@ class ClaudeGoalGenerationClient:
                         },
                     ]
                     continue
-            except (APIStatusError, APIConnectionError, TimeoutError, ConnectionError) as exc:
+            except (
+                APIStatusError,
+                APIConnectionError,
+                OpenAIAPIStatusError,
+                OpenAIAPIConnectionError,
+                OpenAIAPITimeoutError,
+                TimeoutError,
+                ConnectionError,
+            ) as exc:
                 raise self._provider_error(exc) from exc
             except Exception as exc:
-                raise ModelUnavailableError("Claude 생성 서비스를 사용할 수 없습니다.") from exc
+                raise ModelUnavailableError("LLM 생성 서비스를 사용할 수 없습니다.") from exc
         raise InvalidModelResponseError(
-            "Claude 구조화 응답을 확인하지 못했습니다."
+            "LLM 구조화 응답을 확인하지 못했습니다."
         ) from last_schema_error
 
     async def generate_candidates(
@@ -375,7 +459,13 @@ class ClaudeGoalGenerationClient:
         request: GoalClarifyRequest | None = None,
     ) -> ClarificationQuestion:
         if self._client is None:
-            raise ModelConfigurationError("Claude API Key 설정을 확인해 주세요.")
+            raise ModelConfigurationError("LLM API Key 설정을 확인해 주세요.")
+        if getattr(self, "_provider", "anthropic") == "openai":
+            question = await self._generate(
+                ClarificationQuestion, prompt, language, request=request
+            )
+            on_partial(question.text)
+            return question
         raw_text = ""
         last_preview = ""
         try:
@@ -493,7 +583,7 @@ class ClaudeGoalGenerationClient:
         on_partial: Callable[[str], None] | None = None,
     ) -> ClarificationQuestion:
         if self._client is None:
-            raise ModelConfigurationError("Claude API Key 설정을 확인해 주세요.")
+            raise ModelConfigurationError("LLM API Key 설정을 확인해 주세요.")
 
         prompt = question_prompt(request, status)
         language = goal_language(request)
