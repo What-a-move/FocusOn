@@ -142,6 +142,7 @@ jobs:
           fi
 
           echo "builder_args=$config_args" >> "$GITHUB_OUTPUT"
+          echo "signed=$signed" >> "$GITHUB_OUTPUT"
 
       - name: Build Desktop bundle and runtime config
         working-directory: apps/desktop
@@ -153,13 +154,53 @@ jobs:
           pnpm build
           node scripts/write-build-config.cjs
 
+      # electron-builder 26.15.3은 임시 키체인의 set-key-partition-list에 .p12 비밀번호를 넘겨
+      # macOS 26 러너에서 SecKeychainUnlock 오류로 실패한다. 키체인을 직접 만들어 넘긴다.
+      - name: Prepare signing keychain
+        if: steps.caps.outputs.signed == 'true'
+        env:
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          CSC_NAME_SECRET: ${{ secrets.CSC_NAME }}
+        run: |
+          set -euo pipefail
+          KEYCHAIN_PATH="$RUNNER_TEMP/focuson-build.keychain-db"
+          P12_PATH="$RUNNER_TEMP/focuson-signing.p12"
+          trap 'rm -f "$P12_PATH"' EXIT
+          KEYCHAIN_PASSWORD=$(openssl rand -base64 24)
+          echo "::add-mask::$KEYCHAIN_PASSWORD"
+
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+
+          printf '%s' "$CSC_LINK" | base64 --decode > "$P12_PATH"
+          security import "$P12_PATH" -P "$CSC_KEY_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH" > /dev/null
+          # shellcheck disable=SC2046
+          security list-keychains -d user -s "$KEYCHAIN_PATH" $(security list-keychains -d user | tr -d '"')
+
+          # electron-builder는 'Developer ID Application:' 접두사 없는 이름을 요구한다.
+          identity="${CSC_NAME_SECRET:-}"
+          if [ -z "$identity" ]; then
+            identity=$(security find-identity -v -p codesigning "$KEYCHAIN_PATH" | sed -n 's/.*"Developer ID Application: \(.*\)"$/\1/p' | head -n 1)
+          fi
+          if [ -z "$identity" ]; then
+            echo "::error::No Developer ID Application identity found in the imported certificate."
+            exit 1
+          fi
+          echo "Signing identity: $identity"
+          echo "FOCUSON_KEYCHAIN_PATH=$KEYCHAIN_PATH" >> "$GITHUB_ENV"
+          echo "FOCUSON_CSC_NAME=$identity" >> "$GITHUB_ENV"
+
       - name: Package and publish macOS artifacts
         working-directory: apps/desktop
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          CSC_LINK: ${{ secrets.CSC_LINK }}
-          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
-          CSC_NAME: ${{ secrets.CSC_NAME }}
+          # CSC_LINK는 빈 문자열이어도 파일 경로로 읽혀 실패하므로 아예 넘기지 않는다.
+          # 서명 시에는 위에서 만든 키체인을 쓰고, 미서명이면 아래 두 값이 비어 있다.
+          CSC_KEYCHAIN: ${{ env.FOCUSON_KEYCHAIN_PATH }}
+          CSC_NAME: ${{ env.FOCUSON_CSC_NAME }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
@@ -177,3 +218,9 @@ jobs:
             apps/desktop/release/**/*.yml
             apps/desktop/release/**/*.blockmap
           retention-days: 7
+
+      - name: Remove signing keychain
+        if: always() && steps.caps.outputs.signed == 'true'
+        run: |
+          security delete-keychain "$FOCUSON_KEYCHAIN_PATH" || true
+          rm -f "$RUNNER_TEMP/focuson-signing.p12"
