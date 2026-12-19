@@ -1036,7 +1036,7 @@ class AnalysisApiTests {
             .header("Authorization", "Bearer " + fixture.login().accessToken())
             .contentType(MediaType.APPLICATION_JSON)
             .content("""
-                {"isGranted":%s,"consentVersion":"2026-12-18","consentSource":"DESKTOP_SETTINGS"}
+                {"isGranted":%s,"consentVersion":"2026-12-19","consentSource":"DESKTOP_SETTINGS"}
                 """.formatted(grant)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data.isGranted").value(grant));

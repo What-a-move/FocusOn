@@ -39,7 +39,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Transactional(readOnly = true)
 public class UserConfigurationService {
-  private static final String CURRENT_CONSENT_VERSION = "2026-12-18";
+  private static final String CURRENT_CONSENT_VERSION = "2026-12-19";
   private static final String NICKNAME_UNIQUE_CONSTRAINT = "uq_users_nickname";
   private final UserRepository users;
   private final UserConsentRepository consents;
