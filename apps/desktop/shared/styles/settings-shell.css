@@ -11,7 +11,7 @@
 @keyframes fo-settings-pop { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: scale(1); } }
 @keyframes fo-settings-fade { from { opacity: 0; } to { opacity: 1; } }
 .fo-settings h1 { margin: 0; font-size: 28px; font-weight: 700; letter-spacing: -.03em; }
-.fo-back-link:focus-visible { outline: 3px solid var(--fo-focus); outline-offset: 2px; }
+.fo-back-link:focus-visible { outline: 2px solid var(--fo-focus); outline-offset: 2px; }
 
 /* 분석 제외 목록 */
 

@@ -20,11 +20,13 @@ dialog:modal { margin: auto; overscroll-behavior: contain; }
   --fo-gold-soft: #fff4e3;
   --fo-ghost-edge: #e2ddd5;
   --fo-track: #efefef;
-  --fo-faint: #a3a3a3;
+  --fo-faint: #858585;
   --fo-danger: #d92d20;
+  /* 연한 빨강 바탕(--fo-danger-soft) 위 글자용. --fo-danger는 이 바탕에서 4.41:1이다. */
+  --fo-danger-ink: #c92a1d;
   --fo-danger-line: #f5b5ae;
   --fo-danger-soft: #fef2f1;
-  --fo-focus: rgba(89, 56, 40, .35);
+  --fo-focus: #593828;
   /* 할 일 1·2·3: 같은 금색을 연한 것→진한 것. 3번 위 글씨는 흰색. */
   --fo-todo-1: #f0d9b3;
   --fo-todo-2: #dcae6e;
@@ -64,11 +66,12 @@ dialog:modal { margin: auto; overscroll-behavior: contain; }
     --fo-gold-soft: #2b2418;
     --fo-ghost-edge: #34343b;
     --fo-track: #29292e;
-    --fo-faint: #6f6d69;
+    --fo-faint: #85827d;
     --fo-danger: #ff7a6e;
+    --fo-danger-ink: #ff7a6e;
     --fo-danger-line: #7d2e26;
     --fo-danger-soft: #3a1915;
-    --fo-focus: rgba(205, 165, 119, .5);
+    --fo-focus: #cda577;
     --fo-flow-other: #a5784f;
     --fo-flow-hold: #5c4b35;
     --fo-stripe-1: #3a3024;
@@ -82,7 +85,7 @@ dialog:modal { margin: auto; overscroll-behavior: contain; }
 html, body { margin: 0; min-width: 320px; }
 body { background: var(--fo-surface); color: var(--fo-ink); word-break: keep-all; -webkit-font-smoothing: antialiased; }
 button, input { font: inherit; }
-button:focus-visible, input:focus-visible { outline: 3px solid var(--fo-focus); outline-offset: 3px; }
+button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid var(--fo-focus); outline-offset: 3px; }
 
 .fo-logo { display: inline-block; line-height: 0; }
 .fo-logo img { display: block; width: 100%; height: auto; }
@@ -101,7 +104,7 @@ a.fo-button { display: inline-flex; align-items: center; justify-content: center
 .fo-button:disabled { background: var(--fo-field); color: var(--fo-faint); border-color: var(--fo-line); box-shadow: 0 4px 0 var(--fo-ghost-edge); cursor: not-allowed; }
 .fo-text-button { padding: 8px 12px; border: 0; background: transparent; color: var(--fo-muted); font-size: 14px; cursor: pointer; }
 .fo-text-button:hover:not(:disabled) { color: var(--fo-ink); }
-.fo-notice { padding: 14px 16px; border: 1px solid var(--fo-danger-line); border-radius: 12px; background: var(--fo-danger-soft); color: var(--fo-danger); font-size: 14px; line-height: 1.6; text-align: left; }
+.fo-notice { padding: 14px 16px; border: 1px solid var(--fo-danger-line); border-radius: 12px; background: var(--fo-danger-soft); color: var(--fo-danger-ink); font-size: 14px; line-height: 1.6; text-align: left; }
 .fo-notice strong, .fo-notice span { display: block; }
 .fo-notice span { margin-top: 4px; color: var(--fo-ink); }
 /* 오류가 아닌 안내(진행 중·막힌 이유). 빨간색을 쓰지 않는다. */
@@ -200,7 +203,7 @@ a.fo-button { display: inline-flex; align-items: center; justify-content: center
   .fo-google-button { margin-top: 24px; }
   .fo-legal { margin-top: 12px; }
 }
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } }
 
 /* 불러오기 실패 화면(LoadError). 오류지만 화면을 채우는 상태라 빨간 상자 대신 원인 아이콘과 기본색 글씨로 보여 준다.
    모든 줄을 가운데에 쌓고 문장 폭을 고정해 줄바꿈과 버튼 위치가 흔들리지 않게 한다. */
@@ -211,7 +214,7 @@ a.fo-button { display: inline-flex; align-items: center; justify-content: center
 .fo-error-retry { height: 40px; margin-top: 18px; padding: 0 18px; border: 1.5px solid var(--fo-ghost-edge); border-radius: 10px; background: var(--fo-surface); box-shadow: 0 3px 0 var(--fo-ghost-edge); color: var(--fo-ink); font-size: 14px; font-weight: 700; cursor: pointer; transition: background .2s ease, transform .1s ease-out, box-shadow .1s ease-out; }
 .fo-error-retry:hover { background: var(--fo-field); }
 .fo-error-retry:active { transform: translateY(3px); box-shadow: 0 0 0 var(--fo-ghost-edge); }
-.fo-error-retry:focus-visible { outline: 3px solid var(--fo-focus); outline-offset: 2px; }
+.fo-error-retry:focus-visible { outline: 2px solid var(--fo-focus); outline-offset: 2px; }
 .fo-error-state.is-compact { padding: 16px; }
 .fo-error-state.is-compact strong { font-size: 16px; }
 .fo-error-state.is-compact .fo-error-copy { max-width: 280px; font-size: 13px; }

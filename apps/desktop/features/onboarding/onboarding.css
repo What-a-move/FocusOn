@@ -1,11 +1,11 @@
 /* 온보딩 전용 — 동의 선택·권한 확인·제외 사이트·Chrome 연결 코드·제외 앱. 공용 창은 shared/styles/onboarding-window.css. */
-.onboarding-window .choice:focus-visible, .onboarding-window .detail-link:focus-visible, .onboarding-window .link-button:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+.onboarding-window .choice:focus-visible, .onboarding-window .detail-link:focus-visible, .onboarding-window .link-button:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
 .onboarding-window .name-row { display: flex; gap: 8px; }
 .onboarding-window .text-input { width: 100%; height: 60px; padding: 0 64px 0 20px; border: 1.5px solid var(--line); border-radius: 14px; background: var(--field); font-size: 18px; font-weight: 600; outline: none; transition: border-color .15s ease, background .15s ease; }
 .onboarding-window .text-input.no-counter { padding-right: 20px; }
-.onboarding-window .text-input::placeholder { color: var(--faint); font-weight: 400; }
+.onboarding-window .text-input::placeholder { color: var(--muted); font-weight: 400; }
 .onboarding-window .text-input:focus { border-color: var(--ink); background: var(--surface); }
-.onboarding-window .text-input:focus-visible { box-shadow: 0 0 0 3px var(--focus); }
+.onboarding-window .text-input:focus-visible { box-shadow: 0 0 0 2px var(--focus); }
 .onboarding-window .text-input.is-error { border-color: var(--danger); background: var(--danger-soft); }
 .onboarding-window .text-input.is-success { border-color: var(--success); background: var(--surface); }
 .onboarding-window .check-button { height: 60px; min-width: 112px; padding: 0 18px; }
@@ -110,7 +110,7 @@
 .onboarding-window .app-list { display: grid; gap: 6px; max-height: min(360px, 50vh); margin-top: 16px; overflow-y: auto; }
 .onboarding-window .app-option { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 0 14px; border: 1.5px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--ink); font-size: 15px; font-weight: 600; text-align: left; cursor: pointer; }
 .onboarding-window .app-option:hover:not(:disabled) { background: var(--field); }
-.onboarding-window .app-option:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.onboarding-window .app-option:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .onboarding-window .app-option:disabled { color: var(--faint); cursor: default; }
 .onboarding-window .app-option small { margin-left: auto; color: var(--muted); font-size: 12px; }
 .onboarding-window .app-option .item-icon { width: 32px; height: 32px; flex: 0 0 32px; display: grid; place-items: center; border-radius: 8px; background: var(--field); font-size: 14px; font-weight: 700; }
@@ -155,14 +155,14 @@
 .onboarding-window .perm .choice-text .perm-title-row strong { display: flex; }
 .onboarding-window .perm-guide-btn { padding: 2px 8px; border: 0; border-radius: 8px; background: none; color: var(--muted); font-size: 13px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .onboarding-window .perm-guide-btn:hover { background: var(--field); color: var(--ink); }
-.onboarding-window .perm-guide-btn:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.onboarding-window .perm-guide-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .onboarding-window .perm-path-strip { margin: 8px 4px 0; padding: 7px 12px; border: 1.5px solid var(--gold); border-radius: 10px; background: var(--gold-tint); color: var(--muted); font-size: 13px; line-height: 1.5; word-break: keep-all; }
 .onboarding-window .perm-path-strip b { color: var(--ink); font-weight: 700; }
 .onboarding-window .perm-path-strip + .perm-path-strip { margin-top: 6px; }
 
 /* 가이드 팝업 (확장 설치·3초 권한 가이드) */
 .onboarding-window .guide-dialog { width: min(560px, calc(100% - 32px)); max-height: calc(100% - 32px); margin: auto; padding: 24px 26px; overflow-y: auto; overscroll-behavior: contain; }
-.onboarding-window .guide-dialog:focus-visible, .onboarding-window .guide-dialog button:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.onboarding-window .guide-dialog:focus-visible, .onboarding-window .guide-dialog button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .onboarding-window .guide-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .onboarding-window .guide-head h2 { margin: 0; font-size: 20px; font-weight: 700; line-height: 1.4; }
 .onboarding-window .guide-pill { flex: 0 0 auto; padding: 4px 10px; border-radius: 99px; background: var(--gold-tint); color: var(--ink); font-size: 13px; font-weight: 700; white-space: nowrap; }

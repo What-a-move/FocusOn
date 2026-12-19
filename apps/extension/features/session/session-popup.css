@@ -13,7 +13,7 @@
 .pairing-stage .actions { display: grid; gap: 10px; }
 .pairing-stage .actions.two { grid-template-columns: 1fr 1fr; }
 .pairing-stage .text-btn { display: inline-flex; min-height: 24px; align-items: center; gap: 4px; padding: 0; border: 0; background: none; color: var(--ink); font-size: 13px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
-.pairing-stage .text-btn:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.pairing-stage .text-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 
 .pairing-stage .facts { margin: 0; padding: 0; list-style: none; }
 .pairing-stage .facts li { display: grid; grid-template-columns: 22px 1fr; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); font-size: 14px; line-height: 1.5; }
@@ -31,7 +31,7 @@
 .pairing-stage .timer-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 76px; }
 .pairing-stage .timer { display: block; font-size: 48px; font-weight: 700; line-height: 1; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 .pairing-stage .timer.is-long { font-size: 36px; }
-.pairing-stage .timer.is-dim { color: var(--faint); }
+.pairing-stage .timer.is-dim { color: var(--muted); }
 .pairing-stage .timer-cap { display: block; margin-top: 6px; color: var(--muted); font-size: 13px; font-weight: 600; }
 .pairing-stage .timer-row .poki { width: auto; height: 76px; }
 .pairing-stage .progress { height: 8px; overflow: hidden; border-radius: 99px; background: var(--track); }

@@ -2,7 +2,7 @@
    색 토큰·버튼은 .onboarding-window, 위쪽 글자 버튼·순서 배지는 d-flow.css를 쓴다. */
 .onboarding-window.focus-window { --f-on: #c9975c; --danger-strong: #d92d20; position: relative; }
 @media (prefers-color-scheme: dark) {
-  .onboarding-window.focus-window { --f-on: #cda577; --danger-strong: #e5484d; }
+  .onboarding-window.focus-window { --f-on: #cda577; --danger-strong: #d92d20; }
 }
 .focus-window > .home-link { position: absolute; top: clamp(18px, 3vh, 28px); left: clamp(22px, 4vw, 42px); z-index: 3; text-decoration: none; }
 
@@ -38,7 +38,7 @@
 .focus-window .control { display: flex; flex-direction: column; align-items: center; gap: 8px; color: var(--muted); font-size: 14px; }
 .focus-window .round { display: grid; place-items: center; width: 72px; height: 72px; border: 1.5px solid var(--line); border-radius: 50%; background: var(--surface); box-shadow: 0 4px 0 var(--line); color: var(--ink); cursor: pointer; transition: transform .12s ease-out, box-shadow .12s ease-out; }
 .focus-window .round:active:not(:disabled) { transform: translateY(4px); box-shadow: 0 0 0 var(--line); }
-.focus-window .round:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.focus-window .round:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .focus-window .round:disabled { opacity: .5; cursor: default; }
 .focus-window .round svg { width: 26px; height: 26px; }
 .focus-window .round.is-play { border: 0; background: var(--brand); box-shadow: 0 4px 0 var(--brand-edge); color: var(--on-brand); }
@@ -79,7 +79,7 @@
 .focus-window .extend-custom { display: flex; gap: 8px; }
 .focus-window .extend-custom input { flex: 1; min-width: 0; height: 48px; padding: 0 14px; border: 1.5px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--ink); font-size: 15px; outline: none; }
 .focus-window .extend-custom input:focus { border-color: var(--ink); }
-.focus-window .extend-custom input:focus-visible { box-shadow: 0 0 0 3px var(--focus); }
+.focus-window .extend-custom input:focus-visible { box-shadow: 0 0 0 2px var(--focus); }
 .focus-window .extend-custom input[aria-invalid='true'] { border-color: var(--danger); }
 .onboarding-window.focus-window .extend-custom .btn { flex: none; padding: 0 20px; }
 .focus-window .dialog-actions > .btn-text { justify-self: center; }
@@ -102,7 +102,7 @@
 .focus-window .add-field label, .focus-window .replace-head { display: block; margin-bottom: 8px; padding: 0; font-size: 14px; font-weight: 700; }
 .focus-window .add-input { width: 100%; height: 52px; padding: 0 14px; border: 1.5px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--ink); font: inherit; font-size: 16px; outline: none; }
 .focus-window .add-input:focus { border-color: var(--ink); }
-.focus-window .add-input:focus-visible { box-shadow: 0 0 0 3px var(--focus); }
+.focus-window .add-input:focus-visible { box-shadow: 0 0 0 2px var(--focus); }
 .focus-window .add-input[aria-invalid="true"] { border-color: var(--danger); }
 .focus-window .add-meta { display: flex; align-items: baseline; gap: 12px; margin-top: 6px; }
 .focus-window .add-count { display: block; flex: none; margin: 0 0 0 auto; color: var(--muted); font-size: 12px; text-align: right; font-variant-numeric: tabular-nums; }
@@ -115,7 +115,7 @@
 .focus-window .replace-list label span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .focus-window .replace-list input { width: 18px; height: 18px; flex: 0 0 18px; accent-color: var(--brand); }
 .focus-window .replace-list label:has(input:checked) { border-color: var(--brand); }
-.focus-window .replace-list label:has(input:focus-visible) { outline: 3px solid var(--focus); outline-offset: 2px; }
+.focus-window .replace-list label:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
 .focus-window .add-error { flex: 1; min-width: 0; }
 .focus-window .add-error strong { display: block; color: var(--danger); font-size: 14px; }
 .focus-window .add-error span { display: block; margin-top: 2px; color: var(--ink); font-size: 14px; }

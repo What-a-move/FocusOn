@@ -10,7 +10,7 @@
 .retrospective-window .retro-ratings input, .retrospective-window .retro-visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .retrospective-window .retro-ratings span { display: grid; place-items: center; min-height: 72px; padding: 6px; border: 1.5px solid var(--line); border-radius: 16px; background: var(--surface); box-shadow: 0 4px var(--ghost-edge); font-size: 18px; font-weight: 700; }
 .retrospective-window .retro-ratings input:checked + span { border-color: var(--brand); box-shadow: 0 4px var(--brand-edge); }
-.retrospective-window .retro-ratings input:focus-visible + span { outline: 3px solid var(--focus); outline-offset: 2px; }
+.retrospective-window .retro-ratings input:focus-visible + span { outline: 2px solid var(--focus); outline-offset: 2px; }
 .retrospective-window .retro-reasons { display: grid; margin-block-start: 8px; gap: 10px; }
 .retrospective-window .retro-details { display: grid; gap: 16px; align-items: start; }
 .retrospective-window .retro-reason-groups, .retrospective-window .retro-note { display: grid; min-inline-size: 0; gap: 10px; }
@@ -31,7 +31,7 @@
 /* 건너뛰기는 보조 동작이라 글자 버튼으로 둔다(강한 버튼은 '다음' 하나). */
 .retrospective-window .retro-skip { height: 44px; padding: 0 4px; border: 0; background: none; color: var(--muted); font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; }
 .retrospective-window .retro-skip:hover:not(:disabled) { color: var(--ink); }
-.retrospective-window .retro-skip:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: 6px; }
+.retrospective-window .retro-skip:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 6px; }
 .retrospective-window .retro-skip:disabled { opacity: .5; cursor: default; }
 @media (max-height: 760px) {
   .retrospective-window .retro-content { padding: 16px 0; gap: 14px; }

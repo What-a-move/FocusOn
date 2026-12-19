@@ -21,11 +21,11 @@
 .fo-nav-item img { flex: 0 0 28px; object-fit: contain; }
 a.fo-nav-item { color: inherit; text-decoration: none; transition: background .15s ease; }
 a.fo-nav-item:hover { background: var(--fo-hover); }
-a.fo-nav-item:focus-visible { outline: 3px solid var(--fo-focus); outline-offset: 2px; }
+a.fo-nav-item:focus-visible { outline: 2px solid var(--fo-focus); outline-offset: 2px; }
 .fo-sidebar-spacer { flex: 1; }
 .fo-profile { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 14px; color: inherit; text-decoration: none; transition: background .15s ease; }
 .fo-profile:hover { background: var(--fo-hover); }
-.fo-profile:focus-visible { outline: 3px solid var(--fo-focus); outline-offset: 2px; }
+.fo-profile:focus-visible { outline: 2px solid var(--fo-focus); outline-offset: 2px; }
 .fo-profile-avatar { flex: 0 0 36px; width: 36px; height: 36px; border: 1.5px solid var(--fo-line); border-radius: 50%; background: var(--fo-gold-soft) url('/design/poki-floating-logo-base-v1.webp') 50% 62% / 165% no-repeat; }
 .fo-profile strong { display: block; overflow: hidden; max-width: 138px; font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
 .fo-profile small { display: block; margin-top: 2px; color: var(--fo-muted); font-size: 12px; }
@@ -33,7 +33,7 @@ a.fo-nav-item:focus-visible { outline: 3px solid var(--fo-focus); outline-offset
 .fo-sidebar-logout { height: 40px; margin-top: 8px; border: 1.5px solid var(--fo-ghost-edge); border-radius: 12px; background: var(--fo-surface); box-shadow: 0 3px 0 var(--fo-ghost-edge); color: var(--fo-ink); font-size: 14px; font-weight: 700; cursor: pointer; transition: background .15s ease, transform .1s ease, box-shadow .1s ease; }
 .fo-sidebar-logout:hover:not(:disabled) { background: var(--fo-hover); }
 .fo-sidebar-logout:active:not(:disabled) { box-shadow: 0 0 0 var(--fo-ghost-edge); transform: translateY(3px); }
-.fo-sidebar-logout:focus-visible { outline: 3px solid var(--fo-focus); outline-offset: 2px; }
+.fo-sidebar-logout:focus-visible { outline: 2px solid var(--fo-focus); outline-offset: 2px; }
 .fo-sidebar-logout:disabled { color: var(--fo-muted); cursor: default; }
 .fo-records-empty { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 40px 12px; color: var(--fo-muted); font-size: 15px; line-height: 1.6; text-align: center; word-break: keep-all; }
 .fo-records-empty strong { color: var(--fo-ink); font-size: 17px; }
@@ -42,7 +42,9 @@ a.fo-nav-item:focus-visible { outline: 3px solid var(--fo-focus); outline-offset
   .fo-sidebar { align-items: center; padding: 16px 10px; }
   .fo-sidebar-logo { width: 52px; }
   .fo-nav-item { width: 52px; justify-content: center; padding: 0; }
-  .fo-nav-item span, .fo-profile > div { display: none; }
+  .fo-profile > div { display: none; }
+  /* 라벨은 화면에서만 숨기고 링크 이름으로는 남긴다(display:none이면 이름이 비어 버린다). */
+  .fo-nav-item span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .fo-nav-item.active::before { left: -6px; }
   .fo-profile { padding: 8px; }
   .fo-sidebar-logout { width: 52px; font-size: 12px; }
