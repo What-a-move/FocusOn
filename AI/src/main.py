@@ -130,6 +130,13 @@ async def _close_state_client(application: FastAPI, attr: str, *, async_close: b
         )
 
 
+def _env_flag(name: str, default: bool = False) -> bool:
+    raw = os.environ.get(name)
+    if raw is None:
+        return default
+    return raw.strip().lower() in {"1", "true", "yes", "on"}
+
+
 def create_app(
     *,
     api_key: str | None = None,
@@ -140,6 +147,7 @@ def create_app(
     learning_summary_client_factory=load_learning_summary_client,
     analysis_total_budget_seconds: float | None = None,
     learning_summary_timeout_seconds: float | None = None,
+    docs_enabled: bool | None = None,
 ) -> FastAPI:
     @asynccontextmanager
     async def lifespan(application: FastAPI):
@@ -192,7 +200,15 @@ def create_app(
             application.state.backend_api_key = ""
 
     configure_logging()
-    application = FastAPI(title="FocusOn AI reception", version="0.1.0", lifespan=lifespan)
+    enable_docs = _env_flag("AI_DOCS_ENABLED", False) if docs_enabled is None else docs_enabled
+    application = FastAPI(
+        title="FocusOn AI reception",
+        version="0.1.0",
+        lifespan=lifespan,
+        docs_url="/docs" if enable_docs else None,
+        redoc_url="/redoc" if enable_docs else None,
+        openapi_url="/openapi.json" if enable_docs else None,
+    )
     application.include_router(router)
     application.include_router(goal_router)
 
