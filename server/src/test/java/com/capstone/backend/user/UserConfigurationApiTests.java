@@ -103,7 +103,7 @@ class UserConfigurationApiTests {
   @Test
   void concurrentFirstWrites() throws Exception {
     LoginResponse first = desktop("concon-first-write");
-    String consentBody = "{\"isGranted\":true,\"consentVersion\":\"2026-12-18\","
+    String consentBody = "{\"isGranted\":true,\"consentVersion\":\"2026-12-19\","
         + "\"consentSource\":\"ONBOARDING\"}";
     assertEquals(List.of(200, 200), concurrentPut("/api/v1/users/me/consents/PRIVACY_POLICY",
         consentBody, first.accessToken(), first.accessToken()));
@@ -238,7 +238,7 @@ class UserConfigurationApiTests {
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.code").value("PROFILE_NICKNAME_INVALID"));
     String consent = "/api/v1/users/me/consents/SCREEN_ANALYSIS";
-    String granted = "{\"isGranted\":true,\"consentVersion\":\"2026-12-18\","
+    String granted = "{\"isGranted\":true,\"consentVersion\":\"2026-12-19\","
         + "\"consentSource\":\"DESKTOP\"}";
     String withdrawn = granted.replace("true", "false").replace("DESKTOP", "SETTINGS");
     mvc.perform(put(consent).header("Authorization", "Bearer " + first.accessToken())
@@ -276,7 +276,7 @@ class UserConfigurationApiTests {
     mvc.perform(get("/api/v1/users/me/consents")
             .header("Authorization", "Bearer " + owner.accessToken()))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.data.currentVersion").value("2026-12-18"))
+        .andExpect(jsonPath("$.data.currentVersion").value("2026-12-19"))
         .andExpect(jsonPath("$.data.consents.length()").value(3))
         .andExpect(jsonPath("$.data.consents[0].isGranted").value(true))
         .andExpect(jsonPath("$.data.consents[0].consentVersion").value(oldVersion));
@@ -294,9 +294,9 @@ class UserConfigurationApiTests {
         .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
     mvc.perform(put("/api/v1/users/me/consents/PRIVACY_POLICY")
             .header("Authorization", "Bearer " + owner.accessToken())
-            .contentType(MediaType.APPLICATION_JSON).content(body.formatted("2026-12-18")))
+            .contentType(MediaType.APPLICATION_JSON).content(body.formatted("2026-12-19")))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.data.consentVersion").value("2026-12-18"));
+        .andExpect(jsonPath("$.data.consentVersion").value("2026-12-19"));
   }
 
   @Test

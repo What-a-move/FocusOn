@@ -199,17 +199,17 @@ PUT /api/v1/users/me/analysis-excluded-domains
 
 닉네임 확인 전용 API는 추가하지 않는다. `PUT /api/v1/users/me/profile` 저장 결과의 `409 PROFILE_NICKNAME_DUPLICATE`로 중복을 판단한다.
 
-`GET /api/v1/users/me/consents`는 다음 필드명을 사용한다. `currentVersion`은 현재 표시하는 동의 문서 버전으로 응답에 반드시 포함한다. 현재 버전은 `2026-12-18`이다. Desktop 개인정보 처리방침에 PostHog(미국) 사용 통계 전송 고지가 추가됐다(#618, 서버 #624). 2026-12-18에는 외부 AI 제공자에 OpenAI를 추가해 문서를 고쳤다(#651).
+`GET /api/v1/users/me/consents`는 다음 필드명을 사용한다. `currentVersion`은 현재 표시하는 동의 문서 버전으로 응답에 반드시 포함한다. 현재 버전은 `2026-12-19`이다. Desktop 개인정보 처리방침에 PostHog(미국) 사용 통계 전송 고지가 추가됐다(#618, 서버 #624). 2026-12-18에는 외부 AI 제공자에 OpenAI를 추가해 문서를 고쳤다(#651).
 
 ```json
 {
   "data": {
-    "currentVersion": "2026-12-18",
+    "currentVersion": "2026-12-19",
     "consents": [
       {
         "consentType": "TERMS_OF_SERVICE",
         "isGranted": true,
-        "consentVersion": "2026-12-18",
+        "consentVersion": "2026-12-19",
         "grantedAt": "2026-12-18T12:00:00Z",
         "withdrawnAt": null
       }

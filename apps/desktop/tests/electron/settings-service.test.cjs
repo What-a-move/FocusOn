@@ -81,9 +81,9 @@ function accountFixture(routes, onTelemetryConsentChanged) {
   return { service, requests, statuses }
 }
 
-const consents = (screen) => ({ currentVersion: '2026-12-18', consents: [
-  { consentType: 'TERMS_OF_SERVICE', isGranted: true, consentVersion: '2026-12-18', grantedAt: '2026-10-30T10:00:00Z', withdrawnAt: null },
-  { consentType: 'SCREEN_ANALYSIS', isGranted: screen, consentVersion: '2026-12-18', grantedAt: '2026-10-30T10:00:00Z', withdrawnAt: screen ? null : '2026-11-02T01:00:00Z' },
+const consents = (screen) => ({ currentVersion: '2026-12-19', consents: [
+  { consentType: 'TERMS_OF_SERVICE', isGranted: true, consentVersion: '2026-12-19', grantedAt: '2026-10-30T10:00:00Z', withdrawnAt: null },
+  { consentType: 'SCREEN_ANALYSIS', isGranted: screen, consentVersion: '2026-12-19', grantedAt: '2026-10-30T10:00:00Z', withdrawnAt: screen ? null : '2026-11-02T01:00:00Z' },
 ] })
 
 test('화면 분석 동의 철회는 서버 현재 버전으로 PUT하고 온보딩 상태를 다시 읽어 반영한다', async () => {
@@ -118,10 +118,10 @@ test('서버가 동의 철회를 거절하면 완료 콜백을 호출하지 않�
 
 test('재동의 시 현재 버전 필수 동의와 화면 준비 상태가 확인된 경우에만 통계를 켠다', async () => {
   for (const { privacyVersion, screenReady, enabled } of [
-    { privacyVersion: '2026-12-18', screenReady: true, enabled: true },
+    { privacyVersion: '2026-12-19', screenReady: true, enabled: true },
     { privacyVersion: '2026-12-05', screenReady: true, enabled: false },
-    { privacyVersion: '2026-12-18', screenReady: false, enabled: false },
-    { privacyVersion: '2026-12-18', screenReady: null, enabled: false },
+    { privacyVersion: '2026-12-19', screenReady: false, enabled: false },
+    { privacyVersion: '2026-12-19', screenReady: null, enabled: false },
   ]) {
     let granted = false
     const choices = []
@@ -157,7 +157,7 @@ test('재동의 조회가 늦게 돌아와도 이후 철회로 꺼진 통계를 
   const { service } = accountFixture({
     'GET /api/v1/users/me/consents': () => {
       const current = consents(granted)
-      current.consents.push({ consentType: 'PRIVACY_POLICY', isGranted: true, consentVersion: '2026-12-18' })
+      current.consents.push({ consentType: 'PRIVACY_POLICY', isGranted: true, consentVersion: '2026-12-19' })
       if (!delayNextRead) return current
       delayNextRead = false
       return new Promise((resolve) => {

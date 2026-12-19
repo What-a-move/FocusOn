@@ -1,8 +1,8 @@
 # Desktop 다음 작업
 
-- OpenAI 표기(#651 병합 완료, 동의 문서 버전 `2026-12-18`). OpenAI 조직 계정의 데이터 보관 설정과 국외 이전 고지 확인이 남았다.
+- 국외 이전 고지 보완(#671, 동의 문서 버전 `2026-12-19`). OpenAI 조직 계정의 데이터 보관 설정과 TypeSafe 보관 조건 확인이 남았다.
 - [#639](https://github.com/What-a-move/FocusOn/issues/639) 서명된 패키지 앱에서 크래시를 일으켜(`process.crash()` 등) `~/Library/Application Support/FocusOn/Crashpad/pending`에 덤프가 생기는지, 개발 실행의 덤프 위치를 확인한다. [결과](features/crash-reporter-REPORT.md)
-- [#614](https://github.com/What-a-move/FocusOn/issues/614) 개인정보 처리방침 `자세히` 디자인 확인. 동의 문서 버전은 `2026-12-18`로 올렸고(#651) 서버 `CURRENT_CONSENT_VERSION`과 같다. 계정 삭제 시 전송 중단은 #619로 반영했다.
+- [#614](https://github.com/What-a-move/FocusOn/issues/614) 개인정보 처리방침 `자세히` 디자인 확인. 동의 문서 버전은 `2026-12-19`로 올렸고(#671) 서버 `CURRENT_CONSENT_VERSION`과 같다. 계정 삭제 시 전송 중단은 #619로 반영했다.
 - [PR #590](https://github.com/What-a-move/FocusOn/pull/590) 통합 QA에서 기존 한글 41~100자 목표 재사용, 새 영어 100자 목표의 서버·AI 연동, 첫 설치 macOS 알림 및 회고 저장 중 상태를 확인한다. 가이드 디자인은 후속 확인한다.
 - [#579](https://github.com/What-a-move/FocusOn/issues/579) 자동 업데이트 모달 디자인 확인 · PR `#578` 병합 후 `#579` PR 생성, 릴리스 시크릿 등록(`FOCUSON_API_BASE_URL` · `FOCUSON_GOOGLE_CLIENT_ID` · `CSC_*` · `APPLE_*`) 뒤 단계 7 QA 진행
 - [#569](https://github.com/What-a-move/FocusOn/issues/569) 디자인 확인 후 `dev` 병합(결정 052). BE·AI 100자 상향 반영 뒤 통합 QA(7단계)에서 41~100자 영어 목표의 명확화·저장·세션 시작·세션 중 할 일 추가를 함께 확인한다. [결과](features/goal-length-100-REPORT.md)
