@@ -84,7 +84,7 @@ dialog.fo-tour-dialog[open] {
 }
 
 dialog.fo-tour-dialog button:focus-visible {
-  outline: 3px solid var(--fo-focus);
+  outline: 2px solid var(--fo-focus);
   outline-offset: 2px;
 }
 
@@ -131,25 +131,37 @@ dialog.fo-tour-dialog button:focus-visible {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 7px;
 }
 
+/* 점은 8px 그대로 두고 버튼(클릭 영역)만 24px로 키운다. */
 .fo-tour-dot-btn {
-  width: 8px;
-  height: 8px;
+  position: relative;
+  width: 24px;
+  height: 24px;
   padding: 0;
   border: 0;
-  border-radius: 999px;
-  background: var(--fo-track);
+  background: none;
   cursor: pointer;
-  transition: width .2s ease, background-color .2s ease;
 }
 
-.fo-tour-dot-btn:hover {
+.fo-tour-dot-btn::before {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--fo-faint);
+  content: '';
+  transition: left .2s ease, width .2s ease, background-color .2s ease;
+}
+
+.fo-tour-dot-btn:hover::before {
   background: var(--fo-gold);
 }
 
-.fo-tour-dot-btn.is-active {
+.fo-tour-dot-btn.is-active::before {
+  left: 0;
   width: 24px;
   background: var(--fo-brand);
 }
@@ -943,7 +955,7 @@ dialog.fo-tour-dialog button:focus-visible {
     animation: none;
   }
 
-  .fo-tour-dot-btn,
+  .fo-tour-dot-btn::before,
   .fo-tour-close {
     transition: none;
   }

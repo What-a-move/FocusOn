@@ -215,11 +215,11 @@ export function FocusSession() {
           {running && (snapshot.notice === 'EXCLUDED_APP' || excludesCurrentPage) && <Link className="btn-text" href="/settings/exclusions/">제외 목록</Link>}
           {running && snapshot.notice === 'CAMERA_OFF' && <Link className="btn-text" href="/settings/#analysis">설정에서 확인</Link>}
         </div>}
-        <ul className="session-goals" id="goal-text" aria-label="이번 할 일">
+        <ol className="session-goals" id="goal-text" aria-label="이번 할 일">
           {(goals.length ? goals : [{ goalId: 'goal', goalText: snapshot.goalText }]).map(({ goalId, goalText }, index) => <li key={goalId} title={goalText}>
             <span className={`k k${index + 1}`} aria-hidden="true">{index + 1}</span><span>{goalText}</span>
           </li>)}
-        </ul>
+        </ol>
         {canAddGoal && <button className="btn-text add-goal" type="button" onClick={() => setDialog('add-goal')}>+ 할 일 추가</button>}
         <div className="controls">
           <div className="control">

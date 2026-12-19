@@ -66,10 +66,11 @@
 | `Idempotency-Key: {key}` | 세션 생성·일시정지·재개·연장·종료 |
 | `If-Match-Version: {version}` | 기존 세션의 일시정지·재개·연장·종료 |
 | `X-Trace-Id: {uuid}` | 모든 API 요청. 클라이언트가 요청마다 UUID v4로 만들고, `analysis-runs`는 `clientRunId`와 같은 값을 쓴다 |
+| `X-FocusOn-App-Version: x.y.z` | Desktop의 모든 서버 요청(제안, #653). 서버는 헤더가 없거나 형식이 틀리면 막지 않고, 설정한 최소 버전보다 낮으면 `426 APP_UPDATE_REQUIRED`로 거절한다. 규칙은 `docs/APP_VERSION_CHECK.md` |
 
 `X-Trace-Id`는 모듈 간 로그를 잇는 용도로만 쓴다. Server는 형식이 맞으면(UUID 형태, 64자 이하) 그대로, 없거나 틀리면 새로 만들어 로그의 `traceId`로 남기고 응답 헤더 `X-Trace-Id`로 돌려준다. Server가 만드는 `requestId`는 그대로 유지하며, `traceId`를 인증·권한·중복 판단·DB 키에 쓰지 않는다. 세부 규칙은 Notion [모듈 연동 로깅 규칙](https://app.notion.com/p/4070b6e5e64c8156abc9d1bff00aef88)을 따른다.
 
-Heartbeat에는 `Authorization`, `X-Device-Id`, `X-Trace-Id`만 사용한다. `Idempotency-Key`와 `If-Match-Version`을 보내지 않는다.
+Heartbeat에는 `Authorization`, `X-Device-Id`, `X-Trace-Id`(Desktop은 여기에 `X-FocusOn-App-Version`도 붙인다)만 사용한다. `Idempotency-Key`와 `If-Match-Version`을 보내지 않는다.
 
 `POST /api/v1/auth/refresh`는 `Authorization` 헤더 대신 JSON body의 `refreshToken`으로 인증한다. 각 endpoint의 실제 필수 헤더는 Notion API DB 항목을 따른다. 성공 응답의 `data`에는 새 `accessToken`, 새 `refreshToken`, UTC ISO 8601 `accessTokenExpiresAt`을 담는다. 클라이언트는 single-flight로 1회 호출한 뒤 원 요청을 1회만 재시도한다.
 
@@ -198,18 +199,18 @@ PUT /api/v1/users/me/analysis-excluded-domains
 
 닉네임 확인 전용 API는 추가하지 않는다. `PUT /api/v1/users/me/profile` 저장 결과의 `409 PROFILE_NICKNAME_DUPLICATE`로 중복을 판단한다.
 
-`GET /api/v1/users/me/consents`는 다음 필드명을 사용한다. `currentVersion`은 현재 표시하는 동의 문서 버전으로 응답에 반드시 포함한다. 현재 버전은 `2026-12-17`이다. Desktop 개인정보 처리방침에 PostHog(미국) 사용 통계 전송 고지가 추가됐다(#618, 서버 #624).
+`GET /api/v1/users/me/consents`는 다음 필드명을 사용한다. `currentVersion`은 현재 표시하는 동의 문서 버전으로 응답에 반드시 포함한다. 현재 버전은 `2026-12-18`이다. Desktop 개인정보 처리방침에 PostHog(미국) 사용 통계 전송 고지가 추가됐다(#618, 서버 #624). 2026-12-18에는 외부 AI 제공자에 OpenAI를 추가해 문서를 고쳤다(#651).
 
 ```json
 {
   "data": {
-    "currentVersion": "2026-12-17",
+    "currentVersion": "2026-12-18",
     "consents": [
       {
         "consentType": "TERMS_OF_SERVICE",
         "isGranted": true,
-        "consentVersion": "2026-12-17",
-        "grantedAt": "2026-12-17T12:00:00Z",
+        "consentVersion": "2026-12-18",
+        "grantedAt": "2026-12-18T12:00:00Z",
         "withdrawnAt": null
       }
     ]

@@ -21,6 +21,7 @@ export function errorText(error: { code: string }): string {
     case 'AUTH_TOKEN_REUSE_DETECTED':
     case 'AUTH_OAUTH_REAUTH_REQUIRED': return '로그인이 만료됐어요. 다시 로그인해 주세요.'
     case 'AUTH_DEVICE_LIMIT_EXCEEDED': return 'Desktop 3대에 이미 로그인돼 있어요. 다른 기기를 해제해 주세요.'
+    case 'APP_UPDATE_REQUIRED': return '앱을 업데이트해야 해요. 업데이트한 뒤 다시 열어 주세요.'
     case 'LOCAL_APP_CONFIG_MISSING': return '앱 설정이 빠져 있어요. 앱을 다시 설치해 주세요.'
     case 'LOCAL_BROWSER_OPEN_FAILED': return '브라우저를 열지 못했어요. 기본 브라우저를 확인해 주세요.'
     case 'LOCAL_GOOGLE_LOGIN_FAILED': return 'Google 로그인이 끝나지 않았어요. 다시 로그인해 주세요.'

@@ -11,6 +11,7 @@
         "build:electron": "tsc -p tsconfig.electron.json && node scripts/build-electron-preload.cjs && node scripts/build-native.cjs",
         "build": "tsc --noEmit && pnpm build:electron && next build --webpack",
         "test:electron": "pnpm build:electron && install-electron && node --test tests/electron/*.test.cjs",
+        "test:renderer": "node --test --experimental-strip-types tests/renderer/*.test.ts",
         "lint": "eslint .",
         "dist": "pnpm build && node scripts/write-build-config.cjs && electron-builder --mac --publish never"
     },

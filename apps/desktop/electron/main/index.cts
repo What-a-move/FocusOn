@@ -95,6 +95,8 @@ if (!hasSingleInstanceLock) {
     }
   })
   let authService: AuthService | null = null
+  // AuthApiClient가 먼저 만들어지고 updater는 나중에 만들어져서 늦게 연결한다.
+  let appUpdater: AppUpdaterController | null = null
   const googleClientId = process.env.FOCUSON_GOOGLE_CLIENT_ID?.trim() || buildConfig.googleClientId
   const oauthFlow = googleClientId ? new GoogleOAuthFlow({
     clientId: googleClientId,
@@ -281,7 +283,10 @@ if (!hasSingleInstanceLock) {
     if (apiBaseUrl && process.platform === 'darwin') {
       authService = new AuthService(
         authStore,
-        new AuthApiClient(apiBaseUrl, createReadKeepAliveFetch()),
+        new AuthApiClient(apiBaseUrl, createReadKeepAliveFetch(), {
+          appVersion: app.getVersion(),
+          onUpdateRequired: (minimum) => appUpdater?.markUpdateRequired(minimum),
+        }),
         // [주의] 같은 Mac에서 설치 앱과 개발 실행이 같은 서버를 써도 로그인이 서로 풀리지 않게 Keychain 항목을 나눈다. 개발 실행 항목은 그대로 둔다.
         new MacKeychainRefreshTokenVault(app.isPackaged ? `${apiBaseUrl}#installed` : apiBaseUrl),
         async () => ({
@@ -442,7 +447,7 @@ if (!hasSingleInstanceLock) {
         rendererUrl,
       })
     }
-    const appUpdater = new AppUpdaterController({
+    appUpdater = new AppUpdaterController({
       isPackaged: app.isPackaged,
       currentVersion: app.getVersion(),
       driver: app.isPackaged ? createElectronUpdaterDriver() : null,
@@ -455,12 +460,14 @@ if (!hasSingleInstanceLock) {
         isQuitting = true
       },
       log: (level, event, fields) => log(level, event, fields),
+      openExternal: (url) => shell.openExternal(url),
     })
-    registerUpdateIpc(() => mainWindow, rendererUrl, appUpdater)
-    const stopUpdateChecks = scheduleUpdateChecks(app.isPackaged, () => { void appUpdater.checkForUpdates() })
+    const updater = appUpdater
+    registerUpdateIpc(() => mainWindow, rendererUrl, updater)
+    const stopUpdateChecks = scheduleUpdateChecks(app.isPackaged, () => { void updater.checkForUpdates() })
     app.once('will-quit', () => {
       stopUpdateChecks()
-      appUpdater.dispose()
+      updater.dispose()
     })
     createMainWindow()
     void authService?.restore()

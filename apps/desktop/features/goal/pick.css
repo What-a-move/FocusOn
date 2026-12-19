@@ -10,7 +10,7 @@
 .d-pick .chip { display: inline-flex; align-items: center; gap: 12px; max-width: 320px; height: var(--ch); padding: 0 24px 0 12px; border: 1.5px solid var(--line); border-radius: calc(var(--ch) / 2); background: var(--surface); box-shadow: 0 3px 0 var(--line); color: var(--ink); font-size: 16px; font-weight: 500; text-decoration: none; cursor: pointer; transition: background-color .25s ease, border-color .25s ease, box-shadow .12s ease-out, transform .12s ease-out, opacity .2s ease; }
 .d-pick .chip:hover { border-color: var(--dim); }
 .d-pick .chip:active:not(.add) { box-shadow: 0 0 0 var(--line); transform: translateY(3px); }
-.d-pick .chip:focus-visible, .d-pick .rm:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.d-pick .chip:focus-visible, .d-pick .rm:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .d-pick .chip .txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .d-pick .chip .k { --k-size: 30px; font-size: 14px; }
 .d-pick .chip .k0 { background: none; }
@@ -49,7 +49,7 @@
 .d-pick .slots li { display: flex; align-items: center; gap: 10px; min-width: 0; font-size: 15px; font-weight: 500; }
 .d-pick .slots li > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .d-pick .slots .k { --k-size: var(--fo-num-badge-size); font-size: var(--fo-num-badge-font-size); }
-.d-pick .slots li.empty { color: var(--faint); font-weight: 400; }
+.d-pick .slots li.empty { color: var(--muted); font-weight: 400; }
 .d-pick .slots li.empty .k { border: 1.5px dashed var(--dim); background: none; color: var(--muted); }
 .d-pick .p-foot .btn { flex: none; min-width: 160px; }
 
