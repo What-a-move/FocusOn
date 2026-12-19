@@ -1,12 +1,20 @@
 <div align="center">
 
+<br>
+
 <img src="docs/images/icon.png" alt="FocusOn" width="128">
 
-**목표 하나만 정하면 포키가 곁에서 집중을 도와줘요.**
+<br>
+<br>
 
+<h1>FocusOn</h1>
+
+**내 목표에 맞게 집중을 이어가다**
+
+목표 하나만 정하면 포키가 곁에서 집중을 도와줘요.<br>
 macOS 앱과 Chrome 확장 프로그램으로 학습 흐름을 살펴보고, 목표에서 벗어나면 알려 주는 학습 보조 서비스예요.
 
-[**macOS 앱 다운로드**](https://github.com/What-a-move/FocusOn/releases/latest)
+[**macOS 앱 다운로드**](https://github.com/What-a-move/FocusOn/releases/latest) · [릴리스 내역](https://github.com/What-a-move/FocusOn/releases)
 
 <img src="docs/images/main.jpg" alt="FocusOn 홈 화면" width="800">
 
