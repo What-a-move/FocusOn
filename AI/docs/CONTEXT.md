@@ -1,5 +1,13 @@
 # AI 작업 컨텍스트
 
+## 2026-12-11 AI 운영 의존성 및 빈 모듈 정리 (#588)
+
+- EC2 배포가 사용하는 `AI/requirements.txt`에서 pytest, pytest-asyncio, Kiwi를 개발 설치 목록 `AI/requirements-dev.txt`로 옮겼다. `streamlit`·`laya`는 `dev`(#585)의 `AI/requirements-eval.txt` 분리를 유지하고 `requirements-dev.txt`가 이를 포함한다.
+- import·실행 참조가 없고 비어 있던 분석 모듈 세 개와 Prompt 모듈 두 개를 제거했다.
+- macOS arm64와 Python 3.11의 신규 가상환경을 비교했다. 설치 패키지는 98개에서 74개로 줄었고 전체 가상환경은 약 462 MiB(33.0%) 작아졌다. pip와 setuptools는 패키지 수에서 제외했다.
+- 운영 패키지만 설치한 환경에서 실제 E5 모델을 로드하고 헬스 체크 200, 인증 누락 401, 인증된 분석 200을 확인했다. 개발 환경의 전체 AI 회귀 테스트는 649개 통과, 외부 호출 테스트 5개 건너뜀, 서브테스트 37개 통과다.
+- 관련 이슈 [#588](https://github.com/What-a-move/FocusOn/issues/588)
+
 ## 2026-12-11 목표 보조 개발자 전용 차단 및 언어별 목표 상한 (PR #585)
 
 - **개발자 전용 목표 차단·약어·구체성 분기 보강 (`AI/src/analysis/goal_assessment_contract.py`, `AI/src/config.py`, `AI/src/prompts/goal_prompt.py`, `AI/src/workflow/goal_assistance.py`)**:
