@@ -18,6 +18,7 @@ from openai import (
     ContentFilterFinishReasonError as OpenAIContentFilterFinishReasonError,
     LengthFinishReasonError as OpenAILengthFinishReasonError,
     OpenAI,
+    Timeout as OpenAITimeout,
 )
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
@@ -670,12 +671,12 @@ def _generate_synthetic_evidence_summary(
             goal=goal,
             budget_seconds=effective_budget,
         )
-    timeout = httpx.Timeout(effective_budget, connect=min(5.0, effective_budget))
     if _use_openai_summary():
         openai_key = configured_summary_openai_api_key()
         if not openai_key:
             return DemoOutcome("FAILED", accepted_count=len(selected_evidence), failure_codes=("KEY_MISSING",))
-        with OpenAI(api_key=openai_key, max_retries=0, timeout=timeout) as owned_client:
+        openai_timeout = OpenAITimeout(effective_budget, connect=min(5.0, effective_budget))
+        with OpenAI(api_key=openai_key, max_retries=0, timeout=openai_timeout) as owned_client:
             return _generate_with_repair(
                 payload,
                 selected_evidence,
@@ -685,6 +686,7 @@ def _generate_synthetic_evidence_summary(
                 goal=goal,
                 budget_seconds=effective_budget,
             )
+    timeout = httpx.Timeout(effective_budget, connect=min(5.0, effective_budget))
     key = configured_summary_api_key()
     if not key:
         return DemoOutcome("FAILED", accepted_count=len(selected_evidence), failure_codes=("KEY_MISSING",))
@@ -728,15 +730,19 @@ def _use_openai_summary(client: Any = None) -> bool:
 
 def build_summary_client() -> OpenAI | Anthropic | None:
     """Create a shared synchronous LLM client for learning summary generation."""
-    timeout = httpx.Timeout(GENERATION_BUDGET_SECONDS, connect=5.0)
     if _use_openai_summary():
         openai_key = configured_summary_openai_api_key()
         if not openai_key:
             return None
-        return OpenAI(api_key=openai_key, max_retries=0, timeout=timeout)
+        return OpenAI(
+            api_key=openai_key,
+            max_retries=0,
+            timeout=OpenAITimeout(GENERATION_BUDGET_SECONDS, connect=5.0),
+        )
     key = configured_summary_api_key()
     if not key:
         return None
+    timeout = httpx.Timeout(GENERATION_BUDGET_SECONDS, connect=5.0)
     return Anthropic(
         api_key=key,
         max_retries=0,
