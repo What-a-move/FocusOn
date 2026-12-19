@@ -695,6 +695,47 @@ class SentenceGroundingAndLimitHardeningTests(unittest.TestCase):
         self.assertEqual(bad_result.status, "READY")
         self.assertIn("SOURCE_COPY", bad_result.failure_codes)
 
+        # Long verbatim sentences (30+ chars) pasted into item.name must still be blocked.
+        long_obs_1 = "Spring transaction propagation controls commit boundaries."
+        long_obs_2 = "Setting readOnly skips dirty checking overhead in Hibernate."
+        long_evidence = [
+            DemoEvidence("transaction propagation", long_obs_1),
+            DemoEvidence("readOnly flag", long_obs_2),
+        ]
+        long_name_draft = {
+            "keyConcepts": [
+                {
+                    "name": long_obs_1,
+                    "briefExplanation": "트랜잭션 전파가 커밋 범위를 결정",
+                    "sessionEvidence": "트랜잭션 전파 동작 정리 확인",
+                    "evidenceIds": ["e1"],
+                    "evidenceQuotes": [long_obs_1],
+                },
+                {
+                    "name": long_obs_2,
+                    "briefExplanation": "읽기 전용 설정으로 변경 감지 생략",
+                    "sessionEvidence": "readOnly 옵션 효과 확인",
+                    "evidenceIds": ["e2"],
+                    "evidenceQuotes": [long_obs_2],
+                },
+            ],
+        }
+        long_fixed = json.loads(json.dumps(long_name_draft))
+        long_fixed["keyConcepts"][0]["name"] = "transaction propagation"
+        long_fixed["keyConcepts"][1]["name"] = "readOnly flag"
+        long_fixed["repairExplanation"] = "긴 문장 대신 핵심 개념명으로 줄였습니다."
+        long_client = Mock()
+        long_client.messages.create.side_effect = [
+            claude_response(long_name_draft),
+            claude_response(long_fixed),
+        ]
+        long_result = generate_synthetic_evidence_summary(SYNTHETIC_GOAL, long_evidence, client=long_client)
+        self.assertEqual(long_result.status, "READY")
+        self.assertEqual(long_client.messages.create.call_count, 2)
+        sent_long = json.loads(long_client.messages.create.call_args_list[1].kwargs["messages"][0]["content"])
+        self.assertEqual(sent_long["validationIssues"][0]["code"], "SOURCE_COPY")
+        self.assertEqual(sent_long["validationIssues"][0]["field"], "name")
+
     def test_invalid_repair_explanation_does_not_discard_valid_concepts(self):
         first = valid_output()
         first["keyConcepts"][0]["sessionEvidence"] = FIXTURE_EVIDENCE[0].observation

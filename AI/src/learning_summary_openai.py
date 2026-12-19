@@ -365,7 +365,16 @@ def _check_concept(
         return ValidationIssue("UNSUPPORTED_ACHIEVEMENT", concept_index)
     if any("?" in field or "？" in field or _CODE_MARKUP.search(field) for field in fields):
         return ValidationIssue("FORBIDDEN_CONTENT", concept_index)
-    # Exclude item.name because UNGROUNDED_NAME requires reusing cited evidence terms.
+    # Allow short (12-29 char) concept names to avoid conflicting with UNGROUNDED_NAME,
+    # while still blocking verbatim long-sentence pastes (30+ chars) in item.name.
+    matched_name = _find_source_copy(item.name, source_sentences)
+    if matched_name is not None and len(matched_name) >= 30:
+        return ValidationIssue(
+            "SOURCE_COPY",
+            concept_index,
+            field="name",
+            copied_text=matched_name,
+        )
     for field_name, field_value in (
         ("briefExplanation", item.briefExplanation),
         ("sessionEvidence", item.sessionEvidence),
