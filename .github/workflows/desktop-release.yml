@@ -83,6 +83,8 @@ jobs:
 
       - name: Test (Electron main + Swift helper build)
         run: pnpm --filter @focuson/desktop test:electron
+      - name: Test (Renderer)
+        run: pnpm --filter @focuson/desktop test:renderer
 
       - name: Typecheck
         working-directory: apps/desktop
