@@ -1,9 +1,6 @@
 <div align="center">
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/logo-dark.png">
-  <img src="docs/images/logo.png" alt="FocusOn" width="320">
-</picture>
+<img src="docs/images/icon.png" alt="FocusOn" width="128">
 
 **목표 하나만 정하면 포키가 곁에서 집중을 도와줘요.**
 
