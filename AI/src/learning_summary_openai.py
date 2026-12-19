@@ -91,7 +91,9 @@ evidence and, when safe and parseable, the previous draft. Use only the original
 evidence to revise the note. Return repairExplanation in Korean in one short
 sentence explaining the failure and what you changed. Do not reproduce any
 private data, source sentences, or prior draft text in that explanation.
-Rewrite or drop rejected concepts. The note body must change substantively;
+Rewrite or drop rejected concepts. When validationIssues includes field and
+copiedText for SOURCE_COPY, rewrite that exact field in completely new wording
+without repeating copiedText. The note body must change substantively;
 changing only the order, punctuation, spacing, or citations does not count.
 Use fewer concepts when necessary to keep the rendered result below 1,200 characters.
 """
@@ -186,6 +188,8 @@ _NOTE_FIELDS = ("name", "briefExplanation", "sessionEvidence")
 class ValidationIssue:
     code: str
     concept_index: int | None = None
+    field: str | None = None
+    copied_text: str | None = None
 
 
 @dataclass(frozen=True)
@@ -328,37 +332,61 @@ def _validate_summary_sentence(
     return cleaned
 
 
+def _find_source_copy(text: str, source_sentences: set[str]) -> str | None:
+    normalized = _normalized(text)
+    for sentence in sorted(source_sentences):
+        if sentence in normalized:
+            return sentence[:120]
+    return None
+
+
 def _has_source_copy(text: str, source_sentences: set[str]) -> bool:
-    return any(sentence in _normalized(text) for sentence in source_sentences)
+    return _find_source_copy(text, source_sentences) is not None
 
 
 def _check_concept(
-    item: GroundedConcept, allowed: dict[str, str], source_sentences: set[str], *, language: str = "Korean",
-) -> str | None:
+    item: GroundedConcept,
+    allowed: dict[str, str],
+    source_sentences: set[str],
+    *,
+    language: str = "Korean",
+    concept_index: int | None = None,
+) -> ValidationIssue | None:
     fields = (item.name, item.briefExplanation, item.sessionEvidence)
     if (
         any(not field.strip() for field in fields)
         or _normalized(item.briefExplanation) == _normalized(item.sessionEvidence)
         or re.search(r"[\r\n]", item.name)
     ):
-        return "INVALID_CONCEPT"
+        return ValidationIssue("INVALID_CONCEPT", concept_index)
     if language == "English" and any(re.search(r"[\u1100-\u11ff\u3130-\u318f\uac00-\ud7a3]", field) for field in fields):
-        return "INVALID_CONCEPT"
+        return ValidationIssue("INVALID_CONCEPT", concept_index)
     if any(_UNSUPPORTED_ACHIEVEMENT.search(field) for field in fields):
-        return "UNSUPPORTED_ACHIEVEMENT"
+        return ValidationIssue("UNSUPPORTED_ACHIEVEMENT", concept_index)
     if any("?" in field or "？" in field or _CODE_MARKUP.search(field) for field in fields):
-        return "FORBIDDEN_CONTENT"
-    if any(_has_source_copy(field, source_sentences) for field in fields):
-        return "SOURCE_COPY"
+        return ValidationIssue("FORBIDDEN_CONTENT", concept_index)
+    # Exclude item.name because UNGROUNDED_NAME requires reusing cited evidence terms.
+    for field_name, field_value in (
+        ("briefExplanation", item.briefExplanation),
+        ("sessionEvidence", item.sessionEvidence),
+    ):
+        matched = _find_source_copy(field_value, source_sentences)
+        if matched is not None:
+            return ValidationIssue(
+                "SOURCE_COPY",
+                concept_index,
+                field=field_name,
+                copied_text=matched,
+            )
     refs = item.evidenceIds
     if len(refs) != len(set(refs)) or len(refs) != len(item.evidenceQuotes) or any(ref not in allowed for ref in refs):
-        return "INVALID_CITATION"
+        return ValidationIssue("INVALID_CITATION", concept_index)
     if any(
         not min(MIN_EVIDENCE_QUOTE_CHARS, len(allowed[ref])) <= len(quote.strip()) <= 120
         or " ".join(quote.split()) not in allowed[ref]
         for ref, quote in zip(refs, item.evidenceQuotes)
     ):
-        return "QUOTE_NOT_FOUND"
+        return ValidationIssue("QUOTE_NOT_FOUND", concept_index)
     cited = " ".join(allowed[ref] for ref in refs).casefold()
     compact_cited = _compact(cited)
     # Evidence is often only a concept label, so prose cannot be checked word by word.
@@ -372,7 +400,7 @@ def _check_concept(
     if name_terms and not any(term in compact_cited for term in name_terms):
         core_name_terms = [term for term in name_terms if term not in _GENERIC_NAME_SUFFIX_TERMS] or name_terms
         if not all(term in compact_cited or token_matches_body(term, cited) for term in core_name_terms):
-            return "UNGROUNDED_NAME"
+            return ValidationIssue("UNGROUNDED_NAME", concept_index)
     cited_numbers = set(_NUMBER.findall(cited))
     cited_words = set(re.findall(r"[a-z0-9_]+", cited))
     for field in fields:
@@ -382,7 +410,7 @@ def _check_concept(
             for token in _IDENTIFIER.findall(field)
             if field == item.name or not (token.isalpha() and token.isupper() and len(token) <= 6)
         ):
-            return "UNSUPPORTED_DETAIL"
+            return ValidationIssue("UNSUPPORTED_DETAIL", concept_index)
     return None
 
 
@@ -437,15 +465,15 @@ def _check_draft(
         or _UNSUPPORTED_ACHIEVEMENT.search(explanation) or _CODE_MARKUP.search(explanation)
         or _has_source_copy(explanation, source_sentences)
     ):
-        return DraftCheck(previous, [], [ValidationIssue("INVALID_FORMAT")])
+        explanation = None
     language = summary_language(goal)
     concepts: list[KeyConcept] = []
     names: set[str] = set()
     for index, item in candidates:
         name = _compact(item.name)
-        code = _check_concept(item, allowed, source_sentences, language=language)
-        if code or not name or name in names:
-            issues.append(ValidationIssue(code or "INVALID_CONCEPT", index))
+        issue = _check_concept(item, allowed, source_sentences, language=language, concept_index=index)
+        if issue is not None or not name or name in names:
+            issues.append(issue or ValidationIssue("INVALID_CONCEPT", index))
             continue
         names.add(name)
         concepts.append(_public_concept(item))
@@ -839,12 +867,21 @@ def _request_draft(
 
 
 def _repair_payload(payload: dict[str, Any], check: DraftCheck) -> dict[str, Any]:
+    serialized_issues = []
+    for issue in check.issues:
+        entry: dict[str, Any] = {
+            "code": issue.code,
+            "conceptIndex": issue.concept_index,
+            "action": _ISSUE_GUIDANCE[issue.code],
+        }
+        if issue.field is not None:
+            entry["field"] = issue.field
+        if issue.copied_text is not None:
+            entry["copiedText"] = issue.copied_text
+        serialized_issues.append(entry)
     return {
         **payload,
-        "validationIssues": [
-            {"code": issue.code, "conceptIndex": issue.concept_index, "action": _ISSUE_GUIDANCE[issue.code]}
-            for issue in check.issues
-        ],
+        "validationIssues": serialized_issues,
         "previousDraft": check.previous_draft,
     }
 

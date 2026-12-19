@@ -628,3 +628,84 @@ class SentenceGroundingAndLimitHardeningTests(unittest.TestCase):
             "nextStartPrompt": "Next.",
         }
         self.assertFalse(_within_summary_limits(summary))
+
+    def test_source_copy_repair_payload_includes_field_and_copied_text(self):
+        first = valid_output()
+        first["keyConcepts"][0]["sessionEvidence"] = FIXTURE_EVIDENCE[0].observation
+        first["keyConcepts"][1]["briefExplanation"] = FIXTURE_EVIDENCE[1].observation
+        repaired = valid_output()
+        repaired["repairExplanation"] = "원문 복사 구절을 요약 표현으로 바꿨습니다."
+        client = Mock()
+        client.messages.create.side_effect = [claude_response(first), claude_response(repaired)]
+
+        result = generate_synthetic_dom_summary(SYNTHETIC_GOAL, SYNTHETIC_DOM_PAGES, client=client)
+
+        self.assertEqual(result.status, "READY")
+        self.assertTrue(result.repair_attempted)
+        self.assertEqual(client.messages.create.call_count, 2)
+        sent_repair = json.loads(client.messages.create.call_args_list[1].kwargs["messages"][0]["content"])
+        issues = {item["conceptIndex"]: item for item in sent_repair["validationIssues"]}
+        self.assertEqual(issues[1]["code"], "SOURCE_COPY")
+        self.assertEqual(issues[1]["field"], "sessionEvidence")
+        self.assertIn(issues[1]["copiedText"], FIXTURE_EVIDENCE[0].observation.casefold())
+        self.assertEqual(issues[2]["code"], "SOURCE_COPY")
+        self.assertEqual(issues[2]["field"], "briefExplanation")
+        self.assertIn(issues[2]["copiedText"], FIXTURE_EVIDENCE[1].observation.casefold())
+
+    def test_source_copy_allows_concept_name_but_blocks_body_fields(self):
+        from src.learning_summary_openai import generate_synthetic_evidence_summary
+
+        short_obs = "React Query cache key"
+        evidence = [
+            DemoEvidence(short_obs, short_obs),
+            DemoEvidence("staleTime option", "staleTime option keeps cached items fresh"),
+        ]
+        ok_draft = {
+            "keyConcepts": [
+                {
+                    "name": short_obs,
+                    "briefExplanation": "캐시 키 기준으로 조회 결과 재사용",
+                    "sessionEvidence": "캐시 키 개념과 동작 방식 확인",
+                    "evidenceIds": ["e1"],
+                    "evidenceQuotes": [short_obs],
+                },
+                {
+                    "name": "staleTime option",
+                    "briefExplanation": "신선도 유지 구간 설정",
+                    "sessionEvidence": "캐시 신선도 기준 확인",
+                    "evidenceIds": ["e2"],
+                    "evidenceQuotes": ["staleTime option"],
+                },
+            ],
+        }
+        client = Mock()
+        client.messages.create.return_value = claude_response(ok_draft)
+        result = generate_synthetic_evidence_summary(SYNTHETIC_GOAL, evidence, client=client)
+        self.assertEqual(result.status, "READY")
+        self.assertEqual(client.messages.create.call_count, 1)
+
+        bad_draft = json.loads(json.dumps(ok_draft))
+        bad_draft["keyConcepts"][0]["briefExplanation"] = short_obs
+        bad_client = Mock()
+        bad_client.messages.create.side_effect = [
+            claude_response(bad_draft),
+            claude_response({**ok_draft, "repairExplanation": "설명 문구를 새로 작성했습니다."}),
+        ]
+        bad_result = generate_synthetic_evidence_summary(SYNTHETIC_GOAL, evidence, client=bad_client)
+        self.assertEqual(bad_result.status, "READY")
+        self.assertIn("SOURCE_COPY", bad_result.failure_codes)
+
+    def test_invalid_repair_explanation_does_not_discard_valid_concepts(self):
+        first = valid_output()
+        first["keyConcepts"][0]["sessionEvidence"] = FIXTURE_EVIDENCE[0].observation
+        first["keyConcepts"][1]["sessionEvidence"] = FIXTURE_EVIDENCE[1].observation
+        repaired = valid_output()
+        repaired["repairExplanation"] = FIXTURE_EVIDENCE[0].observation
+        client = Mock()
+        client.messages.create.side_effect = [claude_response(first), claude_response(repaired)]
+
+        result = generate_synthetic_dom_summary(SYNTHETIC_GOAL, SYNTHETIC_DOM_PAGES, client=client)
+
+        self.assertEqual(result.status, "READY")
+        self.assertTrue(result.repair_attempted)
+        self.assertIsNone(result.repair_explanation)

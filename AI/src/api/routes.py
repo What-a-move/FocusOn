@@ -589,7 +589,7 @@ async def create_learning_summary(
     dur_ms = round((perf_counter() - started) * 1000, 1)
 
     if outcome.status == "FAILED":
-        error_code = outcome.failure_codes[0] if outcome.failure_codes else "SUMMARY_FAILED"
+        error_code = outcome.failure_codes[-1] if outcome.failure_codes else "SUMMARY_FAILED"
         log_event(logger, "ai.call.fail", level=logging.WARNING, error_code=error_code,
                   durMs=dur_ms, **log_fields)
         if outcome.failure_codes == ("INVALID_INPUT",):
