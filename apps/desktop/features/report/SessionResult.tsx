@@ -8,7 +8,7 @@ import type { SessionGoal } from '../../electron/shared/session-contract.cjs'
 import { reportRendererWarning } from '../../shared/lib/renderer-warning'
 import { PostSessionWrapUp } from './PostSessionWrapUp'
 import { sessionResultApi, type SessionPause, type SessionSummary } from '../../shared/api/session-result-api'
-import { buildDisplayFlow, flowOf, pauseRecord, projectTimeline, type DisplayRelation, type DisplaySegment } from '../../electron/shared/report-timeline'
+import { apportionFlowMinutes, buildDisplayFlow, flowOf, pauseRecord, projectTimeline, type DisplayRelation, type DisplaySegment } from '../../electron/shared/report-timeline'
 import { LoadError, SettingsShell } from '../../shared/ui/SettingsShell'
 import { SkelPack } from '../../shared/ui/Skeleton'
 import { useSkeletonGate } from '../../shared/hooks/useSkeletonGate'
@@ -166,7 +166,8 @@ function ReportBody({ summary, fromSession, showRetro, endedGoals }: { summary: 
   const { analysed, legend, segments: bandParts } = buildDisplayFlow(flow, timeline)
   const totalMin = floorMin(summary.accumulatedActiveMs)
   // 말풍선·범례는 같은 내림 규칙을 쓴다. 목표 활동은 전체 활동의 일부라 내림해도 전체 분을 넘지 않는다.
-  const relatedMin = analysed && flow ? Math.min(totalMin, floorMin(flow.related)) : 0
+  const legendMinutes = apportionFlowMinutes(legend)
+  const relatedMin = analysed && flow ? Math.min(totalMin, legendMinutes.get('RELATED') ?? 0) : 0
   const relatedShort = analysed && flow !== null && underMinute(flow.related)
   const said = abandoned ? '집중이 자동으로 끝났어' : analysed && totalMin > 0 && (relatedMin > 0 || relatedShort)
     ? <>{totalMin}분 중 <span className="num">{relatedShort ? '1분 미만' : `${relatedMin}분`}</span>, 할 일에 집중했어!</>
@@ -252,7 +253,7 @@ function ReportBody({ summary, fromSession, showRetro, endedGoals }: { summary: 
               </div>}
             </div>
             <ul className="fo-report-legend num">
-              {legend.map(([relation, ms]) => <li key={relation}><span><i className={BAND[relation].cls} aria-hidden="true" />{BAND[relation].label}</span><b>{underMinute(ms) ? <>1<small>분 미만</small></> : <>{floorMin(ms)}<small>분</small></>}</b></li>)}
+              {legend.map(([relation, ms]) => <li key={relation}><span><i className={BAND[relation].cls} aria-hidden="true" />{BAND[relation].label}</span><b>{underMinute(ms) ? <>1<small>분 미만</small></> : <>{legendMinutes.get(relation) ?? 0}<small>분</small></>}</b></li>)}
             </ul>
           </>}
       </section>

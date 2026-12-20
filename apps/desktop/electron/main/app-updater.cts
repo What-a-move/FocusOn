@@ -2,7 +2,7 @@ import { autoUpdater } from 'electron-updater'
 import type { UpdateErrorCode, UpdateSnapshot } from '../shared/update-contract.cjs'
 import { compareAppVersions, RELEASES_URL } from '../shared/app-version.cjs'
 
-type SnapshotInput = Omit<UpdateSnapshot, 'required'>
+type SnapshotInput = Omit<UpdateSnapshot, 'required' | 'deferrable'>
 
 export type UpdaterInfo = {
   version?: unknown
@@ -145,6 +145,9 @@ export class AppUpdaterController {
     if (this.snapshot.status !== 'DOWNLOADING' && this.snapshot.status !== 'AVAILABLE') return
     const latestVersion = nonEmptyText(info?.version) ?? this.snapshot.latestVersion
     const releaseDate = nonEmptyText(info?.releaseDate) ?? this.snapshot.releaseDate
+    // 집중 중에는 자동 재시작하지 않는다. 모달에서 '지금 다시 시작'과 '집중 끝난 뒤 적용' 중 고르게 한다.
+    const shouldDefer = !this.updateRequired && Boolean(this.deps.hasActiveSession?.())
+    this.installDeferred = shouldDefer
     this.setSnapshot({
       status: 'DOWNLOADED',
       currentVersion: this.deps.currentVersion,
@@ -154,11 +157,7 @@ export class AppUpdaterController {
       dismissed: false,
       errorCode: null,
     })
-    // 집중 중에는 자동 재시작하지 않는다. 모달에서 '지금 다시 시작'과 '집중 끝난 뒤 적용' 중 고르게 한다.
-    if (this.deps.hasActiveSession?.()) {
-      this.installDeferred = true
-      return
-    }
+    if (shouldDefer) return
     this.scheduleAutoInstall()
   }
 
@@ -187,6 +186,7 @@ export class AppUpdaterController {
       dismissed: false,
       errorCode: null,
       required: false,
+      deferrable: false,
     }
     if (deps.isPackaged && deps.driver) {
       deps.driver.autoDownload = false
@@ -320,12 +320,19 @@ export class AppUpdaterController {
     if (this.updateRequired) return
     this.updateRequired = true
     this.minimumVersion = minimumVersion
+    this.installDeferred = false
     this.dismissedVersion = null
     this.deps.log?.('WARN', 'state.transition', {
       component: 'updater', from: 'NORMAL', to: 'UPDATE_REQUIRED', code: 'APP_UPDATE_REQUIRED',
       appVersion: this.deps.currentVersion, ...(minimumVersion ? { minimumAppVersion: minimumVersion } : {}),
     })
     this.setSnapshot({ ...this.snapshot, dismissed: false })
+    if (this.snapshot.status === 'DOWNLOADED' && !this.installing) {
+      if (!minimumVersion || !this.snapshot.latestVersion || (compareAppVersions(this.snapshot.latestVersion, minimumVersion) ?? 0) >= 0) {
+        this.scheduleAutoInstall()
+        return
+      }
+    }
     void this.checkForUpdates({ interactive: true })
   }
 
@@ -484,7 +491,8 @@ export class AppUpdaterController {
 
   private setSnapshot(next: SnapshotInput): void {
     const prevStatus = this.snapshot.status
-    this.snapshot = { ...next, required: this.updateRequired }
+    const deferrable = next.status === 'DOWNLOADED' && !this.updateRequired && this.installDeferred
+    this.snapshot = { ...next, required: this.updateRequired, deferrable }
     if (prevStatus !== next.status) {
       this.deps.log?.('INFO', 'state.transition', { component: 'updater', from: prevStatus, to: next.status })
     }

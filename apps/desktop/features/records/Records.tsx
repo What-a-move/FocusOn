@@ -5,7 +5,7 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { dashboardApi, dayKey, monthKey, type DailySession } from '../../shared/api/dashboard-api'
 import type { DailyFlow, DailyReport } from '../../electron/shared/report-contract.cjs'
-import { formatFlowDuration } from '../../electron/shared/report-timeline'
+import { apportionFlowMinutes, formatFlowMinutes } from '../../electron/shared/report-timeline'
 import { LoadError, SettingsShell } from '../../shared/ui/SettingsShell'
 import { Skel, SkelPack } from '../../shared/ui/Skeleton'
 import { BodyRegion, useBodyPending } from '../../shared/ui/BodyGate'
@@ -251,13 +251,14 @@ const FLOW_PARTS = [
 ] as const
 
 function DayFlow({ flow }: { flow: DailyFlow }) {
+  const flowMinutes = apportionFlowMinutes(FLOW_PARTS.map(([key]) => [key, flow[key]] as const))
   return <section className="fo-day-flow" aria-labelledby="day-flow-heading">
     <h2 id="day-flow-heading">하루 활동 흐름</h2>
     <div className="fo-day-flow-track" aria-hidden="true">{FLOW_PARTS.map(([key]) =>
       flow[key] > 0 && <span key={key} data-part={key} style={{ flexGrow: flow[key] }} />,
     )}</div>
     <ul>{FLOW_PARTS.map(([key, label]) => <li key={key}>
-      <i data-part={key} aria-hidden="true" />{label} <b>{formatFlowDuration(flow[key])}</b>
+      <i data-part={key} aria-hidden="true" />{label} <b>{formatFlowMinutes(flow[key], flowMinutes.get(key) ?? 0)}</b>
     </li>)}</ul>
   </section>
 }
