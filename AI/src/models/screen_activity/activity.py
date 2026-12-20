@@ -22,18 +22,12 @@ MODEL_DIR = ROOT / "model"
 LABELS = ("STUDY", "OFF_TASK", "UNCERTAIN")
 MARGIN_PP = 1.0
 EMBED_CACHE_MAX = 1024
+from ...analysis.acquisition_policy import CHROME_NAMES
+
 EMBED_SUBBATCH_SIZE = 16
 NATIVE = {"APP_META", "DESKTOP_APP_OCR"}
 SOURCES = NATIVE | {"TAB_META", "CHROME_DOM"}
 CODE_NAMES = {"code", "visual studio code", "code - insiders", "visual studio code - insiders"}
-CHROME_NAMES = {
-    "chrome",
-    "com.google.chrome",
-    "google chrome",
-    "google chrome beta",
-    "google chrome canary",
-    "google chrome dev",
-}
 
 
 def parts(payload):

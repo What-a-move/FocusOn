@@ -7,14 +7,14 @@ import logging
 import re
 from time import monotonic, perf_counter
 from typing import Annotated, Literal
-from uuid import UUID
 
 from fastapi import APIRouter, Header, HTTPException, Request, Security
+from fastapi.responses import JSONResponse
 from pydantic import Field, ValidationError
 from starlette.concurrency import run_in_threadpool
 from starlette.requests import ClientDisconnect
 
-from .auth import require_backend
+from .auth import BackendAuthenticatedRoute, normalize_trace_id, require_backend
 from .reception import (
     REVIEW_CONCEPT_MAX_LENGTH,
     AnalysisDecisionResponse,
@@ -22,7 +22,7 @@ from .reception import (
     ReviewEvidence,
 )
 from .relevance_contract import adapt_screen_request
-from .schemas import GoalProfile, InternalSchema, SafeInputError
+from .schemas import ErrorResponse, GoalProfile, InternalSchema, SafeInputError
 from ..analysis.acquisition_policy import desktop_target_block_reason
 from ..preprocessing.adapter import observation_is_current
 from ..preprocessing.models import ContentSource, ExtractionStatus
@@ -47,7 +47,28 @@ DEFAULT_ANALYSIS_TOTAL_BUDGET_SECONDS = 4.2
 DEFAULT_LEARNING_SUMMARY_TIMEOUT_SECONDS = 18.0
 # Isolate blocking summary calls from Starlette's shared threadpool used by /analysis-runs.
 _LEARNING_SUMMARY_EXECUTOR = ThreadPoolExecutor(max_workers=8, thread_name_prefix="learning-summary")
-router = APIRouter()
+router = APIRouter(route_class=BackendAuthenticatedRoute)
+
+
+def _goal_error_response(
+    status_code: int,
+    *,
+    code: str,
+    message: str,
+    retryable: bool,
+    fallback_allowed: bool = True,
+) -> JSONResponse:
+    body = ErrorResponse(
+        code=code,
+        message=message,
+        retryable=retryable,
+        retry_after_seconds=1 if retryable else None,
+        details={"fallbackAllowed": fallback_allowed},
+    )
+    return JSONResponse(
+        status_code=status_code,
+        content=body.model_dump(mode="json", by_alias=True, exclude_none=True),
+    )
 
 
 def _unique_object(pairs):
@@ -119,7 +140,7 @@ async def analyze_relevance(
     """Validate the trusted envelope and classify the active screen locally."""
     content, goals, screen_type = await validated_input(request)
     # Backend sends [A-Za-z0-9-]{8,64}; anything else is dropped rather than logged.
-    trace_id = trace_header if trace_header and re.fullmatch(r"[A-Za-z0-9-]{8,64}", trace_header) else None
+    trace_id = normalize_trace_id(trace_header)
     return await run_analysis_async(
         content,
         request.app.state.activity_classifier,
@@ -445,10 +466,7 @@ async def generate_confirmed_profile(
     else:
         settings = get_settings().model_copy(update={"goal_assistance_max_retries": 0})
         generator = ClaudeGoalGenerationClient(settings)
-    try:
-        trace_id = str(UUID(trace_header)) if trace_header and len(trace_header) == 36 else None
-    except ValueError:
-        trace_id = None
+    trace_id = normalize_trace_id(trace_header)
     log_fields = {"module": "ai", "component": "goal-profile", "traceId": trace_id,
                   "path": "/internal/v1/goals/profile"}
     started = perf_counter()
@@ -467,11 +485,30 @@ async def generate_confirmed_profile(
     except (ValidationError, ValueError, InvalidModelResponseError):
         log_event(logger, "ai.call.fail", level=logging.WARNING, error_code="INVALID_MODEL_RESPONSE",
                   durMs=round((perf_counter() - started) * 1000, 1), **log_fields)
-        raise HTTPException(502, "INVALID_MODEL_RESPONSE") from None
-    except (ModelConfigurationError, ModelUnavailableError):
+        return _goal_error_response(
+            502,
+            code="INVALID_MODEL_RESPONSE",
+            message="AI 응답을 확인하지 못했습니다. 다시 시도해 주세요.",
+            retryable=True,
+        )
+    except ModelUnavailableError:
         log_event(logger, "ai.call.fail", level=logging.WARNING, error_code="AI_UNAVAILABLE",
                   durMs=round((perf_counter() - started) * 1000, 1), **log_fields)
-        raise HTTPException(503, "AI_UNAVAILABLE") from None
+        return _goal_error_response(
+            503,
+            code="AI_UNAVAILABLE",
+            message="AI 서비스를 일시적으로 사용할 수 없습니다.",
+            retryable=True,
+        )
+    except ModelConfigurationError:
+        log_event(logger, "ai.call.fail", level=logging.WARNING, error_code="AI_UNAVAILABLE",
+                  durMs=round((perf_counter() - started) * 1000, 1), **log_fields)
+        return _goal_error_response(
+            503,
+            code="AI_UNAVAILABLE",
+            message="AI 서비스 설정을 확인해야 합니다.",
+            retryable=False,
+        )
     finally:
         if owns_generator:
             await generator.aclose()
@@ -528,10 +565,7 @@ async def create_learning_summary(
         resolve_summary_model,
     )
 
-    try:
-        trace_id = str(UUID(trace_header)) if trace_header and len(trace_header) == 36 else None
-    except ValueError:
-        trace_id = None
+    trace_id = normalize_trace_id(trace_header)
     log_fields = {"module": "ai", "component": "learning-summary", "traceId": trace_id,
                   "path": "/internal/v1/learning-summaries"}
     started = perf_counter()
@@ -558,11 +592,12 @@ async def create_learning_summary(
         DEFAULT_LEARNING_SUMMARY_TIMEOUT_SECONDS,
     )
 
+    executor = getattr(request.app.state, "learning_summary_executor", None) or _LEARNING_SUMMARY_EXECUTOR
     try:
         loop = asyncio.get_running_loop()
         outcome = await asyncio.wait_for(
             loop.run_in_executor(
-                _LEARNING_SUMMARY_EXECUTOR,
+                executor,
                 partial(
                     generate_synthetic_evidence_summary,
                     body.goal_snapshot,

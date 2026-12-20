@@ -386,7 +386,11 @@ class GoalAssistanceWorkflow:
             }
 
         updates: dict[str, Any] = {"original_text": request.original_text}
-        confirmed = preservable_user_goal_text(request, goal_language(request))
+        confirmed = preservable_user_goal_text(
+            request,
+            goal_language(request),
+            english_100_enabled=self._settings.english_goals_100_enabled,
+        )
         if confirmed is not None:
             updates["interpreted_goal"] = confirmed
         return {"profile": profile.model_copy(update=updates)}

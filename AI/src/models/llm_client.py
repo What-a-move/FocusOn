@@ -281,7 +281,9 @@ class ClaudeGoalGenerationClient:
             direct_goal = False
             if request is not None:
                 updates["original_text"] = request.original_text
-                confirmed = preservable_user_goal_text(request, language)
+                confirmed = preservable_user_goal_text(
+                    request, language, english_100_enabled=english_100_enabled
+                )
                 if confirmed is not None:
                     updates["interpreted_goal"] = confirmed
                     direct_goal = True
@@ -591,13 +593,18 @@ class ClaudeGoalGenerationClient:
             " ".join(answer.question.casefold().split())
             for answer in request.clarification_answers
         }
+        parallelism = (
+            1
+            if getattr(self, "_provider", "anthropic") == "openai" and on_partial is None
+            else self._question_parallelism
+        )
         tasks = {
             asyncio.create_task(
                 self._stream_question(prompt, on_partial, language)
                 if on_partial is not None and index == 0
                 else self._generate(ClarificationQuestion, prompt, language)
             )
-            for index in range(self._question_parallelism)
+            for index in range(parallelism)
         }
         all_tasks = tasks.copy()
         errors: list[Exception] = []

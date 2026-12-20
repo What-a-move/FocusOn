@@ -564,7 +564,7 @@ def test_jev_failure_is_logged_before_not_enough_fallback(caplog):
 
 @pytest.mark.parametrize("enabled", [False, True])
 def test_screen_transfer_switch_is_independent_of_the_typesafe_key(monkeypatch, enabled):
-    from AI.src import config as config_module
+    from src import config as config_module
     from AI.src.main import load_jev_goal_matcher
 
     settings = config_module.Settings(_env_file=None, typesafe_api_key="test-key",

@@ -1,5 +1,13 @@
 # AI API 계약 초안
 
+> 2026-12-20 v0.1.2 정합성·보안·운영 안정화 (#675):
+> - 모든 `/internal/v1/**` 라우트는 `BackendAuthenticatedRoute`로 본문 파싱 전에 서비스 키 인증(`401`)과 최대 본문 크기(`128KB`, `/analysis-runs`는 `64KB`)를 검사한다.
+> - `POST /internal/v1/goals/profile` 502/503 오류는 `/goals/clarify`와 동일한 `ErrorResponse` JSON(`retryable: true`, 설정 오류만 `false`)을 반환한다.
+> - 목표 보조 기본 LLM은 OpenAI `gpt-4.1-mini`(`AI_LLM_PROVIDER=openai`), 영문 100자 목표 플래그(`FOCUSON_ENGLISH_GOALS_100_ENABLED`) 기본값은 `true`, 언어 판별은 `!has_hangul && [A-Za-z]`로 3영역 통일한다.
+> - `X-Trace-Id`는 `/analysis-runs`, `/goals/profile`, `/goals/clarify`, `/learning-summaries` 모두 `[A-Za-z0-9-]{8,64}` 규칙으로 통일한다.
+> - `GET /health`는 기존 필드와 함께 `modules: {"jev", "goalLlm", "summaryLlm"}` 준비 상태를 반환한다. `/docs`, `/redoc`, `/openapi.json`은 `AI_DOCS_ENABLED=false`(기본)에서 `404`다.
+> - 실행: `PYTHONPATH=AI:. python3 -m uvicorn AI.src.main:app --env-file AI/.env --host 172.17.0.1 --port 8001 --http h11 --workers 1 --no-access-log`
+>
 > 2026-11-30 #497: `RELATED`는 할 일 근거(`MATCHED`·`FAR`)가 있을 때만 보내고 `NOT_ENOUGH`는 보내지 않는다. 근거 부족은 `UNCERTAIN`(`INSUFFICIENT_CONTEXT`, JEV 실패는 `ANALYSIS_UNAVAILABLE`), JEV가 공부 자료가 아니라고 본 본문 화면은 `UNRELATED / SEMANTIC_GOAL_MISMATCH`다. 요청의 선택 필드 `screenType`은 `SHORT_VIDEO`만 받는다(다른 값은 422).
 >
 > 판정 로그 `ai.call.ok`(component `screen-analysis`) 필드: `traceId`, `contentSource`, `extractionStatus`, `hasBody`, `titleLen`, `textLen`, `screenType`, `modelLabel`, `modelTop1`·`modelTop1Score`, `modelTop2`·`modelTop2Score`, `modelMarginPp`, `rule`, `decision`, `reasonCode`, `matchStatus`, `matchedGoalId`, `jevState`(`OK`·`FAILED`·`NO_MATCHER`·`INPUT_NOT_MATCHABLE`), `goalE5Max`, `goalJevMax`, `jevDifferentStudy`, `jevStudyMaterial`, `modelVersion`, `durMs`. `modelTop*`는 내부 모델 점수이며 응답 `confidence`(사용자 신뢰도)가 아니다. `rule` 값: `classifier_*`(활동 분류 단계에서 끝남), `goal_matched`, `goal_far`, `goal_not_study_material`, `goal_evidence_weak`, `goal_input_not_matchable`, `goal_matcher_off`, `goal_match_failed`.

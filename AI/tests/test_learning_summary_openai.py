@@ -55,7 +55,8 @@ class LearningSummaryOpenAITests(unittest.TestCase):
         kwargs = client.messages.create.call_args.kwargs
         self.assertEqual(client.messages.create.call_count, 1)
         self.assertEqual(kwargs["model"], "test-model")
-        self.assertEqual(kwargs["timeout"], GENERATION_BUDGET_SECONDS)
+        self.assertEqual(kwargs["timeout"].read, GENERATION_BUDGET_SECONDS)
+        self.assertEqual(kwargs["timeout"].connect, 5.0)
         self.assertEqual(kwargs["output_config"]["format"]["type"], "json_schema")
         self.assertIs(kwargs["output_config"]["format"]["schema"]["additionalProperties"], False)
         sent = kwargs["messages"][0]["content"]

@@ -198,10 +198,29 @@ class DeadlineLock:
                         items = [entry.item for entry in batch]
                         try:
                             results = await run_in_threadpool(batch[0].batch_fn, items)
+                        except Exception as exc:
+                            if len(batch) == 1:
+                                if not batch[0].future.done():
+                                    batch[0].future.set_exception(exc)
+                            else:
+                                # Isolate per-item validation/preprocessing errors so one bad request
+                                # does not fail unrelated requests sharing the same microbatch.
+                                for entry in batch:
+                                    if entry.future.done():
+                                        continue
+                                    try:
+                                        single_results = await run_in_threadpool(entry.batch_fn, [entry.item])
+                                    except Exception as item_exc:
+                                        if not entry.future.done():
+                                            entry.future.set_exception(item_exc)
+                                    else:
+                                        if not entry.future.done():
+                                            entry.future.set_result(single_results[0])
                         except BaseException as exc:
                             for entry in batch:
                                 if not entry.future.done():
                                     entry.future.set_exception(exc)
+                            raise
                         else:
                             for entry, res in zip(batch, results, strict=True):
                                 if not entry.future.done():

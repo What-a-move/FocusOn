@@ -6,6 +6,14 @@ METADATA_SOURCES = frozenset({ContentSource.APP_META, ContentSource.TAB_META})
 _NEXT = {ContentSource.APP_META: ContentSource.DESKTOP_APP_OCR,
          ContentSource.TAB_META: ContentSource.CHROME_DOM}
 # These are invalid observations/execution failures, not requests for more content.
+CHROME_NAMES = frozenset({
+    "chrome",
+    "com.google.chrome",
+    "google chrome",
+    "google chrome beta",
+    "google chrome canary",
+    "google chrome dev",
+})
 _STOP_REASONS = frozenset({
     "EXCLUDED", "PRIVACY_BLOCKED", "INACTIVE_TARGET", "STALE_EVENT", "STAGE_MISMATCH",
     "CONTEXT_UNAVAILABLE", "OWNER_CHANGED", "GOAL_VERSION_MISMATCH", "IDEMPOTENCY_CONFLICT",
@@ -20,7 +28,7 @@ def desktop_target_block_reason(source: ContentSource, app_name: str) -> str | N
     if source not in {ContentSource.APP_META, ContentSource.DESKTOP_APP_OCR}:
         return None
     name = app_name.strip().casefold()
-    if name in {"chrome", "google chrome", "com.google.chrome"}:
+    if name in CHROME_NAMES:
         return "CHROME_EXTENSION_REQUIRED"
     if name in {"safari", "arc", "edge", "microsoft edge", "firefox", "whale", "naver whale",
                 "brave", "brave browser", "opera", "vivaldi", "chromium", "duckduckgo",

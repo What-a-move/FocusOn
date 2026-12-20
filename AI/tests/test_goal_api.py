@@ -322,9 +322,11 @@ async def test_unexpected_validation_error_in_workflow_returns_502_not_500():
     assert body["details"]["fallbackAllowed"] is True
 
 
-def test_english_goals_100_flag_defaults_false_and_reads_backend_env(monkeypatch):
+def test_english_goals_100_flag_defaults_true_and_reads_backend_env(monkeypatch):
     monkeypatch.delenv("FOCUSON_ENGLISH_GOALS_100_ENABLED", raising=False)
     monkeypatch.delenv("ENGLISH_GOALS_100_ENABLED", raising=False)
+    assert Settings(_env_file=None).english_goals_100_enabled is True
+    monkeypatch.setenv("FOCUSON_ENGLISH_GOALS_100_ENABLED", "false")
     assert Settings(_env_file=None).english_goals_100_enabled is False
     monkeypatch.setenv("FOCUSON_ENGLISH_GOALS_100_ENABLED", "true")
     assert Settings(_env_file=None).english_goals_100_enabled is True
