@@ -92,3 +92,14 @@ test('설정 누락 또는 브라우저 실패를 로그인 성공으로 취급�
   assert.deepEqual(thrown, { success: false, error: { code: 'LOCAL_BROWSER_OPEN_FAILED', retryable: true } })
   assert.equal(store.getSnapshot().status, 'SIGNED_OUT')
 })
+
+test('loopback 서버를 여는 중의 중복 시작 요청은 진행 중인 시작을 끊지 않는다', async () => {
+  const store = new AuthSessionStore(() => {})
+  let starts = 0
+  let disposes = 0
+  const flow = { isStarting: () => true, start: async () => { starts += 1; return true }, dispose: () => { disposes += 1 } }
+  const result = await beginGoogleLogin(store, flow)
+  assert.deepEqual(result, { success: true, data: { started: true } })
+  assert.equal(starts, 0)
+  assert.equal(disposes, 0)
+})

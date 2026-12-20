@@ -64,9 +64,11 @@ export class AuthSessionStore {
 
 export async function beginGoogleLogin(
   store: AuthSessionStore,
-  oauthFlow: Pick<GoogleOAuthFlow, 'start' | 'dispose'> | null,
+  oauthFlow: (Pick<GoogleOAuthFlow, 'start' | 'dispose'> & Partial<Pick<GoogleOAuthFlow, 'isStarting'>>) | null,
 ): Promise<IpcResult<{ started: boolean }>> {
   if (!oauthFlow) return APP_CONFIG_MISSING
+  // [주의] 서버를 여는 중의 중복 클릭이 기존 loopback 서버를 닫고 LOCAL_BROWSER_OPEN_FAILED를 만들지 않게 한다.
+  if (oauthFlow.isStarting?.()) return { success: true, data: { started: true } }
   // [유지보수] 브라우저 탭을 닫아 callback이 오지 않아도 바로 다시 시도할 수 있게 이전 시도를 정리하고 새로 시작한다.
   // 새 시도는 state·verifier가 새로 만들어지므로 이전 callback은 더 이상 받지 않는다.
   if (store.getSnapshot().status === 'AUTHENTICATING') oauthFlow.dispose()
@@ -89,7 +91,7 @@ export function registerAuthIpc(
   getMainWindow: () => BrowserWindow | null,
   rendererUrl: string,
   store: AuthSessionStore,
-  oauthFlow: Pick<GoogleOAuthFlow, 'start' | 'dispose'> | null = null,
+  oauthFlow: (Pick<GoogleOAuthFlow, 'start' | 'dispose'> & Partial<Pick<GoogleOAuthFlow, 'isStarting'>>) | null = null,
   authService: AuthService | null = null,
 ): void {
   function accepts(event: IpcMainInvokeEvent, args: unknown[]): boolean {
@@ -114,6 +116,7 @@ export function registerAuthIpc(
     if (!accepts(event, args)) return INVALID_REQUEST
     if (!authService) return APP_CONFIG_MISSING
     await authService.ready()
+    if (oauthFlow?.isStarting?.()) return { success: true, data: { started: true } }
     // [주의] 이미 진행 중인 code 교환이 늦게 끝나도 새 시도를 덮어쓰지 않도록 이전 시도를 무효화한다.
     authService.invalidatePendingLogin()
     return beginGoogleLogin(store, oauthFlow)

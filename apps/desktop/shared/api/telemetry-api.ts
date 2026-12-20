@@ -74,3 +74,26 @@ export const telemetryEvents = createTelemetryEvents(
   () => (typeof window === 'undefined' ? undefined : window.localStorage),
   () => performance.now(),
 )
+
+const ONCE_PREFIX = 'focuson.telemetry.once.'
+
+/** 로그아웃하면 이 기기의 '한 번만 보냄' 표시를 지워, 다음 계정이 같은 이벤트를 다시 보낼 수 있게 한다. */
+export function clearTelemetryOnceMarkers(storage: Pick<Storage, 'length' | 'key' | 'removeItem'> | undefined): void {
+  try {
+    if (!storage) return
+    const keys: string[] = []
+    for (let index = 0; index < storage.length; index += 1) {
+      const key = storage.key(index)
+      if (key?.startsWith(ONCE_PREFIX)) keys.push(key)
+    }
+    keys.forEach((key) => storage.removeItem(key))
+  } catch { /* 저장소를 못 써도 화면은 그대로 둔다 */ }
+}
+
+if (typeof window !== 'undefined') {
+  try {
+    window.focusOn?.auth?.onSessionChanged?.((snapshot) => {
+      if (snapshot.status === 'SIGNED_OUT') clearTelemetryOnceMarkers(window.localStorage)
+    })
+  } catch { /* 통계 정리 때문에 화면이 멈추면 안 된다 */ }
+}

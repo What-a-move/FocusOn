@@ -86,7 +86,7 @@ function isChannelList(value: unknown): value is NotificationChannel[] {
   return Array.isArray(value) && value.length > 0 && new Set(value).size === value.length && value.every((item) => CHANNELS.includes(item as NotificationChannel))
 }
 
-function isSessionOptions(value: unknown): value is SessionOptions {
+export function isSessionOptions(value: unknown): value is SessionOptions {
   return isRecord(value) && Object.keys(value).length === 3 && LEVELS.includes(value.interventionLevel as InterventionLevel)
     && isChannelList(value.notificationChannels) && typeof value.cameraAnalysisEnabled === 'boolean'
 }
@@ -191,9 +191,22 @@ export function parseCommandResult(value: unknown): CommandResult | null {
   return { status: value.status as SessionStatus | undefined, version: value.version, accumulatedActiveMs: value.accumulatedActiveMs as number | undefined, targetDurationMs: value.targetDurationMs as number | undefined }
 }
 
-export function parseHeartbeat(value: unknown): { status: SessionStatus; accumulatedActiveMs: number; pauseReason: string | null } | null {
+export type HeartbeatResult = { status: SessionStatus; accumulatedActiveMs: number; pauseReason: string | null; version?: number }
+export function parseHeartbeat(value: unknown): HeartbeatResult | null {
   if (!isRecord(value) || !isSessionStatus(value.status) || !isCount(value.accumulatedActiveMs)) return null
-  return { status: value.status, accumulatedActiveMs: value.accumulatedActiveMs, pauseReason: pauseReasonOf(value.pauseReason) }
+  // 서버가 version을 주면 그대로 쓰고, 구버전 서버처럼 없거나 형식이 다르면 비운다.
+  const version = isCount(value.version) ? value.version : undefined
+  return { status: value.status, accumulatedActiveMs: value.accumulatedActiveMs, pauseReason: pauseReasonOf(value.pauseReason), ...(version === undefined ? {} : { version }) }
+}
+
+/** POST /sessions/{id}/local-events 응답. 본문이 비었거나 값이 없어도 성공으로 보고, 있는 값만 쓴다. */
+export type LocalEventResult = { version?: number; accumulatedActiveMs?: number }
+export function parseLocalEventResult(value: unknown): LocalEventResult {
+  if (!isRecord(value)) return {}
+  return {
+    ...(isCount(value.version) ? { version: value.version } : {}),
+    ...(isCount(value.accumulatedActiveMs) ? { accumulatedActiveMs: value.accumulatedActiveMs } : {}),
+  }
 }
 
 /** Main이 보낸 Event가 화면용 세션 형식인지 확인한다. */

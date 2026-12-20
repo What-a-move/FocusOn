@@ -38,6 +38,8 @@ export type AuthorizedRequest<T> = {
   /** 응답을 기다리는 시간. 없으면 10초. AI를 부르는 요청만 길게 준다. */
   timeoutMs?: number
 }
+// 서버가 이 앱 버전을 거절(426)한 상태. 로그아웃은 서버 확인 없이도 로컬 정리를 끝낼 수 있어야 한다.
+const UPDATE_REQUIRED_CODE = 'APP_UPDATE_REQUIRED'
 const RELOGIN_REQUIRED: AuthApiError = { code: 'AUTH_RELOGIN_REQUIRED', retryable: false }
 
 function isReloginError(code: string): boolean {
@@ -122,8 +124,10 @@ export class AuthService {
 
     // [주의] 재시도와 토큰 갱신 뒤 재전송은 같은 요청이라 traceId를 바꾸지 않는다.
     const traceId = request.traceId ?? randomUUID()
+    let sentToken: string | null = null
     const send = async (): Promise<ApiResult<T>> => {
       if (!this.isCurrent(generation)) return this.staleRequest()
+      sentToken = this.accessToken
       const result = await this.api.call(
         request.path, request.method, request.expectedStatus, request.parse, request.body,
         this.accessToken ?? undefined, { ...request.headers, ...(request.withDeviceId && this.deviceId ? { 'X-Device-Id': this.deviceId } : {}), 'X-Trace-Id': traceId },
@@ -148,8 +152,13 @@ export class AuthService {
     if (first.success || first.error.code !== ACCESS_TOKEN_EXPIRED) {
       return this.finishRequest(first, generation)
     }
-    const refreshed = await this.refresh()
-    if (!refreshed.success) return refreshed
+    // 동시에 401을 받은 다른 요청이 이미 access token을 갱신했다면 refresh token을 또 회전하지 않고 새 token으로 다시 보낸다.
+    const alreadyRefreshed = this.accessToken !== null && this.accessToken !== sentToken
+      && this.accessTokenExpiresAt - EXPIRY_MARGIN_MS > Date.now()
+    if (!alreadyRefreshed) {
+      const refreshed = await this.refresh()
+      if (!refreshed.success) return refreshed
+    }
     return this.finishRequest(await sendWithRetry(), generation)
   }
 
@@ -351,6 +360,7 @@ export class AuthService {
       (token) => this.api.logout(token),
       async () => this.completeLogout(generation),
       async () => this.completeLogout(generation),
+      true,
     ))
   }
 
@@ -399,13 +409,17 @@ export class AuthService {
     call: (token: string) => Promise<ApiResult<S>>,
     onSuccess: () => Promise<IpcResult<T>>,
     onRelogin: (error: AuthApiError) => Promise<IpcResult<T>>,
+    localCleanupOnUpdateRequired = false,
   ): Promise<IpcResult<T>> {
+    // 426 APP_UPDATE_REQUIRED는 업데이트 전까지 서버 폐기를 확인할 수 없다. 로그아웃만 로컬 키체인·메모리 정리를 허용한다.
+    const needsRelogin = (error: AuthApiError): boolean =>
+      isReloginError(error.code) || (localCleanupOnUpdateRequired && error.code === UPDATE_REQUIRED_CODE)
     let token = this.accessToken
     // 유효한 token으로 먼저 시도해 refresh 장애와 독립적으로 처리한다.
     if (!token || this.accessTokenExpiresAt <= Date.now()) {
       const refreshed = await this.rotateRefresh(generation, true)
       if (!refreshed.success) {
-        return isReloginError(refreshed.error.code) ? onRelogin(refreshed.error) : { success: false, error: refreshed.error }
+        return needsRelogin(refreshed.error) ? onRelogin(refreshed.error) : { success: false, error: refreshed.error }
       }
       token = refreshed.data.accessToken
     }
@@ -415,12 +429,12 @@ export class AuthService {
     if (!result.success && result.error.code === ACCESS_TOKEN_EXPIRED) {
       const refreshed = await this.rotateRefresh(generation, true)
       if (!refreshed.success) {
-        return isReloginError(refreshed.error.code) ? onRelogin(refreshed.error) : { success: false, error: refreshed.error }
+        return needsRelogin(refreshed.error) ? onRelogin(refreshed.error) : { success: false, error: refreshed.error }
       }
       result = await call(refreshed.data.accessToken)
     }
     if (!result.success) {
-      return isReloginError(result.error.code) ? onRelogin(result.error) : { success: false, error: result.error }
+      return needsRelogin(result.error) ? onRelogin(result.error) : { success: false, error: result.error }
     }
     return onSuccess()
   }

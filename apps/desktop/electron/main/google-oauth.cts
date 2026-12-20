@@ -72,6 +72,11 @@ export class GoogleOAuthFlow {
 
   constructor(private readonly options: GoogleOAuthOptions) {}
 
+  /** loopback 서버를 여는 중이다. 이때의 중복 클릭은 진행 중인 시작을 끊지 않고 무시한다. */
+  isStarting(): boolean {
+    return this.starting
+  }
+
   async start(): Promise<boolean> {
     if (this.active || this.starting) return false
     this.starting = true
