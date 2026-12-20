@@ -32,7 +32,7 @@ class RefreshRateLimitApiTests {
         .addFilters(new RequestIdFilter()).build();
   }
 
-  /** 깨진 JSON도 300회 예산을 사용하고 301번째는 파싱 전에 차단한다. */
+  /** 깨진 JSON도 600회 예산을 사용하고 601번째는 파싱 전에 차단한다. */
   @Test
   void malformedJsonConsumesIpQuotaBeforeBinding() throws Exception {
     exhaust("{", 400);
@@ -50,16 +50,16 @@ class RefreshRateLimitApiTests {
     exhaust("{\"refreshToken\":\"synthetic-unknown\"}", 401);
   }
 
-  /** 동일 IP의 300회 응답과 301번째 공통 오류·재시도 시각을 직접 비교한다. */
+  /** 동일 IP의 600회 응답과 601번째 공통 오류·재시도 시각을 직접 비교한다. */
   private void exhaust(String body, int expectedStatus) throws Exception {
     String ip = "qa-refresh-" + UUID.randomUUID();
-    for (int i = 0; i < 300; i++) {
+    for (int i = 0; i < 600; i++) {
       assertEquals(expectedStatus, send(ip, body).getStatus(), "request " + (i + 1));
     }
     var blocked = send(ip, body);
     // 수정 전/후 실행 로그에 값만 기록한다. 요청 본문이나 token은 출력하지 않는다.
     System.out.println("REFRESH_QUOTA expectedInputStatus=" + expectedStatus
-        + " first300=" + expectedStatus + " request301=" + blocked.getStatus());
+        + " first600=" + expectedStatus + " request601=" + blocked.getStatus());
     assertEquals(429, blocked.getStatus());
     assertTrue(Integer.parseInt(blocked.getHeader("Retry-After")) > 0);
     var error = JsonMapper.builder().build().readTree(blocked.getContentAsString());

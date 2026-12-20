@@ -59,16 +59,73 @@ class GoalAiClientTests {
     assertTrue(!exception.retryable());
   }
 
-  /** Docker 실행용 호스트 게이트웨이 이름은 허용하고 그 밖의 호스트는 요청 전에 거절한다. */
+  /** Docker 실행용 호스트 게이트웨이 이름은 허용하고 그 밖의 호스트는 생성 시점에 거절한다. */
   @Test
   void allowsOnlyLoopbackAndDockerHostGatewayNames() {
-    var docker = new GoalAiClient(new ObjectMapper(), "http://host.docker.internal:8000", "key");
-    assertEquals("http://host.docker.internal:8000/internal/v1/goals/clarify",
-        docker.endpoint().toString());
+    new GoalAiClient(new ObjectMapper(), "http://host.docker.internal:8000", "key");
+    new GoalAiClient(new ObjectMapper(), "", "key");
     for (String blocked : new String[] {"http://example.com:8000", "http://10.0.0.5:8000",
-        "http://host.docker.internal.evil.com:8000", ""}) {
-      var client = new GoalAiClient(new ObjectMapper(), blocked, "key");
-      assertThrows(GoalAiClient.GoalAiException.class, client::endpoint, blocked);
+        "http://host.docker.internal.evil.com:8000"}) {
+      assertThrows(IllegalStateException.class,
+          () -> new GoalAiClient(new ObjectMapper(), blocked, "key"), blocked);
+    }
+  }
+
+  /** 502/503 본문의 retryable 값이 그대로 재시도 가능 여부가 되고, 없거나 깨지면 false다. */
+  @Test
+  void mapsRetryableFlagFromUnavailableBody() throws Exception {
+    assertRetryable(503, "{\"retryable\": true}", true);
+    assertRetryable(502, "{\"retryable\": true}", true);
+    assertRetryable(503, "{\"retryable\": false}", false);
+    assertRetryable(503, "not-json", false);
+  }
+
+  private void assertRetryable(int status, String payload, boolean expected) throws Exception {
+    HttpServer server = HttpServer.create(new InetSocketAddress(
+        InetAddress.getLoopbackAddress(), 0), 0);
+    server.createContext("/internal/v1/goals/profile", exchange -> {
+      exchange.getRequestBody().readAllBytes();
+      byte[] response = payload.getBytes(StandardCharsets.UTF_8);
+      exchange.sendResponseHeaders(status, response.length);
+      exchange.getResponseBody().write(response);
+      exchange.close();
+    });
+    server.start();
+    try {
+      var client = new GoalAiClient(new ObjectMapper(),
+          "http://127.0.0.1:" + server.getAddress().getPort(), "key");
+      var exception = assertThrows(GoalAiClient.GoalAiException.class,
+          () -> client.profile("토익 점수 올리기", "ko-KR"));
+      assertEquals(GoalAiClient.Failure.UNAVAILABLE, exception.failure());
+      assertEquals(expected, exception.retryable());
+    } finally {
+      server.stop(0);
+    }
+  }
+
+  /** 상한을 넘는 응답은 재시도 없이 INVALID_RESPONSE로 거절한다. */
+  @Test
+  void rejectsOversizedResponse() throws Exception {
+    HttpServer server = HttpServer.create(new InetSocketAddress(
+        InetAddress.getLoopbackAddress(), 0), 0);
+    server.createContext("/internal/v1/goals/profile", exchange -> {
+      exchange.getRequestBody().readAllBytes();
+      byte[] response = new byte[70_000];
+      java.util.Arrays.fill(response, (byte) 'a');
+      exchange.sendResponseHeaders(200, response.length);
+      exchange.getResponseBody().write(response);
+      exchange.close();
+    });
+    server.start();
+    try {
+      var client = new GoalAiClient(new ObjectMapper(),
+          "http://127.0.0.1:" + server.getAddress().getPort(), "key");
+      var exception = assertThrows(GoalAiClient.GoalAiException.class,
+          () -> client.profile("토익 점수 올리기", "ko-KR"));
+      assertEquals(GoalAiClient.Failure.INVALID_RESPONSE, exception.failure());
+      assertTrue(!exception.retryable());
+    } finally {
+      server.stop(0);
     }
   }
 }

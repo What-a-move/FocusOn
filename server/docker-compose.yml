@@ -44,7 +44,8 @@ services:
       AI_ANALYSIS_URL: ${AI_ANALYSIS_URL:-}
       FOCUSON_AI_API_KEY: ${FOCUSON_AI_API_KEY:-}
       FOCUSON_GOAL_AI_BASE_URL: ${FOCUSON_GOAL_AI_BASE_URL:-}
-      FOCUSON_ENGLISH_GOALS_100_ENABLED: ${FOCUSON_ENGLISH_GOALS_100_ENABLED:-false}
+      FOCUSON_ENGLISH_GOALS_100_ENABLED: ${FOCUSON_ENGLISH_GOALS_100_ENABLED:-true}
+      FOCUSON_MINIMUM_APP_VERSION: ${FOCUSON_MINIMUM_APP_VERSION:-}
       FOCUSON_OFF_TASK_RATIO_PERCENT: ${FOCUSON_OFF_TASK_RATIO_PERCENT:-0}
       FOCUSON_OFF_TASK_RATIO_MINIMUM_OBSERVED_SECONDS: ${FOCUSON_OFF_TASK_RATIO_MINIMUM_OBSERVED_SECONDS:-0}
       GOOGLE_DESKTOP_CLIENT_ID: ${GOOGLE_DESKTOP_CLIENT_ID:-}
@@ -67,7 +68,8 @@ services:
       - /tmp:size=64m,mode=1777
     security_opt:
       - no-new-privileges:true
-    stop_grace_period: 30s
+    # timeout-per-shutdown-phase 30s + SingleFlightRunner 종료 대기 여유를 둔다.
+    stop_grace_period: 45s
     networks:
       - backend
 

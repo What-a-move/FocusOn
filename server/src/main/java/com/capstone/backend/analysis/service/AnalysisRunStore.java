@@ -130,8 +130,13 @@ public class AnalysisRunStore {
     if (countMessengerTime) {
       interventionPolicy.completed(session, run, now);
     }
-    return new Prepared(run.getId(), sessionId, session.getGoal().getId(),
-        session.getVersion(), session.getLastResumedAt(), session.getGoalTextSnapshot(),
+    // 1번 목표가 세션 중 교체되면 learning_sessions의 목표 사본이 낡으므로 검증된 goals[0]을 기준으로 맞춘다.
+    long contextGoalId = verifiedGoals.isEmpty() ? session.getGoal().getId()
+        : Long.parseLong(verifiedGoals.get(0).goalId());
+    String contextGoalSnapshot = verifiedGoals.isEmpty() ? session.getGoalTextSnapshot()
+        : verifiedGoals.get(0).goalText();
+    return new Prepared(run.getId(), sessionId, contextGoalId,
+        session.getVersion(), session.getLastResumedAt(), contextGoalSnapshot,
         session.getInterventionPolicyVersion(), guard, latest, run.response(),
         session.getGoalVersion(), verifiedGoals, consentAtReception);
   }

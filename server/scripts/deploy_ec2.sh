@@ -16,7 +16,8 @@ AI_VENV="${AI_VENV:-$HOME/ai-venv}"
 AI_HEALTH_URL="${AI_HEALTH_URL:-http://172.17.0.1:8001/health}"
 DOCKER="${DOCKER:-sudo docker}"
 BACKUP_DIR="${BACKUP_DIR:-$HOME/backups}"
-BACKUP_KEEP="${BACKUP_KEEP:-5}"
+# DATA_PRIVACY.md: DB 백업은 35일이 지나면 삭제한다.
+BACKUP_RETENTION_DAYS="${BACKUP_RETENTION_DAYS:-35}"
 RESTORE_CHECK_NAME="${RESTORE_CHECK_NAME:-focuson-restore-check}"
 
 deploy_backend=false
@@ -106,8 +107,8 @@ backup_and_verify_db() {
   fi
   echo "DB 복원 확인 OK (테이블 수|Flyway 버전: $restored)"
 
-  # 오래된 백업은 지우고 최근 것만 남긴다.
-  ls -1t "$BACKUP_DIR"/focuson-*.dump | tail -n "+$((BACKUP_KEEP + 1))" | xargs -r rm -f --
+  # 보존 기간(기본 35일)이 지난 백업만 지운다. 방금 만든 백업은 항상 남는다.
+  find "$BACKUP_DIR" -maxdepth 1 -type f -name "focuson-*.dump" -mmin "+$((BACKUP_RETENTION_DAYS * 1440))" -delete
 }
 
 restore_into_check() {
@@ -136,7 +137,7 @@ if $deploy_backend; then
   rm -f -- "$STATE_DIR/backend.sha"
   (cd server && $DOCKER compose up -d --build backend)
   for i in $(seq 1 30); do
-    if curl -fsS "http://127.0.0.1:$backend_port/actuator/health" >/dev/null 2>&1; then
+    if curl -fsS "http://127.0.0.1:$backend_port/actuator/health/readiness" >/dev/null 2>&1; then
       echo "Backend health OK (port $backend_port)"
       break
     fi

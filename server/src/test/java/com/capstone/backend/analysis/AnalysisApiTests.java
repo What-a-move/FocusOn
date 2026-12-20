@@ -388,6 +388,33 @@ class AnalysisApiTests {
     assertNull(outdated.matchedGoalId());
   }
 
+  /** 세션 중 1번 할 일을 교체해도 AI 요청의 목표 id·문구가 goals[0]과 같아야 한다(GOAL_CONTEXT_MISMATCH 방지). */
+  @Test
+  void replacedFirstGoalKeepsAiRequestGoalContextConsistent() throws Exception {
+    Fixture f = fixture();
+    var replacement = tx.execute(ignored -> goals.save(GoalEntity.create(
+        users.findById(f.principal().userId()).orElseThrow(), "교체된 새 목표",
+        GoalEntity.ConfirmationSource.MANUAL_CONFIRMED, Instant.now())));
+    mvc.perform(post("/api/v1/sessions/" + f.sessionId() + "/goals")
+            .header("Authorization", "Bearer " + f.login().accessToken())
+            .header("X-Device-Id", f.login().device().deviceId())
+            .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(
+                java.util.Map.of("goalId", replacement.getId().toString(), "goalVersion", 1,
+                    "replaceGoalId", Long.toString(f.goalId())))))
+        .andExpect(status().isOk());
+
+    analyze(f, request(null));
+
+    var captor = org.mockito.ArgumentCaptor.forClass(AnalysisRunStore.Prepared.class);
+    verify(ai).analyze(captor.capture(), any(), anyLong());
+    var prepared = captor.getValue();
+    assertEquals(replacement.getId(), prepared.goalId());
+    assertEquals("교체된 새 목표", prepared.goalSnapshot());
+    assertEquals(1, prepared.goals().size());
+    assertEquals(Long.toString(prepared.goalId()), prepared.goals().get(0).goalId());
+    assertEquals(prepared.goalSnapshot(), prepared.goals().get(0).goalText());
+  }
+
   /** RELATED가 아닌 판정에는 matchStatus를 저장하지 않는다. */
   @Test
   void nonRelatedDecisionDropsMatchStatus() throws Exception {

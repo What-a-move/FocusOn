@@ -22,8 +22,11 @@ import org.junit.jupiter.api.Test;
 /** 소유권 조건과 입력 경계 및 다음 페이지 커서를 확인한다. */
 class SessionQueryServiceTests {
   private final LearningSessionRepository repository = mock(LearningSessionRepository.class);
+  private final com.capstone.backend.session.persistence.SessionGoalRepository sessionGoals =
+      mock(com.capstone.backend.session.persistence.SessionGoalRepository.class);
   private final SessionQueryService service = new SessionQueryService(repository,
-      mock(com.capstone.backend.session.persistence.SessionPauseRepository.class));
+      mock(com.capstone.backend.session.persistence.SessionPauseRepository.class),
+      sessionGoals);
   private final FocusOnPrincipal principal = new FocusOnPrincipal(1, 2, 3, DeviceType.DESKTOP);
 
   @Test
@@ -72,6 +75,10 @@ class SessionQueryServiceTests {
     var first = mock(LearningSessionEntity.class);
     var second = mock(LearningSessionEntity.class);
     when(first.getId()).thenReturn(12L);
+    var goalRow = mock(com.capstone.backend.session.persistence.SessionGoalEntity.class);
+    when(goalRow.getGoalId()).thenReturn(5L);
+    when(goalRow.getGoalTextSnapshot()).thenReturn("목표");
+    when(sessionGoals.findByIdSessionIdOrderByIdPositionAsc(any())).thenReturn(List.of(goalRow));
     when(repository.findHistory(anyLong(), any(), any(), anyLong(), any()))
         .thenReturn(List.of(first, second));
     var result = service.history(principal, "2026-11-01", "2026-11-09", null, null, 1);

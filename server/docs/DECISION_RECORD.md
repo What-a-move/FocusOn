@@ -1,5 +1,17 @@
 # Backend 결정 기록
 
+## 2026-12-20 v0.1.2 Backend 정합성·실배포 안정화
+
+- 분석 요청의 기준 목표는 세션 시작 사본이 아니라 검증된 `goals[0]`이다. 교체 후에도 AI 계약(`goalSnapshot`·`context.goalId`·`goal.goalId` == `goals[0]`)을 지킨다. 리포트 제목(`goalTextSnapshot`)은 그대로다.
+- 기기 해제·계정 삭제·24시간 방치로 끝낸 세션의 `endReason`은 기존 `HEARTBEAT_TIMEOUT`을 쓴다. `SESSION_ABANDONED` 응답과 클라이언트가 이 값에 묶여 있어서다. 사유 분리는 FE 합의 후 별도로 한다.
+- 24시간 방치 기준은 `updated_at` 컬럼이 없어 시작·재개·heartbeat·일시정지 구간 시각 중 가장 늦은 값으로 계산한다. `ENDING`은 짧은 전이 상태라 대상에서 뺐다.
+- V22에서 "만료 질문 이력은 자동 삭제하지 않는다"고 했던 결정을 바꾼다. `DATA_PRIVACY.md`와 v0.1.2 운영 감사에 따라 `goal_clarification_sessions`는 `expires_at`(24h) 경과 시 지운다. 목표가 참조하는 행(FK)은 남긴다. 지운 세션을 다시 요청하면 `VALIDATION_ERROR` 대신 `NOT_FOUND`가 될 수 있다.
+- `user_devices.display_name`은 NOT NULL이라 계정 파기 시 `삭제된 기기`로 덮어쓴다. 기기 행은 남긴다.
+- 426 필터는 Spring Security 앞에 둬 만료 token을 가진 구버전 앱도 401이 아니라 426을 받게 한다. 헤더가 없거나 틀리면 통과시켜 v0.1.0·Extension을 막지 않는다.
+- 목표 AI는 호출당 18초 deadline에 재시도 1회로 줄여 최악 37초로 nginx 60초 안에 둔다. 연결 오류 등 알 수 없는 전송 실패는 재시도 가능으로 본다.
+- `/observation-context`·`/interventions`의 잠금은 쓰기 경로와 계정 잠금 순서를 공유해 이번에 바꾸지 않는다.
+- EC2는 하나라 `main` push만 자동 배포한다. `dev`가 앞선 상태에서 `main` 배포가 돌아 롤백되는 사고를 막기 위해서다.
+
 ## 2026-12-19 #671 동의 문서 버전 2026-12-19
 
 - Desktop 동의 문서의 국외 이전 고지를 보완해 서버의 현재 버전도 `2026-12-19`로 올린다. 이전 버전의 저장 동의는 계속 유효하고 DB 변경은 없다.

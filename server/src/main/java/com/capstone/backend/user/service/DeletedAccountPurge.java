@@ -17,7 +17,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * 삭제된 계정의 학습 기록을 운영 DB에서 지운다(DATA_PRIVACY: 탈퇴 계정 30일 이내).
  * 삭제 후 유예(기본 1일)를 두어 진행 중이던 세션의 무신호 종료와 학습 정리 작업이 먼저 끝나게 한다.
  * 동의 이력(삭제 후 3년)과 익명화된 계정·Google 연결 행은 남기고, 기기·토큰·연결 코드는 각자의
- * 보관 기준을 따르므로 여기서 지우지 않는다. 사용자별 한 transaction이라 중간에 멈춰도 다음
+ * 보관 기준을 따르므로 여기서 지우지 않는다. 다만 기기 표시 이름은 macOS 호스트 이름에 실명이
+ * 들어갈 수 있어 고정 문구로 바꾼다(NOT NULL이라 null 대신 placeholder). 사용자별 한 transaction이라 중간에 멈춰도 다음
  * 실행에서 이어진다.
  */
 @Component
@@ -25,6 +26,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class DeletedAccountPurge {
   private static final int BATCH_SIZE = 20;
   private static final String SESSIONS = "SELECT id FROM learning_sessions WHERE user_id = ?";
+  /** 삭제 계정 기기의 표시 이름을 대체하는 고정 문구다. display_name이 NOT NULL이라 null을 쓰지 않는다. */
+  static final String DEVICE_NAME_PLACEHOLDER = "삭제된 기기";
   /** 자식 → 부모 순서다. 모든 문장은 사용자 ID 하나만 받는다. */
   private static final List<String> DELETES = List.of(
       "DELETE FROM intervention_deliveries WHERE intervention_id IN "
@@ -45,7 +48,10 @@ public class DeletedAccountPurge {
       "DELETE FROM goal_clarification_sessions WHERE user_id = ?",
       "DELETE FROM idempotency_records WHERE user_id = ?",
       "DELETE FROM user_analysis_excluded_domains WHERE user_id = ?",
-      "DELETE FROM user_focus_settings WHERE user_id = ?");
+      "DELETE FROM user_focus_settings WHERE user_id = ?",
+      // 기기 행은 남기되 실명이 섞일 수 있는 표시 이름만 익명화한다.
+      "UPDATE user_devices SET display_name = '" + DEVICE_NAME_PLACEHOLDER
+          + "' WHERE user_id = ? AND display_name <> '" + DEVICE_NAME_PLACEHOLDER + "'");
   /** 지울 학습 기록이 남은 삭제 계정만 고른다. 이미 정리한 계정은 다시 잡지 않는다. */
   private static final String CANDIDATES = "SELECT u.id FROM users u WHERE u.deleted_at IS NOT NULL"
       + " AND u.deleted_at <= ? AND u.id > ? AND ("
@@ -54,7 +60,9 @@ public class DeletedAccountPurge {
       + " OR EXISTS (SELECT 1 FROM goal_clarification_sessions c WHERE c.user_id = u.id)"
       + " OR EXISTS (SELECT 1 FROM idempotency_records r WHERE r.user_id = u.id)"
       + " OR EXISTS (SELECT 1 FROM user_analysis_excluded_domains d WHERE d.user_id = u.id)"
-      + " OR EXISTS (SELECT 1 FROM user_focus_settings f WHERE f.user_id = u.id))"
+      + " OR EXISTS (SELECT 1 FROM user_focus_settings f WHERE f.user_id = u.id)"
+      + " OR EXISTS (SELECT 1 FROM user_devices v WHERE v.user_id = u.id"
+      + " AND v.display_name <> '" + DEVICE_NAME_PLACEHOLDER + "'))"
       + " ORDER BY u.id LIMIT " + BATCH_SIZE;
   private final JdbcTemplate jdbc;
   private final UserRepository users;
