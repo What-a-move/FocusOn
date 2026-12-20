@@ -18,6 +18,31 @@ export function formatFlowDuration(ms: number): string {
   return minutes < 60 ? `${minutes}분` : `${Math.floor(minutes / 60)}시간${remainder ? ` ${remainder}분` : ''}`
 }
 
+/** 1분 미만 구간은 0분으로 두고, 1분 이상 구간의 내림 합이 전체 분보다 모자란 만큼 나머지 초가 큰 순서(동률은 입력 순서)로 1분씩 더한다. */
+export function apportionFlowMinutes<K extends string>(entries: ReadonlyArray<readonly [K, number]>): Map<K, number> {
+  const result = new Map<K, number>()
+  const eligible: Array<{ key: K; rest: number; order: number }> = []
+  let eligibleMs = 0
+  let floorSum = 0
+  entries.forEach(([key, ms], order) => {
+    const minutes = ms >= 60_000 ? wholeMinutes(ms) : 0
+    result.set(key, minutes)
+    if (ms < 60_000) return
+    eligible.push({ key, rest: ms % 60_000, order })
+    eligibleMs += ms
+    floorSum += minutes
+  })
+  const deficit = wholeMinutes(eligibleMs) - floorSum
+  eligible.sort((a, b) => b.rest - a.rest || a.order - b.order)
+  for (const { key } of eligible.slice(0, deficit)) result.set(key, (result.get(key) ?? 0) + 1)
+  return result
+}
+
+export function formatFlowMinutes(ms: number, minutes: number): string {
+  if (ms > 0 && ms < 60_000) return '1분 미만'
+  return minutes < 60 ? `${minutes}분` : `${Math.floor(minutes / 60)}시간${minutes % 60 ? ` ${minutes % 60}분` : ''}`
+}
+
 export function parseActivityTimeline(value: unknown): ActivityInterval[] | undefined {
   if (!Array.isArray(value)) return undefined
   const intervals: ActivityInterval[] = []

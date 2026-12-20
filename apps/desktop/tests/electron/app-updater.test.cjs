@@ -51,9 +51,11 @@ test('parseUpdateSnapshot은 유효한 스냅샷만 통과시키고 잘못된 �
     dismissed: false,
     errorCode: null,
     required: false,
+    deferrable: false,
   }
   assert.deepEqual(parseUpdateSnapshot(valid), valid)
   assert.equal(parseUpdateSnapshot({ ...valid, required: undefined }), null)
+  assert.equal(parseUpdateSnapshot({ ...valid, deferrable: undefined }), null)
   assert.equal(parseUpdateSnapshot(null), null)
   assert.equal(parseUpdateSnapshot({ ...valid, status: 'UNKNOWN' }), null)
   assert.equal(parseUpdateSnapshot({ ...valid, currentVersion: '' }), null)
@@ -378,6 +380,28 @@ test('집중 중에는 자동 재시작하지 않고, 집중이 끝나면 적용
   await new Promise((resolve) => setTimeout(resolve, 30))
   assert.equal(driver.quitCalls.length, 1)
   controller.dispose()
+})
+
+test('deferrable은 집중 중 다운로드 완료일 때만 true이고 집중 종료·업데이트 필요 때 false가 된다', async () => {
+  const idle = await downloadedController()
+  assert.equal(idle.controller.getSnapshot().deferrable, false)
+  idle.controller.dispose()
+
+  let active = true
+  const { controller } = await downloadedController({ hasActiveSession: () => active })
+  assert.equal(controller.getSnapshot().deferrable, true)
+  active = false
+  controller.onSessionIdle()
+  assert.equal(controller.getSnapshot().deferrable, false)
+  controller.dispose()
+
+  const required = await downloadedController({ hasActiveSession: () => true })
+  assert.equal(required.controller.getSnapshot().deferrable, true)
+  required.controller.markUpdateRequired('0.2.0')
+  assert.equal(required.controller.getSnapshot().deferrable, false)
+  await new Promise((resolve) => setTimeout(resolve, 30))
+  assert.equal(required.driver.quitCalls.length, 1)
+  required.controller.dispose()
 })
 
 test('집중 끝난 뒤 적용을 고르면 모달을 숨기고 종료 때 적용하도록 켠다', async () => {

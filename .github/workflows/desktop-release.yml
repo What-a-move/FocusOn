@@ -230,9 +230,9 @@ jobs:
             exit 1
           fi
           shopt -s nullglob
-          dmgs=(release/*.dmg)
+          dmgs=(release/distribution/*.dmg release/*.dmg)
           if [ "${#dmgs[@]}" -eq 0 ]; then
-            echo "::error::No dmg found under apps/desktop/release."
+            echo "::error::No dmg found under apps/desktop/release/distribution or apps/desktop/release."
             exit 1
           fi
           for dmg in "${dmgs[@]}"; do

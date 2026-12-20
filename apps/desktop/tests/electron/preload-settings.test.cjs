@@ -110,6 +110,7 @@ test('Preload updates API는 채널 호출·상태 검증·구독 해제를 수�
     dismissed: false,
     errorCode: null,
     required: false,
+    deferrable: false,
   }
   emit(UPDATE_CHANNELS.stateChanged, valid)
   unsubscribe()

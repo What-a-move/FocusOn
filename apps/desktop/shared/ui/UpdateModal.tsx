@@ -32,7 +32,7 @@ function titleFor(status: UpdateSnapshot['status'], required: boolean, errorCode
   }
 }
 
-function bodyFor(status: UpdateSnapshot['status'], errorCode: UpdateErrorCode | null, required: boolean): string {
+function bodyFor(status: UpdateSnapshot['status'], errorCode: UpdateErrorCode | null, required: boolean, deferrable: boolean): string {
   if (required) {
     if (status === 'AVAILABLE') return '이 버전은 더 이상 쓸 수 없어요. 업데이트하면 바로 이어서 쓸 수 있어요.'
     if (status === 'CHECKING') return '새 버전을 확인하고 있어요.'
@@ -43,7 +43,9 @@ function bodyFor(status: UpdateSnapshot['status'], errorCode: UpdateErrorCode | 
     return '다운로드가 끝나면 FocusOn을 자동으로 다시 시작해요.'
   }
   if (status === 'DOWNLOADED') {
-    return '집중 중이 아니면 잠시 뒤 자동으로 다시 시작해요. 집중 중이라면 끝난 뒤에 적용할 수도 있어요.'
+    return deferrable
+      ? '지금은 집중 중이라 자동으로 다시 시작하지 않아요. 집중이 끝난 뒤에 적용하거나 지금 바로 다시 시작할 수 있어요.'
+      : '잠시 뒤 자동으로 다시 시작해요.'
   }
   if (status === 'ERROR') {
     if (errorCode === 'UPDATE_INSTALL_FAILED') {
@@ -100,9 +102,10 @@ export function UpdateModal() {
   const versionLabel = snapshot
     ? (snapshot.latestVersion ? `v${snapshot.currentVersion} → v${snapshot.latestVersion}` : `v${snapshot.currentVersion}`)
     : ''
+  const deferrable = status === 'DOWNLOADED' && !required && snapshot?.deferrable === true
   const showProgress = status === 'DOWNLOADING' || status === 'DOWNLOADED'
-  const canDismiss = !required && (status === 'AVAILABLE' || status === 'ERROR')
-  const isSingleAction = status === 'DOWNLOADING' || (status === 'DOWNLOADED' && required) || status === 'CHECKING' || (required && status === 'AVAILABLE')
+  const canDismiss = !required && (status === 'AVAILABLE' || status === 'ERROR' || deferrable)
+  const isSingleAction = status === 'DOWNLOADING' || (status === 'DOWNLOADED' && !deferrable) || status === 'CHECKING' || (required && status === 'AVAILABLE')
 
   const handleRetry = () => {
     if (snapshot?.errorCode === 'UPDATE_INSTALL_FAILED') {
@@ -133,7 +136,7 @@ export function UpdateModal() {
           {versionLabel && <span className="fo-update-version">{versionLabel}</span>}
           <h2 id="fo-update-title">{titleFor(status, required, snapshot.errorCode)}</h2>
           <p id="fo-update-copy" className={status === 'ERROR' && !(required && !isDownloadFailure(snapshot.errorCode)) ? 'fo-update-copy is-error' : 'fo-update-copy'}>
-            {bodyFor(status, snapshot.errorCode, required)}
+            {bodyFor(status, snapshot.errorCode, required, deferrable)}
           </p>
 
           {showProgress && (
@@ -195,7 +198,7 @@ export function UpdateModal() {
 
             {status === 'DOWNLOADED' && (
               <>
-                {!required && (
+                {deferrable && (
                   <button className="fo-button fo-button-ghost" type="button" onClick={() => { void updateApi.dismiss() }}>
                     집중 끝난 뒤 적용
                   </button>

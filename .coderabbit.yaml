@@ -1,4 +1,6 @@
 reviews:
+  path_filters:
+    - "!AI/**"
   auto_review:
     enabled: true
     base_branches:
