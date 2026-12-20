@@ -504,19 +504,21 @@ class TokenLifecycleApiTests {
   void revokingDeviceAbandonsOnlyItsActiveSession() throws Exception {
     final Session caller = desktop();
     final Session target = desktop();
-    long runningId = startSession(target, "RUNNING");
+    final Session idle = desktop();
+    // PostgreSQL은 사용자당 활성 세션을 1개만 허용하므로 종료 세션을 먼저 만든다.
+    final long endedId = startSession(target, "ENDED");
     long pausedId = startSession(target, "PAUSED");
-    long endedId = startSession(target, "ENDED");
-    final long callerId = startSession(caller, "RUNNING");
     mvc.perform(delete("/api/v1/devices/" + target.deviceId())
             .header("Authorization", "Bearer " + caller.access()))
         .andExpect(status().isNoContent());
-    for (long id : List.of(runningId, pausedId)) {
-      assertEquals("ABANDONED", sessionStatus(id));
-      assertTrue(jdbc.queryForObject("select ended_at from learning_sessions where id=?",
-          java.sql.Timestamp.class, id) != null);
-    }
+    assertEquals("ABANDONED", sessionStatus(pausedId));
+    assertTrue(jdbc.queryForObject("select ended_at from learning_sessions where id=?",
+        java.sql.Timestamp.class, pausedId) != null);
     assertEquals("ENDED", sessionStatus(endedId));
+    final long callerId = startSession(caller, "RUNNING");
+    mvc.perform(delete("/api/v1/devices/" + idle.deviceId())
+            .header("Authorization", "Bearer " + caller.access()))
+        .andExpect(status().isNoContent());
     assertEquals("RUNNING", sessionStatus(callerId));
   }
 
@@ -524,8 +526,8 @@ class TokenLifecycleApiTests {
   @Test
   void deleteAccountAbandonsActiveSessionsAndDeletesEvidenceImmediately() throws Exception {
     final Session first = desktop();
-    final long awaiting = startSession(first, "AWAITING_END_CONFIRMATION");
     long ended = startSession(first, "ENDED");
+    final long awaiting = startSession(first, "AWAITING_END_CONFIRMATION");
     tx.executeWithoutResult(status -> evidences.save(
         com.capstone.backend.report.persistence.LearningReviewEvidenceEntity.of(ended, "개념",
             "CONCEPT", Instant.now(), "CHROME_DOM", "a".repeat(64), Instant.now())));
