@@ -9,6 +9,7 @@ import { useSearchParams } from 'next/navigation'
 import { sessionResultApi, type LearningNote, type LearningSummary, type SessionSummary } from '../../shared/api/session-result-api'
 import { LoadError, SettingsShell } from '../../shared/ui/SettingsShell'
 import { BodyGate } from '../../shared/ui/BodyGate'
+import { wholeMinutes } from '../../shared/lib/minutes'
 import './notes.css'
 
 // 디자인 원본: FocusOn-design/redesign/d-rich.html의 notes, note.
@@ -169,7 +170,7 @@ function NoteSkeleton({ detail = false, show }: { detail?: boolean; show: boolea
   </SkelPack>
 }
 
-const noteMinutes = (ms: number) => `${Math.round(ms / 60_000)}분`
+const noteMinutes = (ms: number) => `${wholeMinutes(ms)}분`
 
 const noteDate = (key: string) => { const [, m, d] = key.split('-').map(Number); return `${m}월 ${d}일` }
 

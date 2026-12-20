@@ -247,7 +247,7 @@ const FLOW_PARTS = [
   ['relatedMs', '목표 활동'],
   ['unrelatedMs', '다른 활동'],
   ['uncertainMs', '판단 보류'],
-  ['unavailableMs', '분석 안 됨'],
+  ['unavailableMs', '분석 제외'],
 ] as const
 
 function DayFlow({ flow }: { flow: DailyFlow }) {

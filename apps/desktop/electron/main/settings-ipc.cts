@@ -96,6 +96,10 @@ export class SettingsService {
     const now = current.data.items.some((item) => item.type === 'CAMERA_ANALYSIS' && item.granted)
     if (now === granted) return { success: true, data: { granted } }
     if (!current.data.currentVersion) return { success: false, error: { code: 'INVALID_RESPONSE', retryable: false } }
+    // 철회는 어떤 버전이든 막지 않는다. 켤 때만 화면에 보여 준 문서 버전과 맞는지 본다.
+    if (granted && current.data.currentVersion !== displayedConsentVersion) {
+      return { success: false, error: { code: 'LOCAL_CONSENT_VERSION_MISMATCH', retryable: false } }
+    }
     const saved = await this.auth.authorizedRequest({
       path: '/api/v1/users/me/consents/CAMERA_ANALYSIS', method: 'PUT', expectedStatus: 200, parse: (value) => (isRecord(value) ? {} : null),
       body: { isGranted: granted, consentVersion: current.data.currentVersion, consentSource: 'DESKTOP_SETTINGS' },

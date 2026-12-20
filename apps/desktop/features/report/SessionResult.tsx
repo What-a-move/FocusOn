@@ -102,12 +102,20 @@ export function SessionResult() {
 }
 
 /** 회차 시작부터 일시정지를 뺀 집중 시간 축 위의 위치(ms). */
-function activeOffset(at: number, start: number, pauses: SessionPause[], endedAt: number) {
+function activeOffset(at: number, start: number, pauses: SessionPause[], endedAt: number, waits: readonly { startedAt: string; endedAt: string }[] = []) {
+  // 일시정지와 목표 도달 뒤 대기는 모두 집중 시간이 아니다(projectTimeline과 같다).
+  const gaps = [
+    ...pauses.map(({ pausedAt, resumedAt }) => ({ from: Date.parse(pausedAt), to: resumedAt ? Date.parse(resumedAt) : endedAt })),
+    ...waits.map((wait) => ({ from: Date.parse(wait.startedAt), to: Date.parse(wait.endedAt) })),
+  ].filter(({ from, to }) => Number.isFinite(from) && Number.isFinite(to)).sort((a, b) => a.from - b.from)
   let paused = 0
-  for (const { pausedAt, resumedAt } of pauses) {
-    const from = Date.parse(pausedAt)
+  let covered = start
+  for (const { from, to } of gaps) {
     if (from >= at) break
-    paused += Math.max(0, Math.min(at, resumedAt ? Date.parse(resumedAt) : endedAt) - from)
+    const lo = Math.max(from, covered)
+    const hi = Math.min(at, to)
+    if (hi > lo) paused += hi - lo
+    covered = Math.max(covered, to)
   }
   return Math.max(0, at - start - paused)
 }
@@ -179,7 +187,7 @@ function ReportBody({ summary, fromSession, showRetro, endedGoals }: { summary: 
   const end = summary.endedAt ? Date.parse(summary.endedAt) : NaN
   const pins = timeline && Array.isArray(pauses) && Number.isFinite(start) && Number.isFinite(end)
     ? (summary.interventionStats?.history ?? []).filter(({ type }) => type === 'OFF_TASK').map(({ interventionId, deliveredAt }) => {
-      const offset = activeOffset(Date.parse(deliveredAt), start, pauses, end)
+      const offset = activeOffset(Date.parse(deliveredAt), start, pauses, end, summary.waitingIntervals ?? [])
       return { id: interventionId, at: Math.min(1, offset / summary.accumulatedActiveMs), minute: floorMin(offset) }
     }) : []
 

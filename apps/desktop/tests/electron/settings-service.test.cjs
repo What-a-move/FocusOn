@@ -230,3 +230,13 @@ test('동의 저장·연결 해제가 끝났으면 다시 읽기가 실패해도
   })
   assert.deepEqual(await devices.service.unlinkExtension('22'), { success: true, data: { extension: null } })
 })
+
+test('표시한 카메라 동의 버전이 서버와 다르면 켜기는 저장하지 않고, 끄기는 막지 않는다', async () => {
+  const stale = { ...consents(false), currentVersion: '2026-10-01' }
+  const on = accountFixture({ 'GET /api/v1/users/me/consents': stale })
+  assert.deepEqual(await on.service.setCameraConsent(true), { success: false, error: { code: 'LOCAL_CONSENT_VERSION_MISMATCH', retryable: false } })
+  assert.deepEqual(on.requests.map(({ method }) => method), ['GET'])
+  const withCamera = { ...stale, consents: [...stale.consents, { consentType: 'CAMERA_ANALYSIS', isGranted: true, consentVersion: '2026-10-01', grantedAt: '2026-10-30T10:00:00Z', withdrawnAt: null }] }
+  const off = accountFixture({ 'GET /api/v1/users/me/consents': withCamera, 'PUT /api/v1/users/me/consents/CAMERA_ANALYSIS': {} })
+  assert.deepEqual(await off.service.setCameraConsent(false), { success: true, data: { granted: false } })
+})

@@ -60,7 +60,9 @@ export type GoalsApi = {
 export const MAX_QUESTIONS = 2
 // 결정 055: 한국어·한영 혼합(영문자 없는 숫자·기호만도 포함)은 2~40자, 한글 없이 영문자가 있는 영어 전용 문구는 2~100자.
 // [주의] 같은 규칙을 Renderer용 shared/api/goal-api.ts에도 둔다(Renderer는 .cjs 값을 못 가져온다). 바꾸면 둘 다 바꾼다.
-const HAS_HANGUL = /[\uAC00-\uD7A3\u1100-\u11FF\u3130-\u318F]/u
+const HAS_HANGUL = /[\uAC00-\uD7A3\u1100-\u11FF\u3130-\u318F\uA960-\uA97F\uD7B0-\uD7FF\uFFA0-\uFFDC]/u
+// 이전 질문·AI 질문 상한(BE·AI 확정 계약 question <= 500).
+const MAX_QUESTION_LENGTH = 500
 const HAS_LATIN = /[A-Za-z]/
 export const MAX_GOAL_LENGTH_KOREAN = 40
 export const MAX_GOAL_LENGTH_ENGLISH = 100
@@ -98,7 +100,7 @@ export function isValidClarifyInput(value: unknown): value is ClarifyInput {
   if (!Number.isInteger(value.conversationTurn) || (value.conversationTurn as number) < 0 || (value.conversationTurn as number) > MAX_QUESTIONS) return false
   if (value.clarificationSessionId !== undefined && !isId(value.clarificationSessionId)) return false
   return Array.isArray(value.previousAnswers) && value.previousAnswers.length <= MAX_QUESTIONS
-    && value.previousAnswers.every((item) => isRecord(item) && Object.keys(item).length === 2 && isText(item.question, 1, 200) && isText(item.answer, 1, MAX_GOAL_LENGTH))
+    && value.previousAnswers.every((item) => isRecord(item) && Object.keys(item).length === 2 && isText(item.question, 1, MAX_QUESTION_LENGTH) && isText(item.answer, 1, MAX_GOAL_LENGTH))
 }
 
 function isProfileList(value: unknown): value is string[] {
@@ -137,7 +139,7 @@ export function parseClarifyResult(value: unknown): ClarifyResult | null {
     : typeof value.clarityStatus === 'string' ? CLARITY_TO_DECISION.get(value.clarityStatus) : undefined
   if (!decision) return null
   const { normalizedGoalText, question, suggestions, goalCandidates, conversationTurn, clarificationSessionId, goalProfileDraft } = value
-  if (!(normalizedGoalText === null || isText(normalizedGoalText, 1, 200)) || !(question === null || typeof question === 'string')) return null
+  if (!(normalizedGoalText === null || isText(normalizedGoalText, 1, 200)) || !(question === null || (typeof question === 'string' && [...question.trim()].length <= MAX_QUESTION_LENGTH))) return null
   if (!isStringList(suggestions) || !isStringList(goalCandidates) || !Number.isInteger(conversationTurn)) return null
   // clarificationSessionId는 2026-10-24 확정 필드다(결정 020). 첫 응답 전에는 없으므로 없으면 null로 읽는다.
   if (!(clarificationSessionId === undefined || clarificationSessionId === null || isId(clarificationSessionId))) return null

@@ -335,6 +335,11 @@ test('전송 확인 이력에서 알림 반응과 화면 복귀를 따로 집계
   const partial = parseSessionSummary({ ...summary, interventionHistory: [entry('x', 100, { returnedAt: time(120) })] }).interventionStats
   assert.equal(partial.promptlyReturnedCount, null)
   assert.equal(partial.averageReturnMs, 20_000)
+  // 전달과 같은 밀리초에 돌아온 기록도 복귀로 센다.
+  const instant = parseSessionSummary({ ...summary, interventionHistory: [entry('x', 100, { returnedAt: time(100), returnedPromptly: true })] }).interventionStats
+  assert.equal(instant.returnCount, 1)
+  assert.equal(instant.promptlyReturnedCount, 1)
+  assert.equal(instant.averageReturnMs, 0)
 })
 
 test('제외 사이트 구간을 읽고 분석 안 됨에서 제외 시간을 뺀다. 구버전 서버는 기존 계산을 유지한다', () => {

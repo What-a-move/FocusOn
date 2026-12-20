@@ -91,7 +91,12 @@ export function FocusSession() {
     })
     void sessionApi.getCurrent().then((result) => { if (result.success) apply(result.data); else setLoadError(true) })
     const timer = setInterval(() => setNow(performance.now()), 1000)
-    return () => { cancelled = true; unsubscribe(); unsubscribeAuth?.(); clearInterval(timer) }
+    // 창이 가려지면 setInterval이 늦어진다. 다시 보이는 즉시 기준 시각으로 다시 맞춘다.
+    const resync = () => setNow(performance.now())
+    const onVisible = () => { if (document.visibilityState === 'visible') resync() }
+    document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener('focus', resync)
+    return () => { cancelled = true; unsubscribe(); unsubscribeAuth?.(); clearInterval(timer); document.removeEventListener('visibilitychange', onVisible); window.removeEventListener('focus', resync) }
   }, [router])
 
   const sessionId = snapshot?.sessionId
@@ -150,12 +155,14 @@ export function FocusSession() {
   const elapsed = Math.min(snapshot.targetDurationMs, snapshot.accumulatedActiveMs + (running ? Math.max(0, now - view.receivedAt) : 0))
   const remaining = Math.ceil(Math.max(0, snapshot.targetDurationMs - elapsed) / 1000) * 1000
   const paused = status === 'PAUSED' || status === 'AUTO_PAUSED' || awaiting
+  const ending = status === 'ENDING'
   const finished = status === 'ENDED' || status === 'ABANDONED'
   // 세션 중 화면 기록 권한이 꺼져 자동으로 멈춘 상태(session-states.html `권한 꺼짐`)
   const permissionLost = status === 'AUTO_PAUSED' && snapshot.error === 'LOCAL_SCREEN_PERMISSION_REVOKED'
   // 멈춘 상태마다 포키 옆 말풍선(FocusOn-design/session-states.html). 포키 말은 반말, 안내는 해요체.
   // 자동으로 멈춘 이유는 아는 것만 말한다. 이유를 모르면 추측하지 않는다.
   const say: { title: string; copy?: string; error?: boolean } | null = awaiting ? null
+    : ending ? { title: '집중을 마무리하고 있어요…' }
     : permissionLost ? { title: '화면 기록 권한이 꺼졌어요.', copy: screenOpened ? '켠 뒤 ‘다시 열기’를 눌러 주세요.' : '권한을 켠 뒤 직접 이어 가 주세요.', error: true }
       : status === 'AUTO_PAUSED' ? (snapshot.pauseReason === 'APP_RESTART' ? { title: '앱이 다시 열렸어요' }
         : snapshot.pauseReason === 'EXTENSION_UNLINKED' ? { title: 'Chrome 연결이 끊겼어요.', copy: '다시 연결한 뒤 직접 이어 가 주세요.', error: true }
@@ -223,15 +230,15 @@ export function FocusSession() {
         {canAddGoal && <button className="btn-text add-goal" type="button" onClick={() => setDialog('add-goal')}>+ 할 일 추가</button>}
         <div className="controls">
           <div className="control">
-            <button className={`round${paused && !awaiting ? ' is-play' : ''}`} type="button" onClick={togglePause} disabled={snapshot.busy || awaiting} aria-label={running ? '잠시 멈추기' : '다시 집중하기'}>
+            <button className={`round${paused && !awaiting && !ending ? ' is-play' : ''}`} type="button" onClick={togglePause} disabled={snapshot.busy || awaiting || ending} aria-label={running ? '잠시 멈추기' : '다시 집중하기'}>
               {running
                 ? <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="4" width="4" height="16" rx="1.5" /><rect x="14" y="4" width="4" height="16" rx="1.5" /></svg>
                 : <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5Z" /></svg>}
             </button>
-            <span>{running ? '멈추기' : '이어 하기'}</span>
+            <span>{ending ? '마무리 중' : running ? '멈추기' : '이어 하기'}</span>
           </div>
           <div className="control">
-            <button className="round" type="button" onClick={() => setDialog('finish')} disabled={snapshot.busy} aria-label="집중 끝내기">
+            <button className="round" type="button" onClick={() => setDialog('finish')} disabled={snapshot.busy || ending} aria-label="집중 끝내기">
               <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2.5" /></svg>
             </button>
             <span>끝내기</span>
