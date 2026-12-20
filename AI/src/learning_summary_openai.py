@@ -607,11 +607,16 @@ def _validated_summary(
 def resolve_summary_model(model: str | None = None, *, client: Any = None) -> str:
     if model:
         return model
-    configured = os.environ.get("FOCUSON_SUMMARY_MODEL")
-    if configured:
-        return configured
+    configured = (os.environ.get("FOCUSON_SUMMARY_MODEL") or "").strip()
     if _use_openai_summary(client):
-        return os.environ.get("OPENAI_SUMMARY_MODEL") or DEFAULT_OPENAI_MODEL
+        openai_override = (os.environ.get("OPENAI_SUMMARY_MODEL") or "").strip()
+        if openai_override:
+            return openai_override
+        if configured and not configured.lower().startswith("claude-"):
+            return configured
+        return DEFAULT_OPENAI_MODEL
+    if configured and not configured.lower().startswith("gpt-"):
+        return configured
     return DEFAULT_MODEL
 
 
@@ -676,7 +681,7 @@ def _fit_evidence_to_budget(
     base_payload: dict[str, Any] = {
         "goalSnapshot": goal.strip(),
         "reviewEvidence": entries,
-        "dataOrigin": "SYNTHETIC_DOM_FIXTURE",
+        "dataOrigin": "SESSION_REVIEW_EVIDENCE",
     }
     for item in evidence:
         entry = {
@@ -812,7 +817,7 @@ def _request_draft(
     client: Any, model: str, serialized: str, deadline: float,
     *, timeout: float, trace_id: str, repair: bool = False, language: str = "Korean",
 ) -> tuple[Any, str | None]:
-    log_fields = {"module": "ai", "component": "learning-summary-demo", "traceId": trace_id,
+    log_fields = {"module": "ai", "component": "learning-summary-llm", "traceId": trace_id,
                   "retry_count": int(repair)}
     started = time.perf_counter()
     log_event(logger, "ai.call.start", durMs=0, **log_fields)
@@ -822,7 +827,7 @@ def _request_draft(
         if hasattr(client, "messages"):
             response = client.messages.create(
                 model=model,
-                timeout=timeout,
+                timeout=httpx.Timeout(timeout, connect=min(5.0, timeout)),
                 max_tokens=2500,
                 output_config={"format": {"type": "json_schema", "schema": _OUTPUT_SCHEMAS[repair]}},
                 system=system_prompt,
@@ -844,7 +849,7 @@ def _request_draft(
             schema_cls = RepairDraft if repair else SummaryDraft
             response = client.chat.completions.parse(
                 model=model,
-                timeout=timeout,
+                timeout=OpenAITimeout(timeout, connect=min(5.0, timeout)),
                 max_completion_tokens=2500,
                 response_format=schema_cls,
                 messages=[

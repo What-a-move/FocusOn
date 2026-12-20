@@ -479,4 +479,5 @@ def test_learning_summary_uses_dedicated_executor_and_forwards_budget_timeout():
 
     assert res.status_code == 200
     assert str(captured["thread_name"]).startswith("learning-summary")
-    assert captured["timeout"] == pytest.approx(1.25)
+    assert captured["timeout"].read == pytest.approx(1.25)
+    assert captured["timeout"].connect == pytest.approx(1.25)

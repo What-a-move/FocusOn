@@ -1,4 +1,5 @@
 """Run from the repository root: python3 -m uvicorn AI.src.main:app --http h11."""
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 import inspect
 import os
@@ -55,7 +56,7 @@ def load_activity_classifier():
 
 
 def load_jev_goal_matcher():
-    from .config import get_settings
+    from src.config import get_settings
 
     settings = get_settings()
     if not settings.screen_jev_transfer_enabled:
@@ -156,6 +157,9 @@ def create_app(
             raise RuntimeError("FOCUSON_AI_API_KEY_REQUIRED_MIN_32_BYTES")
         application.state.backend_api_key = key
         application.state.activity_lock = DeadlineLock()
+        application.state.learning_summary_executor = ThreadPoolExecutor(
+            max_workers=8, thread_name_prefix="learning-summary"
+        )
         application.state.commit_sha = _resolve_commit_sha()
         if learning_summary_timeout_seconds is not None:
             application.state.learning_summary_timeout_seconds = learning_summary_timeout_seconds
@@ -163,7 +167,7 @@ def create_app(
             application.state.analysis_total_budget_seconds = analysis_total_budget_seconds
         else:
             try:
-                from .config import get_settings
+                from src.config import get_settings
                 application.state.analysis_total_budget_seconds = get_settings().analysis_total_budget_seconds
             except Exception:
                 application.state.analysis_total_budget_seconds = DEFAULT_ANALYSIS_TOTAL_BUDGET_SECONDS
@@ -196,6 +200,10 @@ def create_app(
             await _close_state_client(application, "goal_claude_client", async_close=True)
             await _close_state_client(application, "learning_summary_client", async_close=False)
             await _close_state_client(application, "jev_goal_matcher", async_close=True)
+            executor = getattr(application.state, "learning_summary_executor", None)
+            if executor is not None:
+                executor.shutdown(wait=False, cancel_futures=True)
+                application.state.learning_summary_executor = None
             application.state.activity_classifier = None
             application.state.backend_api_key = ""
 
@@ -215,16 +223,26 @@ def create_app(
     @application.get("/health")
     async def health():
         commit_sha = getattr(application.state, "commit_sha", None)
+        goal_jev = getattr(application.state, "goal_jev_client", None)
+        goal_llm = getattr(application.state, "goal_claude_client", None)
+        summary_llm = getattr(application.state, "learning_summary_client", None)
+        modules = {
+            "jev": goal_jev is not None and getattr(goal_jev, "_client", None) is not None,
+            "goalLlm": goal_llm is not None and getattr(goal_llm, "_client", None) is not None,
+            "summaryLlm": summary_llm is not None,
+        }
         if application.state.activity_classifier is None:
             return JSONResponse(status_code=503, content={
                 "status": "unavailable", "analysisEnabled": False,
                 "modelConnected": False, "reasonCode": "ANALYSIS_UNAVAILABLE",
                 "commitSha": commit_sha,
+                "modules": modules,
             })
         return {"status": "ready", "mode": "analysis", "analysisEnabled": True,
                 "decisionMode": "candidate", "modelConnected": True,
                 "modelProbeMs": application.state.model_load_ms,
-                "commitSha": commit_sha}
+                "commitSha": commit_sha,
+                "modules": modules}
 
     @application.exception_handler(RequestValidationError)
     async def invalid_request(request: Request, exc: RequestValidationError):

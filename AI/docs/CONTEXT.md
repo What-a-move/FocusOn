@@ -1,5 +1,15 @@
 # AI 작업 컨텍스트
 
+## 2026-12-20 FocusOn v0.1.2 정합성·보안·운영 안정화 (#675)
+
+- **P0-1 마이크로배치 오염 방지**: `CHROME_NAMES`(Beta/Canary/Dev 포함)를 `acquisition_policy.py` 단일 상수로 통일하고 `DeadlineLock.run_batched()` 예외 시 단건 폴백 격리를 추가해 오류 1건이 같은 배치 정상 요청을 함께 실패시키지 않도록 했다.
+- **P0-2 내부 라우트 본문 전 인증·크기 상한**: `routes.py`의 `router`를 `BackendAuthenticatedRoute`로 전환하고 128KB 상한을 적용해 비인증 깨진 JSON이 `422` 대신 `401`을 반환하도록 했다(`/analysis-runs` 기존 64KB 상한 유지).
+- **P0-3 `/goals/profile` retryable 통일**: 502/503 응답을 `/goals/clarify`와 동일한 `ErrorResponse` JSON(`retryable: true`, 설정 오류만 `false`)으로 통일해 Backend 재시도를 복구했다.
+- **P0-4 영문 100자·언어 판별·질문 길이 통일**: `english_goals_100_enabled` 기본값을 `True`로 전환하고 `goal_text_language`를 `!has_hangul && [A-Za-z]`로 통일했으며 `preservable_user_goal_text`에 플래그를 일관 전달했다. `ClarificationQuestion.text`는 `max_length=500`을 보장한다.
+- **P1-5 프로바이더 모델 충돌 방지·`/health` 보강**: `resolve_summary_model`에서 OpenAI일 때 `claude-*`, Anthropic일 때 `gpt-*` 덮어쓰기를 무시하고, `GET /health`에 `modules: {"jev", "goalLlm", "summaryLlm"}`를 노출했다.
+- **P1-6 학습 정리 타임아웃·스레드풀·운영 명칭**: `_request_draft`가 `OpenAITimeout`/`httpx.Timeout`(connect=5s)을 유지하고, `learning_summary_executor`를 `lifespan` 종료 시 정리하며 `SESSION_REVIEW_EVIDENCE`·`learning-summary-llm` 명칭을 적용했다.
+- **P1-7 `X-Trace-Id`·import·비용·문서**: 전 엔드포인트 `traceId`를 `[A-Za-z0-9-]{8,64}`로 통일하고 `/goals/clarify` 로그에 반영했다. `main.py`의 `src.config` import를 통일하고 OpenAI 비스트리밍 질문 생성을 1회 호출로 줄였다.
+
 ## 2026-12-11 AI 운영 의존성 및 빈 모듈 정리 (#588)
 
 - EC2 배포가 사용하는 `AI/requirements.txt`에서 pytest, pytest-asyncio, Kiwi를 개발 설치 목록 `AI/requirements-dev.txt`로 옮겼다. `streamlit`·`laya`는 `dev`(#585)의 `AI/requirements-eval.txt` 분리를 유지하고 `requirements-dev.txt`가 이를 포함한다.

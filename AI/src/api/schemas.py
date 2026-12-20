@@ -271,7 +271,7 @@ class GoalQuestionOption(CamelModel):
 
 class ClarificationQuestion(CamelModel):
     id: str = Field(min_length=1, max_length=100)
-    text: str = Field(min_length=1)
+    text: str = Field(min_length=1, max_length=500)
     options: list[GoalQuestionOption] = Field(min_length=2, max_length=3)
     allow_custom_answer: bool = True
 
