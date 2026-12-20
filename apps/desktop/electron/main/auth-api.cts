@@ -110,6 +110,19 @@ export class AuthApiClient {
     private readonly options: { appVersion?: string; onUpdateRequired?: (minimumAppVersion: string | null) => void } = {},
   ) {}
 
+  // 서버 응답 Date 헤더로 구한 (서버 시각 - 로컬 시각). 아직 응답을 받지 못했으면 0.
+  private serverClockOffsetMs = 0
+
+  /** 서버 시계 - 로컬 시계(ms). 하트비트 clientObservedAt 보정에 쓴다. Date 헤더 해상도(1초) 안의 오차는 무시한다. */
+  clockOffsetMs(): number {
+    return Math.abs(this.serverClockOffsetMs) > 2_000 ? this.serverClockOffsetMs : 0
+  }
+
+  private observeServerDate(response: Response): void {
+    const serverNow = Date.parse(response.headers?.get('date') ?? '')
+    if (Number.isFinite(serverNow)) this.serverClockOffsetMs = serverNow - Date.now()
+  }
+
   private versionHeader(): Record<string, string> {
     return isAppVersion(this.options.appVersion) ? { [APP_VERSION_HEADER]: this.options.appVersion } : {}
   }
@@ -157,6 +170,7 @@ export class AuthApiClient {
     } catch (error) {
       return trace.fail(NETWORK_UNAVAILABLE, undefined, isTimeout(error) ? 'timeout' : 'network')
     }
+    this.observeServerDate(response)
 
     // 200을 기대한 조회가 204(본문 없음)를 받으면 parse(null)로 '없음'을 판단하게 한다 (예: GET /sessions/active).
     if (response.status === 204 && expectedStatus === 200) {
@@ -214,6 +228,7 @@ export class AuthApiClient {
       const response = await this.request(`${this.baseUrl}/api/v1/auth/logout`, {
         method: 'POST', headers: { Authorization: `Bearer ${accessToken}`, ...this.versionHeader(), 'X-Trace-Id': trace.traceId }, redirect: 'manual', signal: AbortSignal.timeout(10_000),
       })
+      this.observeServerDate(response)
       // 만료 401은 서버 폐기가 실행된 것이 아니다. 오류 코드를 서비스에 전달해 갱신 후 재시도한다.
       if (response.status === 204) return trace.ok({ success: true, data: { loggedOut: true } }, 204)
       if (response.status === 426) {

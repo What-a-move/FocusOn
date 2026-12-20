@@ -110,3 +110,14 @@ test('shapeOf는 토큰 같은 값을 길이로만 바꾸고 이상한 키 이�
   assert.equal(shapeOf(null), 'null')
   assert.equal(shapeOf([1, 2, 3]), 'array[3]')
 })
+
+test('서버 Date 헤더로 시계 차이를 구하고 2초 안의 오차는 무시한다', async () => {
+  const ahead = new Date(Date.now() + 120_000).toUTCString()
+  const api = new AuthApiClient('http://127.0.0.1:8080', async () => new Response(JSON.stringify({ data: { ok: true } }), { status: 200, headers: { date: ahead } }))
+  assert.equal(api.clockOffsetMs(), 0, '응답 전에는 보정하지 않는다')
+  await api.call('/api/v1/users/me', 'GET', 200, (value) => value, undefined, ACCESS)
+  assert.ok(Math.abs(api.clockOffsetMs() - 120_000) < 2_000)
+  const close = new AuthApiClient('http://127.0.0.1:8080', async () => new Response(JSON.stringify({ data: { ok: true } }), { status: 200, headers: { date: new Date().toUTCString() } }))
+  await close.call('/api/v1/users/me', 'GET', 200, (value) => value, undefined, ACCESS)
+  assert.equal(close.clockOffsetMs(), 0)
+})

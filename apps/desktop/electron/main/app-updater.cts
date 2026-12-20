@@ -41,12 +41,21 @@ export type AppUpdaterDeps = {
   driver: UpdaterDriver | null
   onStateChanged: (snapshot: UpdateSnapshot) => void
   prepareForQuit: () => void
+  /** 재시작을 취소·실패했을 때 prepareForQuit()로 올린 종료 상태를 되돌린다. */
+  restoreAfterFailedInstall?: () => void
+  /** 활성 집중 세션이 있으면 true. 자동 재시작을 미루는 데 쓴다. */
+  hasActiveSession?: () => boolean
+  /** 재시작 직전 세션 일시정지·하트비트 정리. 실패해도 재시작은 막지 않는다. */
+  beforeInstall?: () => Promise<void>
+  /** beforeInstall을 기다리는 최대 시간(ms). */
+  beforeInstallTimeoutMs?: number
   log?: UpdaterLogger
   autoInstallDelayMs?: number
   openExternal?: (url: string) => Promise<void>
 }
 
 const DEFAULT_AUTO_INSTALL_DELAY_MS = 800
+const DEFAULT_BEFORE_INSTALL_TIMEOUT_MS = 2_000
 
 function nonEmptyText(value: unknown): string | null {
   return typeof value === 'string' && value.trim().length > 0 ? value.trim() : null
@@ -77,6 +86,8 @@ export class AppUpdaterController {
   private updateRequired = false
   private minimumVersion: string | null = null
   private autoInstallTimer: ReturnType<typeof setTimeout> | null = null
+  /** 집중 중이라 사용자가 '집중 끝난 뒤 적용'을 고른 상태. */
+  private installDeferred = false
 
   private readonly onCheckingForUpdateListener = () => {
     // checkForUpdates() 시작 시점에 이미 CHECKING으로 전환하므로 중복 송신하지 않는다.
@@ -143,10 +154,20 @@ export class AppUpdaterController {
       dismissed: false,
       errorCode: null,
     })
+    // 집중 중에는 자동 재시작하지 않는다. 모달에서 '지금 다시 시작'과 '집중 끝난 뒤 적용' 중 고르게 한다.
+    if (this.deps.hasActiveSession?.()) {
+      this.installDeferred = true
+      return
+    }
     this.scheduleAutoInstall()
   }
 
   private readonly onErrorListener = () => {
+    // Squirrel.Mac은 quitAndInstall() 뒤에 비동기로 실패한다(DMG 안 실행, 읽기 전용 경로, App Translocation, 서명 불일치).
+    if (this.snapshot.status === 'DOWNLOADED') {
+      this.handleInstallFailure()
+      return
+    }
     if (this.snapshot.status === 'CHECKING') {
       this.handleCheckFailure()
       return
@@ -275,23 +296,23 @@ export class AppUpdaterController {
     }
 
     this.installing = true
+    this.installDeferred = false
     // quitAndInstall()은 before-quit보다 먼저 모든 창을 닫으므로 Main close 숨김 가드를 미리 해제한다.
     this.deps.prepareForQuit()
-    try {
-      this.deps.driver.quitAndInstall(false, true)
+    // 활성 세션이 남아 있으면 일시정지와 마지막 하트비트를 짧게 기다린 뒤 재시작한다(실패해도 막지 않는다).
+    if (this.deps.hasActiveSession?.() && this.deps.beforeInstall) {
+      void this.settleBeforeInstall().then(() => this.runQuitAndInstall())
       return { restarting: true }
-    } catch {
-      this.installing = false
-      this.deps.log?.('WARN', 'api.request.fail', { component: 'updater', code: 'UPDATE_INSTALL_FAILED' })
-      this.setSnapshot({
-        ...this.snapshot,
-        status: 'ERROR',
-        progressPercent: 100,
-        dismissed: false,
-        errorCode: 'UPDATE_INSTALL_FAILED',
-      })
-      return { restarting: false }
     }
+    return { restarting: this.runQuitAndInstall() }
+  }
+
+  /** 집중이 끝났다. '집중 끝난 뒤 적용'을 골랐거나 아직 고르지 않았다면 이제 재시작한다. */
+  onSessionIdle(): void {
+    if (!this.installDeferred || this.snapshot.status !== 'DOWNLOADED' || this.installing) return
+    this.installDeferred = false
+    this.setSnapshot({ ...this.snapshot, dismissed: false })
+    this.scheduleAutoInstall()
   }
 
   /** 서버가 426 APP_UPDATE_REQUIRED로 이 버전을 거절했다. 모달을 닫을 수 없게 하고 업데이트 확인을 바로 시작한다. */
@@ -321,6 +342,14 @@ export class AppUpdaterController {
 
   dismiss(): UpdateSnapshot {
     if (this.updateRequired) return this.getSnapshot()
+    // 다운로드가 끝난 업데이트를 미룬다. 집중이 끝나면 적용하고, 그 전에 앱을 끄면 종료 때 적용한다.
+    if (this.snapshot.status === 'DOWNLOADED') {
+      this.clearAutoInstallTimer()
+      this.installDeferred = true
+      if (this.deps.driver) this.deps.driver.autoInstallOnAppQuit = true
+      this.setSnapshot({ ...this.snapshot, dismissed: true })
+      return this.getSnapshot()
+    }
     if (this.snapshot.status !== 'AVAILABLE' && this.snapshot.status !== 'ERROR') {
       return this.getSnapshot()
     }
@@ -344,6 +373,42 @@ export class AppUpdaterController {
       this.deps.driver.removeListener('update-downloaded', this.onUpdateDownloadedListener)
       this.deps.driver.removeListener('error', this.onErrorListener)
     }
+  }
+
+  private async settleBeforeInstall(): Promise<void> {
+    const timeoutMs = this.deps.beforeInstallTimeoutMs ?? DEFAULT_BEFORE_INSTALL_TIMEOUT_MS
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const expired = new Promise<void>((resolve) => { timer = setTimeout(resolve, timeoutMs) })
+    try {
+      await Promise.race([this.deps.beforeInstall?.().catch(() => {}), expired])
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+
+  private runQuitAndInstall(): boolean {
+    try {
+      this.deps.driver?.quitAndInstall(false, true)
+      return true
+    } catch {
+      this.handleInstallFailure()
+      return false
+    }
+  }
+
+  private handleInstallFailure(): void {
+    this.clearAutoInstallTimer()
+    this.installing = false
+    this.installDeferred = false
+    this.deps.restoreAfterFailedInstall?.()
+    this.logError('UPDATE_INSTALL_FAILED')
+    this.setSnapshot({
+      ...this.snapshot,
+      status: 'ERROR',
+      progressPercent: 100,
+      dismissed: false,
+      errorCode: 'UPDATE_INSTALL_FAILED',
+    })
   }
 
   private scheduleAutoInstall(): void {

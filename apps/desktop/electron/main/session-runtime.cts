@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto'
+import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import type { ApiResult } from './auth-api.cjs'
 import type { AuthService } from './auth-service.cjs'
 import { log } from './logger.cjs'
-import { parseCommandResult, parseHeartbeat, parseRemoteSession, parseSessionGoalState } from '../shared/session-contract.cjs'
+import { isSessionOptions, parseCommandResult, parseHeartbeat, parseLocalEventResult, parseRemoteSession, parseSessionGoalState } from '../shared/session-contract.cjs'
 import type { AddSessionGoalInput, CommandResult, RemoteSession, SessionGoal, SessionOptions, SessionSnapshot, SessionStatus, StartedSession } from '../shared/session-contract.cjs'
 
 type Command = 'pause' | 'resume' | 'extend' | 'end'
@@ -23,6 +24,37 @@ type State = {
   pauseReason: string | null
   /** 목표 시간 도달 뒤 서버가 올린 version을 다시 받아 왔는지(#256). 연장해 다시 세면 지운다. */
   awaitSynced?: boolean
+}
+
+/** 세션 시작 때 고른 옵션을 sessionId와 함께 userData 파일에 남겨, 앱을 다시 켜 이어받을 때 기본값으로 돌아가지 않게 한다. */
+export class SessionOptionsStore {
+  constructor(private readonly file: string) {}
+
+  read(sessionId: string): SessionOptions | null {
+    try {
+      const saved: unknown = JSON.parse(readFileSync(this.file, 'utf8'))
+      if (typeof saved !== 'object' || saved === null) return null
+      const { sessionId: savedId, options } = saved as { sessionId?: unknown; options?: unknown }
+      return savedId === sessionId && isSessionOptions(options) ? options : null
+    } catch { return null }
+  }
+
+  write(sessionId: string, options: SessionOptions): void {
+    try {
+      writeFileSync(`${this.file}.tmp`, JSON.stringify({ sessionId, options }), { mode: 0o600 })
+      renameSync(`${this.file}.tmp`, this.file)
+    } catch { /* 저장하지 못해도 세션은 기본값으로 이어 간다. */ }
+  }
+
+  clear(): void {
+    try { rmSync(this.file, { force: true }) } catch { /* 이미 없거나 지울 수 없으면 다음 세션이 덮어쓴다. */ }
+  }
+}
+
+export type SessionRuntimeExtras = {
+  /** 서버 시계 - 로컬 시계(ms). 하트비트 clientObservedAt을 서버 기준으로 보정한다. */
+  clockOffsetMs?: () => number
+  optionsStore?: Pick<SessionOptionsStore, 'read' | 'write' | 'clear'>
 }
 
 // ponytail: 앱을 다시 켜 이어받은 세션은 조회 응답에 옵션이 없어 기본값(포키·보통)으로 알림을 보여 준다.
@@ -48,6 +80,7 @@ export class SessionRuntime {
   private localEvents: { sessionId: string; localEventCode: string; occurredAt: string }[] = []
   private restoring: Promise<ApiResult<SessionSnapshot | null>> | null = null
   private flushing = false
+  private heartbeatInFlight: Promise<boolean> | null = null
   private options: SessionOptions = DEFAULT_OPTIONS
   // 집중 화면 안내용 상태. 세션이 바뀌면 지운다.
   private offline = false
@@ -62,6 +95,7 @@ export class SessionRuntime {
     private readonly ready: { screen: () => boolean; notification: () => boolean },
     private readonly now: () => number = () => performance.now(),
     private readonly wallClock: () => Date = () => new Date(),
+    private readonly extras: SessionRuntimeExtras = {},
   ) {}
 
   snapshot(): SessionSnapshot | null {
@@ -89,6 +123,7 @@ export class SessionRuntime {
   begin(started: StartedSession, goalText: string, options: SessionOptions = DEFAULT_OPTIONS): void {
     this.pending.clear()
     this.options = options
+    this.extras.optionsStore?.write(started.sessionId, options)
     this.offline = false
     this.screenNotice = null
     this.cameraOff = false
@@ -108,12 +143,14 @@ export class SessionRuntime {
     })
     if (this.state !== state) return { success: false, error: { code: 'SESSION_NOT_FOUND', retryable: false } }
     if (!result.success) {
-      if (result.error.code === 'SESSION_VERSION_CONFLICT' && await this.refresh(state)) this.publish('version-conflict')
+      // 구버전 서버의 GET /sessions/{id}는 goals·goalVersion을 주지 않는다. /sessions/active로 최신 목표를 다시 맞춘다.
+      if (result.error.code === 'SESSION_VERSION_CONFLICT' && await this.resyncFromActive(state)) this.publish('version-conflict')
       return result
     }
     if (result.data.goalVersion >= (state.goalVersion ?? 0)) {
       state.goals = result.data.goals
       state.goalVersion = result.data.goalVersion
+      state.goalText = result.data.goals[0]?.goalText ?? state.goalText
       this.publish('goal-added')
     }
     return { success: true, data: this.snapshot() as SessionSnapshot }
@@ -143,10 +180,10 @@ export class SessionRuntime {
     // [주의] 조회하는 사이에 새 세션이 시작됐으면 늦게 온 복구 결과로 덮어쓰지 않는다.
     if (this.state !== before) return { success: true, data: this.snapshot() }
     if (!result.success) return result
-    if (result.data === NONE || !isActive(result.data.status)) { this.state = null; this.publish('restore'); return { success: true, data: null } }
+    if (result.data === NONE || !isActive(result.data.status)) { this.state = null; this.extras.optionsStore?.clear(); this.publish('restore'); return { success: true, data: null } }
     const remote = result.data
     this.pending.clear()
-    this.options = DEFAULT_OPTIONS
+    this.options = this.extras.optionsStore?.read(remote.sessionId) ?? DEFAULT_OPTIONS
     // [주의] 실행 중이었어도 꺼져 있던 동안을 세지 않도록 처음부터 멈춤으로 둔다. 서버에는 APP_RESTART로 알린다.
     const restored: State = {
       sessionId: remote.sessionId, goalText: remote.goalText, goals: remote.goals, goalVersion: remote.goalVersion, status: remote.status === 'RUNNING' ? 'AUTO_PAUSED' : remote.status, version: remote.version,
@@ -170,6 +207,7 @@ export class SessionRuntime {
     this.restoring = null
     this.pending.clear()
     this.localEvents = []
+    this.extras.optionsStore?.clear()
     this.publish('logout')
   }
 
@@ -181,23 +219,35 @@ export class SessionRuntime {
     s.resumedAt = null
     s.status = 'AWAITING_END_CONFIRMATION'
     this.publish('target-reached')
+    // 서버도 같은 시점에 AWAITING_END_CONFIRMATION으로 바꾸고 version을 올린다. 10초 주기를 기다리지 않고 바로 맞춘다.
+    void this.heartbeat().catch(() => {})
     return true
   }
 
   /** 10초마다 불린다. 서버가 세션을 살아 있다고 보도록 Desktop이 확정한 누적 시간을 보낸다. */
   /** 생존 신호. observationContextId는 지금 전경을 확인한 context일 때만 넘긴다(#182). 서버가 받았으면 true. */
-  async heartbeat(observationContextId: string | null = null): Promise<boolean> {
+  heartbeat(observationContextId: string | null = null): Promise<boolean> {
+    // 목표 도달 직후 보낸 신호와 주기 신호가 겹치면 같은 요청을 함께 기다린다(version 다시 조회가 두 번 나가지 않게).
+    if (this.heartbeatInFlight) return this.heartbeatInFlight
+    const sent = this.sendHeartbeat(observationContextId).finally(() => { if (this.heartbeatInFlight === sent) this.heartbeatInFlight = null })
+    this.heartbeatInFlight = sent
+    return sent
+  }
+
+  private async sendHeartbeat(observationContextId: string | null): Promise<boolean> {
     void this.flushLocalEvents()
     const s = this.state
     if (!s || !isActive(s.status) || s.busy) return false
     const result = await this.auth.authorizedRequest({
       path: `/api/v1/sessions/${s.sessionId}/heartbeats`, method: 'POST', expectedStatus: 200, parse: parseHeartbeat, withDeviceId: true,
-      body: { clientObservedAt: this.wallClock().toISOString(), accumulatedActiveMs: this.activeMs(), ...(observationContextId ? { observationContextId } : {}) },
+      body: { clientObservedAt: new Date(this.wallClock().getTime() + (this.extras.clockOffsetMs?.() ?? 0)).toISOString(), accumulatedActiveMs: this.activeMs(), ...(observationContextId ? { observationContextId } : {}) },
     })
     if (this.state !== s) return false
     // 인터넷이 끊겨 신호가 안 닿으면 화면에 알린다. 서버 장애(5xx)는 오프라인이 아니다.
     const offline = !result.success && (result.error.code === 'LOCAL_NETWORK_UNAVAILABLE' || result.error.code === 'REQUEST_TIMEOUT')
     if (offline !== this.offline) { this.offline = offline; this.publish('notice') }
+    // 서버가 알려 준 version을 바로 맞춘다. 다음 명령의 If-Match-Version이 오래된 값이 되지 않게 한다.
+    if (result.success && result.data.version !== undefined && !s.busy) s.version = result.data.version
     // 서버가 Desktop 밖의 이유(확장 연결 끊김·Chrome 사이트 접근 꺼짐)로 멈췄으면 서버 시간으로 같이 멈춘다(Notion 권한 정책 2.4).
     // [주의] 명령 처리 중이거나 로컬에서 이미 멈췄으면 건드리지 않는다. 화면 기록 권한은 Desktop이 먼저 멈춘다.
     if (result.success && s.status === 'RUNNING' && !s.busy && (result.data.status === 'AUTO_PAUSED' || result.data.status === 'PAUSED')) {
@@ -209,6 +259,7 @@ export class SessionRuntime {
     // [주의] 목표 시간에 닿은 heartbeat로 서버는 AWAITING_END_CONFIRMATION으로 바꾸며 version을 1 올린다.
     // heartbeat 응답에는 version이 없어, 그대로 두면 첫 끝내기·연장이 SESSION_VERSION_CONFLICT로 실패한다. 한 번 다시 조회해 맞춘다(#256).
     if (result.success && result.data.status === 'AWAITING_END_CONFIRMATION' && !s.awaitSynced && !s.busy) {
+      if (result.data.version !== undefined) { s.awaitSynced = true; this.publish(); return false }
       if (await this.refresh(s)) { s.awaitSynced = true; this.publish() }
       return false
     }
@@ -227,6 +278,20 @@ export class SessionRuntime {
       this.settle(data.status ?? (reason === 'USER' ? 'PAUSED' : 'AUTO_PAUSED'), data.accumulatedActiveMs)
       s.pauseReason = reason
     })
+  }
+
+  /**
+   * 절전·화면 잠금·앱 재시작 직전처럼 Desktop이 더 셀 수 없을 때 바로 멈추고 서버에 APP_RESTART로 알린다.
+   * 서버 알림이 실패해도 로컬은 멈춘 채로 두고, 사용자가 이어 갈 때 서버 상태를 다시 맞춘다.
+   */
+  async pauseForSystem(): Promise<void> {
+    const s = this.state
+    if (!s || s.status !== 'RUNNING' || s.busy) return
+    this.settle('AUTO_PAUSED')
+    s.pauseReason = 'APP_RESTART'
+    this.publish('system-pause')
+    const paused = await this.pause('APP_RESTART')
+    if (!paused.success && this.state === s) { s.error = RESTART_PAUSE_UNSYNCED; this.publish() }
   }
 
   /**
@@ -285,6 +350,7 @@ export class SessionRuntime {
     s.baseActiveMs = serverActiveMs ?? this.activeMs()
     s.resumedAt = null
     s.status = status
+    if (status === 'ENDED' || status === 'ABANDONED') this.extras.optionsStore?.clear()
   }
 
   private fail(code: string): ApiResult<SessionSnapshot> {
@@ -321,6 +387,11 @@ export class SessionRuntime {
     s.busy = false
     if (!result.success) {
       if (result.error.code === 'SESSION_VERSION_CONFLICT') { await this.refresh(s); this.publish('version-conflict') }
+      // 재시작 때 APP_RESTART 일시정지를 서버에 알리지 못했다면 서버는 아직 RUNNING이다. 서버 실제 상태로 맞춰 영구 교착을 푼다.
+      if (name === 'resume' && result.error.code === 'SESSION_STATE_INVALID' && await this.refresh(s)) {
+        if (s.status === 'RUNNING') { s.error = null; this.publish('resync'); return { success: true, data: this.snapshot() as SessionSnapshot } }
+        this.publish('resync')
+      }
       // 서버가 무신호로 이미 끝낸 세션은 명령으로 되살리지 않는다(heartbeat와 같은 규칙, API_CONTRACT 세션 종료).
       if (result.error.code === 'SESSION_ABANDONED') { this.pending.clear(); this.settle('ABANDONED'); this.publish('server-abandoned') }
       return this.fail(result.error.code)
@@ -351,13 +422,36 @@ export class SessionRuntime {
     return true
   }
 
+  /** GET /sessions/active로 최신 version·목표를 다시 받는다. 다른 세션이거나 활성 세션이 없으면 false. */
+  private async resyncFromActive(s: State): Promise<boolean> {
+    const latest = await this.auth.authorizedRequest<RemoteSession | typeof NONE>({
+      path: '/api/v1/sessions/active', method: 'GET', expectedStatus: 200, parse: (value) => value === null ? NONE : parseRemoteSession(value),
+    })
+    if (!latest.success || this.state !== s || latest.data === NONE || latest.data.sessionId !== s.sessionId) return false
+    s.version = latest.data.version
+    if (latest.data.goals && latest.data.goalVersion && latest.data.goalVersion >= (s.goalVersion ?? 0)) {
+      s.goals = latest.data.goals
+      s.goalVersion = latest.data.goalVersion
+      s.goalText = latest.data.goals[0]?.goalText ?? s.goalText
+    }
+    return true
+  }
+
   private async flushLocalEvents(): Promise<void> {
     if (this.flushing) return
     this.flushing = true
     try {
       while (this.localEvents.length) {
         const { sessionId, ...body } = this.localEvents[0]
-        const result = await this.auth.authorizedRequest({ path: `/api/v1/sessions/${sessionId}/local-events`, method: 'POST', expectedStatus: 200, parse: () => true, body, withDeviceId: true })
+        const result = await this.auth.authorizedRequest({ path: `/api/v1/sessions/${sessionId}/local-events`, method: 'POST', expectedStatus: 200, parse: parseLocalEventResult, body, withDeviceId: true })
+        const s = this.state
+        if (result.success && s && s.sessionId === sessionId && !s.busy) {
+          const before = { version: s.version, base: s.baseActiveMs }
+          if (result.data.version !== undefined) s.version = result.data.version
+          // RUNNING은 로컬 시계가 기준이라 건드리지 않는다. 멈춘 상태에서만 서버 확정 누적을 반영한다.
+          if (result.data.accumulatedActiveMs !== undefined && s.status !== 'RUNNING') s.baseActiveMs = result.data.accumulatedActiveMs
+          if (before.version !== s.version || before.base !== s.baseActiveMs) this.publish('local-event-synced')
+        }
         // 일시적인 실패면 다음 주기에 다시 보낸다. 세션이 없는 등 다시 보내도 안 되는 실패는 버린다.
         if (!result.success && result.error.retryable) break
         this.localEvents.shift()

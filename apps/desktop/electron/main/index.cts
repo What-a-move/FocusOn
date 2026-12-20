@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { app, BrowserWindow, crashReporter, Menu, nativeImage, nativeTheme, net, Notification, powerMonitor, protocol, shell, Tray } from 'electron'
+import { app, BrowserWindow, crashReporter, Menu, nativeImage, nativeTheme, net, Notification, powerMonitor, powerSaveBlocker, protocol, shell, Tray } from 'electron'
 import {
   APP_HOST,
   DEV_RENDERER_URL,
@@ -34,7 +34,7 @@ import { GoalService, registerGoalIpc } from './goal-ipc.cjs'
 import { SessionService, registerSessionIpc } from './session-ipc.cjs'
 import { PreDistractionReminder } from './pre-distraction-reminder.cjs'
 import { NotificationReadiness } from './notification-readiness.cjs'
-import { SessionRuntime } from './session-runtime.cjs'
+import { SessionOptionsStore, SessionRuntime } from './session-runtime.cjs'
 import { createMainWindowRecovery } from './main-window-recovery.cjs'
 import { showRetainedNotification } from './retained-notification.cjs'
 import { SESSION_CHANNELS, type SessionSnapshot } from '../shared/session-contract.cjs'
@@ -85,10 +85,18 @@ if (!hasSingleInstanceLock) {
   let mainWindow: BrowserWindow | null = null
   let sessionRuntime: SessionRuntime | null = null
   let isQuitting = false
+  let updateInstalling = false
   let progressSurfaces: ProgressSurfaces | null = null
   const authStore = new AuthSessionStore((snapshot) => {
     // 로그아웃하면 Main에 남은 세션 타이머를 비운다.
-    if (snapshot.status === 'SIGNED_OUT') sessionRuntime?.reset()
+    if (snapshot.status === 'SIGNED_OUT') {
+      sessionRuntime?.reset()
+      // 이전 계정의 동의 선택·기기 식별자·보내지 못한 이벤트를 비운다(렌더러 once 표시는 SIGNED_OUT 수신 때 지운다).
+      telemetry?.resetOnSignOut()
+    } else if (snapshot.status === 'SIGNED_IN' && snapshot.onboardingStatus === 'COMPLETED') {
+      // 서버가 필수 동의를 확인한 계정은 동의 문서 버전이 올라 꺼진 통계를 다시 켠다.
+      telemetry?.restoreLapsedConsent()
+    }
     progressSurfaces?.setAuth(snapshot)
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send(AUTH_CHANNELS.sessionChanged, snapshot)
@@ -266,11 +274,30 @@ if (!hasSingleInstanceLock) {
       log: (code) => log('WARN', 'api.request.fail', { component: 'telemetry', code }),
     })
     if (telemetry.firstRun) telemetry.track('app_first_launch')
-    app.once('will-quit', () => telemetry?.dispose())
+    // 종료 직전에 남은 통계를 짧게 보낸다. 업데이트 재시작 중에는 종료를 늦추지 않는다.
+    let telemetryFlushedOnQuit = false
+    app.on('will-quit', (event) => {
+      if (telemetryFlushedOnQuit || updateInstalling || !telemetry) { telemetry?.dispose(); return }
+      telemetryFlushedOnQuit = true
+      event.preventDefault()
+      void telemetry.flushBeforeQuit().catch(() => {}).finally(() => { telemetry?.dispose(); app.quit() })
+    })
+    // 집중 중에는 Mac이 잠들지 않게 하고(RUNNING 동안만), 절전·화면 잠금 때는 세션을 바로 멈춘다.
+    let sleepBlockerId: number | null = null
+    const setSleepBlocker = (on: boolean) => {
+      if (on && sleepBlockerId === null) sleepBlockerId = powerSaveBlocker.start('prevent-app-suspension')
+      else if (!on && sleepBlockerId !== null) {
+        if (powerSaveBlocker.isStarted(sleepBlockerId)) powerSaveBlocker.stop(sleepBlockerId)
+        sleepBlockerId = null
+      }
+    }
+    app.on('before-quit', () => setSleepBlocker(false))
+    powerMonitor.on('lock-screen', () => { void sessionRuntime?.pauseForSystem() })
     // 절전 시간을 집중 시간에 넣을지는 아직 정하지 않았다. 판단 근거로 쓰도록 두 시계의 차이만 남긴다.
     let suspendedAt: { mono: number; wall: number } | null = null
     powerMonitor.on('suspend', () => {
       suspendedAt = { mono: performance.now(), wall: Date.now() }
+      void sessionRuntime?.pauseForSystem()
       log('INFO', 'power.suspend', { component: 'power' })
     })
     powerMonitor.on('resume', () => {
@@ -280,13 +307,15 @@ if (!hasSingleInstanceLock) {
       suspendedAt = null
     })
     const apiBaseUrl = resolveAuthApiBaseUrl(process.env.FOCUSON_API_BASE_URL || buildConfig.apiBaseUrl)
+    let authApi: AuthApiClient | null = null
     if (apiBaseUrl && process.platform === 'darwin') {
+      authApi = new AuthApiClient(apiBaseUrl, createReadKeepAliveFetch(), {
+        appVersion: app.getVersion(),
+        onUpdateRequired: (minimum) => appUpdater?.markUpdateRequired(minimum),
+      })
       authService = new AuthService(
         authStore,
-        new AuthApiClient(apiBaseUrl, createReadKeepAliveFetch(), {
-          appVersion: app.getVersion(),
-          onUpdateRequired: (minimum) => appUpdater?.markUpdateRequired(minimum),
-        }),
+        authApi,
         // [주의] 같은 Mac에서 설치 앱과 개발 실행이 같은 서버를 써도 로그인이 서로 풀리지 않게 Keychain 항목을 나눈다. 개발 실행 항목은 그대로 둔다.
         new MacKeychainRefreshTokenVault(app.isPackaged ? `${apiBaseUrl}#installed` : apiBaseUrl),
         async () => ({
@@ -362,6 +391,7 @@ if (!hasSingleInstanceLock) {
     registerGoalIpc(() => mainWindow, rendererUrl, authService ? new GoalService(authService) : null)
     const sessionReady = { screen: screenReady, notification: () => notificationReadiness.isConfirmed() }
     let lastSession: SessionSnapshot | null = null
+    const isActiveStatus = (status: SessionSnapshot['status'] | undefined) => !!status && ['RUNNING', 'PAUSED', 'AUTO_PAUSED', 'AWAITING_END_CONFIRMATION'].includes(status)
     let floating: FloatingController | null = null
     sessionRuntime = authService ? new SessionRuntime(authService, (snapshot) => {
       if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(SESSION_CHANNELS.changed, snapshot)
@@ -370,8 +400,14 @@ if (!hasSingleInstanceLock) {
         && (lastSession?.sessionId !== snapshot.sessionId || lastSession.status !== snapshot.status)) {
         void progressSurfaces?.refresh(true)
       }
+      const wasActive = isActiveStatus(lastSession?.status)
       lastSession = snapshot
-    }, sessionReady) : null
+      setSleepBlocker(snapshot?.status === 'RUNNING')
+      if (wasActive && !isActiveStatus(snapshot?.status)) appUpdater?.onSessionIdle()
+    }, sessionReady, undefined, undefined, {
+      clockOffsetMs: () => authApi?.clockOffsetMs() ?? 0,
+      optionsStore: new SessionOptionsStore(path.join(app.getPath('userData'), 'session-options.json')),
+    }) : null
     const runtime = sessionRuntime
     const sessionService = authService && runtime ? new SessionService(authService, sessionReady.screen, sessionReady.notification, runtime) : null
     registerSessionIpc(() => mainWindow, rendererUrl, sessionService, runtime)
@@ -458,7 +494,15 @@ if (!hasSingleInstanceLock) {
       },
       prepareForQuit: () => {
         isQuitting = true
+        updateInstalling = true
       },
+      // 재시작이 막히면(Squirrel.Mac 비동기 오류 등) 창을 숨기는 close 가드를 되살려 앱이 종료 상태에 갇히지 않게 한다.
+      restoreAfterFailedInstall: () => {
+        isQuitting = false
+        updateInstalling = false
+      },
+      hasActiveSession: () => isActiveStatus(runtime?.snapshot()?.status),
+      beforeInstall: async () => { await runtime?.pauseForSystem() },
       log: (level, event, fields) => log(level, event, fields),
       openExternal: (url) => shell.openExternal(url),
     })
