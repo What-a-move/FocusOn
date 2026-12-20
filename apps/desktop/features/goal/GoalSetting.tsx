@@ -106,6 +106,7 @@ export function GoalSetting() {
   }
 
   const exhausted = () => {
+    resetClarification()
     setManual('exhausted')
     toEntry('질문을 모두 썼어요. 문장을 고치거나 지금 문구로 바로 정할 수 있어요.')
   }
@@ -131,6 +132,7 @@ export function GoalSetting() {
         }
         return
       case 'INVALID':
+        resetClarification()
         toEntry('할 일을 구체적으로 다시 적어 주세요.')
         return
       case 'AMBIGUOUS':
@@ -159,7 +161,8 @@ export function GoalSetting() {
     setLine({ text: '할 일을 살펴보고 있어요', typing: true })
     // 서버는 conversationTurn이 보낸 답 개수와 같아야 받는다. 실패·문장 수정 뒤에는 받은 질문 수(asked)와 답 개수가 달라질 수 있다.
     const confirmed = telemetryEvents.goalConfirmStart()
-    const result = await goalApi.clarify({ goalText, conversationTurn: previousAnswers.length, previousAnswers, ...(clarificationSessionId ? { clarificationSessionId } : {}) })
+    const sessionId = previousAnswers.length > 0 ? clarificationSessionId : null
+    const result = await goalApi.clarify({ goalText, conversationTurn: previousAnswers.length, previousAnswers, ...(sessionId ? { clarificationSessionId: sessionId } : {}) })
     // [주의] 응답을 기다리는 동안 입력이 바뀌었으면(요청 번호가 달라졌으면) 늦게 온 결과를 버린다.
     confirmed(id !== request.current)
     if (id !== request.current) return
@@ -172,12 +175,13 @@ export function GoalSetting() {
         setFeedback({ title: '할 일을 살펴보지 못했어요.', body: offline ? errorText(result.error) : asked >= MAX_QUESTIONS ? '다시 시도하거나 지금 문구로 저장할 수 있어요.' : '다시 시도하거나 문장을 고칠 수 있어요.' })
         return
       }
+      resetClarification()
       setManual('error')
       toEntry(GOAL_LENGTH_HINT)
       setFeedback({ title: '할 일을 살펴보지 못했어요.', body: offline ? errorText(result.error) : '입력한 그대로 저장할 수 있어요.' })
       return
     }
-    if (result.data.clarificationSessionId) setClarificationSessionId(result.data.clarificationSessionId)
+    if (result.data.decision !== 'INVALID' && result.data.clarificationSessionId) setClarificationSessionId(result.data.clarificationSessionId)
     setAnswers(previousAnswers)
     handle(result.data, goalText, asked)
   }
