@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -103,6 +105,25 @@ class GoalProfileEditApiTests {
     assertEquals("처음 주제", stored(id).path("mainTopic").asString());
   }
 
+  /** retryable 실패는 정확히 1회만 재시도하고, retryable=false는 재시도하지 않는다. */
+  @Test
+  void profileRetriesOnlyRetryableFailuresAndAtMostOnce() throws Exception {
+    var owner = desktop();
+    aiReturns("처음 주제");
+    String id = create(owner, "리액트 공부");
+    org.mockito.Mockito.reset(ai);
+    doThrow(failure(GoalAiClient.Failure.UNAVAILABLE, true)).when(ai)
+        .profile(eq("리액트 공부"), any());
+    regenerate(owner, id).andExpect(status().isServiceUnavailable());
+    verify(ai, times(2)).profile(eq("리액트 공부"), any());
+
+    org.mockito.Mockito.reset(ai);
+    doThrow(failure(GoalAiClient.Failure.UNAVAILABLE, false)).when(ai)
+        .profile(eq("리액트 공부"), any());
+    regenerate(owner, id).andExpect(status().isServiceUnavailable());
+    verify(ai, times(1)).profile(eq("리액트 공부"), any());
+  }
+
   @Test
   void regenerateReplacesProfileAndFailureKeepsOldOne() throws Exception {
     var owner = desktop();
@@ -178,10 +199,15 @@ class GoalProfileEditApiTests {
   }
 
   private static GoalAiClient.GoalAiException failure(GoalAiClient.Failure kind) throws Exception {
+    return failure(kind, false);
+  }
+
+  private static GoalAiClient.GoalAiException failure(GoalAiClient.Failure kind,
+      boolean retryable) throws Exception {
     var constructor = GoalAiClient.GoalAiException.class
         .getDeclaredConstructor(GoalAiClient.Failure.class, boolean.class);
     constructor.setAccessible(true);
-    return constructor.newInstance(kind, false);
+    return constructor.newInstance(kind, retryable);
   }
 
   private void aiReturns(String topic) {

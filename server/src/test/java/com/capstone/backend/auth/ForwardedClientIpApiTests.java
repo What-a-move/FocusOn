@@ -25,7 +25,7 @@ class ForwardedClientIpApiTests {
   @Test
   void refreshIpLimitIsCountedPerForwardedClientAddress() throws Exception {
     String first = "198.51.100." + (int) (Math.random() * 200 + 1);
-    for (int i = 0; i < 300; i++) {
+    for (int i = 0; i < 600; i++) {
       assertNotEquals(429, refresh(first), "request " + (i + 1));
     }
     assertEquals(429, refresh(first));

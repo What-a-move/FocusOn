@@ -1,5 +1,18 @@
 # Backend 다음 작업
 
+## v0.1.2 Backend 정합성·실배포 안정화 (2026-12-20)
+
+1. PR #674(`dev → main`) 머지 여부를 팀장과 확인한다. 이 Branch가 `dev`에 들어간 뒤에는 `main` push만 EC2에 배포된다.
+2. EC2 `server/.env`의 `FOCUSON_ENGLISH_GOALS_100_ENABLED`(코드 기본값은 이제 `true`, `.env`에 `false`가 남아 있으면 지운다)와 `focuson-ai` systemd의 `--http h11`을 확인한다.
+3. `FOCUSON_MINIMUM_APP_VERSION`은 비워 둔 채 배포하고, Desktop 426 처리 핫픽스 배포 뒤 팀이 정한 값을 넣는다.
+4. 별도 Issue로 논의할 것:
+   - 재동의 정책(`consentVersion` 강제 여부·오류 코드).
+   - 목표가 참조 중인 목표 질문 세션(FK)의 24h 이후 정리(목표 참조 null 처리 마이그레이션 필요).
+   - 세션 정리 사유 분리(`DEVICE_REVOKED`·`ACCOUNT_DELETED`, 현재 `HEARTBEAT_TIMEOUT`).
+   - `GET /observation-context`·`GET /interventions`의 사용자·세션 `FOR UPDATE` 제거와 60/min 조회 버킷 분리(쓰기 경로와 잠금 순서를 공유해 이번엔 유지).
+   - `learning_sessions.updated_at` 부재로 24h 기준을 마지막 활동 시각으로 계산한다. 정확한 기준이 필요하면 컬럼 추가.
+   - `GET /sessions` 목록의 세션별 `session_goals` 조회(최대 100회)를 일괄 조회로 바꾸기.
+
 ## Issue #624 동의 문서 동시 배포
 
 - #671 PR(Desktop·서버 동시 변경) 병합 뒤 새 Desktop 빌드(v0.1.1) 게시 시각을 맞춘다. 자동 배포 후 서버의 `currentVersion`이 `2026-12-19`이고 새 앱에서 해당 버전 동의가 저장되는지 확인한다.

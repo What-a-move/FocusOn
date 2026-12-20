@@ -2,9 +2,9 @@ name: Backend CI
 
 on:
   pull_request:
-    branches: [dev]
+    branches: [dev, main]
   push:
-    branches: [dev]
+    branches: [dev, main]
     paths:
       - 'server/**'
       - '.github/workflows/backend-ci.yml'
@@ -85,6 +85,11 @@ jobs:
           --tests '*AnalysisMigrationTests'
           --tests 'com.capstone.backend.intervention.*'
           --tests '*SessionHeartbeatCleanupTests'
+          --tests 'com.capstone.backend.goal.Goal*Tests'
+          --tests '*PairingApiTests'
+          --tests '*DeletedAccountPurgeTests'
+          --tests '*ExpiredRecordCleanupTests'
+          --tests '*AppVersionFilterTests'
           --tests '*SessionApiTests'
           --tests '*LearningSummaryMigrationTests'
           --tests '*SessionEndTests'

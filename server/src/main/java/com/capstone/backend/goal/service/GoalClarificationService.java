@@ -29,7 +29,12 @@ import tools.jackson.databind.ObjectMapper;
 @RequiredArgsConstructor
 public class GoalClarificationService {
   private static final Duration PROCESSING_LEASE = Duration.ofMinutes(5);
-  private static final long[] RETRY_DELAYS_MS = {1000, 3000};
+  /**
+   * 재시도는 1회만 한다. AI 호출 1회 deadline 18초 기준 최악 18 + 1 + 18 = 37초로 40초 미만이다.
+   */
+  private static final long[] RETRY_DELAYS_MS = {1000};
+  /** AI 계약의 질문·답변 최대 길이와 같다. */
+  private static final int MAX_ANSWER_LENGTH = 500;
   private final GoalClarificationRepository sessions;
   private final UserRepository users;
   private final GoalAiClient client;
@@ -86,7 +91,8 @@ public class GoalClarificationService {
       throw new ApiException(ApiErrorCode.VALIDATION_ERROR);
     }
     for (ClarificationAnswer answer : request.previousAnswers()) {
-      if (answer.question().length() > 1000 || answer.answer().length() > 1000) {
+      if (answer.question().length() > MAX_ANSWER_LENGTH
+          || answer.answer().length() > MAX_ANSWER_LENGTH) {
         throw new ApiException(ApiErrorCode.VALIDATION_ERROR);
       }
     }

@@ -4,8 +4,11 @@ import com.capstone.backend.auth.persistence.UserDeviceEntity.DeviceType;
 import com.capstone.backend.auth.security.FocusOnPrincipal;
 import com.capstone.backend.common.api.ApiErrorCode;
 import com.capstone.backend.common.api.ApiException;
+import com.capstone.backend.session.dto.SessionDtos.SessionGoal;
 import com.capstone.backend.session.persistence.LearningSessionEntity;
 import com.capstone.backend.session.persistence.LearningSessionRepository;
+import com.capstone.backend.session.persistence.SessionGoalEntity;
+import com.capstone.backend.session.persistence.SessionGoalRepository;
 import com.capstone.backend.session.persistence.SessionPauseRepository;
 import com.capstone.backend.session.persistence.SessionStatus;
 import java.time.DateTimeException;
@@ -27,6 +30,7 @@ public class SessionQueryService {
   private static final int MAX_LIMIT = 100;
   private final LearningSessionRepository sessions;
   private final SessionPauseRepository pauses;
+  private final SessionGoalRepository sessionGoals;
 
   /** 세션 실행 기기가 달라도 같은 계정의 인증된 기기는 상세를 조회할 수 있다. */
   public Detail detail(FocusOnPrincipal principal, String id) {
@@ -101,13 +105,23 @@ public class SessionQueryService {
   private Detail toDetail(LearningSessionEntity session) {
     return new Detail(session.getId().toString(), session.getStatus(), session.getVersion(),
         session.getGoalTextSnapshot(), session.getTargetDurationMs(),
-        session.getAccumulatedActiveMs(), session.getInterventionPolicyVersion());
+        session.getAccumulatedActiveMs(), session.getInterventionPolicyVersion(),
+        publicGoals(session), session.getGoalVersion());
+  }
+
+  /** /sessions/active와 같은 규칙으로 세션 시점의 목표 사본을 돌려준다. 도입 전 세션은 단일 목표 사본이다. */
+  private List<SessionGoal> publicGoals(LearningSessionEntity session) {
+    var snapshots = sessionGoals.findByIdSessionIdOrderByIdPositionAsc(session.getId());
+    var rows = snapshots.isEmpty() ? List.of(SessionGoalEntity.legacySnapshot(session)) : snapshots;
+    return rows.stream()
+        .map(row -> new SessionGoal(row.getGoalId().toString(), row.getGoalTextSnapshot()))
+        .toList();
   }
 
   /** 상세 및 목록의 공통 세션 스냅샷이다. */
   public record Detail(String sessionId, SessionStatus status, long version,
       String goalTextSnapshot, long targetDurationMs, long accumulatedActiveMs,
-      String interventionPolicyVersion) {}
+      String interventionPolicyVersion, List<SessionGoal> goals, long goalVersion) {}
 
   /** 다음 커서가 null이면 마지막 페이지다. */
   public record History(List<Detail> items, String nextCursor) {}

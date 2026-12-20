@@ -500,17 +500,7 @@ class SessionApiTests {
             .contentType(MediaType.APPLICATION_JSON).content(heartbeatBody(Instant.now(), 9000)))
         .andExpect(status().isUnauthorized())
         .andExpect(jsonPath("$.code").value("AUTH_RELOGIN_REQUIRED"));
-    jdbc.update("UPDATE learning_sessions SET last_resumed_at = ?, last_heartbeat_at = ? "
-            + "WHERE id = ?", Timestamp.from(Instant.now().minusSeconds(300)),
-        Timestamp.from(Instant.now().minusSeconds(120)), sessionId);
-    heartbeatCleanup.cleanup();
-    assertEquals(SessionStatus.RUNNING, sessions.findById(sessionId).orElseThrow().getStatus());
-    transactions.executeWithoutResult(status -> {
-      // 예약 작업이 임시로 조정한 만료 시각을 먼저 읽지 않도록 정리까지 함께 확정한다.
-      jdbc.update("UPDATE learning_sessions SET last_heartbeat_at = ? WHERE id = ?",
-          Timestamp.from(Instant.now().minusSeconds(181)), sessionId);
-      heartbeatCleanup.cleanup();
-    });
+    // 탈퇴하면 활성 세션은 무신호 정리를 기다리지 않고 즉시 ABANDONED가 된다.
     var abandoned = sessions.findById(sessionId).orElseThrow();
     assertEquals(SessionStatus.ABANDONED, abandoned.getStatus());
     assertEquals("HEARTBEAT_TIMEOUT", abandoned.getEndReason());
@@ -956,6 +946,12 @@ class SessionApiTests {
     mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
             .delete("/api/v1/goals/" + ids.get(0)).header("Authorization", token))
         .andExpect(status().isNoContent());
+    // 상세 조회도 /active와 같은 goals·goalVersion을 돌려준다.
+    mvc.perform(get("/api/v1/sessions/" + sessionId).header("Authorization", token))
+        .andExpect(status().isOk()).andExpect(jsonPath("$.data.goalVersion").value(3))
+        .andExpect(jsonPath("$.data.goals.length()").value(2))
+        .andExpect(jsonPath("$.data.goals[0].goalId").value(ids.get(3)))
+        .andExpect(jsonPath("$.data.goals[1].goalId").value(ids.get(2)));
     mvc.perform(get("/api/v1/sessions/active").header("Authorization", token))
         .andExpect(status().isOk()).andExpect(jsonPath("$.data.goalVersion").value(3))
         .andExpect(jsonPath("$.data.goals[0].goalText").value("넷째 할 일"));

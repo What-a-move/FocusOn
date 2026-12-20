@@ -1,9 +1,11 @@
 name: Deploy EC2
 
-# dev 또는 main에 머지되면 그 브랜치의 바뀐 영역(server/AI)만 EC2(테스트 서버)에 배포한다(#489).
+# main에 머지되면 바뀐 영역(server/AI)만 단일 운영 EC2에 배포한다(#489).
+# dev는 CI만 돌린다. dev가 main보다 앞선 상태에서 두 브랜치가 번갈아 배포되면 EC2가 롤백되기 때문이다.
+# 특정 브랜치 배포가 필요하면 workflow_dispatch에서 브랜치를 골라 실행한다.
 on:
   push:
-    branches: [main, dev]
+    branches: [main]
     paths:
       - "server/**"
       - "AI/**"
@@ -89,10 +91,10 @@ jobs:
           EC2_HOST: ${{ secrets.EC2_HOST }}
         run: |
           for i in $(seq 1 12); do
-            if curl -fsS "https://$EC2_HOST/actuator/health"; then exit 0; fi
+            if curl -fsS "https://$EC2_HOST/actuator/health/readiness"; then exit 0; fi
             sleep 5
           done
-          echo "::error::외부에서 /actuator/health 확인 실패"
+          echo "::error::외부에서 /actuator/health/readiness 확인 실패"
           exit 1
 
       - name: SSH 키 정리

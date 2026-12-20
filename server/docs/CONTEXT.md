@@ -1,5 +1,14 @@
 # Backend 작업 컨텍스트
 
+## v0.1.2 Backend 정합성·실배포 안정화 (2026-12-20)
+
+- 1번 목표 교체 후 화면 분석이 `goals[0]` 기준으로 AI에 가서 `422 GOAL_CONTEXT_MISMATCH`가 사라진다. `GET /sessions/{id}`(와 목록 항목)에 `goals`·`goalVersion`을 더했다.
+- 기기 해제·계정 삭제 시 활성 세션을 `ABANDONED`로 끝낸다. 비-RUNNING 세션은 24시간 방치 시 정리한다. 실행 기기가 비활성이면 같은 사용자의 다른 Desktop이 종료할 수 있다. 계정 삭제는 복습 근거를 즉시 지운다.
+- `AnalysisAiClient` HTTP/1.1 고정, 목표 AI 호출당 18초 deadline·재시도 1회, 질문 답변 500자, IP 레이트 리밋 600/10분·IP당 설치 128개.
+- `426 APP_UPDATE_REQUIRED` 필터(`FOCUSON_MINIMUM_APP_VERSION`, 빈 값이면 꺼짐). 영어 목표 100자 기본값 `true`.
+- 계정 파기 시 기기 이름을 `삭제된 기기`로 바꾸고, `ExpiredRecordCleanup`이 만료된 멱등 기록·목표 질문 세션을 10분마다 지운다. DB 백업은 35일 경과 삭제.
+- EC2 자동 배포는 `main` push만, 헬스 체크는 `/actuator/health/readiness`, `stop_grace_period` 45초. DB 마이그레이션 없음.
+
 ## Issue #671 동의 문서 버전 2026-12-19
 
 - Desktop 동의 문서에 국외 이전 시기·방법·보관을 넣어 현재 버전을 `2026-12-19`로 올린다. 이전 버전의 저장 동의는 유효하다. DB 변경 없음.

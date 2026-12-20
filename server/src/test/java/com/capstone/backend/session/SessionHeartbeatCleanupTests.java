@@ -45,4 +45,32 @@ class SessionHeartbeatCleanupTests {
 
     verify(sessions).abandonIfExpired(org.mockito.ArgumentMatchers.eq(2L), any(), any());
   }
+
+  /** 24시간 넘게 멈춘 일시정지·확인 대기 세션은 잠금 아래 조건부 갱신으로 종료한다. */
+  @Test
+  void abandonsStaleInactiveSessionsAfterLockingOwner() {
+    var sessions = mock(LearningSessionRepository.class);
+    var users = mock(UserRepository.class);
+    var transactions = mock(TransactionTemplate.class);
+    var session = mock(LearningSessionEntity.class);
+    var user = mock(UserEntity.class);
+    when(sessions.findStaleInactiveCandidates(any(), anyLong(), any()))
+        .thenReturn(List.of(7L), List.of());
+    when(sessions.findById(7L)).thenReturn(Optional.of(session));
+    when(session.getUser()).thenReturn(user);
+    when(user.getId()).thenReturn(20L);
+    when(users.findByIdForUpdateSkipLocked(20L)).thenReturn(Optional.of(user));
+    doAnswer(invocation -> {
+      Consumer<TransactionStatus> action = invocation.getArgument(0);
+      action.accept(mock(TransactionStatus.class));
+      return null;
+    }).when(transactions).executeWithoutResult(any());
+
+    new SessionHeartbeatCleanup(sessions, users, transactions).cleanup();
+
+    var cutoff = org.mockito.ArgumentCaptor.forClass(java.time.Instant.class);
+    verify(sessions).abandonIfStale(org.mockito.ArgumentMatchers.eq(7L), cutoff.capture(), any());
+    org.junit.jupiter.api.Assertions.assertTrue(cutoff.getValue()
+        .isBefore(java.time.Instant.now().minus(java.time.Duration.ofHours(23))));
+  }
 }

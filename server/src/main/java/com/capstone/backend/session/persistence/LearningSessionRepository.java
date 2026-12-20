@@ -76,4 +76,52 @@ public interface LearningSessionRepository extends JpaRepository<LearningSession
       + "AND (last_heartbeat_at IS NULL OR last_heartbeat_at <= :cutoff)", nativeQuery = true)
   int abandonIfExpired(@Param("id") Long id, @Param("cutoff") Instant cutoff,
       @Param("now") Instant now);
+
+  /**
+   * 일시정지·확인 대기 세션 중 마지막 활동이 cutoff 이전인 정리 후보를 찾는다. 별도 갱신 시각 컬럼이
+   * 없어 시작·재개·마지막 신호·일시정지 구간 중 가장 늦은 시각을 마지막 활동으로 본다.
+   */
+  @Query("select s.id from LearningSessionEntity s where s.status in ("
+      + "com.capstone.backend.session.persistence.SessionStatus.PAUSED, "
+      + "com.capstone.backend.session.persistence.SessionStatus.AUTO_PAUSED, "
+      + "com.capstone.backend.session.persistence.SessionStatus.AWAITING_END_CONFIRMATION) "
+      + "and s.id > :afterId and s.startedAt <= :cutoff "
+      + "and (s.lastResumedAt is null or s.lastResumedAt <= :cutoff) "
+      + "and (s.lastHeartbeatAt is null or s.lastHeartbeatAt <= :cutoff) "
+      + "and not exists (select 1 from SessionPauseEntity p where p.sessionId = s.id "
+      + "and (p.pausedAt > :cutoff or p.resumedAt > :cutoff)) order by s.id")
+  java.util.List<Long> findStaleInactiveCandidates(@Param("cutoff") Instant cutoff,
+      @Param("afterId") long afterId, Pageable page);
+
+  /** 잠금 아래 조건을 다시 확인해 그 사이 재개·신호가 있었다면 갱신하지 않는다. */
+  @Modifying
+  @Query(value = "UPDATE learning_sessions SET status = 'ABANDONED', "
+      + "end_reason = 'HEARTBEAT_TIMEOUT', ended_at = :now, version = version + 1 "
+      + "WHERE id = :id AND status IN ('PAUSED', 'AUTO_PAUSED', 'AWAITING_END_CONFIRMATION') "
+      + "AND started_at <= :cutoff "
+      + "AND (last_resumed_at IS NULL OR last_resumed_at <= :cutoff) "
+      + "AND (last_heartbeat_at IS NULL OR last_heartbeat_at <= :cutoff) "
+      + "AND NOT EXISTS (SELECT 1 FROM session_pauses p WHERE p.session_id = learning_sessions.id "
+      + "AND (p.paused_at > :cutoff OR p.resumed_at > :cutoff))", nativeQuery = true)
+  int abandonIfStale(@Param("id") Long id, @Param("cutoff") Instant cutoff,
+      @Param("now") Instant now);
+
+  /** 폐기된 실행 기기의 활성 세션을 즉시 종료한다. 호출자가 사용자 행을 먼저 잠근다. */
+  @Modifying(flushAutomatically = true, clearAutomatically = true)
+  @Query(value = "UPDATE learning_sessions SET status = 'ABANDONED', "
+      + "end_reason = 'HEARTBEAT_TIMEOUT', ended_at = :now, version = version + 1 "
+      + "WHERE user_id = :userId AND runner_device_id = :deviceId "
+      + "AND status IN ('RUNNING', 'PAUSED', 'AUTO_PAUSED', 'AWAITING_END_CONFIRMATION')",
+      nativeQuery = true)
+  int abandonActiveByRunnerDevice(@Param("userId") Long userId,
+      @Param("deviceId") Long deviceId, @Param("now") Instant now);
+
+  /** 탈퇴한 사용자의 활성 세션을 즉시 종료한다. 호출자가 사용자 행을 먼저 잠근다. */
+  @Modifying(flushAutomatically = true, clearAutomatically = true)
+  @Query(value = "UPDATE learning_sessions SET status = 'ABANDONED', "
+      + "end_reason = 'HEARTBEAT_TIMEOUT', ended_at = :now, version = version + 1 "
+      + "WHERE user_id = :userId "
+      + "AND status IN ('RUNNING', 'PAUSED', 'AUTO_PAUSED', 'AWAITING_END_CONFIRMATION')",
+      nativeQuery = true)
+  int abandonActiveByUser(@Param("userId") Long userId, @Param("now") Instant now);
 }

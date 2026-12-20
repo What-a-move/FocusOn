@@ -43,7 +43,9 @@ public class AnalysisAiClient {
     this.mapper = mapper;
     this.key = key;
     this.endpoint = endpoint(baseUrl);
-    this.http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2))
+    // 기본 HTTP/2 업그레이드(Upgrade: h2c)를 보내면 uvicorn이 본문을 버리고 422로 응답한다.
+    this.http = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1)
+        .connectTimeout(Duration.ofSeconds(2))
         .followRedirects(HttpClient.Redirect.NEVER).build();
   }
 

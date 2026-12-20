@@ -18,7 +18,7 @@ public class AuthRateLimiter {
   /** 토큰 갱신의 사용자·기기당 분당 한도. 일반 API 요청과 따로 센다(#495). */
   public static final int REFRESH_PER_MINUTE = 60;
   private static final int MAX_KEYS = 10000;
-  private static final int MAX_PAIRING_INSTALLATIONS_PER_IP = 32;
+  private static final int MAX_PAIRING_INSTALLATIONS_PER_IP = 128;
   private final Map<String, Bucket> loginBuckets = new HashMap<>();
   private final Map<String, Bucket> refreshBuckets = new HashMap<>();
   private final Map<String, Bucket> pairingBuckets = new HashMap<>();
@@ -39,22 +39,22 @@ public class AuthRateLimiter {
 
   /**
    * 설치 ID 변경으로 키 공간을 채우지 못하도록 IP를 먼저 검사한다.
-   * 공유 NAT를 고려한 IP 보호 상한 300회/10분과 기존 설치별 5회/10분을 함께 적용한다.
+   * 공유 NAT를 고려한 IP 보호 상한 600회/10분과 기존 설치별 5회/10분을 함께 적용한다.
    */
   public synchronized void checkGoogleLogin(String remoteAddress, String installationId) {
-    check("google:ip:" + TokenSecrets.hash(remoteAddress), 300, Duration.ofMinutes(10));
+    check("google:ip:" + TokenSecrets.hash(remoteAddress), 600, Duration.ofMinutes(10));
     check("google:" + TokenSecrets.hash(remoteAddress + "\n" + installationId),
         5, Duration.ofMinutes(10));
   }
 
   /** 미인증 refresh 요청은 별도 공개 공간에서 IP별로 제한한다. */
   public void checkRefreshIp(String remoteAddress) {
-    check("refresh:ip:" + TokenSecrets.hash(remoteAddress), 300, Duration.ofMinutes(10));
+    check("refresh:ip:" + TokenSecrets.hash(remoteAddress), 600, Duration.ofMinutes(10));
   }
 
   /** JSON 검증 전 익명 pairing IP 공간을 제한한다. */
   public void checkPairingIp(String remoteAddress) {
-    check("pairing:ip:" + TokenSecrets.hash(remoteAddress), 300, Duration.ofMinutes(10));
+    check("pairing:ip:" + TokenSecrets.hash(remoteAddress), 600, Duration.ofMinutes(10));
   }
 
   /** 공개 요청은 인증 사용자 키 공간을 소모하지 않는다. */

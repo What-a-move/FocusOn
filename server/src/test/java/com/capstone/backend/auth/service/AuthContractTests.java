@@ -58,7 +58,7 @@ class AuthContractTests {
   @Test
   void pairingInstallationCapacityIsBoundedPerIp() {
     AuthRateLimiter limits = new AuthRateLimiter();
-    for (int i = 0; i < 32; i++) {
+    for (int i = 0; i < 128; i++) {
       limits.checkPairingInstallation("192.0.2.1", "installation-" + i);
     }
     var blocked = assertThrows(ApiException.class,
@@ -86,7 +86,7 @@ class AuthContractTests {
   void pairingInstallationCapacityRecoversAtWindowExpiry() {
     var time = new AtomicLong(1_000);
     AuthRateLimiter limits = new AuthRateLimiter(time::get);
-    for (int i = 0; i < 32; i++) {
+    for (int i = 0; i < 128; i++) {
       limits.checkPairingInstallation("192.0.2.1", "installation-" + i);
     }
     time.addAndGet(Duration.ofMinutes(10).toMillis() - 1);
@@ -112,10 +112,10 @@ class AuthContractTests {
   @Test
   void changingInstallationCannotExhaustLoginCapacityFromOneIp() {
     AuthRateLimiter limits = new AuthRateLimiter();
-    for (int i = 0; i < 300; i++) {
+    for (int i = 0; i < 600; i++) {
       limits.checkGoogleLogin("192.0.2.1", "installation-" + i);
     }
-    for (int i = 300; i < 11000; i++) {
+    for (int i = 600; i < 11000; i++) {
       final int installation = i;
       assertThrows(ApiException.class,
           () -> limits.checkGoogleLogin("192.0.2.1", "installation-" + installation));
@@ -142,15 +142,15 @@ class AuthContractTests {
     AuthController controller = new AuthController(login, new AuthRateLimiter());
     MockHttpServletRequest request = new MockHttpServletRequest();
     request.setRemoteAddr("192.0.2.1");
-    for (int i = 0; i < 300; i++) {
+    for (int i = 0; i < 600; i++) {
       controller.exchange(exchangeRequest("installation-" + i), request);
     }
     assertThrows(ApiException.class,
         () -> controller.exchange(exchangeRequest("blocked-installation"), request));
-    verify(login, times(300)).exchange(any());
+    verify(login, times(600)).exchange(any());
     request.setRemoteAddr("192.0.2.2");
     assertDoesNotThrow(() -> controller.exchange(exchangeRequest("other-ip"), request));
-    verify(login, times(301)).exchange(any());
+    verify(login, times(601)).exchange(any());
   }
 
   private GoogleExchangeRequest exchangeRequest(String installationId) {
