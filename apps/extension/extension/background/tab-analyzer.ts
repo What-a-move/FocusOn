@@ -100,7 +100,9 @@ export class TabAnalyzer {
     // 조회 실패·한도로 쉬는 중이거나 집중 중이 아니면 30초 뒤 다시 본다. 열어 둔 탭에서 집중을 시작해도 이 탭을 분석하게 한다.
     if (session === undefined || this.deps.now() < this.pausedUntil || session?.status !== 'RUNNING') { await this.retry(tracking); return }
 
-    const { guard, title, pending } = await this.pageState(target)
+    const { guard, title, pending, unavailable } = await this.pageState(target)
+    // 제외 목록을 한 번도 받지 못했으면 영구 차단으로 고정하지 않고 나중에 다시 시도한다(내용은 보내지 않는다).
+    if (unavailable) { await this.retry(tracking); return }
     if (pending) { await this.retryPendingPage(tracking); return }
     if (guard) {
       const result = await this.send(tracking, session.sessionId, 'TAB_META', guard)
@@ -113,16 +115,23 @@ export class TabAnalyzer {
     const metadata = { appName: 'Google Chrome' as const, pageTitle: title ?? target.title, urlHost: hostOf(target.url) ?? '' }
     const meta = await this.send(tracking, session.sessionId, 'TAB_META', { guardStatus: null, metadata })
     if (!meta.ok) { await this.retry(tracking); return }
-    await this.finish(tracking)
-    if (!['RELATED', 'UNRELATED', 'UNCERTAIN'].includes(meta.relation)) return
-    if (meta.relation === 'RELATED' && meta.matchStatus === 'MATCHED') return
+    if (!['RELATED', 'UNRELATED', 'UNCERTAIN'].includes(meta.relation)) { await this.finish(tracking); return }
+    if (meta.relation === 'RELATED' && meta.matchStatus === 'MATCHED') { await this.finish(tracking); return }
     if (!(await this.stillShowing(tracking))) return
     const page = await this.deps.inspect(target.tabId, MAX_TEXT_LENGTH, target.url)
     if (!page || !(await this.stillShowing(tracking))) return
     if (page.pending) { await this.retryPendingPage(tracking); return }
     const cleaned = cleanPageText(page.text)
-    if (page.sensitive || cleaned.sensitive) { await this.send(tracking, session.sessionId, 'CHROME_DOM', { guardStatus: 'PRIVACY_BLOCKED' }); return }
-    if (cleaned.text) await this.send(tracking, session.sessionId, 'CHROME_DOM', { guardStatus: null, metadata: { ...metadata, pageTitle: page.title ?? metadata.pageTitle }, contentPayload: { text: cleaned.text } })
+    // [주의] done은 CHROME_DOM 전송이 성공한 뒤에만 켠다. 그 전에 켜면 Worker 휴면·일시 오류(429/네트워크)로 DOM 분석이 영구히 사라진다.
+    if (page.sensitive || cleaned.sensitive) { await this.sendDom(tracking, session.sessionId, { guardStatus: 'PRIVACY_BLOCKED' }); return }
+    if (cleaned.text) await this.sendDom(tracking, session.sessionId, { guardStatus: null, metadata: { ...metadata, pageTitle: page.title ?? metadata.pageTitle }, contentPayload: { text: cleaned.text } })
+    else await this.finish(tracking)
+  }
+
+  private async sendDom(tracking: Tracking, sessionId: string, data: AnalysisObservationData): Promise<void> {
+    const result = await this.send(tracking, sessionId, 'CHROME_DOM', data)
+    if (result.ok) await this.finish(tracking)
+    else if (result.code !== 'LOCAL_STALE_OBSERVATION') await this.retry(tracking)
   }
 
   private async retryPendingPage(tracking: Tracking): Promise<void> {
@@ -143,13 +152,13 @@ export class TabAnalyzer {
   }
 
   /** 제외·민감 화면이면 보낼 상태. 내용 없이 상태만 보낸다. */
-  private async pageState(target: Target): Promise<{ guard?: Exclude<AnalysisObservationData, { guardStatus: null }>; title?: string; pending?: true }> {
+  private async pageState(target: Target): Promise<{ guard?: Exclude<AnalysisObservationData, { guardStatus: null }>; title?: string; pending?: true; unavailable?: true }> {
     const host = hostOf(target.url)
     const blocked = { guard: { guardStatus: 'PRIVACY_BLOCKED' } } as const
     // shortcut: 별도 보호 사유가 계약에 생기기 전까지 확인할 수 없는 화면은 공통 보호 상태로 보낸다.
     if (!isWebPage(target.url) || !host) return blocked
     const domains = await this.deps.excludedDomains()
-    if (!domains) return blocked
+    if (!domains) return { unavailable: true }
     if (isExcludedHost(host, domains)) return { guard: { guardStatus: 'EXCLUDED' } }
     const messengerId = messengerIdForHost(host)
     if (messengerId) return { guard: { guardStatus: 'MESSENGER', metadata: { messengerId } } }

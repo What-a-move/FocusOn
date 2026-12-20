@@ -8,7 +8,7 @@
     "build": "tsc --noEmit && next build --webpack && node scripts/prepare-extension-build.mjs",
     "lint": "eslint .",
     "test": "node --test tests/*.test.ts",
-    "dist": "pnpm build && mkdir -p release && rm -f release/focuson-extension.zip && cd out && zip -qr ../release/focuson-extension.zip ."
+    "dist": "pnpm build && mkdir -p release && rm -rf release/focuson-extension.zip release/stage && mkdir -p release/stage && cp -R out release/stage/focuson-extension && (cd release/stage && zip -qr ../focuson-extension.zip focuson-extension) && rm -rf release/stage"
   },
   "dependencies": {
     "@focuson/shared-types": "workspace:*",

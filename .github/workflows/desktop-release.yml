@@ -103,12 +103,16 @@ jobs:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          FOCUSON_POSTHOG_KEY: ${{ secrets.FOCUSON_POSTHOG_KEY }}
           WIDGET_APP_GROUP_VAR: ${{ vars.FOCUSON_WIDGET_APP_GROUP }}
           PUBLISH_MODE: ${{ steps.meta.outputs.publish_mode }}
         run: |
           if [ -z "$FOCUSON_API_BASE_URL" ] || [ -z "$FOCUSON_GOOGLE_CLIENT_ID" ]; then
             echo "::error::FOCUSON_API_BASE_URL and FOCUSON_GOOGLE_CLIENT_ID must be configured as repository secrets or variables."
             exit 1
+          fi
+          if [ -z "$FOCUSON_POSTHOG_KEY" ]; then
+            echo "::warning::FOCUSON_POSTHOG_KEY is not configured; this build will not send usage statistics."
           fi
 
           signed="false"
@@ -209,6 +213,50 @@ jobs:
         run: |
           pnpm exec electron-builder --mac ${{ steps.caps.outputs.builder_args }} --publish ${{ steps.meta.outputs.publish_mode }}
 
+      # 서명·공증 시크릿이 있는 공개 릴리스에서는 바깥 dmg도 서명·공증·staple 한다. 앱 내부 서명은 electron-builder가 이미 했다.
+      - name: Sign, notarize and staple outer dmg
+        if: steps.meta.outputs.publish_mode == 'always' && steps.caps.outputs.signed == 'true'
+        working-directory: apps/desktop
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          RELEASE_TAG: v${{ steps.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          if [ -z "$APPLE_ID" ] || [ -z "$APPLE_APP_SPECIFIC_PASSWORD" ] || [ -z "$APPLE_TEAM_ID" ]; then
+            echo "::error::Apple notarization secrets are required to notarize the dmg."
+            exit 1
+          fi
+          shopt -s nullglob
+          dmgs=(release/*.dmg)
+          if [ "${#dmgs[@]}" -eq 0 ]; then
+            echo "::error::No dmg found under apps/desktop/release."
+            exit 1
+          fi
+          for dmg in "${dmgs[@]}"; do
+            codesign --force --timestamp --sign "Developer ID Application: $FOCUSON_CSC_NAME" --keychain "$FOCUSON_KEYCHAIN_PATH" "$dmg"
+            xcrun notarytool submit "$dmg" --apple-id "$APPLE_ID" --password "$APPLE_APP_SPECIFIC_PASSWORD" --team-id "$APPLE_TEAM_ID" --wait
+            xcrun stapler staple "$dmg"
+            gh release upload "$RELEASE_TAG" "$dmg" --clobber
+          done
+
+      - name: Build Chrome extension zip
+        working-directory: apps/extension
+        env:
+          FOCUSON_RELEASE: '1'
+          NEXT_PUBLIC_FOCUSON_API_BASE_URL: ${{ secrets.FOCUSON_API_BASE_URL || vars.FOCUSON_API_BASE_URL }}
+          FOCUSON_EXTENSION_VERSION: ${{ steps.meta.outputs.version }}
+        run: pnpm dist
+
+      - name: Upload extension to GitHub Release
+        if: steps.meta.outputs.publish_mode == 'always'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: v${{ steps.meta.outputs.version }}
+        run: gh release upload "$RELEASE_TAG" apps/extension/release/focuson-extension.zip --clobber
+
       - name: Upload dry-run release artifacts
         if: steps.meta.outputs.publish_mode == 'never'
         uses: actions/upload-artifact@v4
@@ -219,6 +267,7 @@ jobs:
             apps/desktop/release/**/*.zip
             apps/desktop/release/**/*.yml
             apps/desktop/release/**/*.blockmap
+            apps/extension/release/focuson-extension.zip
           retention-days: 7
 
       - name: Remove signing keychain

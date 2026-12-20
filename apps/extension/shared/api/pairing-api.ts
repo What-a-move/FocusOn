@@ -1,4 +1,4 @@
-import { clearTokens, getInstallationId, saveTokens, storage, type TokenPair } from './extension-auth'
+import { clearTokens, clockOffsetMs, getInstallationId, saveTokens, storage, toLocalExpiry, type TokenPair } from './extension-auth'
 import { chromeLogStore, createLogger, errorClassOf } from '../lib/logger'
 
 const log = createLogger('popup', chromeLogStore, { echo: process.env.NODE_ENV !== 'production' })
@@ -19,7 +19,7 @@ export function resolveApiBase(value: string | undefined): string | null {
   }
 }
 
-function parseTokens(payload: unknown): TokenPair | null {
+function parseTokens(payload: unknown, offsetMs = 0): TokenPair | null {
   const data = typeof payload === 'object' && payload !== null ? (payload as { data?: unknown }).data : null
   if (typeof data !== 'object' || data === null) return null
   // 계약(2026-10-22): data = { accessToken, refreshToken, accessTokenExpiresAt, device: { deviceId, deviceType } }
@@ -27,8 +27,9 @@ function parseTokens(payload: unknown): TokenPair | null {
   const deviceId = typeof device === 'object' && device !== null ? (device as { deviceId?: unknown }).deviceId : undefined
   if (typeof accessToken !== 'string' || !accessToken || typeof refreshToken !== 'string' || !refreshToken || typeof accessTokenExpiresAt !== 'string' || typeof deviceId !== 'string' || !deviceId) return null
   const expiresAt = Date.parse(accessTokenExpiresAt)
-  if (!Number.isFinite(expiresAt) || expiresAt <= Date.now()) return null
-  return { accessToken, refreshToken, accessTokenExpiresAt, deviceId }
+  // 서버 시계 기준으로 만료를 판단한다. Mac 시계가 서버보다 빨라도 유효한 201을 거절하지 않는다.
+  if (!Number.isFinite(expiresAt) || expiresAt <= Date.now() + offsetMs) return null
+  return { accessToken, refreshToken, accessTokenExpiresAt: toLocalExpiry(accessTokenExpiresAt, offsetMs), deviceId }
 }
 
 const fail = (code: string, retryAfterSeconds?: number, remainingAttempts?: number): PairingResult => ({ success: false, error: { code, retryAfterSeconds, remainingAttempts } })
@@ -73,7 +74,7 @@ export async function submitPairing(codeDisplay: string, baseUrl = resolveApiBas
     return fail(code, Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : undefined, remaining)
   }
 
-  const tokens = parseTokens(payload)
+  const tokens = parseTokens(payload, clockOffsetMs(response.headers.get('Date')))
   if (!tokens) {
     log('ERROR', 'api.request.fail', { ...trace, status: response.status, code: 'INVALID_RESPONSE', errorClass: 'bad_response', durMs: durMs() })
     return fail('SERVICE_UNAVAILABLE')
@@ -91,12 +92,18 @@ export async function submitPairing(codeDisplay: string, baseUrl = resolveApiBas
 
 export type PairingNotice = { title: string; lines: string[] }
 
+function waitText(seconds: number): string {
+  if (seconds < 60) return `${Math.ceil(seconds)}초`
+  return `약 ${Math.ceil(seconds / 60)}분`
+}
+
 export function describePairingError(error: PairingError): PairingNotice {
   switch (error.code) {
     case 'LINK_001_INVALID_FORMAT': return { title: '코드 형식이 맞지 않아요.', lines: ['ABC-123 형식으로 입력해 주세요.'] }
     case 'LINK_002_EXPIRED': return { title: '코드 시간이 지났어요.', lines: ['코드는 5분 동안만 쓸 수 있어요.', '데스크톱 앱에서 새 코드를 받아 입력해 주세요.'] }
     case 'LINK_003_ALREADY_USED': return { title: '이미 사용한 코드예요.', lines: ['코드는 한 번만 쓸 수 있어요.', '데스크톱 앱에서 새 코드를 받아 주세요.'] }
-    case 'LINK_004_ATTEMPTS_EXCEEDED': return { title: '이 코드는 더 이상 쓸 수 없어요.', lines: ['3번 틀려서 코드가 잠겼어요.', '데스크톱 앱에서 새 코드를 받아 주세요.'] }
+    case 'LINK_004_ATTEMPTS_EXCEEDED': return { title: '이 코드는 더 이상 쓸 수 없어요.', lines: ['3번 틀려서 코드가 잠겼어요.', error.retryAfterSeconds ? `${waitText(error.retryAfterSeconds)} 뒤에 다시 시도해 주세요.` : '잠시 뒤에 다시 시도해 주세요.', '새 코드를 받아도 대기 시간 동안은 잠겨 있어요.'] }
+    case 'LINK_007_INSTALLATION_ALREADY_LINKED': return { title: '이미 다른 계정에 연결된 Chrome입니다.', lines: ['기존 연결을 먼저 해제해 주세요.'] }
     case 'LINK_005_CANCELLED': return { title: '취소된 코드예요.', lines: ['데스크톱 앱에서 새 코드를 받아 주세요.'] }
     case 'TOO_MANY_REQUESTS': return { title: '입력이 너무 잦았어요.', lines: [error.retryAfterSeconds ? `${error.retryAfterSeconds}초 뒤에 다시 입력해 주세요.` : '잠시 후 다시 입력해 주세요.'] }
     case 'LOCAL_NETWORK_UNAVAILABLE': return { title: '서버에 연결할 수 없어요.', lines: ['인터넷 연결을 확인해 주세요.'] }
