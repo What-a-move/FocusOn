@@ -12,6 +12,8 @@
    - `GET /observation-context`·`GET /interventions`의 사용자·세션 `FOR UPDATE` 제거와 60/min 조회 버킷 분리(쓰기 경로와 잠금 순서를 공유해 이번엔 유지).
    - `learning_sessions.updated_at` 부재로 24h 기준을 마지막 활동 시각으로 계산한다. 정확한 기준이 필요하면 컬럼 추가.
    - `GET /sessions` 목록의 세션별 `session_goals` 조회(최대 100회)를 일괄 조회로 바꾸기.
+   - DB 백업 35일 만료가 배포 성공 시에만 돈다. 배포와 별개로 도는 EC2 cron·systemd timer 정리가 필요하다(PR #682 리뷰).
+   - 영어 100자 목표 기본 허용 전, 실행 중인 AI 버전이 긴 목표를 받는지 배포 절차에서 확인하기(PR #682 리뷰).
 
 ## Issue #624 동의 문서 동시 배포
 

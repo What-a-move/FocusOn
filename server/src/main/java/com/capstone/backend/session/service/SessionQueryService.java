@@ -19,6 +19,7 @@ import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** 조회에서는 타이머나 상태를 갱신하지 않고 서버가 확정한 값만 제공한다. */
@@ -33,6 +34,8 @@ public class SessionQueryService {
   private final SessionGoalRepository sessionGoals;
 
   /** 세션 실행 기기가 달라도 같은 계정의 인증된 기기는 상세를 조회할 수 있다. */
+  // 세션 행과 목표 스냅샷을 같은 시점으로 읽어 goals와 goalVersion이 어긋나지 않게 한다.
+  @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
   public Detail detail(FocusOnPrincipal principal, String id) {
     long numericId;
     try {
@@ -72,6 +75,7 @@ public class SessionQueryService {
   public record Pause(Instant pausedAt, Instant resumedAt, String pauseReason) {}
 
   /** 날짜는 생성 때 고정한 studyDate를 사용해 시간대 변경으로 기록이 이동하지 않는다. */
+  @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
   public History history(FocusOnPrincipal principal, String from, String to,
       String timeZone, String cursor, Integer requestedLimit) {
     if (principal.deviceType() != DeviceType.DESKTOP) {

@@ -91,8 +91,8 @@ public class GoalClarificationService {
       throw new ApiException(ApiErrorCode.VALIDATION_ERROR);
     }
     for (ClarificationAnswer answer : request.previousAnswers()) {
-      if (answer.question().length() > MAX_ANSWER_LENGTH
-          || answer.answer().length() > MAX_ANSWER_LENGTH) {
+      if (codePoints(answer.question()) > MAX_ANSWER_LENGTH
+          || codePoints(answer.answer()) > MAX_ANSWER_LENGTH) {
         throw new ApiException(ApiErrorCode.VALIDATION_ERROR);
       }
     }
@@ -208,4 +208,9 @@ public class GoalClarificationService {
   /** profile은 이전에 저장된 상태에는 없어 null일 수 있다. */
   private record ConversationState(ClarifyGoalRequest request, ClarifyGoalResponse response,
       GoalProfile profile) {}
+
+  /** 계약의 글자 수는 UTF-16 단위가 아니라 코드 포인트로 센다. */
+  private static int codePoints(String text) {
+    return text.codePointCount(0, text.length());
+  }
 }

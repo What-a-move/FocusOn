@@ -61,7 +61,10 @@ public class AppVersionFilter extends OncePerRequestFilter {
     }
     String method = request.getMethod();
     // CORS preflight와 오래된 앱도 해야 하는 로그아웃·계정 삭제는 검사하지 않는다.
+    // 토큰 갱신도 열어 둔다. 만료된 access token으로는 로그아웃·삭제를 못 하기 때문이다.
+    // 갱신한 토큰으로도 그 밖의 API는 계속 426이므로 차단 효과는 줄지 않는다.
     return "OPTIONS".equals(method)
+        || ("POST".equals(method) && path.equals("/api/v1/auth/refresh"))
         || ("POST".equals(method) && path.equals("/api/v1/auth/logout"))
         || ("DELETE".equals(method) && path.equals("/api/v1/users/me"));
   }

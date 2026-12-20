@@ -67,12 +67,13 @@ class AppVersionFilterTests {
   @Test
   void oldVersionWithoutTokenGets426NotUnauthorized() throws Exception {
     // Security보다 먼저 실행되므로 토큰이 없거나 만료돼도 401이 아니라 426이어야 한다.
-    assertEquals(426, send("POST", "/api/v1/auth/refresh", "0.1.0").statusCode());
+    assertEquals(426, send("GET", "/api/v1/auth/me", "0.1.0").statusCode());
   }
 
   @Test
   void exemptRoutesAndHealthAreNotBlocked() throws Exception {
     assertNotEquals(426, send("POST", "/api/v1/auth/logout", "0.1.0").statusCode());
+    assertNotEquals(426, send("POST", "/api/v1/auth/refresh", "0.1.0").statusCode());
     assertNotEquals(426, send("DELETE", "/api/v1/users/me", "0.1.0").statusCode());
     assertNotEquals(426, send("OPTIONS", "/api/v1/auth/me", "0.1.0").statusCode());
     assertNotEquals(426, send("GET", "/actuator/health", "0.1.0").statusCode());

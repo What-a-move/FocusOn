@@ -108,7 +108,7 @@ backup_and_verify_db() {
   echo "DB 복원 확인 OK (테이블 수|Flyway 버전: $restored)"
 
   # 보존 기간(기본 35일)이 지난 백업만 지운다. 방금 만든 백업은 항상 남는다.
-  find "$BACKUP_DIR" -maxdepth 1 -type f -name "focuson-*.dump" -mtime "+$BACKUP_RETENTION_DAYS" -delete
+  find "$BACKUP_DIR" -maxdepth 1 -type f -name "focuson-*.dump" -mmin "+$((BACKUP_RETENTION_DAYS * 1440))" -delete
 }
 
 restore_into_check() {

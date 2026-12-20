@@ -3,8 +3,10 @@ package com.capstone.backend.session.service;
 import com.capstone.backend.auth.persistence.UserRepository;
 import com.capstone.backend.common.api.SafeApiLog;
 import com.capstone.backend.session.persistence.LearningSessionRepository;
+import com.capstone.backend.session.persistence.SessionTargetWaitRepository;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.scheduling.annotation.EnableScheduling;
@@ -24,6 +26,7 @@ public class SessionHeartbeatCleanup {
   private final LearningSessionRepository sessions;
   private final UserRepository users;
   private final TransactionTemplate transactions;
+  private final SessionTargetWaitRepository targetWaits;
 
   /** 정상 수신된 신호와 종료가 경합해도 최신 생존 시각을 다시 확인한다. */
   @Scheduled(fixedDelayString = "${focuson.session.heartbeat-cleanup-delay-ms:10000}")
@@ -75,7 +78,10 @@ public class SessionHeartbeatCleanup {
               return;
             }
             Instant now = Instant.now();
-            sessions.abandonIfStale(id, now.minus(STALE_AFTER), now);
+            // 조건부 갱신이 성공한 경우에만, 갱신 전 상태로 확인 대기 구간을 남긴다.
+            if (sessions.abandonIfStale(id, now.minus(STALE_AFTER), now) == 1) {
+              targetWaits.closePending(List.of(session), now);
+            }
           }));
         } catch (RuntimeException exception) {
           SafeApiLog.sessionCleanupFailure(exception);

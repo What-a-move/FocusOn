@@ -537,6 +537,9 @@ class TokenLifecycleApiTests {
             .delete("/api/v1/users/me").header("Authorization", "Bearer " + first.access()))
         .andExpect(status().isNoContent());
     assertEquals("ABANDONED", sessionStatus(awaiting));
+    // 확인 대기 중 강제 종료된 회차도 대기 구간을 남겨 리포트 활동 시간에서 빠진다.
+    assertEquals(1, jdbc.queryForObject(
+        "select count(*) from session_target_waits where session_id=?", Integer.class, awaiting));
     assertEquals("ENDED", sessionStatus(ended));
     assertEquals(0, jdbc.queryForObject(
         "select count(*) from learning_review_evidences where session_id=?", Integer.class, ended));

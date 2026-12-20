@@ -106,6 +106,11 @@ public interface LearningSessionRepository extends JpaRepository<LearningSession
   int abandonIfStale(@Param("id") Long id, @Param("cutoff") Instant cutoff,
       @Param("now") Instant now);
 
+  /** 사용자의 확인 대기 세션이다. 강제 종료 전에 대기 구간을 남기는 데 쓴다. */
+  @Query("select s from LearningSessionEntity s where s.user.id = :userId and s.status = "
+      + "com.capstone.backend.session.persistence.SessionStatus.AWAITING_END_CONFIRMATION")
+  java.util.List<LearningSessionEntity> findAwaitingByUserId(@Param("userId") Long userId);
+
   /** 폐기된 실행 기기의 활성 세션을 즉시 종료한다. 호출자가 사용자 행을 먼저 잠근다. */
   @Modifying(flushAutomatically = true, clearAutomatically = true)
   @Query(value = "UPDATE learning_sessions SET status = 'ABANDONED', "

@@ -17,6 +17,7 @@ import com.capstone.backend.common.api.ApiErrorCode;
 import com.capstone.backend.common.api.ApiException;
 import com.capstone.backend.report.persistence.LearningReviewEvidenceRepository;
 import com.capstone.backend.session.persistence.LearningSessionRepository;
+import com.capstone.backend.session.persistence.SessionTargetWaitRepository;
 import java.time.Duration;
 import java.time.Instant;
 import org.springframework.stereotype.Service;
@@ -38,6 +39,7 @@ public class TokenLifecycleService {
   private final OauthIdentityRepository identities;
   private final LearningSessionRepository sessions;
   private final LearningReviewEvidenceRepository evidences;
+  private final SessionTargetWaitRepository targetWaits;
   private final TransactionTemplate transaction;
 
   /** 기존 인증 저장소와 잠금·회전 transaction을 연결한다. */
@@ -46,8 +48,9 @@ public class TokenLifecycleService {
       RefreshTokenRecordRepository tokens, TokenFamilyGuard guard, AuthRateLimiter limits,
       PairingCodeRepository pairingCodes, OauthIdentityRepository identities,
       LearningSessionRepository sessions, LearningReviewEvidenceRepository evidences,
-      PlatformTransactionManager transactions) {
+      SessionTargetWaitRepository targetWaits, PlatformTransactionManager transactions) {
     this.sessions = sessions;
+    this.targetWaits = targetWaits;
     this.evidences = evidences;
     this.pairingCodes = pairingCodes;
     this.identities = identities;
@@ -182,6 +185,9 @@ public class TokenLifecycleService {
           .orElseThrow(() -> new ApiException(ApiErrorCode.DEVICE_NOT_FOUND));
       revokeDeviceLogin(target, now);
       // 폐기된 기기는 세션을 끝낼 수 없으므로 그 기기가 실행하던 활성 세션을 같은 transaction에서 정리한다.
+      targetWaits.closePending(sessions.findAwaitingByUserId(user.getId()).stream()
+          .filter(session -> session.getRunnerDevice().getId().equals(target.getId()))
+          .toList(), now);
       sessions.abandonActiveByRunnerDevice(user.getId(), target.getId(), now);
       if (target.getDeviceType() == UserDeviceEntity.DeviceType.DESKTOP) {
         pairingCodes.cancelActive(target.getId(), now);
@@ -222,6 +228,7 @@ public class TokenLifecycleService {
       users.saveAndFlush(user);
       identities.anonymizeForDeletedUser(user.getId(), now);
       // 탈퇴 계정에 남은 활성 세션이 정리 대기 없이 바로 끝나도록 하고, 복습 근거는 즉시 삭제한다.
+      targetWaits.closePending(sessions.findAwaitingByUserId(user.getId()), now);
       sessions.abandonActiveByUser(user.getId(), now);
       evidences.deleteByUserId(user.getId());
       for (var device : devices.findByUserIdAndStatus(user.getId(),
