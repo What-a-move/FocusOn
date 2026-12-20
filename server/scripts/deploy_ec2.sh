@@ -46,10 +46,11 @@ if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
   git status --short --untracked-files=no >&2
   exit 1
 fi
-# 단일 브랜치 clone에서도 선택한 브랜치의 원격 추적 참조를 만든다.
-remote_ref="refs/remotes/origin/main"
-git fetch --no-tags origin "+refs/heads/main:$remote_ref"
-head_sha="$(git rev-parse "$remote_ref^{commit}")"
+# dev만 추적하는 clone에서도 현재 main을 배포 전용 참조로 읽는다.
+# 이전 배포 스크립트가 사용하는 origin/main은 이 실행에서 갱신하지 않는다.
+deploy_ref="refs/focuson-deploy/main"
+git fetch --no-tags --no-write-fetch-head --refmap= origin "+refs/heads/main:$deploy_ref"
+head_sha="$(git rev-parse --verify "$deploy_ref^{commit}")"
 if [ "$head_sha" != "$DEPLOY_SHA" ]; then
   echo "CI가 검증한 커밋($DEPLOY_SHA)이 현재 main($head_sha)와 일치하지 않아 배포를 중단합니다." >&2
   exit 1

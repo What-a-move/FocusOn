@@ -16,7 +16,7 @@
 ## 확인한 원인과 해결
 
 - [실패한 배포](https://github.com/What-a-move/FocusOn/actions/runs/50278178213)와 [재발 배포](https://github.com/What-a-move/FocusOn/actions/runs/50434747795)에 모두 `fatal: 'origin/main' is not a commit and a branch 'main' cannot be created from it`이 남았다.
-- 기존 fetch는 원격 추적 브랜치 생성을 명시하지 않는다. 수정 후에는 소스와 대상 ref를 함께 지정해 갱신한다.
+- 기존 fetch는 원격 추적 브랜치 생성을 명시하지 않는다. 수정 후에는 소스와 배포 전용 대상 ref를 함께 지정한다. 과거 실행이 참조하는 `origin/main`은 건드리지 않는다.
 - 자동·수동 운영 배포는 `main`으로 제한하고, Backend·PostgreSQL과 AI CI가 검사한 SHA를 SSH로 전달한다. 같은 SHA를 확인한 뒤에만 체크아웃하고 배포한다.
 
 ## 검증 범위

@@ -561,4 +561,4 @@ Google ID 토큰 발급 시각에 30초 오차를 허용한다. 최신 dev 통�
 
 ## Issue #683 EC2 배포
 
-- `main` 배포는 동일 SHA의 Backend·PostgreSQL 및 AI 테스트를 통과해야 SSH 단계로 진행한다. 원격 추적 참조를 명시적으로 갱신하고, 검사 이후 브랜치가 전진했다면 이 실행에서 배포하지 않는다.
+- `main` 배포는 동일 SHA의 Backend·PostgreSQL 및 AI 테스트를 통과해야 SSH 단계로 진행한다. 전용 Git 참조에서 현재 main을 확인하고, 검사 이후 브랜치가 전진했다면 이 실행에서 배포하지 않는다.
