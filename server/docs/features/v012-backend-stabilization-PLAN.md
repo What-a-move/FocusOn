@@ -7,8 +7,8 @@
 - 작성자: 박진욱
 - 작성일: 2026-12-20
 - 우선순위: MVP - 핵심
-- 관련 Issue: (생성 후 기입)
-- 예정 Branch: `fix/v012-backend-stabilization` (Issue 번호 확정 후 이름 변경)
+- 관련 Issue: #681
+- Branch: `fix/681-v012-backend-stabilization`
 - 관련 Client·AI 문서: 루트 `docs/APP_VERSION_CHECK.md`, `docs/API_CONTRACT.md`, `docs/DATA_PRIVACY.md`, AI `relevance_contract.py`
 
 ## 기능 목적
