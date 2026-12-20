@@ -1,8 +1,8 @@
 # Backend 다음 작업
 
-## Issue #624 동의 문서 동시 배포
+## Issue #671 동의 문서 배포 검증
 
-- #671 PR(Desktop·서버 동시 변경) 병합 뒤 새 Desktop 빌드(v0.1.1) 게시 시각을 맞춘다. 자동 배포 후 서버의 `currentVersion`이 `2026-12-19`이고 새 앱에서 해당 버전 동의가 저장되는지 확인한다.
+- #672를 포함한 `dev` Backend 배포와 Desktop v0.1.1 게시를 확인했다. 배포 환경에서 인증된 `GET /api/v1/users/me/consents`가 `currentVersion: 2026-12-19`를 반환하는지 확인한다.
 
 ## #604 분석 완료 로그
 
@@ -524,3 +524,7 @@ PR #60 생성, Backend CI #45 성공, CodeRabbit dd93475 전체 리뷰 actionabl
 ## Issue #206 로컬 이벤트·학습 정리 조회 (2026-11-09)
 
 - feat/206-session-events-learning: 권한유실2종 저장/자동정지/재전송 중복제거와 저장된학습정리5상태 조회를 구현했다. 실계정HTTP·PG34개·V19보존 검증은 features/session-events-learning-REPORT.md를 따른다. 생성자/AI/근거수집은 기존#29 선행작업이며 전체자동정리완료가 아니다. 실제앱/Notion원문 대조는 남았다.
+
+## Issue #683 EC2 main 배포 검증
+
+- 배포 워크플로가 테스트한 `main` SHA와 EC2에서 배포한 SHA가 같고, 이후 외부 헬스 체크가 통과하는지 확인한다. 운영 EC2의 자동·수동 배포는 `main`에서 실행한다.

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # EC2에서 실행하는 배포 스크립트. GitHub Actions(deploy-ec2.yml)가 SSH로 넘겨 실행한다.
-# 사용: bash deploy_ec2.sh auto | [backend] [ai]
+# 사용: DEPLOY_SHA=<CI에서 검증한 main SHA> bash deploy_ec2.sh auto | [backend] [ai]
 #   auto   : 영역별로 마지막 배포 커밋 이후 바뀐 쪽만 배포한다.
 #            (대기 중이던 실행이 새 실행으로 대체돼도 빠지는 영역이 없다)
 #   backend: DB를 백업해 복원되는지 확인한 뒤, server/docker-compose.yml의 backend를 다시 빌드해 올린다.
@@ -9,7 +9,7 @@
 set -euo pipefail
 
 APP_DIR="${APP_DIR:-$HOME/FocusOn}"
-DEPLOY_BRANCH="${DEPLOY_BRANCH:-main}"
+DEPLOY_SHA="${DEPLOY_SHA:-}"
 STATE_DIR="${STATE_DIR:-$HOME/.focuson-deploy}"
 AI_SERVICE="${AI_SERVICE:-focuson-ai}"
 AI_VENV="${AI_VENV:-$HOME/ai-venv}"
@@ -31,18 +31,29 @@ for target in "$@"; do
   esac
 done
 
+if [[ ! "$DEPLOY_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+  echo "CI에서 검증한 main 커밋의 전체 SHA가 필요합니다." >&2
+  exit 2
+fi
+
 cd "$APP_DIR"
 mkdir -p "$STATE_DIR"
 
-echo "== 코드 갱신 ($DEPLOY_BRANCH)"
+echo "== 코드 갱신 (main)"
 if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
   echo "EC2 작업 폴더에 커밋되지 않은 변경이 있어 배포를 멈춥니다." >&2
   git status --short --untracked-files=no >&2
   exit 1
 fi
-git fetch --prune origin "$DEPLOY_BRANCH"
-git checkout -B "$DEPLOY_BRANCH" "origin/$DEPLOY_BRANCH"
-head_sha="$(git rev-parse HEAD)"
+# 단일 브랜치 clone에서도 선택한 브랜치의 원격 추적 참조를 만든다.
+remote_ref="refs/remotes/origin/main"
+git fetch --no-tags origin "+refs/heads/main:$remote_ref"
+head_sha="$(git rev-parse "$remote_ref^{commit}")"
+if [ "$head_sha" != "$DEPLOY_SHA" ]; then
+  echo "CI가 검증한 커밋($DEPLOY_SHA)이 현재 main($head_sha)와 일치하지 않아 배포를 중단합니다." >&2
+  exit 1
+fi
+git checkout --detach "$head_sha"
 echo "배포 커밋: $(git log -1 --oneline)"
 
 # 영역의 마지막 배포 커밋 이후 해당 경로가 바뀌었는지 본다. 기록이 없거나 이력에 없으면 배포한다.

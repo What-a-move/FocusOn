@@ -549,3 +549,7 @@ Google ID 토큰 발급 시각에 30초 오차를 허용한다. 최신 dev 통�
 ## Issue #206 로컬 이벤트·학습 정리 조회 (2026-11-09)
 
 - feat/206-session-events-learning: 권한유실2종 저장/자동정지/재전송 중복제거와 저장된학습정리5상태 조회를 구현했다. 실계정HTTP·PG34개·V19보존 검증은 features/session-events-learning-REPORT.md를 따른다. 생성자/AI/근거수집은 기존#29 선행작업이며 전체자동정리완료가 아니다. 실제앱/Notion원문 대조는 남았다.
+
+## Issue #683 EC2 배포
+
+- `main` 배포는 동일 SHA의 Backend·PostgreSQL 및 AI 테스트를 통과해야 SSH 단계로 진행한다. 원격 추적 참조를 명시적으로 갱신하고, 검사 이후 브랜치가 전진했다면 이 실행에서 배포하지 않는다.
