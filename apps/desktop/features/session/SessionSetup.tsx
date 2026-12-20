@@ -208,7 +208,7 @@ export function SessionSetup() {
     if (!permissions) return
     if (!screenOpened) { await permissions.openScreenSettings(); setScreenOpened(true); return }
     const status = await permissions.getScreenStatus()
-    if (status.success && status.data.status === 'granted') await permissions.relaunch()
+    if (status.success && status.data.status !== 'granted') await permissions.relaunch()
   }
   const sendTest = async () => {
     const sent = await sessionApi.sendTestNotification()

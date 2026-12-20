@@ -282,7 +282,7 @@ function parseInterventionStats(value: unknown, startedAt: unknown, endedAt: unk
     if (returnedAt === null && returnedPromptly !== true) continue
     if (!isTime(returnedAt)) { timelyComplete = false; continue }
     const returned = Date.parse(returnedAt)
-    if (returned <= delivered || returned > end) { timelyComplete = false; continue }
+    if (returned < delivered || returned > end) { timelyComplete = false; continue }
     returnCount += 1
     totalReturnMs += returned - delivered
     if (returnedPromptly === true) promptlyReturned += 1
