@@ -11,6 +11,7 @@ import {
 import { telemetryEvents } from '../../shared/api/telemetry-api'
 import { useOpenGoals } from '../../shared/api/useOpenGoals'
 import { errorText } from '../../shared/lib/error-text'
+import { buildClarifyRequest, nextClarificationSessionId } from '../../shared/lib/goal-clarify-state'
 import '../../shared/styles/onboarding-window.css'
 import './goal.css'
 
@@ -161,8 +162,7 @@ export function GoalSetting() {
     setLine({ text: '할 일을 살펴보고 있어요', typing: true })
     // 서버는 conversationTurn이 보낸 답 개수와 같아야 받는다. 실패·문장 수정 뒤에는 받은 질문 수(asked)와 답 개수가 달라질 수 있다.
     const confirmed = telemetryEvents.goalConfirmStart()
-    const sessionId = previousAnswers.length > 0 ? clarificationSessionId : null
-    const result = await goalApi.clarify({ goalText, conversationTurn: previousAnswers.length, previousAnswers, ...(sessionId ? { clarificationSessionId: sessionId } : {}) })
+    const result = await goalApi.clarify(buildClarifyRequest(goalText, previousAnswers, clarificationSessionId))
     // [주의] 응답을 기다리는 동안 입력이 바뀌었으면(요청 번호가 달라졌으면) 늦게 온 결과를 버린다.
     confirmed(id !== request.current)
     if (id !== request.current) return
@@ -181,7 +181,7 @@ export function GoalSetting() {
       setFeedback({ title: '할 일을 살펴보지 못했어요.', body: offline ? errorText(result.error) : '입력한 그대로 저장할 수 있어요.' })
       return
     }
-    if (result.data.decision !== 'INVALID' && result.data.clarificationSessionId) setClarificationSessionId(result.data.clarificationSessionId)
+    setClarificationSessionId(nextClarificationSessionId(result.data.decision, result.data.clarificationSessionId ?? null, clarificationSessionId))
     setAnswers(previousAnswers)
     handle(result.data, goalText, asked)
   }
@@ -224,6 +224,8 @@ export function GoalSetting() {
         if (!result.success) {
           if (result.error.code === 'GOAL_TEXT_INVALID' && !target.candidates) {
             setDraft(target.goal)
+            resetClarification()
+            setAsked(0)
             toEntry(errorText(result.error))
             setHint({ text: errorText(result.error), error: true })
           } else {
@@ -276,7 +278,7 @@ export function GoalSetting() {
 
   const primary = () => {
     if (busy) return
-    if (view === 'entry') { if (!reuse() && validDraft()) void clarify(draft.trim(), answers); return }
+    if (view === 'entry') { if (!reuse() && validDraft()) void clarify(draft.trim(), []); return }
     if (view === 'questions' && question) {
       if (question.mode === 'scope') {
         if (goalLength(scopeAnswer) < 2) { setFeedback({ title: '답을 적어 주세요.', body: '이번에 할 부분을 2자 이상으로 적어 주세요.', info: true }); return }
