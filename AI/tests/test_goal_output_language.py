@@ -48,7 +48,7 @@ def client_for(*results):
     ("자료구조 B-Tree", None, "Korean"),
     ("리액트 공부", "Practice React hooks", "English"),
     ("React hooks", "React hooks 익히기", "Korean"),
-    ("React 状態", None, "Korean"),
+    ("React 状態", None, "English"),
 ])
 def test_generation_prompts_use_the_goal_language(goal, selected, expected):
     request = request_for(goal, selected)
@@ -170,8 +170,10 @@ async def test_direct_profile_preserves_valid_title_and_shortens_overlong_title(
     }
     valid_request = request_for(title)
     assert len(title) == maximum
-    assert "exact confirmed user goal text" in profile_prompt(valid_request)
-    valid = await client_for(response(profile)).generate_profile(valid_request)
+    assert "exact confirmed user goal text" in profile_prompt(valid_request, english_100_enabled=True)
+    valid_client = client_for(response(profile))
+    valid_client._english_goals_100_enabled = True
+    valid = await valid_client.generate_profile(valid_request)
     assert valid.interpreted_goal == title
 
     overlong = title + title[-1]

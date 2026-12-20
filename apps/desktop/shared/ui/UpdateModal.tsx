@@ -32,7 +32,7 @@ function titleFor(status: UpdateSnapshot['status'], required: boolean, errorCode
   }
 }
 
-function bodyFor(status: UpdateSnapshot['status'], errorCode: UpdateErrorCode | null, required: boolean): string {
+function bodyFor(status: UpdateSnapshot['status'], errorCode: UpdateErrorCode | null, required: boolean, deferrable: boolean): string {
   if (required) {
     if (status === 'AVAILABLE') return '이 버전은 더 이상 쓸 수 없어요. 업데이트하면 바로 이어서 쓸 수 있어요.'
     if (status === 'CHECKING') return '새 버전을 확인하고 있어요.'
@@ -43,11 +43,13 @@ function bodyFor(status: UpdateSnapshot['status'], errorCode: UpdateErrorCode | 
     return '다운로드가 끝나면 FocusOn을 자동으로 다시 시작해요.'
   }
   if (status === 'DOWNLOADED') {
-    return '잠시 뒤 자동으로 다시 시작해 새 버전을 적용해요.'
+    return deferrable
+      ? '지금은 집중 중이라 자동으로 다시 시작하지 않아요. 집중이 끝난 뒤에 적용하거나 지금 바로 다시 시작할 수 있어요.'
+      : '잠시 뒤 자동으로 다시 시작해요.'
   }
   if (status === 'ERROR') {
     if (errorCode === 'UPDATE_INSTALL_FAILED') {
-      return '새 버전을 적용하지 못했어요. 다시 시도하거나 새 버전을 직접 열어 주세요.'
+      return '새 버전을 자동으로 적용하지 못했어요. 다시 시도하거나 릴리스 페이지에서 직접 받아 설치해 주세요.'
     }
     if (errorCode === 'UPDATE_CHECK_FAILED') {
       return '지금 새 버전을 확인하지 못했어요. 네트워크 연결을 확인한 뒤 다시 시도해 주세요.'
@@ -100,9 +102,10 @@ export function UpdateModal() {
   const versionLabel = snapshot
     ? (snapshot.latestVersion ? `v${snapshot.currentVersion} → v${snapshot.latestVersion}` : `v${snapshot.currentVersion}`)
     : ''
+  const deferrable = status === 'DOWNLOADED' && !required && snapshot?.deferrable === true
   const showProgress = status === 'DOWNLOADING' || status === 'DOWNLOADED'
-  const canDismiss = !required && (status === 'AVAILABLE' || status === 'ERROR')
-  const isSingleAction = status === 'DOWNLOADING' || status === 'DOWNLOADED' || status === 'CHECKING' || (required && status === 'AVAILABLE')
+  const canDismiss = !required && (status === 'AVAILABLE' || status === 'ERROR' || deferrable)
+  const isSingleAction = status === 'DOWNLOADING' || (status === 'DOWNLOADED' && !deferrable) || status === 'CHECKING' || (required && status === 'AVAILABLE')
 
   const handleRetry = () => {
     if (snapshot?.errorCode === 'UPDATE_INSTALL_FAILED') {
@@ -133,7 +136,7 @@ export function UpdateModal() {
           {versionLabel && <span className="fo-update-version">{versionLabel}</span>}
           <h2 id="fo-update-title">{titleFor(status, required, snapshot.errorCode)}</h2>
           <p id="fo-update-copy" className={status === 'ERROR' && !(required && !isDownloadFailure(snapshot.errorCode)) ? 'fo-update-copy is-error' : 'fo-update-copy'}>
-            {bodyFor(status, snapshot.errorCode, required)}
+            {bodyFor(status, snapshot.errorCode, required, deferrable)}
           </p>
 
           {showProgress && (
@@ -194,14 +197,21 @@ export function UpdateModal() {
             )}
 
             {status === 'DOWNLOADED' && (
-              <button className="fo-button fo-button-primary" type="button" onClick={() => { void updateApi.installUpdate() }}>
-                지금 다시 시작
-              </button>
+              <>
+                {deferrable && (
+                  <button className="fo-button fo-button-ghost" type="button" onClick={() => { void updateApi.dismiss() }}>
+                    집중 끝난 뒤 적용
+                  </button>
+                )}
+                <button className="fo-button fo-button-primary" type="button" onClick={() => { void updateApi.installUpdate() }}>
+                  지금 다시 시작
+                </button>
+              </>
             )}
 
             {status === 'ERROR' && (!required || isDownloadFailure(snapshot.errorCode)) && (
               <>
-                {required ? (
+                {required || snapshot.errorCode === 'UPDATE_INSTALL_FAILED' ? (
                   <button className="fo-button fo-button-ghost" type="button" onClick={() => { void updateApi.openReleasePage() }}>
                     릴리스 페이지 열기
                   </button>
@@ -216,6 +226,23 @@ export function UpdateModal() {
               </>
             )}
           </div>
+
+          {required && (() => {
+            // 상단 버튼에 이미 릴리스 페이지 열기가 있는 상태에서는 중복 링크를 숨긴다.
+            const showDirectLink = status !== 'IDLE' && status !== 'ERROR'
+            return (
+              <div className={showDirectLink ? 'fo-update-actions' : 'fo-update-actions single'} style={{ marginTop: 10 }}>
+                <button className="fo-button fo-button-ghost" type="button" onClick={() => { void window.focusOn?.auth.logout() }}>
+                  로그아웃
+                </button>
+                {showDirectLink && (
+                  <button className="fo-button fo-button-ghost" type="button" onClick={() => { void updateApi.openReleasePage() }}>
+                    웹에서 직접 받기
+                  </button>
+                )}
+              </div>
+            )
+          })()}
         </div>
       )}
     </dialog>

@@ -238,6 +238,41 @@ class SessionEndTests {
         com.capstone.backend.common.api.ApiErrorCode.SESSION_NOT_FOUND, missing.code());
   }
 
+  /** 원래 실행 기기가 폐기됐다면 같은 계정의 다른 Desktop이 종료할 수 있고, 다른 사용자는 여전히 막는다. */
+  @Test
+  void anotherDesktopOfSameUserCanEndSessionWhenRunnerDeviceIsRevoked() throws Exception {
+    var fixture = started();
+    var session = sessions.findById(Long.valueOf(fixture.id())).orElseThrow();
+    long userId = session.getUser().getId();
+    long runnerId = session.getRunnerDevice().getId();
+    var otherDesktop = new com.capstone.backend.auth.security.FocusOnPrincipal(userId,
+        runnerId + 10000, 1,
+        com.capstone.backend.auth.persistence.UserDeviceEntity.DeviceType.DESKTOP);
+    var foreignUser = new com.capstone.backend.auth.security.FocusOnPrincipal(userId + 10000,
+        runnerId + 10000, 1,
+        com.capstone.backend.auth.persistence.UserDeviceEntity.DeviceType.DESKTOP);
+    var body = new com.capstone.backend.session.dto.SessionDtos.EndRequest(
+        java.math.BigDecimal.ZERO);
+    // 실행 기기가 아직 활성이면 기존처럼 404다.
+    org.junit.jupiter.api.Assertions.assertEquals(
+        com.capstone.backend.common.api.ApiErrorCode.SESSION_NOT_FOUND,
+        org.junit.jupiter.api.Assertions.assertThrows(
+            com.capstone.backend.common.api.ApiException.class,
+            () -> commands.end(otherDesktop, fixture.id(), UUID.randomUUID().toString(),
+                Long.toString(fixture.version()), body)).code());
+    jdbc.update("UPDATE user_devices SET status = 'REVOKED', revoked_at = CURRENT_TIMESTAMP"
+        + " WHERE id = ?", runnerId);
+    // 다른 사용자는 폐기된 실행 기기가 있어도 세션에 접근하지 못한다.
+    org.junit.jupiter.api.Assertions.assertThrows(
+            com.capstone.backend.common.api.ApiException.class,
+            () -> commands.end(foreignUser, fixture.id(), UUID.randomUUID().toString(),
+                Long.toString(fixture.version()), body));
+    var ended = commands.end(otherDesktop, fixture.id(), UUID.randomUUID().toString(),
+        Long.toString(fixture.version()), body);
+    org.junit.jupiter.api.Assertions.assertEquals(
+        com.capstone.backend.session.persistence.SessionStatus.ENDED, ended.status());
+  }
+
   @org.junit.jupiter.params.ParameterizedTest
   @org.junit.jupiter.params.provider.ValueSource(strings = {"different", "same", "resume"})
   void simultaneousCommandsMaintainOneTransition(String mode) throws Exception {
@@ -798,7 +833,7 @@ class SessionEndTests {
               .put("/api/v1/users/me/consents/" + type)
               .header("Authorization", fixture.token())
               .contentType(MediaType.APPLICATION_JSON)
-              .content("{\"isGranted\":" + granted + ",\"consentVersion\":\"2026-12-18\","
+              .content("{\"isGranted\":" + granted + ",\"consentVersion\":\"2026-12-19\","
                   + "\"consentSource\":\"DESKTOP_SETTINGS\"}"))
           .andExpect(status().isOk());
     } catch (Exception exception) {

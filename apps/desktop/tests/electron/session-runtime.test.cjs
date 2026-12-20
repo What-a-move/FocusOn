@@ -79,7 +79,7 @@ test('할 일 추가 충돌 뒤 늦게 온 조회가 화면 권한 상실로 멈
   let release
   const { runtime, advance } = setup({
     'POST /api/v1/sessions/901/goals': { success: false, error: { code: 'SESSION_VERSION_CONFLICT', retryable: false } },
-    'GET /api/v1/sessions/901': () => new Promise((resolve) => { release = resolve }),
+    'GET /api/v1/sessions/active': () => new Promise((resolve) => { release = resolve }),
   })
   runtime.begin(started, '미적분 풀기')
   const request = runtime.addGoal({ sessionId: '901', goalId: '13', goalVersion: 1 })
@@ -199,7 +199,7 @@ test('시간이 끝난 뒤 연장하면 목표 시간이 늘고 다시 센다', 
   advance(10 * 60000)
   runtime.tick()
   await runtime.extend(15)
-  assert.deepEqual(calls[0].body, { additionalDurationMs: 15 * 60000 })
+  assert.deepEqual(calls.find((c) => c.path.endsWith('/extend')).body, { additionalDurationMs: 15 * 60000 })
   assert.equal(runtime.snapshot().status, 'RUNNING')
   advance(60000)
   assert.equal(runtime.snapshot().accumulatedActiveMs, 11 * 60000)
@@ -416,4 +416,109 @@ test('집중 중 안내: 인터넷이 끊기면 OFFLINE, 다시 닿으면 지우
   assert.equal(runtime.snapshot().notice, 'CAMERA_OFF')
   runtime.begin(started, '미적분 풀기')
   assert.equal(runtime.snapshot().notice, undefined, '새 세션은 안내를 지움')
+})
+
+test('heartbeat 응답의 version을 바로 반영해 다음 명령이 최신 version으로 간다', async () => {
+  const { runtime, calls } = setup({
+    'POST /api/v1/sessions/901/heartbeats': { success: true, data: { status: 'RUNNING', accumulatedActiveMs: 1000, version: 7 } },
+    'POST /api/v1/sessions/901/pause': { success: true, data: { status: 'PAUSED', version: 8 } },
+  })
+  runtime.begin(started, '미적분 풀기')
+  await runtime.heartbeat()
+  await runtime.pause()
+  assert.equal(calls.find((c) => c.path.endsWith('/pause')).headers['If-Match-Version'], '7')
+})
+
+test('목표 시간 도달 즉시 heartbeat를 보내고 응답 version으로 확인 대기 재조회를 건너뛴다', async () => {
+  const { runtime, calls, advance } = setup({
+    'POST /api/v1/sessions/901/heartbeats': { success: true, data: { status: 'AWAITING_END_CONFIRMATION', accumulatedActiveMs: 600000, version: 2 } },
+  })
+  runtime.begin(started, '미적분 풀기')
+  advance(10 * 60000)
+  runtime.tick()
+  await runtime.heartbeat()
+  assert.equal(calls.filter((c) => c.path.endsWith('/heartbeats')).length, 1, '겹친 신호는 하나로 합친다')
+  assert.equal(calls.some((c) => c.path === '/api/v1/sessions/901'), false)
+})
+
+test('서버 시계가 앞서도 clientObservedAt을 서버 기준으로 보정해 보낸다', async () => {
+  const calls = []
+  const auth = { authorizedRequest: async (request) => { calls.push(request); return { success: true, data: { status: 'RUNNING', accumulatedActiveMs: 0 } } } }
+  const runtime = new SessionRuntime(auth, () => {}, { screen: () => true, notification: () => true }, () => 0, () => new Date('2026-10-25T01:00:00Z'), { clockOffsetMs: () => -60_000 })
+  runtime.begin(started, '미적분 풀기')
+  await runtime.heartbeat()
+  assert.equal(calls[0].body.clientObservedAt, '2026-10-25T00:59:00.000Z')
+})
+
+test('local-events 응답의 누적 시간을 멈춘 상태에서 서버 확정값으로 반영한다', async () => {
+  const { runtime, calls } = setup({
+    'POST /api/v1/sessions/901/local-events': { success: true, data: { version: 5, accumulatedActiveMs: 4000 } },
+    'POST /api/v1/sessions/901/heartbeats': { success: true, data: { status: 'AUTO_PAUSED', accumulatedActiveMs: 4000, pauseReason: 'REQUIRED_PERMISSION' } },
+  })
+  runtime.begin(started, '미적분 풀기')
+  runtime.screenPermissionLost()
+  await runtime.heartbeat()
+  await new Promise((resolve) => setTimeout(resolve, 5))
+  assert.ok(calls.some((c) => c.path.endsWith('/local-events')))
+  assert.equal(runtime.snapshot().accumulatedActiveMs, 4000)
+})
+
+test('할 일 추가 성공 시 1번 목표 문구를 갱신하고, 버전 충돌 시 /sessions/active로 다시 맞춘다', async () => {
+  const first = { goalId: '12', goalText: '미적분 풀기' }
+  const second = { goalId: '13', goalText: '영어 단어 정리' }
+  let conflict = true
+  const { runtime, calls } = setup({
+    'POST /api/v1/sessions/901/goals': () => conflict
+      ? { success: false, error: { code: 'SESSION_VERSION_CONFLICT', retryable: false } }
+      : { success: true, data: { goals: [second, first], goalVersion: 3 } },
+    'GET /api/v1/sessions/active': { success: true, data: { sessionId: '901', status: 'RUNNING', version: 4, goalTextSnapshot: '미적분 풀기', goals: [first, second], goalVersion: 2, targetDurationMs: 600000, accumulatedActiveMs: 0 } },
+  })
+  runtime.begin({ ...started, goals: [first], goalVersion: 1 }, first.goalText)
+  assert.equal((await runtime.addGoal({ sessionId: '901', goalId: '13', goalVersion: 1 })).error.code, 'SESSION_VERSION_CONFLICT')
+  assert.ok(calls.some((c) => c.path === '/api/v1/sessions/active'))
+  assert.equal(runtime.snapshot().goalVersion, 2)
+  conflict = false
+  await runtime.addGoal({ sessionId: '901', goalId: '13', goalVersion: 2 })
+  assert.equal(runtime.snapshot().goalText, '영어 단어 정리')
+})
+
+test('APP_RESTART 일시정지 실패 뒤 resume이 SESSION_STATE_INVALID면 서버 상태로 다시 맞춘다', async () => {
+  const active = { sessionId: '901', status: 'RUNNING', version: 3, goalTextSnapshot: '미적분 풀기', targetDurationMs: 600000, accumulatedActiveMs: 200000 }
+  const { runtime } = setup({
+    'GET /api/v1/sessions/active': { success: true, data: active },
+    'POST /api/v1/sessions/901/pause': { success: false, error: { code: 'LOCAL_NETWORK_UNAVAILABLE', retryable: true } },
+    'POST /api/v1/sessions/901/resume': { success: false, error: { code: 'SESSION_STATE_INVALID', retryable: false } },
+    'GET /api/v1/sessions/901': { success: true, data: active },
+  })
+  await runtime.restore()
+  assert.equal(runtime.snapshot().status, 'AUTO_PAUSED')
+  const resumed = await runtime.resume()
+  assert.equal(resumed.success, true)
+  assert.equal(runtime.snapshot().status, 'RUNNING')
+})
+
+test('pauseForSystem은 RUNNING 세션을 즉시 멈추고 APP_RESTART로 서버에 알린다', async () => {
+  const { runtime, calls } = setup({
+    'POST /api/v1/sessions/901/pause': { success: true, data: { status: 'AUTO_PAUSED', version: 2 } },
+  })
+  runtime.begin(started, '미적분 풀기')
+  await runtime.pauseForSystem()
+  assert.equal(runtime.snapshot().status, 'AUTO_PAUSED')
+  assert.equal(calls[0].body.pauseReason, 'APP_RESTART')
+})
+
+test('세션 옵션을 저장하고 같은 sessionId로 복원하며, 종료·로그아웃 때 지운다', async () => {
+  const saved = new Map()
+  const optionsStore = { read: (id) => saved.get(id) ?? null, write: (id, options) => saved.set(id, options), clear: () => saved.clear() }
+  const active = { sessionId: '901', status: 'PAUSED', version: 3, goalTextSnapshot: '미적분 풀기', targetDurationMs: 600000, accumulatedActiveMs: 0 }
+  const auth = { authorizedRequest: async (request) => ({ success: true, data: request.parse(active) }) }
+  const options = { interventionLevel: 'ACTIVE', notificationChannels: ['MOLE_UI'], cameraAnalysisEnabled: true }
+  const first = new SessionRuntime(auth, () => {}, { screen: () => true, notification: () => true }, () => 0, () => new Date(), { optionsStore })
+  first.begin(started, '미적분 풀기', options)
+  assert.deepEqual(saved.get('901'), options)
+  const second = new SessionRuntime(auth, () => {}, { screen: () => true, notification: () => true }, () => 0, () => new Date(), { optionsStore })
+  await second.restore()
+  assert.deepEqual(second.options, options)
+  second.reset()
+  assert.equal(saved.size, 0)
 })

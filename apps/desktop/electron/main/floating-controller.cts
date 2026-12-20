@@ -1,7 +1,7 @@
 import { app, BrowserWindow, ipcMain, screen } from 'electron'
 import { AuthSessionStore, isTrustedAuthSender } from './auth-ipc.cjs'
 import type { AuthService } from './auth-service.cjs'
-import { createFloatingWindow, hasFloatingBackdrop, pinFloatingWindow } from './floating-window.cjs'
+import { activeDisplay, createFloatingWindow, hasFloatingBackdrop, pinFloatingWindow } from './floating-window.cjs'
 import { COPY, InterventionWatcher, nextOffTaskStage } from './intervention-watcher.cjs'
 import { log } from './logger.cjs'
 import type { ObservationContext } from './observation-context.cjs'
@@ -70,8 +70,7 @@ export function createFloatingController(deps: FloatingControllerDeps): Floating
   let placing = false
 
   /** Dock이 보이면 Dock 높이만큼, 전체 화면 앱이라 Dock이 숨겨지면 0만큼 포키를 올린다. Dock 자동 숨기기면 둘 다 0이다. */
-  function sendLift(window: BrowserWindow): void {
-    const display = screen.getPrimaryDisplay()
+  function sendLift(window: BrowserWindow, display: Electron.Display = activeDisplay()): void {
     const dock = display.bounds.y + display.bounds.height - (display.workArea.y + display.workArea.height)
     window.webContents.send(INTERVENTION_CHANNELS.lift, frontFullScreen ? 0 : Math.max(0, dock))
   }
@@ -151,18 +150,24 @@ export function createFloatingController(deps: FloatingControllerDeps): Floating
     window.setIgnoreMouseEvents(!floatingBackdrop, { forward: true })
     window.webContents.send(INTERVENTION_CHANNELS.show, payload)
     window.showInactive()
-    pinFloatingWindow(window, payload)
-    sendLift(window)
-    if (!window.isVisible()) return false
+    sendLift(window, pinFloatingWindow(window, payload))
+    if (!window.isVisible()) {
+      // 보이지 못한 알림은 대기 상태로 남기지 않는다. 남기면 이후 알림이 이미 떠 있다고 오해한다.
+      if (pendingShow === payload) pendingShow = null
+      return false
+    }
     if (payload.presentation?.stage === 'active') lastActiveArt = payload.presentation.art
     return true
   }
 
-  screen.on('display-metrics-changed', () => {
-    if (!floatingWindow?.isVisible() || !pendingShow) return
-    pinFloatingWindow(floatingWindow, pendingShow)
-    sendLift(floatingWindow)
-  })
+  // 모니터를 꽂거나 빼거나 해상도를 바꾸면 떠 있는 포키를 지금 쓰는 화면으로 다시 맞춘다.
+  const repin = () => {
+    if (!floatingWindow || floatingWindow.isDestroyed() || !floatingWindow.isVisible() || !pendingShow) return
+    sendLift(floatingWindow, pinFloatingWindow(floatingWindow, pendingShow))
+  }
+  screen.on('display-metrics-changed', repin)
+  screen.on('display-added', repin)
+  screen.on('display-removed', repin)
 
   function updateFullScreen(fullScreen: boolean): void {
     if (fullScreen === frontFullScreen) return

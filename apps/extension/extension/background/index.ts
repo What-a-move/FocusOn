@@ -31,7 +31,8 @@ async function excludedDomains(): Promise<string[] | null> {
     const domains = (data as { domains?: unknown } | null)?.domains
     return Array.isArray(domains) && domains.every((domain) => typeof domain === 'string') ? domains as string[] : null
   }, { headers: await deviceHeaders() })
-  if (!result.success) return null
+  // 일시 실패(네트워크·429 등)면 시간이 지난 캐시라도 같은 연결의 마지막 유효 값으로 폴백한다. 캐시도 없으면 null(재시도).
+  if (!result.success) return cached && cached.marker === marker ? cached.domains : null
   // 요청 중 연결이 해제되거나 다른 계정으로 재연결됐다면 이전 응답을 새 세션 캐시에 쓰지 않는다.
   if ((await getCacheSessionMarker()) !== marker) return null
   await chrome.storage.local.set({ [KEYS.excluded]: { domains: result.data, fetchedAt: Date.now(), marker } })
@@ -119,6 +120,9 @@ chrome.tabs.onActivated.addListener(changed)
 chrome.windows.onFocusChanged.addListener(changed)
 chrome.webNavigation.onCommitted.addListener((details) => { if (details.frameId === 0) changed() })
 chrome.webNavigation.onHistoryStateUpdated.addListener((details) => { if (details.frameId === 0) changed() })
+// 느린 SPA는 로딩이 끝난 뒤 제목·본문이 바뀌고, 해시 라우팅 SPA는 #만 바뀐다. 같은 key면 analyzer가 중복 추적을 만들지 않는다.
+chrome.webNavigation.onCompleted.addListener((details) => { if (details.frameId === 0) changed() })
+chrome.webNavigation.onReferenceFragmentUpdated.addListener((details) => { if (details.frameId === 0) changed() })
 chrome.alarms.onAlarm.addListener((alarm) => { if (alarm.name === DWELL_ALARM) void isLinkedBrowser().then((linked) => { if (linked) return analyzer.resume() }) })
 chrome.runtime.onStartup.addListener(() => { void isLinkedBrowser().then((linked) => { if (linked) return analyzer.resume() }) })
 // 같은 탭에 머문 상태에서 팝업으로 새로 페어링한 직후에도 dwell 추적을 바로 시작한다.

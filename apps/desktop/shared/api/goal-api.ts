@@ -8,7 +8,7 @@ export type { ClarifyResult, CreatedGoal }
 // 아래 값·길이 규칙은 electron/shared/goal-contract.cts와 같다. 바꾸면 둘 다 바꾼다.
 export const MAX_QUESTIONS = 2
 // 결정 055: 한국어·한영 혼합(영문자 없는 숫자·기호만도 포함)은 2~40자, 한글 없이 영문자가 있는 영어 전용 문구는 2~100자.
-const HAS_HANGUL = /[\uAC00-\uD7A3\u1100-\u11FF\u3130-\u318F]/u
+const HAS_HANGUL = /[\uAC00-\uD7A3\u1100-\u11FF\u3130-\u318F\uA960-\uA97F\uD7B0-\uD7FF\uFFA0-\uFFDC]/u
 const HAS_LATIN = /[A-Za-z]/
 export const MAX_GOAL_LENGTH_KOREAN = 40
 export const MAX_GOAL_LENGTH_ENGLISH = 100

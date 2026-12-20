@@ -147,7 +147,7 @@ test('화면용 누적 시간은 실행 중일 때만 받은 뒤 흐른 시간�
 })
 
 test('실행 중인 같은 세션은 다시 조회해도 화면 시간이 뒤로 가지 않고, 멈추거나 바뀌면 서버 값을 쓴다', () => {
-  const running = { sessionId: '4', status: 'RUNNING' as const, goalText: '목표', targetDurationMs: 1_800_000, accumulatedActiveMs: 0 }
+  const running = { sessionId: '4', status: 'RUNNING' as const, goalText: '목표', goals: ['목표'], targetDurationMs: 1_800_000, accumulatedActiveMs: 0 }
   // 0초에 받고 23초 뒤 다시 받았는데 서버 누적은 여전히 0 (heartbeat 전)
   assert.equal(keepForward({ session: running, fetchedAt: 0 }, running, 23_000).accumulatedActiveMs, 23_000)
   // heartbeat로 서버 값이 더 앞서면 서버 값
@@ -231,4 +231,32 @@ test('긴 집중 시간(12시간) 포맷·진행률 보정과 clearTokens 분석
   } finally {
     ;(globalThis as unknown as { chrome: unknown }).chrome = prevChrome
   }
+})
+
+test('goals[]가 있으면 첫 목표 교체와 추가 목표를 반영하고, 비었을 때만 goalTextSnapshot으로 돌아간다', () => {
+  const base = { sessionId: 's', status: 'RUNNING', goalTextSnapshot: '시작 목표', targetDurationMs: 60_000, accumulatedActiveMs: 0 }
+  const replaced = parseActiveSession({ ...base, goals: [{ goalId: '1', goalText: '교체된 목표' }, { goalId: '2', goalText: '둘째' }, { goalId: '3', goalText: '셋째' }] })
+  assert.ok(replaced && 'goals' in replaced)
+  assert.deepEqual(replaced.goals, ['교체된 목표', '둘째', '셋째'])
+  assert.equal(replaced.goalText, '교체된 목표')
+  for (const goals of [[], undefined, 'x']) {
+    const fallback = parseActiveSession({ ...base, goals })
+    assert.ok(fallback && 'goals' in fallback)
+    assert.deepEqual(fallback.goals, ['시작 목표'])
+  }
+})
+
+test('서버 시계가 기기보다 느려도(기기가 빨라도) 만료를 기기 시계로 옮겨 저장해 매 요청 갱신하지 않는다', async () => {
+  // 기기 시계가 서버보다 20분 빠르다. 서버 기준 15분 뒤 만료는 기기 기준 35분 뒤다.
+  const serverNow = NOW - 20 * 60_000
+  const expired = { accessToken: 'a-1', expiresAt: new Date(NOW - 1).toISOString() }
+  const { client, store, calls } = setup([
+    () => new Response(JSON.stringify({ data: { accessToken: 'a-2', refreshToken: 'r-2', accessTokenExpiresAt: new Date(serverNow + 15 * 60_000).toISOString() } }), { status: 200, headers: { Date: new Date(serverNow).toUTCString() } }),
+    () => json(200, { data: { sessionId: 's', status: 'RUNNING', goalTextSnapshot: 'g', targetDurationMs: 1, accumulatedActiveMs: 0 } }),
+    () => json(200, { data: { sessionId: 's', status: 'RUNNING', goalTextSnapshot: 'g', targetDurationMs: 1, accumulatedActiveMs: 0 } }),
+  ], expired)
+  await client.authorized('/a', 'GET', 200, parseActiveSession)
+  await client.authorized('/a', 'GET', 200, parseActiveSession)
+  assert.equal(calls.filter((call) => call.url.endsWith('/auth/refresh')).length, 1)
+  assert.ok(Date.parse(store.access!.expiresAt) > NOW + 14 * 60_000)
 })

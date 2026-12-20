@@ -8,9 +8,11 @@ import CoreGraphics
 import ScreenCaptureKit
 import Vision
 
+// [주의] 메인·카메라·OCR Task가 동시에 답해도 JSON 줄이 섞이지 않도록 쓰기를 직렬 큐 하나로 모은다.
+let replyQueue = DispatchQueue(label: "focuson.reply")
 func reply(_ object: [String: Any]) {
   guard let data = try? JSONSerialization.data(withJSONObject: object), let line = String(data: data, encoding: .utf8) else { return }
-  FileHandle.standardOutput.write((line + "\n").data(using: .utf8)!)
+  replyQueue.sync { FileHandle.standardOutput.write((line + "\n").data(using: .utf8)!) }
 }
 
 func frontmost(_ id: Int) {
@@ -107,17 +109,39 @@ let HEAD_AWAY_RAD = 0.44
 let MIN_FACE_WIDTH = 0.08
 // 밝기 평균(0~255)이 이보다 낮으면 어두워서 얼굴이 없다고 단정하지 않는다.
 let MIN_LUMA = 40.0
+// 마지막 프레임이 이보다 오래됐거나 켠 뒤 이만큼 프레임이 없으면 카메라를 쓸 수 없는 것으로 보고 세션을 다시 만든다.
+let FRAME_STALE_SECONDS = 6.0
 
 final class CameraSampler: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
   private var session: AVCaptureSession?
   private let queue = DispatchQueue(label: "focuson.camera")
   private var latest: CVPixelBuffer?
   private let lock = NSLock()
+  private var lastFrameAt: TimeInterval = 0
+  private var startedAt: TimeInterval = 0
+  private var observers: [NSObjectProtocol] = []
+
+  private static func now() -> TimeInterval { ProcessInfo.processInfo.systemUptime }
+
+  // 세션을 버려 다음 sample에서 새로 시작하게 한다. 인터럽트·런타임 오류·시작 실패·프레임 끊김에서 쓴다.
+  private func teardown() {
+    lock.lock()
+    let current = session
+    session = nil
+    latest = nil
+    lastFrameAt = 0
+    let tokens = observers
+    observers = []
+    lock.unlock()
+    tokens.forEach { NotificationCenter.default.removeObserver($0) }
+    queue.async { current?.stopRunning() }
+  }
 
   func sample(_ id: Int) {
     // 실패 사유는 설정 화면에 보여 줄 수 있게 ok로 돌려준다(#228).
     guard AVCaptureDevice.authorizationStatus(for: .video) == .authorized else { reply(["id": id, "ok": true, "state": "UNAVAILABLE", "reason": "DENIED"]); return }
-    if session == nil {
+    lock.lock(); let running = session != nil; lock.unlock()
+    if !running {
       // NO_DEVICE는 기본 카메라를 정말 못 찾았을 때만 쓴다. 준비 실패는 사유 없이 알린다(설정에 '카메라 없음'으로 잘못 보이지 않게).
       guard let device = AVCaptureDevice.default(for: .video) else { reply(["id": id, "ok": true, "state": "UNAVAILABLE", "reason": "NO_DEVICE"]); return }
       guard let input = try? AVCaptureDeviceInput(device: device) else { reply(["id": id, "ok": true, "state": "UNAVAILABLE"]); return }
@@ -130,26 +154,39 @@ final class CameraSampler: NSObject, AVCaptureVideoDataOutputSampleBufferDelegat
       guard next.canAddInput(input), next.canAddOutput(output) else { reply(["id": id, "ok": true, "state": "UNAVAILABLE"]); return }
       next.addInput(input)
       next.addOutput(output)
+      lock.lock()
       session = next
-      queue.async { next.startRunning() }
+      startedAt = Self.now()
+      lastFrameAt = 0
+      observers = [AVCaptureSession.wasInterruptedNotification, AVCaptureSession.runtimeErrorNotification].map { name in
+        NotificationCenter.default.addObserver(forName: name, object: next, queue: nil) { [weak self] _ in self?.teardown() }
+      }
+      lock.unlock()
+      queue.async { [weak self] in
+        next.startRunning()
+        // startRunning이 끝났는데 돌고 있지 않으면 시작에 실패한 것이다. STARTING에 갇히지 않게 세션을 버린다.
+        if !next.isRunning { self?.teardown() }
+      }
     }
-    lock.lock(); let frame = latest; lock.unlock()
-    // 켜는 중이라 아직 프레임이 없으면 알림 근거로 쓰지 않는다.
-    guard let frame else { reply(["id": id, "ok": true, "state": "STARTING"]); return }
+    lock.lock(); let frame = latest; let frameAt = lastFrameAt; let began = startedAt; lock.unlock()
+    // 켜는 중이라 아직 프레임이 없으면 알림 근거로 쓰지 않는다. 오래 기다려도 오지 않으면 카메라를 쓸 수 없는 것으로 알린다.
+    guard let frame else {
+      if Self.now() - began > FRAME_STALE_SECONDS { teardown(); reply(["id": id, "ok": true, "state": "UNAVAILABLE"]); return }
+      reply(["id": id, "ok": true, "state": "STARTING"]); return
+    }
+    // 프레임이 끊긴 채 마지막 프레임으로 판정하지 않는다.
+    if Self.now() - frameAt > FRAME_STALE_SECONDS { teardown(); reply(["id": id, "ok": true, "state": "UNAVAILABLE"]); return }
     queue.async { reply(["id": id, "ok": true, "state": "SAMPLE"].merging(Self.analyze(frame)) { $1 }) }
   }
 
   func stop(_ id: Int) {
-    let current = session
-    session = nil
-    lock.lock(); latest = nil; lock.unlock()
-    queue.async { current?.stopRunning() }
+    teardown()
     reply(["id": id, "ok": true])
   }
 
   func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
     guard let buffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
-    lock.lock(); latest = buffer; lock.unlock()
+    lock.lock(); latest = buffer; lastFrameAt = Self.now(); lock.unlock()
   }
 
   private static func analyze(_ frame: CVPixelBuffer) -> [String: Any] {

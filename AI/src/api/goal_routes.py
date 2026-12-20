@@ -1,10 +1,12 @@
+import logging
+from time import perf_counter
 from typing import Annotated, AsyncIterator
 
-from fastapi import APIRouter, Depends, Request, Security
+from fastapi import APIRouter, Depends, Header, Request, Security
 from fastapi.responses import JSONResponse
 from pydantic import ValidationError
 
-from src.api.auth import BackendAuthenticatedRoute, bearer
+from src.api.auth import BackendAuthenticatedRoute, bearer, normalize_trace_id
 from src.api.schemas import (
     ErrorResponse,
     GoalClarifyRequest,
@@ -19,7 +21,10 @@ from src.models.errors import (
 )
 from src.models.jev_client import TypeSafeJevClient
 from src.models.llm_client import ClaudeGoalGenerationClient
+from src.utils.logger import log_event
 from src.workflow.goal_assistance import GoalAssistanceWorkflow
+
+logger = logging.getLogger(__name__)
 
 
 router = APIRouter(
@@ -95,11 +100,30 @@ def _error_response(
 async def clarify_goal(
     request: GoalClarifyRequest,
     workflow: WorkflowDependency,
+    trace_header: Annotated[str | None, Header(alias="X-Trace-Id")] = None,
 ) -> GoalClarifyResponse | JSONResponse:
+    trace_id = normalize_trace_id(trace_header)
+    log_fields = {
+        "module": "ai",
+        "component": "goal-clarify",
+        "traceId": trace_id,
+        "path": "/internal/v1/goals/clarify",
+    }
+    started = perf_counter()
+    log_event(logger, "ai.call.start", durMs=0, **log_fields)
     try:
         result = await workflow.run(request)
+        log_event(logger, "ai.call.ok", durMs=round((perf_counter() - started) * 1000, 1), **log_fields)
         return GoalClarifyResponse(data=result)
     except InputValidationError as exc:
+        log_event(
+            logger,
+            "ai.call.fail",
+            level=logging.WARNING,
+            error_code="VALIDATION_ERROR",
+            durMs=round((perf_counter() - started) * 1000, 1),
+            **log_fields,
+        )
         return _error_response(
             422,
             code="VALIDATION_ERROR",
@@ -110,6 +134,14 @@ async def clarify_goal(
             details=exc.details,
         )
     except (InvalidModelResponseError, ValidationError):
+        log_event(
+            logger,
+            "ai.call.fail",
+            level=logging.WARNING,
+            error_code="INVALID_MODEL_RESPONSE",
+            durMs=round((perf_counter() - started) * 1000, 1),
+            **log_fields,
+        )
         return _error_response(
             502,
             code="INVALID_MODEL_RESPONSE",
@@ -119,6 +151,14 @@ async def clarify_goal(
             request_id=request.request_id,
         )
     except ModelUnavailableError:
+        log_event(
+            logger,
+            "ai.call.fail",
+            level=logging.WARNING,
+            error_code="AI_UNAVAILABLE",
+            durMs=round((perf_counter() - started) * 1000, 1),
+            **log_fields,
+        )
         return _error_response(
             503,
             code="AI_UNAVAILABLE",
@@ -128,6 +168,14 @@ async def clarify_goal(
             request_id=request.request_id,
         )
     except ModelConfigurationError:
+        log_event(
+            logger,
+            "ai.call.fail",
+            level=logging.WARNING,
+            error_code="AI_UNAVAILABLE",
+            durMs=round((perf_counter() - started) * 1000, 1),
+            **log_fields,
+        )
         return _error_response(
             503,
             code="AI_UNAVAILABLE",

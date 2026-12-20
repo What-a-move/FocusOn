@@ -16,6 +16,17 @@ const KEYS = {
 
 export const LINK_SESSION_KEY = KEYS.linkSessionId
 
+/** 서버 응답 Date 헤더로 (서버 시각 - 이 기기 시각)을 구한다. 헤더가 없거나 읽을 수 없으면 0. */
+export function clockOffsetMs(dateHeader: string | null | undefined, localNow = Date.now()): number {
+  const server = dateHeader ? Date.parse(dateHeader) : Number.NaN
+  return Number.isFinite(server) ? server - localNow : 0
+}
+
+/** 서버 기준 만료 시각을 이 기기 시계 기준으로 옮긴다. Mac 시계가 서버와 달라도 만료 판단이 맞는다. */
+export function toLocalExpiry(serverIso: string, offsetMs: number): string {
+  return new Date(Date.parse(serverIso) - offsetMs).toISOString()
+}
+
 export function storage() {
   return typeof chrome === 'undefined' ? undefined : chrome?.storage
 }

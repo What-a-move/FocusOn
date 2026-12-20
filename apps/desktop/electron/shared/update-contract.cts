@@ -23,6 +23,8 @@ export type UpdateSnapshot = {
   errorCode: UpdateErrorCode | null
   /** 서버가 426 APP_UPDATE_REQUIRED로 이 버전을 거절했다. true면 모달을 닫을 수 없다. */
   required: boolean
+  /** 집중 중이라 다운로드 완료 뒤 자동 재시작을 미룬 상태. true일 때만 '집중 끝난 뒤 적용'을 보여 준다. */
+  deferrable: boolean
 }
 
 export type UpdatesApi = {
@@ -61,6 +63,7 @@ export function parseUpdateSnapshot(value: unknown): UpdateSnapshot | null {
   }
   if (typeof value.dismissed !== 'boolean') return null
   if (typeof value.required !== 'boolean') return null
+  if (typeof value.deferrable !== 'boolean') return null
   if (value.errorCode !== null && !UPDATE_ERROR_CODES.includes(value.errorCode as UpdateErrorCode)) return null
 
   return {
@@ -72,5 +75,6 @@ export function parseUpdateSnapshot(value: unknown): UpdateSnapshot | null {
     dismissed: value.dismissed,
     errorCode: value.errorCode as UpdateErrorCode | null,
     required: value.required,
+    deferrable: value.deferrable,
   }
 }

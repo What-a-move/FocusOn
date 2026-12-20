@@ -79,7 +79,7 @@ class Settings(BaseSettings):
 
     goal_text_max_length: int = Field(default=200, ge=1)
     english_goals_100_enabled: bool = Field(
-        default=False,
+        default=True,
         validation_alias=AliasChoices(
             "FOCUSON_ENGLISH_GOALS_100_ENABLED",
             "ENGLISH_GOALS_100_ENABLED",

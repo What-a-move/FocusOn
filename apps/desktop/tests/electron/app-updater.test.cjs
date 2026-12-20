@@ -51,9 +51,11 @@ test('parseUpdateSnapshot은 유효한 스냅샷만 통과시키고 잘못된 �
     dismissed: false,
     errorCode: null,
     required: false,
+    deferrable: false,
   }
   assert.deepEqual(parseUpdateSnapshot(valid), valid)
   assert.equal(parseUpdateSnapshot({ ...valid, required: undefined }), null)
+  assert.equal(parseUpdateSnapshot({ ...valid, deferrable: undefined }), null)
   assert.equal(parseUpdateSnapshot(null), null)
   assert.equal(parseUpdateSnapshot({ ...valid, status: 'UNKNOWN' }), null)
   assert.equal(parseUpdateSnapshot({ ...valid, currentVersion: '' }), null)
@@ -191,7 +193,6 @@ test('다운로드 진행률 보정·중복 방지 후 완료 시 자동 prepare
   assert.equal(r1.status, 'DOWNLOADED')
   assert.equal(r2.status, 'DOWNLOADED')
   assert.deepEqual(progressHistory, [0, 64, 100])
-  assert.equal(controller.dismiss().dismissed, false)
 
   await new Promise((resolve) => setTimeout(resolve, 35))
   assert.deepEqual(order, ['prepareForQuit', 'quitAndInstall'])
@@ -350,4 +351,101 @@ test('업데이트 필요: 개발 실행은 IDLE로 남고 확인 실패는 조�
   assert.equal(packaged.getSnapshot().status, 'ERROR')
   assert.equal(packaged.getSnapshot().errorCode, 'UPDATE_CHECK_FAILED')
   packaged.dispose()
+})
+
+async function downloadedController(overrides = {}) {
+  const driver = new FakeUpdaterDriver()
+  driver.onCheck = async () => { driver.emit('update-available', { version: '0.2.0', releaseDate: '2026-12-10T00:00:00Z' }) }
+  const events = []
+  const controller = new AppUpdaterController({
+    isPackaged: true, currentVersion: '0.1.0', driver, autoInstallDelayMs: 5,
+    onStateChanged: () => {},
+    prepareForQuit: () => events.push('prepare'),
+    restoreAfterFailedInstall: () => events.push('restore'),
+    ...overrides,
+  })
+  await controller.checkForUpdates()
+  await controller.downloadUpdate()
+  return { driver, controller, events }
+}
+
+test('집중 중에는 자동 재시작하지 않고, 집중이 끝나면 적용한다', async () => {
+  let active = true
+  const { driver, controller } = await downloadedController({ hasActiveSession: () => active })
+  await new Promise((resolve) => setTimeout(resolve, 30))
+  assert.equal(driver.quitCalls.length, 0)
+  assert.equal(controller.getSnapshot().status, 'DOWNLOADED')
+  active = false
+  controller.onSessionIdle()
+  await new Promise((resolve) => setTimeout(resolve, 30))
+  assert.equal(driver.quitCalls.length, 1)
+  controller.dispose()
+})
+
+test('deferrable은 집중 중 다운로드 완료일 때만 true이고 집중 종료·업데이트 필요 때 false가 된다', async () => {
+  const idle = await downloadedController()
+  assert.equal(idle.controller.getSnapshot().deferrable, false)
+  idle.controller.dispose()
+
+  let active = true
+  const { controller } = await downloadedController({ hasActiveSession: () => active })
+  assert.equal(controller.getSnapshot().deferrable, true)
+  active = false
+  controller.onSessionIdle()
+  assert.equal(controller.getSnapshot().deferrable, false)
+  controller.dispose()
+
+  const required = await downloadedController({ hasActiveSession: () => true })
+  assert.equal(required.controller.getSnapshot().deferrable, true)
+  required.controller.markUpdateRequired('0.2.0')
+  assert.equal(required.controller.getSnapshot().deferrable, false)
+  await new Promise((resolve) => setTimeout(resolve, 30))
+  assert.equal(required.driver.quitCalls.length, 1)
+  required.controller.dispose()
+})
+
+test('집중 끝난 뒤 적용을 고르면 모달을 숨기고 종료 때 적용하도록 켠다', async () => {
+  const { driver, controller } = await downloadedController()
+  assert.equal(controller.dismiss().dismissed, true)
+  assert.equal(driver.autoInstallOnAppQuit, true)
+  await new Promise((resolve) => setTimeout(resolve, 30))
+  assert.equal(driver.quitCalls.length, 0, '미룬 뒤에는 자동 재시작 타이머가 돌지 않는다')
+  controller.onSessionIdle()
+  assert.equal(controller.getSnapshot().dismissed, false)
+  controller.dispose()
+})
+
+test('재시작 직전 활성 세션이 있으면 beforeInstall을 짧게 기다리고, 끝나지 않아도 재시작한다', async () => {
+  const order = []
+  const { driver, controller } = await downloadedController({
+    hasActiveSession: () => true,
+    beforeInstall: () => new Promise(() => order.push('before')),
+    beforeInstallTimeoutMs: 10,
+  })
+  assert.deepEqual(controller.installUpdate(), { restarting: true })
+  assert.equal(driver.quitCalls.length, 0)
+  await new Promise((resolve) => setTimeout(resolve, 40))
+  assert.deepEqual(order, ['before'])
+  assert.equal(driver.quitCalls.length, 1)
+  controller.dispose()
+})
+
+test('DOWNLOADED 뒤 Squirrel 비동기 오류는 설치 실패로 복구하고 종료 상태를 되돌린다', async () => {
+  const { driver, controller, events } = await downloadedController({ autoInstallDelayMs: 5_000 })
+  assert.deepEqual(controller.installUpdate(), { restarting: true })
+  driver.emit('error', new Error('squirrel'))
+  const snapshot = controller.getSnapshot()
+  assert.equal(snapshot.status, 'ERROR')
+  assert.equal(snapshot.errorCode, 'UPDATE_INSTALL_FAILED')
+  assert.deepEqual(events, ['prepare', 'restore'])
+  assert.deepEqual(controller.installUpdate(), { restarting: true }, '실패 뒤 다시 시도할 수 있다')
+  controller.dispose()
+})
+
+test('quitAndInstall 동기 예외도 종료 상태를 되돌린다', async () => {
+  const { driver, controller, events } = await downloadedController({ autoInstallDelayMs: 5_000 })
+  driver.quitAndInstall = () => { throw new Error('boom') }
+  assert.deepEqual(controller.installUpdate(), { restarting: false })
+  assert.deepEqual(events, ['prepare', 'restore'])
+  controller.dispose()
 })

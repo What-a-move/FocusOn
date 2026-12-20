@@ -55,7 +55,8 @@ class LearningSummaryOpenAITests(unittest.TestCase):
         kwargs = client.messages.create.call_args.kwargs
         self.assertEqual(client.messages.create.call_count, 1)
         self.assertEqual(kwargs["model"], "test-model")
-        self.assertEqual(kwargs["timeout"], GENERATION_BUDGET_SECONDS)
+        self.assertEqual(kwargs["timeout"].read, GENERATION_BUDGET_SECONDS)
+        self.assertEqual(kwargs["timeout"].connect, 5.0)
         self.assertEqual(kwargs["output_config"]["format"]["type"], "json_schema")
         self.assertIs(kwargs["output_config"]["format"]["schema"]["additionalProperties"], False)
         sent = kwargs["messages"][0]["content"]
@@ -628,3 +629,224 @@ class SentenceGroundingAndLimitHardeningTests(unittest.TestCase):
             "nextStartPrompt": "Next.",
         }
         self.assertFalse(_within_summary_limits(summary))
+
+    def test_source_copy_repair_payload_includes_field_and_copied_text(self):
+        first = valid_output()
+        first["keyConcepts"][0]["sessionEvidence"] = FIXTURE_EVIDENCE[0].observation
+        first["keyConcepts"][1]["briefExplanation"] = FIXTURE_EVIDENCE[1].observation
+        repaired = valid_output()
+        repaired["repairExplanation"] = "원문 복사 구절을 요약 표현으로 바꿨습니다."
+        client = Mock()
+        client.messages.create.side_effect = [claude_response(first), claude_response(repaired)]
+
+        result = generate_synthetic_dom_summary(SYNTHETIC_GOAL, SYNTHETIC_DOM_PAGES, client=client)
+
+        self.assertEqual(result.status, "READY")
+        self.assertTrue(result.repair_attempted)
+        self.assertEqual(client.messages.create.call_count, 2)
+        sent_repair = json.loads(client.messages.create.call_args_list[1].kwargs["messages"][0]["content"])
+        issues = {item["conceptIndex"]: item for item in sent_repair["validationIssues"]}
+        self.assertEqual(issues[1]["code"], "SOURCE_COPY")
+        self.assertEqual(issues[1]["field"], "sessionEvidence")
+        self.assertIn(issues[1]["copiedText"], FIXTURE_EVIDENCE[0].observation.casefold())
+        self.assertEqual(issues[2]["code"], "SOURCE_COPY")
+        self.assertEqual(issues[2]["field"], "briefExplanation")
+        self.assertIn(issues[2]["copiedText"], FIXTURE_EVIDENCE[1].observation.casefold())
+
+    def test_source_copy_allows_concept_name_but_blocks_body_fields(self):
+        from src.learning_summary_openai import generate_synthetic_evidence_summary
+
+        short_obs = "React Query cache key"
+        evidence = [
+            DemoEvidence(short_obs, short_obs),
+            DemoEvidence("staleTime option", "staleTime option keeps cached items fresh"),
+        ]
+        ok_draft = {
+            "keyConcepts": [
+                {
+                    "name": short_obs,
+                    "briefExplanation": "캐시 키 기준으로 조회 결과 재사용",
+                    "sessionEvidence": "캐시 키 개념과 동작 방식 확인",
+                    "evidenceIds": ["e1"],
+                    "evidenceQuotes": [short_obs],
+                },
+                {
+                    "name": "staleTime option",
+                    "briefExplanation": "신선도 유지 구간 설정",
+                    "sessionEvidence": "캐시 신선도 기준 확인",
+                    "evidenceIds": ["e2"],
+                    "evidenceQuotes": ["staleTime option"],
+                },
+            ],
+        }
+        client = Mock()
+        client.messages.create.return_value = claude_response(ok_draft)
+        result = generate_synthetic_evidence_summary(SYNTHETIC_GOAL, evidence, client=client)
+        self.assertEqual(result.status, "READY")
+        self.assertEqual(client.messages.create.call_count, 1)
+
+        bad_draft = json.loads(json.dumps(ok_draft))
+        bad_draft["keyConcepts"][0]["briefExplanation"] = short_obs
+        bad_client = Mock()
+        bad_client.messages.create.side_effect = [
+            claude_response(bad_draft),
+            claude_response({**ok_draft, "repairExplanation": "설명 문구를 새로 작성했습니다."}),
+        ]
+        bad_result = generate_synthetic_evidence_summary(SYNTHETIC_GOAL, evidence, client=bad_client)
+        self.assertEqual(bad_result.status, "READY")
+        self.assertIn("SOURCE_COPY", bad_result.failure_codes)
+
+        # Long verbatim sentences (30+ chars) pasted into item.name must still be blocked.
+        long_obs_1 = "Spring transaction propagation controls commit boundaries."
+        long_obs_2 = "Setting readOnly skips dirty checking overhead in Hibernate."
+        long_evidence = [
+            DemoEvidence("transaction propagation", long_obs_1),
+            DemoEvidence("readOnly flag", long_obs_2),
+        ]
+        long_name_draft = {
+            "keyConcepts": [
+                {
+                    "name": long_obs_1,
+                    "briefExplanation": "트랜잭션 전파가 커밋 범위를 결정",
+                    "sessionEvidence": "트랜잭션 전파 동작 정리 확인",
+                    "evidenceIds": ["e1"],
+                    "evidenceQuotes": [long_obs_1],
+                },
+                {
+                    "name": long_obs_2,
+                    "briefExplanation": "읽기 전용 설정으로 변경 감지 생략",
+                    "sessionEvidence": "readOnly 옵션 효과 확인",
+                    "evidenceIds": ["e2"],
+                    "evidenceQuotes": [long_obs_2],
+                },
+            ],
+        }
+        long_fixed = json.loads(json.dumps(long_name_draft))
+        long_fixed["keyConcepts"][0]["name"] = "transaction propagation"
+        long_fixed["keyConcepts"][1]["name"] = "readOnly flag"
+        long_fixed["repairExplanation"] = "긴 문장 대신 핵심 개념명으로 줄였습니다."
+        long_client = Mock()
+        long_client.messages.create.side_effect = [
+            claude_response(long_name_draft),
+            claude_response(long_fixed),
+        ]
+        long_result = generate_synthetic_evidence_summary(SYNTHETIC_GOAL, long_evidence, client=long_client)
+        self.assertEqual(long_result.status, "READY")
+        self.assertEqual(long_client.messages.create.call_count, 2)
+        sent_long = json.loads(long_client.messages.create.call_args_list[1].kwargs["messages"][0]["content"])
+        self.assertEqual(sent_long["validationIssues"][0]["code"], "SOURCE_COPY")
+        self.assertEqual(sent_long["validationIssues"][0]["field"], "name")
+
+        # Short (12-23 char) phrases are allowed inside natural paraphrased prose,
+        # but still blocked when pasted verbatim as the entire field value.
+        short_cmd = "git rebase onto"
+        short_cmd_ev = [
+            DemoEvidence(short_cmd, short_cmd),
+            DemoEvidence("interactive squash", "interactive squash"),
+        ]
+        natural_prose_draft = {
+            "keyConcepts": [
+                {
+                    "name": short_cmd,
+                    "briefExplanation": "다른 기준 커밋 위로 브랜치를 옮기는 명령어예요.",
+                    "sessionEvidence": "git rebase onto 관련 내용을 살펴봤어요.",
+                    "evidenceIds": ["e1"],
+                    "evidenceQuotes": [short_cmd],
+                },
+                {
+                    "name": "interactive squash",
+                    "briefExplanation": "여러 커밋을 하나로 합치는 방식이에요.",
+                    "sessionEvidence": "interactive squash 활용 흐름을 확인했어요.",
+                    "evidenceIds": ["e2"],
+                    "evidenceQuotes": ["interactive squash"],
+                },
+            ],
+        }
+        natural_client = Mock()
+        natural_client.messages.create.return_value = claude_response(natural_prose_draft)
+        natural_result = generate_synthetic_evidence_summary(SYNTHETIC_GOAL, short_cmd_ev, client=natural_client)
+        self.assertEqual(natural_result.status, "READY")
+        self.assertEqual(natural_client.messages.create.call_count, 1)
+
+        exact_paste_draft = json.loads(json.dumps(natural_prose_draft))
+        exact_paste_draft["keyConcepts"][0]["sessionEvidence"] = short_cmd
+        exact_paste_draft["keyConcepts"][1]["briefExplanation"] = "interactive squash"
+        paste_client = Mock()
+        paste_client.messages.create.side_effect = [
+            claude_response(exact_paste_draft),
+            claude_response({**natural_prose_draft, "repairExplanation": "짧은 구절을 자연어 요약으로 바꿨습니다."}),
+        ]
+        paste_result = generate_synthetic_evidence_summary(SYNTHETIC_GOAL, short_cmd_ev, client=paste_client)
+        self.assertEqual(paste_result.status, "READY")
+        self.assertEqual(paste_client.messages.create.call_count, 2)
+        self.assertIn("SOURCE_COPY", paste_result.failure_codes)
+
+        # 24+ char sentences embedded inside natural prose remain blocked.
+        long_sentence = "ordering rarely changed instructions earlier improves docker layer caching"
+        embedded_ev = [
+            DemoEvidence("layer caching", long_sentence),
+            DemoEvidence("multi-stage builds", "multi-stage builds keep only runtime artifacts in final images"),
+        ]
+        embedded_bad = {
+            "keyConcepts": [
+                {
+                    "name": "layer caching",
+                    "briefExplanation": f"Notes state {long_sentence}.",
+                    "sessionEvidence": "Reviewed layer caching order.",
+                    "evidenceIds": ["e1"],
+                    "evidenceQuotes": [long_sentence],
+                },
+                {
+                    "name": "multi-stage builds",
+                    "briefExplanation": "Notes state multi-stage builds keep only runtime artifacts in final images.",
+                    "sessionEvidence": "Reviewed final image size.",
+                    "evidenceIds": ["e2"],
+                    "evidenceQuotes": ["multi-stage builds keep only runtime artifacts in final images"],
+                },
+            ],
+        }
+        embedded_ok = {
+            "keyConcepts": [
+                {
+                    "name": "layer caching",
+                    "briefExplanation": "Stable Dockerfile steps placed at the top reuse cached build layers.",
+                    "sessionEvidence": "Reviewed layer caching order.",
+                    "evidenceIds": ["e1"],
+                    "evidenceQuotes": [long_sentence],
+                },
+                {
+                    "name": "multi-stage builds",
+                    "briefExplanation": "Separate build and runtime stages trim unneeded files from the output image.",
+                    "sessionEvidence": "Reviewed final image size.",
+                    "evidenceIds": ["e2"],
+                    "evidenceQuotes": ["multi-stage builds keep only runtime artifacts in final images"],
+                },
+            ],
+            "repairExplanation": "원문 문장을 새 표현으로 바꿔 작성했습니다.",
+        }
+        embedded_client = Mock()
+        embedded_client.messages.create.side_effect = [
+            claude_response(embedded_bad),
+            claude_response(embedded_ok),
+        ]
+        embedded_result = generate_synthetic_evidence_summary(
+            "Learn Docker build optimization", embedded_ev, client=embedded_client
+        )
+        self.assertEqual(embedded_result.status, "READY")
+        self.assertEqual(embedded_client.messages.create.call_count, 2)
+        self.assertIn("SOURCE_COPY", embedded_result.failure_codes)
+
+    def test_invalid_repair_explanation_does_not_discard_valid_concepts(self):
+        first = valid_output()
+        first["keyConcepts"][0]["sessionEvidence"] = FIXTURE_EVIDENCE[0].observation
+        first["keyConcepts"][1]["sessionEvidence"] = FIXTURE_EVIDENCE[1].observation
+        repaired = valid_output()
+        repaired["repairExplanation"] = FIXTURE_EVIDENCE[0].observation
+        client = Mock()
+        client.messages.create.side_effect = [claude_response(first), claude_response(repaired)]
+
+        result = generate_synthetic_dom_summary(SYNTHETIC_GOAL, SYNTHETIC_DOM_PAGES, client=client)
+
+        self.assertEqual(result.status, "READY")
+        self.assertTrue(result.repair_attempted)
+        self.assertIsNone(result.repair_explanation)

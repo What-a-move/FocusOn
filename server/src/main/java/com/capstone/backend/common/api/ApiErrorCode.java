@@ -41,6 +41,7 @@ public enum ApiErrorCode {
   IDEMPOTENCY_CONFLICT(HttpStatus.CONFLICT, "이미 사용된 멱등 키입니다.", false),
   PROFILE_NICKNAME_INVALID(HttpStatus.BAD_REQUEST, "닉네임을 확인해 주세요.", false),
   PROFILE_NICKNAME_DUPLICATE(HttpStatus.CONFLICT, "이미 사용 중인 닉네임입니다.", false),
+  APP_UPDATE_REQUIRED(HttpStatus.UPGRADE_REQUIRED, "앱을 업데이트해 주세요.", false),
   TOO_MANY_REQUESTS(HttpStatus.TOO_MANY_REQUESTS, "요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.", true),
   INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "일시적인 오류가 발생했습니다. 다시 시도해 주세요.", false);
 

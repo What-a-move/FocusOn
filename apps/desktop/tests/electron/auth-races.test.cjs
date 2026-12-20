@@ -288,3 +288,38 @@ test('handleOAuthOutcome은 이번 브라우저 로그인이 성공했을 때만
   assert.equal(await first, false)
   assert.equal(await second, true)
 })
+
+test('이미 다른 요청이 access token을 갱신했다면 늦게 온 401은 refresh를 또 회전하지 않는다', async () => {
+  const gate = deferred()
+  let refreshes = 0
+  const qa = fixture({
+    refresh: async () => { refreshes += 1; return { success: true, data: pair('rotated') } },
+    call: async (...args) => {
+      const token = args[5]
+      if (token === pair('A').accessToken) {
+        // 첫 요청은 바로, 두 번째 요청은 첫 요청이 갱신을 끝낸 뒤에 만료 응답을 받는다.
+        if (!gate.started) { gate.started = true; return error('AUTH_ACCESS_TOKEN_EXPIRED') }
+        await gate.promise
+        return error('AUTH_ACCESS_TOKEN_EXPIRED')
+      }
+      return { success: true, data: { saved: true } }
+    },
+  })
+  await qa.service.handleOAuthOutcome(outcome('A'))
+  const second = qa.service.authorizedRequest(request())
+  await tick()
+  const first = await qa.service.authorizedRequest(request())
+  gate.resolve()
+  assert.equal(first.success, true)
+  assert.equal((await second).success, true)
+  assert.equal(refreshes, 1)
+})
+
+test('426 APP_UPDATE_REQUIRED여도 로그아웃은 로컬 Keychain과 로그인 상태를 정리한다', async () => {
+  const qa = fixture({ logout: async () => error('APP_UPDATE_REQUIRED') })
+  await qa.service.handleOAuthOutcome(outcome('A'))
+  const result = await qa.service.logout()
+  assert.equal(result.success, true)
+  assert.equal(qa.store.getSnapshot().status, 'SIGNED_OUT')
+  assert.equal(await qa.vault.read(), null)
+})

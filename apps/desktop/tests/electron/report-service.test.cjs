@@ -335,6 +335,11 @@ test('전송 확인 이력에서 알림 반응과 화면 복귀를 따로 집계
   const partial = parseSessionSummary({ ...summary, interventionHistory: [entry('x', 100, { returnedAt: time(120) })] }).interventionStats
   assert.equal(partial.promptlyReturnedCount, null)
   assert.equal(partial.averageReturnMs, 20_000)
+  // 전달과 같은 밀리초에 돌아온 기록도 복귀로 센다.
+  const instant = parseSessionSummary({ ...summary, interventionHistory: [entry('x', 100, { returnedAt: time(100), returnedPromptly: true })] }).interventionStats
+  assert.equal(instant.returnCount, 1)
+  assert.equal(instant.promptlyReturnedCount, 1)
+  assert.equal(instant.averageReturnMs, 0)
 })
 
 test('제외 사이트 구간을 읽고 분석 안 됨에서 제외 시간을 뺀다. 구버전 서버는 기존 계산을 유지한다', () => {
@@ -585,4 +590,24 @@ test('화면 표시 흐름은 제외 사이트와 분석 안 됨을 분석 제�
     relatedDurationMs: 0, unrelatedDurationMs: 0, uncertainDurationMs: 0, excludedDurationMs: 0,
   }), null), null)
   assert.deepEqual(unanalysed, { analysed: false, totals: [], legend: [], segments: [] })
+})
+
+test('분 배분: 1분 미만은 0분으로 두고 1분 이상 구간만 합계에 맞춰 나머지 초가 큰 순서로 1분씩 더한다', () => {
+  const { apportionFlowMinutes, formatFlowMinutes } = require('../../dist-electron/shared/report-timeline.js')
+  const split = (...ms) => [...apportionFlowMinutes(ms.map((v, i) => [`k${i}`, v])).values()]
+  assert.deepEqual(split(160_000, 140_000), [3, 2])
+  assert.deepEqual(split(105_000, 100_000, 95_000), [2, 2, 1])
+  assert.deepEqual(split(460_000, 10_000), [7, 0])
+  assert.deepEqual(split(250_000, 50_000), [4, 0])
+  assert.deepEqual(split(165_000, 105_000, 30_000), [3, 1, 0])
+  assert.deepEqual(split(90_000, 90_000), [2, 1], '동률은 입력 순서로 먼저 올린다')
+  assert.deepEqual(split(90_000, 90_000, 90_000, 90_000), [2, 2, 1, 1])
+  assert.deepEqual(split(59_999, 0, 30_000), [0, 0, 0])
+  assert.deepEqual(split(), [])
+
+  assert.equal(formatFlowMinutes(0, 0), '0분')
+  assert.equal(formatFlowMinutes(30_000, 0), '1분 미만')
+  assert.equal(formatFlowMinutes(300_000, 5), '5분')
+  assert.equal(formatFlowMinutes(3_600_000, 60), '1시간')
+  assert.equal(formatFlowMinutes(3_900_000, 65), '1시간 5분')
 })

@@ -5,7 +5,7 @@ import type { SessionStatus } from '@focuson/shared-types'
 
 // 서버 계약 타입은 Desktop과 함께 shared-types에서 가져온다(타입만, 결정 015).
 export type { SessionStatus }
-export type ActiveSession = { sessionId: string; status: SessionStatus; goalText: string; targetDurationMs: number; accumulatedActiveMs: number }
+export type ActiveSession = { sessionId: string; status: SessionStatus; goalText: string; goals: string[]; targetDurationMs: number; accumulatedActiveMs: number }
 
 const STATUSES: readonly SessionStatus[] = ['RUNNING', 'PAUSED', 'AUTO_PAUSED', 'AWAITING_END_CONFIRMATION', 'ENDING', 'ENDED', 'ABANDONED']
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -16,7 +16,18 @@ export function parseActiveSession(value: unknown): ActiveSession | { none: true
   if (value === null) return { none: true }
   if (!isRecord(value) || typeof value.sessionId !== 'string' || !STATUSES.includes(value.status as SessionStatus)) return null
   if (typeof value.goalTextSnapshot !== 'string' || !isCount(value.targetDurationMs) || !isCount(value.accumulatedActiveMs)) return null
-  return { sessionId: value.sessionId, status: value.status as SessionStatus, goalText: value.goalTextSnapshot, targetDurationMs: value.targetDurationMs, accumulatedActiveMs: value.accumulatedActiveMs + sinceAccumulated(value) }
+  const goals = parseGoals(value.goals, value.goalTextSnapshot)
+  return { sessionId: value.sessionId, status: value.status as SessionStatus, goalText: goals[0], goals, targetDurationMs: value.targetDurationMs, accumulatedActiveMs: value.accumulatedActiveMs + sinceAccumulated(value) }
+}
+
+/**
+ * 집중 도중 교체·추가한 목표는 goals[]에만 반영된다(goalTextSnapshot은 시작 시점 값). goals[]가 비었거나 없을 때만 snapshot으로 되돌린다.
+ */
+function parseGoals(value: unknown, snapshot: string): string[] {
+  const goals = Array.isArray(value)
+    ? value.flatMap((goal) => isRecord(goal) && typeof goal.goalText === 'string' && goal.goalText.trim() ? [goal.goalText] : [])
+    : []
+  return goals.length ? goals : [snapshot]
 }
 
 /**

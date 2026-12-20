@@ -2,8 +2,9 @@
 
 import { useEffect, useState } from 'react'
 import { requestSiteAccess } from '../../extension/shared/site-access'
-import { getActiveSession } from '../../shared/api/session-api'
+import { getActiveSession, unlinkThisBrowser } from '../../shared/api/session-api'
 import { formatClock, type ActiveSession } from '../../shared/lib/session-model'
+import { LogCopy } from '../../shared/ui/LogCopy'
 import { ExtensionLogo } from '../../shared/ui/ExtensionLogo'
 import '../../shared/styles/pairing.css'
 import './session-popup.css'
@@ -16,6 +17,8 @@ import './session-popup.css'
 export function SiteAccessStep({ onGranted, onRelink }: { onGranted: () => void; onRelink?: () => void }) {
   const [denied, setDenied] = useState(false)
   const [session, setSession] = useState<ActiveSession | null>(null)
+  const [unlinking, setUnlinking] = useState(false)
+  const [unlinkFailed, setUnlinkFailed] = useState(false)
 
   useEffect(() => {
     void getActiveSession().then((result) => {
@@ -28,6 +31,15 @@ export function SiteAccessStep({ onGranted, onRelink }: { onGranted: () => void;
   const request = async () => {
     if (await requestSiteAccess()) onGranted()
     else setDenied(true)
+  }
+
+  const unlink = async () => {
+    setUnlinking(true)
+    setUnlinkFailed(false)
+    const result = await unlinkThisBrowser()
+    setUnlinking(false)
+    if (result.success) onRelink?.()
+    else setUnlinkFailed(true)
   }
 
   const revoked = session !== null && !['ENDED', 'ABANDONED'].includes(session.status)
@@ -44,6 +56,7 @@ export function SiteAccessStep({ onGranted, onRelink }: { onGranted: () => void;
           <div className="notice is-error" role="alert"><strong>사이트 접근 권한이 꺼져 있어요.</strong>{paused
             ? <><span>세션은 멈춰 있어요.</span><span>다시 허용한 뒤 직접 재개해 주세요.</span></>
             : <span>지금은 Chrome 탭을 확인하지 못해요. 다시 허용해 주세요.</span>}</div>
+          {denied && <div className="notice is-error" role="alert"><strong>사이트 접근을 허용하지 않았어요.</strong><span>chrome://extensions → FocusOn 세부정보 → 사이트 액세스를 ‘모든 사이트에서’로 바꿔 주세요.</span></div>}
           <div>
             <span className="label">{paused ? '멈춘 시점 남은 시간' : '마지막 확정 남은 시간'}</span>
             <div className="timer-row">
@@ -53,10 +66,14 @@ export function SiteAccessStep({ onGranted, onRelink }: { onGranted: () => void;
             </div>
           </div>
           <button className="btn btn-primary" type="button" onClick={() => { void request() }}>사이트 접근 다시 허용</button>
+          {denied && <>
+            {unlinkFailed && <div className="notice is-error" role="alert"><strong>연결을 해제하지 못했어요.</strong><span>인터넷 연결을 확인한 뒤 다시 눌러 주세요.</span></div>}
+            <p className="center"><button className="text-btn" type="button" onClick={() => { void unlink() }} disabled={unlinking}>{unlinking ? '해제하는 중' : '이 브라우저 연결 해제'}</button></p>
+          </>}
         </> : <>
           <h1>사이트 접근을 허용해 주세요</h1>
           {denied
-            ? <div className="notice is-error" role="alert"><strong>사이트 접근을 허용하지 않았어요.</strong><span>기기 연결은 그대로예요.</span><span>허용하기 전에는 집중을 시작할 수 없어요.</span></div>
+            ? <div className="notice is-error" role="alert"><strong>사이트 접근을 허용하지 않았어요.</strong><span>chrome://extensions → FocusOn 세부정보 → 사이트 액세스를 ‘모든 사이트에서’로 바꿔 주세요.</span><span>기기 연결은 그대로예요.</span><span>허용하기 전에는 집중을 시작할 수 없어요.</span></div>
             : <p className="muted">보고 있는 페이지가 목표와 맞는지 확인할 때 필요해요.</p>}
           {denied ? <p className="small muted">집중 중에만 지금 보는 탭 하나를 확인해요.</p> : <>
             <ul className="facts">
@@ -69,6 +86,7 @@ export function SiteAccessStep({ onGranted, onRelink }: { onGranted: () => void;
           <button className="btn btn-primary" type="button" onClick={() => { void request() }}>{denied ? '다시 허용하기' : '사이트 접근 허용하기'}</button>
         </>}
       </div>
+      {(denied || revoked) && <LogCopy />}
     </section>
   </main>
 }

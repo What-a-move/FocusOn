@@ -3,13 +3,13 @@ from __future__ import annotations
 import json
 import re
 from typing import Any, Literal
-from unicodedata import name
 
 from src.api.schemas import ClarityStatus, GoalClarifyRequest
 
 
 GoalLanguage = Literal["English", "Korean"]
-HANGUL = re.compile(r"[\u1100-\u11ff\u3130-\u318f\ua960-\ua97f\uac00-\ud7ff\uffa0-\uffdc]")
+HANGUL = re.compile(r"[\uac00-\ud7a3\u1100-\u11ff\u3130-\u318f\ua960-\ua97f\ud7b0-\ud7ff\uffa0-\uffdc]")
+_ASCII_LETTER = re.compile(r"[A-Za-z]")
 GOAL_TITLE_MAX_LENGTH_KOREAN = 40
 GOAL_TITLE_MAX_LENGTH_ENGLISH = 100
 
@@ -57,9 +57,8 @@ def is_direct_user_goal(request: GoalClarifyRequest) -> bool:
 
 
 def goal_text_language(text: str) -> GoalLanguage:
-    """Only text with Latin letters and no other scripts uses English output."""
-    letters = [char for char in text if char.isalpha()]
-    if not HANGUL.search(text) and letters and all("LATIN" in name(char, "") for char in letters):
+    """Match Desktop/Backend rule: no Hangul and at least one ASCII letter means English."""
+    if not HANGUL.search(text) and _ASCII_LETTER.search(text):
         return "English"
     return "Korean"
 
@@ -72,11 +71,17 @@ def goal_language(request: GoalClarifyRequest) -> GoalLanguage:
     return goal_text_language(" ".join([target, *(item.answer for item in request.clarification_answers)]))
 
 
-def preservable_user_goal_text(request: GoalClarifyRequest, language: GoalLanguage) -> str | None:
+def preservable_user_goal_text(
+    request: GoalClarifyRequest,
+    language: GoalLanguage,
+    *,
+    english_100_enabled: bool = True,
+) -> str | None:
     if not is_direct_user_goal(request):
         return None
     confirmed = confirmed_user_goal_text(request)
-    if len(confirmed) <= goal_title_max_length(language) and sum(not char.isspace() for char in confirmed) >= 2:
+    max_len = goal_title_max_length(language, english_100_enabled=english_100_enabled)
+    if len(confirmed) <= max_len and sum(not char.isspace() for char in confirmed) >= 2:
         return confirmed
     return None
 
@@ -156,7 +161,9 @@ def profile_prompt(
     request: GoalClarifyRequest, *, english_100_enabled: bool = False
 ) -> str:
     language = goal_language(request)
-    confirmed = preservable_user_goal_text(request, language)
+    confirmed = preservable_user_goal_text(
+        request, language, english_100_enabled=english_100_enabled
+    )
     if confirmed is not None:
         interpreted_requirement = (
             f"Keep originalText unchanged and set interpretedGoal to the exact confirmed user goal text ({confirmed!r}) without rewriting it."

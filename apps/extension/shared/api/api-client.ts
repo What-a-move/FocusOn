@@ -29,6 +29,9 @@ type Deps = { baseUrl: string | null; store: TokenStore; request?: typeof fetch;
 type Trace = { traceId: string; fields: Record<string, unknown> }
 
 const EXPIRY_MARGIN_MS = 30_000
+// 서버 Date 헤더와 이 기기 시계의 차이(서버 - 기기). 헤더를 읽을 수 없으면 0. (extension-auth.ts와 같은 규칙, 상대 import 금지라 따로 둔다)
+const clockOffsetMs = (dateHeader: string | null, localNow: number) => { const server = dateHeader ? Date.parse(dateHeader) : Number.NaN; return Number.isFinite(server) ? server - localNow : 0 }
+const toLocalExpiry = (serverIso: string, offsetMs: number) => new Date(Date.parse(serverIso) - offsetMs).toISOString()
 const GET_RETRY_DELAYS_MS = [1000, 3000]
 const RELINK_CODES = new Set(['AUTH_RELOGIN_REQUIRED', 'AUTH_TOKEN_REUSE_DETECTED', 'LINK_TOKEN_REVOKED'])
 const TRANSIENT_CODES = new Set(['LOCAL_NETWORK_UNAVAILABLE', 'SERVICE_UNAVAILABLE', 'REQUEST_TIMEOUT'])
@@ -41,7 +44,7 @@ export function createApiClient({ baseUrl, store, request = fetch, sleep = (ms) 
   let refreshing: Promise<ApiResult<string>> | null = null
 
   // 요청 한 번의 OUT·IN·fail을 같은 traceId로 남긴다. analysis-runs는 판정 요청이라 decision.*, 나머지는 api.*.
-  async function send(path: string, method: Method, token?: string, body?: object, headers: Record<string, string> = {}, trace: Trace = { traceId: uuid(), fields: {} }): Promise<{ status: number; payload: unknown } | null> {
+  async function send(path: string, method: Method, token?: string, body?: object, headers: Record<string, string> = {}, trace: Trace = { traceId: uuid(), fields: {} }): Promise<{ status: number; payload: unknown; date: string | null } | null> {
     const kind = path.endsWith('/analysis-runs') ? 'decision' : 'api'
     const base = { ...trace.fields, traceId: trace.traceId, method, path }
     const started = performance.now()
@@ -65,7 +68,7 @@ export function createApiClient({ baseUrl, store, request = fetch, sleep = (ms) 
         const data = isRecord(payload) && isRecord(payload.data) ? payload.data : null
         log('INFO', `${kind}.response.in`, { ...base, status: response.status, relation: data?.relation, durMs: durMs() })
       }
-      return { status: response.status, payload }
+      return { status: response.status, payload, date: response.headers.get('Date') }
     } catch (error) {
       const errorClass: ErrorClass = error instanceof Error && error.name === 'TimeoutError' ? 'timeout' : 'network'
       log('ERROR', `${kind}.request.fail`, { ...base, code: 'LOCAL_NETWORK_UNAVAILABLE', errorClass, durMs: durMs() })
@@ -105,7 +108,9 @@ export function createApiClient({ baseUrl, store, request = fetch, sleep = (ms) 
       const data = isRecord(result.payload) ? result.payload.data : null
       if (!isRecord(data) || typeof data.accessToken !== 'string' || typeof data.refreshToken !== 'string' || typeof data.accessTokenExpiresAt !== 'string'
         || !Number.isFinite(Date.parse(data.accessTokenExpiresAt))) return fail('INVALID_RESPONSE')
-      await store.saveRotation({ accessToken: data.accessToken, refreshToken: data.refreshToken, accessTokenExpiresAt: data.accessTokenExpiresAt })
+      // 서버 Date 헤더로 시계 오차를 보정해 저장한다. 안 하면 Mac 시계가 빠를 때 매 요청마다 토큰을 새로 받는다.
+      const offset = clockOffsetMs(result.date, now())
+      await store.saveRotation({ accessToken: data.accessToken, refreshToken: data.refreshToken, accessTokenExpiresAt: toLocalExpiry(data.accessTokenExpiresAt, offset) })
       return { success: true, data: data.accessToken }
     }).finally(() => { refreshing = null })
     return refreshing

@@ -9,11 +9,11 @@ import java.time.Duration;
 import org.junit.jupiter.api.Test;
 
 class TokenLifecycleContractTests {
-  /** 공개 한도 자체는 301번째 요청을 차단하고 다른 IP의 첫 요청은 허용한다. */
+  /** 공개 한도 자체는 601번째 요청을 차단하고 다른 IP의 첫 요청은 허용한다. */
   @Test
-  void refreshIpLimitBlocksAt301AndPreservesOtherIp() {
+  void refreshIpLimitBlocksAt601AndPreservesOtherIp() {
     var limits = new AuthRateLimiter();
-    for (int i = 0; i < 300; i++) {
+    for (int i = 0; i < 600; i++) {
       limits.checkRefreshIp("192.0.2.1");
     }
     var blocked = assertThrows(ApiException.class,

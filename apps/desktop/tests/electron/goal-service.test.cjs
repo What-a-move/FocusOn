@@ -244,3 +244,13 @@ test('AI를 부르는 요청(질문·저장·다시 만들기)만 응답을 70�
   await service.listOpen(null)
   assert.deepEqual(requests.map((request) => request.timeoutMs), [70_000, 70_000, 70_000, undefined])
 })
+
+test('질문은 500자까지 허용하고, 한글 확장 범위가 있으면 영어 전용으로 보지 않는다', () => {
+  assert.equal(isValidClarifyInput({ goalText: 'rq 캐싱', conversationTurn: 1, previousAnswers: [{ question: 'q'.repeat(500), answer: '맞아요' }] }), true)
+  assert.equal(isValidClarifyInput({ goalText: 'rq 캐싱', conversationTurn: 1, previousAnswers: [{ question: 'q'.repeat(501), answer: '맞아요' }] }), false)
+  const base = { normalizedGoalText: null, suggestions: [], goalCandidates: [], conversationTurn: 0, decision: 'CLEAR' }
+  assert.equal(parseClarifyResult({ ...base, question: 'q'.repeat(501) }), null)
+  assert.equal(isEnglishGoalText('study \uD7B0'), false)
+  assert.equal(isEnglishGoalText('study \uA960'), false)
+  assert.equal(isEnglishGoalText('study'), true)
+})

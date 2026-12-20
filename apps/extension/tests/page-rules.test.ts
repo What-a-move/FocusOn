@@ -63,7 +63,8 @@ test('YouTube watch는 현재 영상의 공개 정보만 읽고 이동 중에는
         title: '이전 탭 제목',
         querySelector: () => null,
         querySelectorAll: (selector: string) => {
-          assert.equal(selector, 'ytd-watch-flexy[video-id]', '전체 페이지 본문으로 대체하지 않는다')
+          if (selector.startsWith('input')) return []
+          assert.equal(selector, 'ytd-watch-flexy[video-id], ytd-watch-grid[video-id]', '전체 페이지 본문으로 대체하지 않는다')
           return [{ checkVisibility: () => true, getAttribute: () => 'current', querySelectorAll: (field: string) =>
             Object.entries(fields).find(([key]) => field.includes(key))?.[1] ?? [] }]
         },
@@ -78,7 +79,7 @@ test('YouTube watch는 현재 영상의 공개 정보만 읽고 이동 중에는
 test('본문에서 언어 선택 목록 항목은 건너뛰고 일반 목록·문단은 읽는다', () => {
   const node = (innerText: string, tag: string, link?: string) => ({
     innerText, closest: () => false, matches: (selector: string) => selector === tag,
-    querySelector: () => (link === undefined ? null : { innerText: link }),
+    querySelector: (selector: string) => (link === undefined || selector !== 'a[hreflang]' ? null : { innerText: link }),
   })
   const href = 'https://en.wikipedia.org/wiki/Pizza'
   const { text } = runInNewContext(`(${inspectPage})(2000, ${JSON.stringify(href)})`, {
@@ -86,7 +87,7 @@ test('본문에서 언어 선택 목록 항목은 건너뛰고 일반 목록·�
     document: {
       title: 'Pizza',
       querySelector: () => null,
-      querySelectorAll: () => [
+      querySelectorAll: (selector: string) => selector.startsWith('input') ? [] : [
         node('Afrikaans', 'li', 'Afrikaans'),
         node('한국어', 'li', '한국어'),
         node('Pizza is a dish of Italian origin.', 'p'),
@@ -102,4 +103,60 @@ test('민감한 단어나 카드 번호가 보이면 본문을 보내지 않는�
   assert.deepEqual(cleanPageText('새 비밀번호를 입력하세요'), { text: '', sensitive: true })
   assert.deepEqual(cleanPageText('Enter the verification code'), { text: '', sensitive: true })
   assert.deepEqual(cleanPageText('결제 카드 4111 1111 1111 1111'), { text: '', sensitive: true })
+})
+
+type FakeInput = { name: string; id: string; visible: boolean }
+function inspectInputs(inputs: Array<FakeInput & { type?: string }>, tail: Record<string, unknown> = {}) {
+  const href = 'https://example.com/doc'
+  const nodes = inputs.map((input) => ({ type: input.type ?? 'text', name: input.name, id: input.id, checkVisibility: () => input.visible }))
+  return runInNewContext(`(${inspectPage})(2000, ${JSON.stringify(href)})`, {
+    URL, location: { href },
+    document: {
+      title: 'Doc',
+      querySelector: () => null,
+      querySelectorAll: (selector: string) => selector === 'input[type="password"]' ? nodes.filter((node) => node.type === 'password')
+        : selector === 'input[name], input[id]' ? nodes : (tail[selector] as unknown[] | undefined) ?? [],
+    },
+  })
+}
+
+test('숨겨진 로그인 모달의 비밀번호 칸은 막지 않지만 보이는 비밀번호·결제 칸은 계속 막는다', () => {
+  assert.equal(inspectInputs([{ type: 'password', name: 'pw', id: 'pw', visible: false }]).sensitive, false)
+  assert.equal(inspectInputs([{ type: 'password', name: 'pw', id: 'pw', visible: true }]).sensitive, true)
+  assert.equal(inspectInputs([{ name: 'cardNumber', id: 'x', visible: true }]).sensitive, true)
+  assert.equal(inspectInputs([{ name: 'cc-number', id: 'x', visible: true }]).sensitive, true)
+})
+
+test('flashcard·cardTitle 같은 결제와 무관한 입력칸 이름은 막지 않는다', () => {
+  assert.equal(inspectInputs([{ name: 'flashcard', id: 'flashcard-front', visible: true }, { name: 'cardTitle', id: 'cardTitle', visible: true }]).sensitive, false)
+})
+
+test('본문은 aside·header·nav·hidden을 건너뛰고 중첩 li와 같은 글을 한 번만 읽는다', () => {
+  const node = (innerText: string, tag: string, options: { skip?: boolean; nested?: boolean } = {}) => ({
+    innerText, closest: (selector: string) => options.skip && selector.includes('aside') && selector.includes('header') && selector.includes('[hidden]'),
+    matches: (selector: string) => selector === tag, querySelector: (selector: string) => (options.nested && selector === 'li, p' ? {} : null),
+  })
+  const href = 'https://example.com/doc'
+  const { text } = runInNewContext(`(${inspectPage})(2000, ${JSON.stringify(href)})`, {
+    URL, location: { href },
+    document: {
+      title: 'Doc', querySelector: () => null,
+      querySelectorAll: (selector: string) => selector.startsWith('input') ? [] : [
+        node('사이드 추천', 'p', { skip: true }), node('바깥 항목\n안쪽 항목', 'li', { nested: true }), node('안쪽 항목', 'li'), node('본문', 'p'), node('본문', 'p'),
+      ],
+    },
+  })
+  assert.equal(text, 'Doc\n안쪽 항목\n본문')
+})
+
+test('YouTube 새 레이아웃(ytd-watch-grid)과 m.youtube.com 제목을 읽는다', () => {
+  const field = (innerText: string) => ({ innerText, closest: () => false, checkVisibility: () => true })
+  const root = { checkVisibility: () => true, getAttribute: () => 'abc', querySelectorAll: (selector: string) => selector.includes('ytd-watch-grid h1') ? [field('새 레이아웃 제목')] : [] }
+  const mobileRoot = { querySelectorAll: (selector: string) => selector.includes('slim-video-information-title') ? [field('모바일 제목')] : [] }
+  const run = (href: string, ytm: boolean) => runInNewContext(`(${inspectPage})(0, ${JSON.stringify(href)})`, {
+    URL, location: { href },
+    document: { title: 'x', querySelector: (selector: string) => selector === 'ytm-watch, #app' && ytm ? mobileRoot : null, querySelectorAll: (selector: string) => selector.startsWith('input') ? [] : ytm ? [] : [root] },
+  })
+  assert.equal(run('https://www.youtube.com/watch?v=abc', false).title, '새 레이아웃 제목')
+  assert.equal(run('https://m.youtube.com/watch?v=abc', true).title, '모바일 제목')
 })

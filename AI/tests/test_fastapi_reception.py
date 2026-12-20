@@ -143,8 +143,15 @@ def test_invalid_json_and_bounded_body(client):
     assert client.post(PATH, content="{}", headers=HEADERS).status_code == 415
 
 
-def test_openapi_refs_are_resolvable(client):
-    schema = client.get("/openapi.json").json()
+def test_docs_and_openapi_disabled_by_default(client):
+    assert client.get("/docs").status_code == 404
+    assert client.get("/redoc").status_code == 404
+    assert client.get("/openapi.json").status_code == 404
+
+
+def test_openapi_refs_are_resolvable():
+    with TestClient(create_app(api_key=KEY, classifier_factory=lambda: None, docs_enabled=True)) as docs_client:
+        schema = docs_client.get("/openapi.json").json()
     def visit(value):
         if isinstance(value, dict):
             if "$ref" in value:
@@ -158,6 +165,13 @@ def test_openapi_refs_are_resolvable(client):
                 visit(child)
     visit(schema)
     assert schema["components"]["securitySchemes"]["BackendServiceKey"]["scheme"] == "bearer"
+
+
+def test_docs_enabled_with_env_flag(monkeypatch):
+    monkeypatch.setenv("AI_DOCS_ENABLED", "true")
+    with TestClient(create_app(api_key=KEY, classifier_factory=lambda: None)) as docs_client:
+        assert docs_client.get("/openapi.json").status_code == 200
+        assert docs_client.get("/docs").status_code == 200
 
 
 def test_missing_service_key_fails_startup(monkeypatch):

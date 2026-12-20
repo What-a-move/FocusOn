@@ -437,7 +437,7 @@ async def test_profile_fallback_logs_warning_without_leaking_goal_and_preserves_
 
     # When rollout flag is False (default), Q&A fallback caps at 40 chars while preserving original goal core
     workflow2_default = GoalAssistanceWorkflow(
-        Settings(_env_file=None),
+        Settings(_env_file=None, english_goals_100_enabled=False),
         FakeJevClient([_clear_assessment()]),
         FailingProfileGenerator(),
     )

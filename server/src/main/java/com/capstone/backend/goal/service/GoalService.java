@@ -189,7 +189,8 @@ public class GoalService {
   private GoalProfile requestProfile(String text) {
     long started = System.nanoTime();
     SafeApiLog.goalProfileEvent(AnalysisEvent.AI_START, started);
-    long[] retryDelays = {1000, 3000};
+    // 재시도 1회: 호출 1회 deadline 18초 기준 최악 18 + 1 + 18 = 37초로 40초 미만이다.
+    long[] retryDelays = {1000};
     for (int attempt = 0; ; attempt++) {
       try {
         var value = goalAi.profile(text, LocaleContextHolder.getLocale().toLanguageTag());
