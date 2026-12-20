@@ -2,7 +2,7 @@
 
 ## v0.1.2 Backend 정합성·실배포 안정화 (2026-12-20)
 
-1. PR #674(`dev → main`) 머지 여부를 팀장과 확인한다. 이 Branch가 `dev`에 들어간 뒤에는 `main` push만 EC2에 배포된다.
+1. #684가 `dev`에 들어간 뒤 #674(`dev → main`)의 필수 승인과 CI를 확인한다. 운영 EC2는 `main`에서만 배포한다.
 2. EC2 `server/.env`의 `FOCUSON_ENGLISH_GOALS_100_ENABLED`(코드 기본값은 이제 `true`, `.env`에 `false`가 남아 있으면 지운다)와 `focuson-ai` systemd의 `--http h11`을 확인한다.
 3. `FOCUSON_MINIMUM_APP_VERSION`은 비워 둔 채 배포하고, Desktop 426 처리 핫픽스 배포 뒤 팀이 정한 값을 넣는다.
 4. 별도 Issue로 논의할 것:
@@ -15,9 +15,9 @@
    - DB 백업 35일 만료가 배포 성공 시에만 돈다. 배포와 별개로 도는 EC2 cron·systemd timer 정리가 필요하다(PR #682 리뷰).
    - 영어 100자 목표 기본 허용 전, 실행 중인 AI 버전이 긴 목표를 받는지 배포 절차에서 확인하기(PR #682 리뷰).
 
-## Issue #624 동의 문서 동시 배포
+## Issue #671 동의 문서 배포 검증
 
-- #671 PR(Desktop·서버 동시 변경) 병합 뒤 새 Desktop 빌드(v0.1.1) 게시 시각을 맞춘다. 자동 배포 후 서버의 `currentVersion`이 `2026-12-19`이고 새 앱에서 해당 버전 동의가 저장되는지 확인한다.
+- #672를 포함한 `dev` Backend 배포와 Desktop v0.1.1 게시를 확인했다. 배포 환경에서 인증된 `GET /api/v1/users/me/consents`가 `currentVersion: 2026-12-19`를 반환하는지 확인한다.
 
 ## #604 분석 완료 로그
 
@@ -25,9 +25,7 @@
 
 ## Issue #596 목표 문구 길이 정렬
 
-1. Backend와 V44를 먼저 배포한다. `FOCUSON_ENGLISH_GOALS_100_ENABLED` 기본값은 `false`라 신규 목표는 그대로 최대 40자다.
-2. AI #585 배포 후 AI가 100자 세션 목표를 분석 요청에서 수신할 수 있는지 확인한다.
-3. Backend 운영 설정에 `FOCUSON_ENGLISH_GOALS_100_ENABLED=true`를 적용해 컨테이너를 재생성한다. Desktop에서 41~100자 영어 목표의 생성·세션 시작·화면 분석을 확인한다.
+- V44는 배포됐고 #682가 `FOCUSON_ENGLISH_GOALS_100_ENABLED` 코드 기본값을 `true`로 바꿨다. EC2의 실제 값을 확인하고, 영어 41~100자 목표의 생성·세션 시작·화면 분석을 Desktop과 실제 AI에서 확인한다.
 
 ## Issue #545 Desktop 시안용 응답 필드 (2026-12-07)
 
@@ -539,3 +537,7 @@ PR #60 생성, Backend CI #45 성공, CodeRabbit dd93475 전체 리뷰 actionabl
 ## Issue #206 로컬 이벤트·학습 정리 조회 (2026-11-09)
 
 - feat/206-session-events-learning: 권한유실2종 저장/자동정지/재전송 중복제거와 저장된학습정리5상태 조회를 구현했다. 실계정HTTP·PG34개·V19보존 검증은 features/session-events-learning-REPORT.md를 따른다. 생성자/AI/근거수집은 기존#29 선행작업이며 전체자동정리완료가 아니다. 실제앱/Notion원문 대조는 남았다.
+
+## Issue #683 EC2 main 배포 검증
+
+- 배포 워크플로가 테스트한 `main` SHA와 EC2에서 배포한 SHA가 같고, 이후 외부 헬스 체크가 통과하는지 확인한다. 운영 EC2의 자동·수동 배포는 `main`에서 실행한다.

@@ -1,15 +1,9 @@
 name: Deploy EC2
 
-# main에 머지되면 바뀐 영역(server/AI)만 단일 운영 EC2에 배포한다(#489).
-# dev는 CI만 돌린다. dev가 main보다 앞선 상태에서 두 브랜치가 번갈아 배포되면 EC2가 롤백되기 때문이다.
-# 특정 브랜치 배포가 필요하면 workflow_dispatch에서 브랜치를 골라 실행한다.
+# main의 같은 커밋으로 Backend·AI CI를 통과한 뒤 바뀐 영역만 운영 EC2에 배포한다.
 on:
   push:
     branches: [main]
-    paths:
-      - "server/**"
-      - "AI/**"
-      - ".github/workflows/deploy-ec2.yml"
   workflow_dispatch:
     inputs:
       backend:
@@ -23,18 +17,23 @@ on:
 
 concurrency:
   group: deploy-ec2
-  cancel-in-progress: false
+  queue: max
 
 permissions:
   contents: read
 
-env:
-  DEPLOY_BRANCH: ${{ github.ref_name }}
-
 jobs:
+  backend-ci:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/backend-ci.yml
+
+  ai-ci:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/ai-ci.yml
+
   deploy:
-    # 수동 실행으로 작업 브랜치가 서버에 올라가지 않게 한다.
-    if: github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main'
+    needs: [backend-ci, ai-ci]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -79,10 +78,11 @@ jobs:
           EC2_HOST: ${{ secrets.EC2_HOST }}
           EC2_USER: ${{ secrets.EC2_USER || 'ec2-user' }}
           TARGETS: ${{ steps.targets.outputs.targets }}
+          DEPLOY_SHA: ${{ github.sha }}
         run: |
           # 스크립트는 이 커밋의 것을 넘겨 실행한다. 대상 목록은 위 단계가 정한 고정 값이다.
           ssh -i ~/.ssh/ec2.pem -o ServerAliveInterval=30 "$EC2_USER@$EC2_HOST" \
-            "DEPLOY_BRANCH=$DEPLOY_BRANCH bash -s -- $TARGETS" < server/scripts/deploy_ec2.sh
+            "DEPLOY_SHA=$DEPLOY_SHA bash -s -- $TARGETS" < server/scripts/deploy_ec2.sh
 
       - name: 외부 health 확인
         if: steps.targets.outputs.targets != ''
@@ -90,7 +90,7 @@ jobs:
         env:
           EC2_HOST: ${{ secrets.EC2_HOST }}
         run: |
-          for i in $(seq 1 12); do
+          for _ in $(seq 1 12); do
             if curl -fsS "https://$EC2_HOST/actuator/health/readiness"; then exit 0; fi
             sleep 5
           done
