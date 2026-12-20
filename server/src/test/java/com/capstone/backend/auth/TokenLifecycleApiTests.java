@@ -73,6 +73,10 @@ class TokenLifecycleApiTests {
   @Autowired private TokenFamilyRepository families;
   @Autowired private RefreshTokenRecordRepository tokens;
   @Autowired private JdbcTemplate jdbc;
+  @Autowired private com.capstone.backend.goal.persistence.GoalRepository goals;
+  @Autowired private com.capstone.backend.session.persistence.LearningSessionRepository sessions;
+  @Autowired
+  private com.capstone.backend.report.persistence.LearningReviewEvidenceRepository evidences;
   @Autowired private PlatformTransactionManager transactions;
   @MockitoBean private GoogleOauthClient google;
   @org.springframework.beans.factory.annotation.Value("${focuson.jwt.secret-base64}")
@@ -493,6 +497,73 @@ class TokenLifecycleApiTests {
     me(fresh.access(), 200);
     // 삭제된 계정은 token 재사용 판정보다 먼저 재로그인 요구로 끝난다.
     refreshError(second.refresh(), "AUTH_RELOGIN_REQUIRED");
+  }
+
+  /** 기기 해제는 그 기기가 실행하던 활성 세션만 즉시 ABANDONED로 끝낸다. */
+  @Test
+  void revokingDeviceAbandonsOnlyItsActiveSession() throws Exception {
+    final Session caller = desktop();
+    final Session target = desktop();
+    final Session idle = desktop();
+    // PostgreSQL은 사용자당 활성 세션을 1개만 허용하므로 종료 세션을 먼저 만든다.
+    final long endedId = startSession(target, "ENDED");
+    long pausedId = startSession(target, "PAUSED");
+    mvc.perform(delete("/api/v1/devices/" + target.deviceId())
+            .header("Authorization", "Bearer " + caller.access()))
+        .andExpect(status().isNoContent());
+    assertEquals("ABANDONED", sessionStatus(pausedId));
+    assertTrue(jdbc.queryForObject("select ended_at from learning_sessions where id=?",
+        java.sql.Timestamp.class, pausedId) != null);
+    assertEquals("ENDED", sessionStatus(endedId));
+    final long callerId = startSession(caller, "RUNNING");
+    mvc.perform(delete("/api/v1/devices/" + idle.deviceId())
+            .header("Authorization", "Bearer " + caller.access()))
+        .andExpect(status().isNoContent());
+    assertEquals("RUNNING", sessionStatus(callerId));
+  }
+
+  /** 계정 삭제는 모든 활성 세션을 즉시 끝내고 복습 근거를 바로 지운다. */
+  @Test
+  void deleteAccountAbandonsActiveSessionsAndDeletesEvidenceImmediately() throws Exception {
+    final Session first = desktop();
+    long ended = startSession(first, "ENDED");
+    final long awaiting = startSession(first, "AWAITING_END_CONFIRMATION");
+    tx.executeWithoutResult(status -> evidences.save(
+        com.capstone.backend.report.persistence.LearningReviewEvidenceEntity.of(ended, "개념",
+            "CONCEPT", Instant.now(), "CHROME_DOM", "a".repeat(64), Instant.now())));
+    assertEquals(1, jdbc.queryForObject(
+        "select count(*) from learning_review_evidences where session_id=?", Integer.class, ended));
+    mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+            .delete("/api/v1/users/me").header("Authorization", "Bearer " + first.access()))
+        .andExpect(status().isNoContent());
+    assertEquals("ABANDONED", sessionStatus(awaiting));
+    // 확인 대기 중 강제 종료된 회차도 대기 구간을 남겨 리포트 활동 시간에서 빠진다.
+    assertEquals(1, jdbc.queryForObject(
+        "select count(*) from session_target_waits where session_id=?", Integer.class, awaiting));
+    assertEquals("ENDED", sessionStatus(ended));
+    assertEquals(0, jdbc.queryForObject(
+        "select count(*) from learning_review_evidences where session_id=?", Integer.class, ended));
+  }
+
+  private long startSession(Session owner, String status) {
+    return tx.execute(ignored -> {
+      var user = users.findById(owner.userId()).orElseThrow();
+      var goal = goals.save(com.capstone.backend.goal.persistence.GoalEntity.create(user, "목표",
+          com.capstone.backend.goal.persistence.GoalEntity.ConfirmationSource.MANUAL_CONFIRMED,
+          Instant.now()));
+      var session = sessions.saveAndFlush(
+          com.capstone.backend.session.persistence.LearningSessionEntity.create(user, goal,
+              devices.findById(owner.deviceId()).orElseThrow(), 1800000, "Asia/Seoul",
+              java.time.LocalDate.now(), "{}", "v1", Instant.now().minusSeconds(60)));
+      // 활성 세션 1개 제한 때문에 상태는 생성 직후 직접 바꾼다. ENDED는 활성 제한에서 빠진다.
+      jdbc.update("update learning_sessions set status=? where id=?", status, session.getId());
+      return session.getId();
+    });
+  }
+
+  private String sessionStatus(long id) {
+    return jdbc.queryForObject("select status from learning_sessions where id=?", String.class,
+        id);
   }
 
   /** Extension·무인증·이미 삭제된 계정의 호출은 삭제를 진행하지 않고 401이다. */

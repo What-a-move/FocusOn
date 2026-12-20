@@ -86,11 +86,16 @@ GET    /api/v1/auth/me
 GET    /api/v1/devices
 DELETE /api/v1/devices/{deviceId}
 POST   /api/v1/pairing-codes
+DELETE /api/v1/pairing-codes/{pairingCodeId}
 POST   /api/v1/extension-pairings
 DELETE /api/v1/extension-pairings/{extensionDeviceId}
 ```
 
 `POST /api/v1/pairing-codes`(Desktop) 201 응답은 `{ pairingCodeId, codeDisplay, expiresAt, maxAttempts, expiresInSeconds }`다. `expiresInSeconds`(#437)는 서버 시각 기준 남은 초(발급 시 300)다. Desktop은 Mac 시계와 서버 시계가 달라도 **요청을 보낸 시점의 단조 시계(monotonic) + expiresInSeconds**로 만료를 계산한다. 응답 지연만큼 서버보다 먼저 만료로 보이므로 만료된 코드를 유효로 표시하지 않는다. `expiresAt`은 유지한다.
+
+`DELETE /api/v1/pairing-codes/{pairingCodeId}`(Desktop)는 현재 Desktop이 발급한 ACTIVE 연결 코드를 취소하고 204 빈 본문이다. 이미 소비·만료·취소된 코드나 없는 ID도 204로 처리하며, 소비된 코드의 Extension token은 폐기하지 않는다.
+
+`POST /api/v1/extension-pairings`에서 해당 Extension 설치가 이미 **다른 사용자** 계정에 활성 연결돼 있으면 `409 LINK_007_INSTALLATION_ALREADY_LINKED`("기존 Extension 연결을 먼저 해제해 주세요.", retryable false)다. 코드는 소비하지 않는다. 기존 계정에서 연결을 해제한 뒤 다시 시도한다.
 
 `POST /api/v1/auth/google/exchange` 요청에는 `authorizationCode`, `codeVerifier`, `state`, `redirectUri`, `device`를 포함한다. `redirectUri`는 Desktop Main이 Google 인증 요청에 사용한 `http://127.0.0.1:<임시 포트>` 주소 그대로다. Main이 callback의 `state` 일치를 먼저 확인한다. Backend는 `redirectUri`의 scheme·host·port·경로를 엄격히 검증한 뒤 서버 설정의 Desktop Google Client ID, code, verifier, 동일한 `redirectUri`로 Google token endpoint에 요청하고 Google ID token을 검증한다. Backend가 사전에 `state`를 저장하지 않았다면 요청에 포함된 값만으로 일치 여부를 검증했다고 간주하지 않는다. [Notion API 정본](https://app.notion.com/p/00f3391cae454614bf51bffbe995f0dc)
 
@@ -100,6 +105,7 @@ DELETE /api/v1/extension-pairings/{extensionDeviceId}
 - Desktop을 해제하면 발급 중인 연결 코드를 취소하고 연결된 Extension도 같은 transaction에서 폐기한다. 자기 자신을 해제할 수도 있으며 결과는 로그아웃과 같다.
 - 없는 기기·남의 기기·이미 해제된 기기·잘못된 ID는 404 `DEVICE_NOT_FOUND`, Extension(ID 형식과 무관)·무인증 호출은 401 `AUTH_RELOGIN_REQUIRED`, 만료된 Access Token은 401 `AUTH_ACCESS_TOKEN_EXPIRED`(refresh 뒤 한 번 재시도)다.
 - 다른 기기를 해제했으면 `GET /devices`를 다시 부르고 404여도 목록을 다시 조회한다. 자기 자신을 해제했으면 목록을 부르지 않고 token을 지운 뒤 로그인 화면으로 간다.
+- 해제한 기기가 실행 중이던 활성 세션(`RUNNING`·`PAUSED`·`AUTO_PAUSED`·`AWAITING_END_CONFIRMATION`)은 같은 transaction에서 `ABANDONED`(`endReason: HEARTBEAT_TIMEOUT`, `endedAt`=해제 시각)로 끝낸다(v0.1.2). 다른 기기의 세션은 그대로다.
 - 3대 한도(`AUTH_DEVICE_LIMIT_EXCEEDED`)에 걸린 새 설치는 로그인 전이라 이 API를 부를 수 없다. 이미 로그인된 다른 Desktop에서 해제한 뒤 다시 로그인한다.
 
 ### 계정 삭제 (2026-11-19, #290 — 서버 제안, 문서 오너 확인 필요)
@@ -107,6 +113,7 @@ DELETE /api/v1/extension-pairings/{extensionDeviceId}
 - `DELETE /users/me`는 활성 Desktop Bearer로 호출하고 204 빈 본문이다. 모든 기기 로그인이 즉시 끝나고 닉네임이 해제된다.
 - 같은 Google 계정으로 다시 로그인하면 새 계정으로 시작한다(이전 기록과 연결하지 않음).
 - Extension·무인증·이미 삭제된 계정 호출은 401 `AUTH_RELOGIN_REQUIRED`다. Desktop은 성공 후 저장 token을 지우고 로그인 화면으로 보낸다.
+- 삭제 시 사용자의 모든 활성 세션을 즉시 `ABANDONED`로 끝내고 `learning_review_evidences`(복습 근거)는 바로 지운다(v0.1.2).
 - 학습 기록은 삭제 24시간 뒤 서버 주기 작업이 지운다(#299, 30일 이내 기준). 동의 이력은 3년 보관한다.
 
 ### FocusOn 로그인 유지·로그아웃 (2026-10-26 사용자 승인)
@@ -286,9 +293,11 @@ POST /api/v1/sessions/{sessionId}/goals
 `POST /api/v1/sessions/{sessionId}/heartbeats`의 `data`는 `{ status, lastHeartbeatAt, accumulatedActiveMs, pauseReason, version }`이다. `version`은 응답 시점의 세션 명령 버전으로, 목표 시간에 닿아 `AWAITING_END_CONFIRMATION`으로 바뀐 응답에서는 증가한 값이라 `If-Match-Version`에 바로 쓸 수 있다. 필드 추가만이라 기존 클라이언트에 영향이 없다.
 
 `PUT /api/v1/sessions/{sessionId}/retrospective`(2026-11-26 #318, Desktop·`X-Device-Id` 필수): 끝난 세션(ENDED·ABANDONED)의 한 줄 회고 `{ rating: GOOD|OKAY|BAD, reasonCodes?, note? }`를 세션당 하나 저장하고 다시 보내면 덮어쓴다. `reasonCodes`(SELF_TIRED·SELF_NOISE·SELF_TOO_MANY_GOALS·APP_FALSE_ALERT·APP_TOO_FREQUENT·APP_LATE_ALERT·APP_BLUR_ANNOYING, 중복 없음)와 `note`(0~100자, 앞뒤 공백 제거)는 BAD일 때만 받는다. 응답 200 `{ sessionId, rating, reasonCodes, note, updatedAt }`. 400 `VALIDATION_ERROR`(평가 누락·허용 밖 값·중복·BAD 아닌데 사유·메모, 100자 초과, 메모 민감정보는 `details.fieldErrors.note: "SENSITIVE"`), 404 `SESSION_NOT_FOUND`, 409 `SESSION_STATE_INVALID`(끝나지 않은 세션). 메모 원문은 로그·오류 응답에 넣지 않는다.
+`GET /api/v1/sessions/{sessionId}`(v0.1.2)는 `GET /api/v1/sessions/active`와 같은 규칙으로 `goals: [{goalId, goalText}]`와 `goalVersion`을 함께 반환한다. Desktop은 409 복구 시 이 값으로 목표 목록을 다시 맞춘다. 같은 `Detail` 형식을 쓰는 `GET /api/v1/sessions` 목록 항목에도 두 필드가 추가된다(필드 추가만이라 기존 클라이언트 영향 없음).
+
 `GET /api/v1/sessions/{sessionId}/pauses`(2026-11-26 #317): 본인 세션의 일시정지·재개 구간을 `{ data: [{ pausedAt, resumedAt, pauseReason }] }`로 `pausedAt` 오름차순 반환한다. 사용자 일시정지(`PAUSE`)와 자동 일시정지(권한 유실 로컬 이벤트)가 구간을 열고 재개가 닫는다. 재개 없이 끝나면 마지막 `resumedAt`은 `null`이다. 도입 전 세션은 빈 배열, 다른 사용자·없는 세션은 404 `SESSION_NOT_FOUND`다. 집중 리포트 가로축(일시정지를 뺀 경과 시간) 계산용이다.
 
-세션 시작은 단일 `goalId` 또는 순서가 있는 `goalIds` 1~3개 중 하나를 받는다. 시작·활성 응답의 `goals: [{goalId, goalText}]`와 `goalVersion`은 시작 시 고정한 목표 사본을 나타낸다. 실행 중 같은 Desktop은 `POST /api/v1/sessions/{sessionId}/goals`에 `{goalId, goalVersion}`으로 본인의 새 할 일을 하나 추가할 수 있다. 추가 시 목표 목록 버전만 증가한다. 같은 요청에 `replaceGoalId`를 넣으면 그 할 일의 자리를 새 할 일 사본으로 덮어쓰고 목표 목록 버전을 1 올린다(2026-11-25 #320, 교체 이력 없음). 이미 반영된 교체를 같은 내용으로 다시 보내면 현재 목록을 200으로 돌려준다. 버전 불일치는 409 `SESSION_VERSION_CONFLICT`, 세션에 없는 교체 대상·이미 세션에 있는 할 일·같은 ID는 400 `VALIDATION_ERROR`, 없거나 삭제된 할 일은 404 `GOAL_NOT_FOUND`다. 교체로 빠진 할 일은 바로 수정·삭제할 수 있다. 세션의 시작 목표 사본(`goalTextSnapshot`, 리포트 제목)은 바뀌지 않는다.
+세션 시작은 단일 `goalId` 또는 순서가 있는 `goalIds` 1~3개 중 하나를 받는다. 시작·활성 응답의 `goals: [{goalId, goalText}]`와 `goalVersion`은 시작 시 고정한 목표 사본을 나타낸다. 실행 중 같은 Desktop은 `POST /api/v1/sessions/{sessionId}/goals`에 `{goalId, goalVersion}`으로 본인의 새 할 일을 하나 추가할 수 있다. 추가 시 목표 목록 버전만 증가한다. 같은 요청에 `replaceGoalId`를 넣으면 그 할 일의 자리를 새 할 일 사본으로 덮어쓰고 목표 목록 버전을 1 올린다(2026-11-25 #320, 교체 이력 없음). 이미 반영된 교체를 같은 내용으로 다시 보내면 현재 목록을 200으로 돌려준다. 1번 목표를 교체한 뒤의 화면 분석은 교체된 `goals[0]`을 기준 목표(`goalSnapshot`, `context.goalId`, `goal.goalId`)로 AI에 보낸다(v0.1.2, `GOAL_CONTEXT_MISMATCH` 수정). 버전 불일치는 409 `SESSION_VERSION_CONFLICT`, 세션에 없는 교체 대상·이미 세션에 있는 할 일·같은 ID는 400 `VALIDATION_ERROR`, 없거나 삭제된 할 일은 404 `GOAL_NOT_FOUND`다. 교체로 빠진 할 일은 바로 수정·삭제할 수 있다. 세션의 시작 목표 사본(`goalTextSnapshot`, 리포트 제목)은 바뀌지 않는다.
 
 세션 생성의 필수 헤더는 `Authorization`, `X-Device-Id`, `Idempotency-Key`다. 기존 세션이 아직 없으므로 생성에 `If-Match-Version`을 요구하지 않는다.
 
@@ -368,6 +377,7 @@ v2에서 확정 본문 관측의 `RELATED / FAR`가 유효 전경 기준으로 �
 - `POST /api/v1/sessions/{sessionId}/end`: Desktop 실행 기기만. 필수 헤더 `Authorization`, `Idempotency-Key`, `If-Match-Version`(`X-Device-Id` 불필요). 본문은 필수 `{ "accumulatedActiveMs": 정수ms }`이며 종료 버튼 시점의 Desktop monotonic 전체 누적값이다. 재시도에는 최초 본문·키·버전을 유지한다.
 - 허용 상태는 `RUNNING`, `PAUSED`, `AUTO_PAUSED`, `AWAITING_END_CONFIRMATION`이다. `RUNNING`은 저장 누적값 이상이고 현재 실행 구간 시작 누적값 + 서버 경과시간 + 30초 이내여야 한다(pause와 같은 검증). 멈춘 상태는 저장 누적값과 같아야 한다. 어긋나면 `400 VALIDATION_ERROR`이며 상태·누적값·종료 시각·버전을 바꾸지 않는다.
 - 성공 `200 data`: `status(ENDED)`, `version`, `accumulatedActiveMs`, `targetDurationMs`, `endedAt`. `endReason`은 `USER_ACTION`이다. 같은 키·같은 본문은 최초 응답을 재생하고, 같은 키에 다른 최종값은 `409 IDEMPOTENCY_CONFLICT`다.
+- 원래 실행 기기가 더 이상 활성이 아니면(해제·로그아웃) 같은 사용자의 다른 Desktop도 종료할 수 있다(v0.1.2). 실행 기기가 활성이면 다른 기기의 호출은 기존처럼 `404 SESSION_NOT_FOUND`다. pause·resume·extend는 실행 기기만 가능하다.
 - 서버가 이미 무신호로 끝낸 `ABANDONED` 세션은 `409 SESSION_ABANDONED`(details `currentStatus`, `endReason: HEARTBEAT_TIMEOUT`)로 응답한다. 버전 비교보다 먼저 판단하며 세션을 되살리지 않는다. 클라이언트는 최신 세션을 조회한다(heartbeat·local-events와 같은 규칙, 2026-11-10 정함). `ENDED`·`ENDING`은 `If-Match-Version`이 맞으면 `409 SESSION_STATE_INVALID`, 오래된 버전이면 `409 SESSION_VERSION_CONFLICT`다(버전 검사가 상태 검사보다 먼저이며 `ABANDONED`만 예외로 그보다 앞선다).
 - heartbeat가 저장 누적값을 갱신하므로 본문 없는 종료도 가능하지만, 마지막 heartbeat 이후 구간을 잃지 않도록 최종값 본문을 필수로 유지한다(2026-11-05 사용자 승인). **현재 Desktop `session-runtime.cts`의 `end()`는 본문 없이 호출하므로 반영 전에는 400이다.** 전달 문서는 `server/docs/features/session-end-frontend-handoff.md`.
 
@@ -429,6 +439,7 @@ GET /api/v1/learning-summaries?cursor=&limit=
 - Heartbeat는 10초 간격으로 보낸다. 과거 `clientObservedAt`은 무시하고, 감소한 `accumulatedActiveMs`는 거절한다.
 - 현재 RUNNING 구간의 첫 유효 heartbeat를 받기 전에는 `lastResumedAt`을 무신호 시간 계산 기준으로 사용한다. 최초 시작에서는 `lastResumedAt = startedAt`이다.
 - 생존 기준은 현재 `RUNNING` 구간의 `lastResumedAt`과 마지막 유효 `lastHeartbeatAt` 중 최신 시각이다. 이전 실행 구간의 heartbeat 때문에 재개 직후 시간 초과로 판정하지 않는다.
+- `PAUSED`·`AUTO_PAUSED`·`AWAITING_END_CONFIRMATION` 세션은 마지막 활동(시작·재개·heartbeat·일시정지 구간 시각 중 가장 늦은 값)부터 24시간이 지나면 서버가 `ABANDONED`(`endReason: HEARTBEAT_TIMEOUT`)로 정리한다(v0.1.2). 방치된 세션이 `SESSION_ACTIVE_EXISTS`로 새 세션을 계속 막지 않게 하기 위해서다.
 - 기준 시각 뒤 60초 무신호는 후보, 총 180초 무신호는 `ABANDONED` 확정이다. 180초 전에 복구되면 후보를 해제한다. 확정 시 마지막 서버 검증 `accumulatedActiveMs`, `endReason: HEARTBEAT_TIMEOUT`, 서버 확정 시각 `endedAt`을 사용하고 미확인 시간을 더하지 않는다.
 - 자동 종료 worker와 heartbeat는 같은 세션의 조건부 갱신·트랜잭션으로 경쟁을 처리한다. 확정 후 heartbeat는 `409 SESSION_ABANDONED`와 `details.currentStatus`, `details.endReason`을 반환하며, 클라이언트는 최신 상태를 조회한다.
 - 클라이언트 관측 시각의 순서 비교와 서버 수신 시각의 생존 계산은 구분한다. `clientObservedAt` 비교용 저장값·같은 시각의 재전송 처리 등 아직 부족한 정의는 대조 기록의 구현 전 확인 항목을 따른다.
@@ -522,13 +533,15 @@ GET /api/v1/learning-summaries?cursor=&limit=
 - 상태 변경 요청은 같은 `Idempotency-Key`가 있을 때만 안전하게 재시도한다.
 - 분석 요청 중복 방지는 `clientRunId`를 사용한다.
 - `429 TOO_MANY_REQUESTS`에는 `Retry-After`를 반환한다.
+- IP 보호 한도는 학교·시연장처럼 여러 사용자가 하나의 NAT IP를 공유하는 환경을 기준으로 잡는다(v0.1.2 상향).
+- `426 APP_UPDATE_REQUIRED`는 재시도하지 않는다. Desktop은 업데이트 안내로 보낸다.
 
 | 대상 | 기준 | 제한 |
 | --- | --- | --- |
-| Google 로그인 교환 | IP + installationId | 10분당 5회 |
-| Refresh Token 갱신 | IP 보호 + 유효 token의 userId/deviceId | IP 10분당 300회 + 갱신 전용 분당 60회 |
+| Google 로그인 교환 | IP 보호 + installationId | IP 10분당 600회 + 설치별 10분당 5회 |
+| Refresh Token 갱신 | IP 보호 + 유효 token의 userId/deviceId | IP 10분당 600회 + 갱신 전용 분당 60회 |
 | 연결 코드 발급 | userId + Desktop deviceId | 10분당 3회 |
-| 연결 코드 입력 | IP + Extension installationId | 10분당 10회 |
+| 연결 코드 입력 | IP 보호 + Extension installationId | IP 10분당 600회·IP당 설치 128개 + 설치별 10분당 10회 |
 | 분석 요청 | sessionId + deviceId | 분당 40회 |
 | 일반 인증 API | userId + deviceId | 분당 180회 |
 
@@ -565,6 +578,8 @@ SESSION_START_REQUIREMENT_MISSING
 SESSION_IDEMPOTENCY_REQUIRED
 SESSION_HEARTBEAT_INVALID
 SESSION_ABANDONED
+LINK_007_INSTALLATION_ALREADY_LINKED
+APP_UPDATE_REQUIRED
 ANALYSIS_SERVICE_UNAVAILABLE
 VALIDATION_ERROR
 IDEMPOTENCY_CONFLICT
@@ -577,3 +592,16 @@ REQUEST_TIMEOUT
 TypeScript 공유 타입은 `packages/shared-types`에서 관리한다. Spring DTO와 AI 입력 스키마는 각 서버에서 런타임 검증을 별도로 수행한다.
 
 분석 입력 검증 보완(PR172 재리뷰): `CHROME_DOM`은 본문이 없어도 metadata가 있으면 유효한 urlHost가 필요하다. observedAt의 기기/서버 시각 차이는 허용하되 DB 유한 timestamp 저장 범위 밖 값은400 VALIDATION_ERROR이며 저장·AI 호출을 하지 않는다.
+
+### 최소 앱 버전 (v0.1.2, `docs/APP_VERSION_CHECK.md`)
+
+- `426 APP_UPDATE_REQUIRED`(retryable false): `X-FocusOn-App-Version`(MAJOR.MINOR.PATCH)이 서버 설정 `FOCUSON_MINIMUM_APP_VERSION`보다 낮을 때 반환한다. `details: { "minimumAppVersion": "<설정값>" }`.
+- 설정값이 비어 있으면 검사하지 않는다. 헤더가 없거나, 둘 이상이거나, 형식이 틀리면 통과한다(v0.1.0 Desktop·Extension 보호).
+- 검사 대상은 `/api/v1/**`이며 `RequestIdFilter` 뒤·Spring Security 앞에서 판정하므로 401보다 먼저 나온다.
+- 면제: `OPTIONS`, `POST /api/v1/auth/logout`, `DELETE /api/v1/users/me`, `/actuator/health`. `POST /api/v1/auth/refresh`는 검사 대상이며 426이면 refresh token을 회전하지 않는다(`docs/APP_VERSION_CHECK.md`).
+
+### 목표 AI 호출 제한 (v0.1.2)
+
+- 목표 질문(`clarify`)·프로필(`POST /goals`) AI 호출은 1회당 헤더·본문을 합쳐 18초 deadline이며, 일시 오류(AI 502/503 `retryable: true`, 504, timeout)만 최대 1회 재시도한다(최악 약 37초, nginx 60초 안).
+- 목표 질문 답변의 `question`·`answer`는 각각 최대 500자다(AI와 동일). 초과는 AI 호출 전 `400 VALIDATION_ERROR`다.
+- 영어 목표 판별은 전 구간 `한글(\p{IsHangul}) 없음 && ASCII 영문([A-Za-z]) 있음`이다. 서버 기본값은 영어 목표 100자 허용(`FOCUSON_ENGLISH_GOALS_100_ENABLED=true`)이다.

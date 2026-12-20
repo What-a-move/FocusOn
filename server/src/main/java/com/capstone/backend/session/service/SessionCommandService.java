@@ -165,7 +165,8 @@ public class SessionCommandService {
     long expectedVersion = parseVersion(versionHeader);
     var user = users.findByIdForUpdate(principal.userId())
         .orElseThrow(() -> new ApiException(ApiErrorCode.AUTH_RELOGIN_REQUIRED));
-    var session = findOwnedSession(principal, sessionId);
+    // 원래 실행 기기가 폐기됐다면 같은 계정의 현재 Desktop이 대신 종료할 수 있다.
+    var session = findOwnedSession(principal, sessionId, true);
     long finalActiveMs = request.accumulatedActiveMs().longValueExact();
     String scope = "END_SESSION";
     String hash = SessionService.requestHash(principal.deviceId() + ":" + sessionId + ":"
@@ -298,6 +299,15 @@ public class SessionCommandService {
   }
 
   private LearningSessionEntity findOwnedSession(FocusOnPrincipal principal, String id) {
+    return findOwnedSession(principal, id, false);
+  }
+
+  /**
+   * allowRevokedRunner가 true이면 실행 기기가 더 이상 활성이 아닐 때(폐기·로그아웃) 같은 사용자의
+   * 다른 Desktop도 세션을 다룰 수 있다. 실행 기기가 활성이면 기존처럼 404로 숨긴다.
+   */
+  private LearningSessionEntity findOwnedSession(FocusOnPrincipal principal, String id,
+      boolean allowRevokedRunner) {
     long sessionId;
     try {
       sessionId = Long.parseLong(id);
@@ -309,7 +319,11 @@ public class SessionCommandService {
     }
     var session = sessions.findByIdAndUserId(sessionId, principal.userId())
         .orElseThrow(() -> new ApiException(ApiErrorCode.SESSION_NOT_FOUND));
-    if (!session.getRunnerDevice().getId().equals(principal.deviceId())) {
+    var runner = session.getRunnerDevice();
+    boolean runnerGone = allowRevokedRunner
+        && runner.getStatus()
+            != com.capstone.backend.auth.persistence.UserDeviceEntity.Status.ACTIVE;
+    if (!runner.getId().equals(principal.deviceId()) && !runnerGone) {
       throw new ApiException(ApiErrorCode.SESSION_NOT_FOUND);
     }
     return session;

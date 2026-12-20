@@ -91,10 +91,10 @@ jobs:
           EC2_HOST: ${{ secrets.EC2_HOST }}
         run: |
           for _ in $(seq 1 12); do
-            if curl -fsS "https://$EC2_HOST/actuator/health"; then exit 0; fi
+            if curl -fsS "https://$EC2_HOST/actuator/health/readiness"; then exit 0; fi
             sleep 5
           done
-          echo "::error::외부에서 /actuator/health 확인 실패"
+          echo "::error::외부에서 /actuator/health/readiness 확인 실패"
           exit 1
 
       - name: SSH 키 정리
