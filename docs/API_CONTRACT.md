@@ -598,7 +598,7 @@ TypeScript 공유 타입은 `packages/shared-types`에서 관리한다. Spring D
 - `426 APP_UPDATE_REQUIRED`(retryable false): `X-FocusOn-App-Version`(MAJOR.MINOR.PATCH)이 서버 설정 `FOCUSON_MINIMUM_APP_VERSION`보다 낮을 때 반환한다. `details: { "minimumAppVersion": "<설정값>" }`.
 - 설정값이 비어 있으면 검사하지 않는다. 헤더가 없거나, 둘 이상이거나, 형식이 틀리면 통과한다(v0.1.0 Desktop·Extension 보호).
 - 검사 대상은 `/api/v1/**`이며 `RequestIdFilter` 뒤·Spring Security 앞에서 판정하므로 401보다 먼저 나온다.
-- 면제: `OPTIONS`, `POST /api/v1/auth/refresh`, `POST /api/v1/auth/logout`, `DELETE /api/v1/users/me`, `/actuator/health`. 토큰 갱신을 면제하는 이유는 access token이 만료된 오래된 앱도 서버 로그아웃·계정 삭제를 끝낼 수 있게 하기 위해서다. 갱신한 토큰으로도 그 밖의 API는 계속 426이다.
+- 면제: `OPTIONS`, `POST /api/v1/auth/logout`, `DELETE /api/v1/users/me`, `/actuator/health`. `POST /api/v1/auth/refresh`는 검사 대상이며 426이면 refresh token을 회전하지 않는다(`docs/APP_VERSION_CHECK.md`).
 
 ### 목표 AI 호출 제한 (v0.1.2)
 

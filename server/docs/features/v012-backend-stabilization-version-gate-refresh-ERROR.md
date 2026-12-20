@@ -7,7 +7,7 @@
 - 발생 일시: 2026-12-20 (PR 리뷰에서 확인)
 - 작성자: 박진욱 (Claude 수정)
 - 심각도: 보통
-- 상태: 해결
+- 상태: 보류 (수정 되돌림, 담당 영역 결정 필요)
 - 관련 Issue·PR: #681 · PR #682
 
 ## 오류 제목
@@ -35,7 +35,7 @@
 
 - 확인한 원인: `AppVersionFilter` 면제 목록에 토큰 갱신이 없었다
 - 추정: -
-- 해결 방법: `POST /api/v1/auth/refresh`를 면제. 갱신한 토큰으로도 그 밖의 API는 계속 426이라 차단은 유지된다. `docs/API_CONTRACT.md` 면제 목록 갱신
+- 해결 방법: 6e8e5083에서 `POST /api/v1/auth/refresh`를 면제했으나 되돌렸다. 정본 `docs/APP_VERSION_CHECK.md:31`·`:73`은 refresh를 검사 대상으로 확정했고, Desktop `apps/desktop/electron/main/auth-api.cts`는 첫 426 뒤 `DELETE /users/me` 외 요청을 보내지 않아 서버 면제만으로는 해결되지 않는다. 처리 방식(Desktop 래치에서 refresh 예외 등)은 계약 담당과 정한다
 - 변경 파일: `AppVersionFilter.java`, `AppVersionFilterTests.java`, `docs/API_CONTRACT.md`
 
 ## 확인 결과
@@ -45,4 +45,4 @@
 
 ## 재발 방지 및 남은 작업
 
-- 면제 경로 테스트에 refresh 추가
+- 없음. 계약 변경 제안으로 넘김
