@@ -7,7 +7,7 @@
 - 작성자: 박진욱
 - 작성일: 2026-12-20
 - 관련 기획서: `v012-backend-stabilization-PLAN.md`
-- 관련 Issue: #681 · PR: (dev 대상 PR)
+- 관련 Issue: #681 · PR: #682
 - 관련 Branch: `fix/v012-backend-stabilization` (`origin/dev` `90b7ba4f` 기준)
 
 ## 구현 결과
