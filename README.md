@@ -91,8 +91,8 @@ Chrome 웹 스토어에 등록하기 전이라 압축해제 방식으로 설치�
 ## 개인정보
 
 - 카메라는 동의한 뒤에만 쓰고 기기 안에서 분석합니다. 카메라 영상과 화면 캡처 원본은 저장하거나 전송하지 않습니다.
-- 서버에는 계정 식별 정보, 입력한 할 일과 설정, 세션 기록, 앱 이름, 브라우저 도메인, 페이지 제목이 저장됩니다. 세션 이력은 종료 후 1년 보관합니다.
-- 공부로 판정된 화면의 제목과 본문 텍스트(최대 2,000자, 민감정보 마스킹 후)는 할 일 매칭을 위해 미국의 AI 제공자 TypeSafe로 보냅니다. 입력한 할 일은 목표 보조·학습 정리에서 OpenAI 또는 Anthropic으로 보냅니다.
+- 서버에는 계정 식별 정보, 입력한 할 일과 설정, 세션 기록이 저장됩니다. 세션 이력은 종료 후 1년 보관합니다. 판정에 쓴 앱 이름·브라우저 도메인·페이지 제목은 분석 실행 근거로 세션 종료 후 90일 보관하고, 화면 캡처·DOM·OCR 원문은 저장하지 않습니다.
+- 공부로 판정된 화면의 제목과 본문 텍스트(최대 2,000자, 민감정보 마스킹 후)는 할 일 매칭을 위해 미국의 AI 제공자 TypeSafe로 보냅니다. 입력한 목표는 목표 보조에서 TypeSafe JEV(목표 판정)와 OpenAI 또는 Anthropic(문구 생성·학습 정리)으로 보냅니다.
 - 사용 통계는 PostHog(미국)로 보냅니다. 목표 문장, URL, 창 제목, 화면 본문은 보내지 않습니다.
 - 제외한 앱과 사이트는 화면 분석에서 빠집니다. 자세한 내용은 [데이터 처리 기준](docs/DATA_PRIVACY.md)에 있습니다.
 
@@ -105,7 +105,7 @@ FocusOn은 Desktop, Extension, Server, AI로 나뉜 모노레포입니다.
 | Desktop | Electron, Next.js, React, TypeScript |
 | Extension | Chrome Extension Manifest V3, Next.js, React, TypeScript |
 | Server | Java 25, Spring Boot 4.1.1, Gradle, PostgreSQL 17, Flyway |
-| AI | Python 서비스 scaffold (실행 환경 미구현) |
+| AI | Python, FastAPI, multilingual-e5 분류, TypeSafe JEV, OpenAI·Anthropic |
 | 카메라 분석 | macOS AVFoundation, Apple Vision |
 | 작업 관리 | pnpm Workspace, Turborepo |
 
@@ -116,7 +116,7 @@ FocusOn은 Desktop, Extension, Server, AI로 나뉜 모노레포입니다.
 - `packages/shared-types`: Desktop·Extension·Server·AI가 공유할 타입
 - `turbo.json`: Desktop·Extension·공통 패키지의 작업 실행과 캐시 설정
 - `server`: Spring Boot 백엔드
-- `AI`: Python AI 분석 서비스 scaffold와 설계 문서
+- `AI`: FastAPI 기반 Python AI 분석 서비스(E5 화면 분류, TypeSafe JEV·OpenAI·Anthropic 목표 보조)와 설계 문서
 - `docs`: 공통 개발 문서
 
 ### 시작하기
@@ -141,7 +141,7 @@ pnpm build:server
 pnpm lint
 ```
 
-프론트엔드 화면은 Next.js App Router와 Tailwind CSS v4를 사용합니다. Desktop·Extension의 공통 작업은 Turborepo가 병렬 실행하고, Spring Boot Server는 Gradle로 실행합니다. Python AI는 실행 환경을 구현한 뒤 별도 명령을 추가합니다.
+프론트엔드 화면은 Next.js App Router와 Tailwind CSS v4를 사용합니다. Desktop·Extension의 공통 작업은 Turborepo가 병렬 실행하고, Spring Boot Server는 Gradle로 실행합니다. Python AI는 `AI/README.md`의 실행 명령을 따릅니다.
 
 Extension을 테스트할 때는 Build 결과물인 `apps/extension/out/`를 Chrome의 `chrome://extensions`에서 개발자 모드로 불러옵니다.
 

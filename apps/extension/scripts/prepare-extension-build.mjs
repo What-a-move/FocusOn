@@ -51,13 +51,22 @@ for (const file of ['.env.production.local', '.env.local', '.env.production', '.
   try { process.loadEnvFile(path.join(out, '..', file)) } catch { /* 파일이 없으면 넘어간다 */ }
 }
 const apiBase = process.env.NEXT_PUBLIC_FOCUSON_API_BASE_URL ?? ''
+// 릴리스 빌드는 API 주소가 없거나 https가 아니면 동작하지 않는 확장을 만들게 되므로 즉시 중단한다.
+if (process.env.FOCUSON_RELEASE === '1') {
+  let valid = false
+  try { valid = apiBase.trim() !== '' && new URL(apiBase).protocol === 'https:' } catch { valid = false }
+  if (!valid) throw new Error('FOCUSON_RELEASE=1에는 NEXT_PUBLIC_FOCUSON_API_BASE_URL에 유효한 https:// 주소가 필요합니다.')
+}
+const releaseVersion = process.env.FOCUSON_EXTENSION_VERSION?.trim()
+if (releaseVersion && !/^\d+\.\d+\.\d+$/u.test(releaseVersion)) throw new Error(`FOCUSON_EXTENSION_VERSION은 MAJOR.MINOR.PATCH 형식이어야 합니다: ${releaseVersion}`)
 await build({
   entryPoints: [path.join(out, '..', 'extension', 'background', 'index.ts')],
   outfile: path.join(out, 'service-worker.js'),
   bundle: true,
   format: 'iife',
   target: 'chrome120',
-  define: { 'process.env.NEXT_PUBLIC_FOCUSON_API_BASE_URL': JSON.stringify(apiBase) },
+  // NODE_ENV를 고정해 운영 service-worker.js에서 verbose 콘솔 로그(echo)를 뺀다.
+  define: { 'process.env.NEXT_PUBLIC_FOCUSON_API_BASE_URL': JSON.stringify(apiBase), 'process.env.NODE_ENV': '"production"' },
   logLevel: 'warning',
 })
 
@@ -66,6 +75,7 @@ const manifestPath = path.join(out, 'manifest.json')
 const manifest = JSON.parse(await readFile(manifestPath, 'utf8'))
 let apiOrigin = null
 try { apiOrigin = apiBase ? new URL(apiBase).origin : null } catch { apiOrigin = null }
+if (releaseVersion) manifest.version = releaseVersion
 if (apiOrigin) manifest.host_permissions = [`${apiOrigin}/*`]
 await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`)
 console.log(`Extension build prepared: ${pages.length} pages, service worker, API origin ${apiOrigin ?? '(없음)'}`)

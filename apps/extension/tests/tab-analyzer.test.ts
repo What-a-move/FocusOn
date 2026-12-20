@@ -194,7 +194,6 @@ test('Worker가 꺼졌다 깨어나면 저장된 시작 시각으로 이어서 �
 test('제외·민감·지원하지 않는 페이지는 내용 없이 상태만 보낸다', async () => {
   const cases: Array<[Parameters<typeof setup>[0], Target, string]> = [
     [{ excluded: ['tanstack.com'] }, docs, 'EXCLUDED'],
-    [{ excluded: null }, docs, 'PRIVACY_BLOCKED'],
     [{}, { ...docs, url: 'chrome://newtab/' }, 'PRIVACY_BLOCKED'],
     [{ access: false }, docs, 'PRIVACY_BLOCKED'],
     [{ page: null }, docs, 'PRIVACY_BLOCKED'],
@@ -303,4 +302,30 @@ test('미연결 또는 토큰 폐기(UNLINKED)면 추적을 비우고 30초 재�
   await analyzer.check('id-1')
   assert.equal(tracking, null)
   assert.deepEqual(timers, [DWELL_MS])
+})
+
+test('CHROME_DOM 전송이 실패하면 끝냄으로 표시하지 않고 다시 시도해 DOM을 보낸다', async () => {
+  const t = setup({ relations: ['UNRELATED', 'UNRELATED'], failures: ['', 'SERVICE_UNAVAILABLE'] })
+  await t.analyzer.onChange()
+  t.advance(DWELL_MS)
+  await t.fire()
+  assert.deepEqual(t.sent.map((body) => body.contentSource), ['TAB_META'])
+  assert.equal(t.tracking()?.done, false, 'DOM 전송 전에는 끝냄으로 표시하지 않음')
+  t.advance(30_000)
+  await t.fire()
+  assert.deepEqual(t.sent.map((body) => body.contentSource), ['TAB_META', 'TAB_META', 'CHROME_DOM'])
+  assert.equal(t.tracking()?.done, true, 'DOM 전송 성공 뒤에만 끝냄')
+})
+
+test('제외 목록을 한 번도 받지 못하면 영구 고정하지 않고 아무것도 보내지 않은 채 다시 시도한다', async () => {
+  const t = setup({ excluded: null })
+  await t.analyzer.onChange()
+  t.advance(DWELL_MS)
+  await t.fire()
+  assert.equal(t.sent.length, 0)
+  assert.equal(t.tracking()?.done, false)
+  t.setExcluded([])
+  t.advance(30_000)
+  await t.fire()
+  assert.deepEqual(t.sent.map((body) => body.guardStatus), [null])
 })

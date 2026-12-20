@@ -156,7 +156,7 @@ function SessionView({ session, activeMs }: { session: ActiveSession; activeMs: 
   }
 
   return <>
-    <div className="goal" title={session.goalText}>{session.goalText}</div>
+    {session.goals.map((goal, index) => <div className="goal" key={`${index}-${goal}`} title={goal}>{goal}</div>)}
     {session.status === 'AUTO_PAUSED' && <div className="notice is-error" role="alert"><strong>집중이 자동으로 멈췄어요.</strong><span>데스크톱 앱에서 확인한 뒤 직접 재개해 주세요.</span></div>}
     <div className="timer-row">
       <div>
