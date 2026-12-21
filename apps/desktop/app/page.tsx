@@ -5,6 +5,7 @@ import Image from 'next/image'
 import { useRouter } from 'next/navigation'
 import type { AuthSessionSnapshot, IpcError } from '../electron/shared/auth-contract.cjs'
 import { selectAuthView } from '../shared/lib/auth-view'
+import { homeMemory } from '../shared/lib/home-memory'
 import { errorText } from '../shared/lib/error-text'
 import { onboardingApi, STEP_ROUTES } from '../shared/api/onboarding-api'
 import { HomeDashboard } from '../features/dashboard/HomeDashboard'
@@ -85,7 +86,7 @@ function OnboardingRedirect({ reconnect }: { reconnect: boolean }) {
 }
 
 export default function Page() {
-  const [snapshot, setSnapshot] = useState<AuthSessionSnapshot | null>(null)
+  const [snapshot, setSnapshot] = useState<AuthSessionSnapshot | null>(() => homeMemory.auth())
   const [requestError, setRequestError] = useState<IpcError | null>(null)
   const [busy, setBusy] = useState(false)
   // 진행 중인 동작. 그동안 도착한 Snapshot 오류와 요청 오류에 이 동작을 붙인다.
@@ -106,6 +107,7 @@ export default function Page() {
       // 로그인 진행 중(AUTHENTICATING)이던 창이 로그인된 상태로 바뀔 때만 센다. 앱을 다시 열 때 복구되는 로그인은 세지 않는다.
       if (lastStatus.current === 'AUTHENTICATING' && (next.status === 'SIGNED_IN' || next.status === 'LINK_REQUIRED')) telemetryEvents.loginDone()
       lastStatus.current = next.status
+      homeMemory.observe(next)
       setSnapshot((current) => !current || next.revision > current.revision ? next : current)
       setRequestError(null)
       setAction(running.current ?? 'login')
@@ -114,8 +116,8 @@ export default function Page() {
     void auth.getSession().then((result) => {
       if (!active) return
       if (result.success) applySnapshot(result.data)
-      else setSnapshot({ ...signedOut, error: result.error })
-    }).catch(() => { if (active) setSnapshot({ ...signedOut, error: { code: 'LOCAL_APP_ERROR', retryable: false } }) })
+      else { homeMemory.clear(); setSnapshot({ ...signedOut, error: result.error }) }
+    }).catch(() => { if (active) { homeMemory.clear(); setSnapshot({ ...signedOut, error: { code: 'LOCAL_APP_ERROR', retryable: false } }) } })
     return () => { active = false; unsubscribe() }
   }, [])
 
@@ -133,6 +135,7 @@ export default function Page() {
     setBusy(true); setRequestError(null); setAction('retry'); running.current = 'retry'
     try {
       const result = await auth.retrySession()
+      if (result.success) homeMemory.observe(result.data)
       if (result.success) setSnapshot((current) => !current || result.data.revision > current.revision ? result.data : current)
       else setRequestError(result.error)
     } catch { setRequestError({ code: 'LOCAL_APP_ERROR', retryable: false }) }
@@ -153,6 +156,6 @@ export default function Page() {
   // 시작 화면 없이 로그인 확인(보통 수십 ms)이 끝나면 바로 홈을 보인다. 250ms를 넘길 때만 점이 보인다.
   if (view === 'loading') return <StartupWait />
   if (view === 'onboarding' && snapshot?.user) return <OnboardingRedirect reconnect={snapshot.status === 'LINK_REQUIRED'} />
-  if (view === 'home' && snapshot?.user) return <HomeDashboard name={snapshot.user.nickname || 'FocusOn 사용자'} onLogout={() => { void logout() }} busy={busy} message={message} />
+  if (view === 'home' && snapshot?.user) return <HomeDashboard key={snapshot.user.userId} userId={snapshot.user.userId} name={snapshot.user.nickname || 'FocusOn 사용자'} onLogout={() => { void logout() }} busy={busy} message={message} />
   return <LoginScreen onLogin={() => { void login() }} onRetry={() => { void retry() }} busy={busy} authenticating={snapshot?.status === 'AUTHENTICATING'} message={message} action={action} available={available} offline={view === 'offline'} />
 }
