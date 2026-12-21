@@ -105,3 +105,12 @@
 .goal-window .review-goals { margin: 8px 0 0; padding-left: 22px; list-style: disc; overflow-wrap: anywhere; }
 /* 오류·안내는 카드 없이 글자로만 둔다. 배경을 빼고 입력칸 테두리 선에 맞춘다. */
 .goal-window .feedback { padding: 0 2px; border: 0; background: none; }
+
+/* 오래 걸리는 확인·저장: 입력 자리를 카드로 바꾼다. 끝난 줄은 진하게, 지금 줄 아래 막대는 천천히 숨 쉰다. */
+.goal-window .goal-card.is-wait { animation: onboarding-fade-in .3s var(--ease) both; }
+.goal-window .wait-goals li { color: var(--muted); transition: color .5s var(--ease); }
+.goal-window .wait-goals li::marker { color: var(--dim); }
+.goal-window .wait-goals li.is-done, .goal-window .wait-goals li.is-now { color: var(--ink); }
+.goal-window .wait-goals li.is-done::marker { color: var(--gold); }
+.goal-window .wait-goals li.is-now::after { content: ''; display: block; width: min(160px, 40%); height: 4px; margin-top: 8px; border-radius: 99px; background: var(--track); animation: goal-wait-pulse 1.4s ease-in-out infinite; }
+@keyframes goal-wait-pulse { 50% { opacity: .35; } }

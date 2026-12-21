@@ -79,6 +79,8 @@ export const goalLengthRangeText = (text: string) => isEnglishGoalText(text.trim
 export const MAX_TODO_PICK = 3
 // 새 할 일을 저장하고 할 일 고르기로 돌아갈 때 한 번 보여 줄 안내.
 export const TODO_SAVED_KEY = 'focuson.todoSaved'
+/** 방금 만든 할 일 ID 목록(JSON). 할 일 고르기가 새 칩만 부드럽게 들여온다. */
+export const TODO_NEW_KEY = 'focuson.todoNew'
 
 /** 목록을 끝까지 받았을 때만 닫히거나 사라진 할 일을 제외한다. */
 export function reconcilePicked(picked: SessionGoal[], openGoals: SessionGoal[], listComplete: boolean): SessionGoal[] {
