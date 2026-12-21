@@ -149,6 +149,12 @@
 .onboarding-window .complete h1 { margin: 28px 0 0; font-size: 38px; font-weight: 700; letter-spacing: -.03em; }
 .onboarding-window .complete p { margin: 12px 0 0; color: var(--muted); font-size: 18px; line-height: 1.6; }
 .onboarding-window .summary { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 28px 0 0; padding: 0; list-style: none; }
+.onboarding-window .done-reveal { opacity: 0; transform: translateY(8px); }
+.onboarding-window .done-reveal.is-ready { opacity: 1; transform: none; transition: opacity .5s cubic-bezier(.22, 1, .36, 1), transform .5s cubic-bezier(.22, 1, .36, 1); }
+.onboarding-window .summary.done-reveal { opacity: 1; transform: none; transition: none; }
+.onboarding-window .summary.is-ready li { animation: onboarding-rise-in .5s cubic-bezier(.22, 1, .36, 1) both; }
+.onboarding-window .summary .chip-skeleton { width: 104px; height: 38px; padding: 0; opacity: 0; transition: opacity .5s cubic-bezier(.22, 1, .36, 1); }
+.onboarding-window .summary .chip-skeleton.is-on { opacity: .6; }
 .onboarding-window .summary li { padding: 9px 14px; border-radius: 99px; background: var(--field); font-size: 14px; font-weight: 600; }
 
 /* 하단 바: 막힌 이유만 버튼 옆에 */
@@ -164,6 +170,7 @@
 .onboarding-window .next.is-blocked { background: var(--disabled-bg); color: var(--faint); filter: none; box-shadow: none; }
 .onboarding-window .next.is-blocked:active { transform: none; }
 
+@media (prefers-reduced-motion: reduce) { .onboarding-window .done-reveal.is-ready, .onboarding-window .summary .chip-skeleton { transition: none; } .onboarding-window .summary.is-ready li { animation: none; } }
 @keyframes onboarding-fade-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes onboarding-pop-in { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: scale(1); } }
 @keyframes onboarding-rise-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }

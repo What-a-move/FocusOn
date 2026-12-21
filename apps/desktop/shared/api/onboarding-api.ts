@@ -107,6 +107,7 @@ const viaAnalysis = <T, R>(call: (api: AnalysisApi) => Promise<ApiResult<T>>, ma
 
 export const analysisApi = {
   listInstalledApps: () => viaAnalysis((api) => api.listInstalledApps(), (data) => data.apps),
+  listInstalledBundleIds: () => viaAnalysis((api) => api.listInstalledBundleIds(), (data) => data.bundleIds),
   getExcludedApps: () => viaAnalysis((api) => api.getExcludedApps(), (data) => data.apps),
   saveExcludedApps: (apps: ExcludedApp[]) => viaAnalysis((api) => api.saveExcludedApps({ apps }), (data) => data.apps),
 }
