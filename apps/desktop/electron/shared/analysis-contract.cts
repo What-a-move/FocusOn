@@ -3,6 +3,7 @@ import type { IpcResult } from './auth-contract.cjs'
 // IPC_CONTRACT.md 화면 분석 Channel과 같은 이름을 쓴다.
 export const ANALYSIS_CHANNELS = {
   installedApps: 'analysis:installed-apps:list',
+  installedBundleIds: 'analysis:installed-bundle-ids:list',
   excludedAppsGet: 'analysis:excluded-apps:get',
   excludedAppsSave: 'analysis:excluded-apps:save',
 } as const
@@ -15,6 +16,8 @@ export type InstalledApp = ExcludedApp & { icon: string | null; running: boolean
 
 export type AnalysisApi = {
   listInstalledApps(): Promise<IpcResult<{ apps: InstalledApp[] }>>
+  /** 아이콘 없이 번들 ID만. 설치 여부 확인용이라 앱 목록보다 훨씬 빠르다. */
+  listInstalledBundleIds(): Promise<IpcResult<{ bundleIds: string[] }>>
   getExcludedApps(): Promise<IpcResult<{ apps: ExcludedApp[] }>>
   saveExcludedApps(input: { apps: ExcludedApp[] }): Promise<IpcResult<{ apps: ExcludedApp[] }>>
 }

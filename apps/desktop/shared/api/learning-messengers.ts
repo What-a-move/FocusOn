@@ -12,9 +12,9 @@ const MESSENGERS = [
 export type InstalledLearningMessenger = Pick<(typeof MESSENGERS)[number], 'id' | 'label'>
 
 export async function getInstalledLearningMessengers() {
-  const result = await analysisApi.listInstalledApps()
+  const result = await analysisApi.listInstalledBundleIds()
   if (!result.success) return result
-  const installed = new Set(result.data.map(({ bundleId }) => bundleId.toLowerCase()))
+  const installed = new Set(result.data.map((bundleId) => bundleId.toLowerCase()))
   return { success: true, data: MESSENGERS.filter(({ id }) => messengerApps[id].some((bundleId) => installed.has(bundleId))) } as const
 }
 

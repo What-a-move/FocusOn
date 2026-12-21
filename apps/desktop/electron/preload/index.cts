@@ -138,6 +138,7 @@ const focusOnApi: FocusOnApi = {
   },
   analysis: {
     listInstalledApps: () => ipcRenderer.invoke(ANALYSIS_CHANNELS.installedApps),
+    listInstalledBundleIds: () => ipcRenderer.invoke(ANALYSIS_CHANNELS.installedBundleIds),
     getExcludedApps: () => ipcRenderer.invoke(ANALYSIS_CHANNELS.excludedAppsGet),
     saveExcludedApps: (input) => ipcRenderer.invoke(ANALYSIS_CHANNELS.excludedAppsSave, { apps: input.apps.map(({ bundleId, name }) => ({ bundleId, name })) }),
   },
