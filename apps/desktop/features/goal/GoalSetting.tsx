@@ -6,11 +6,13 @@ import { useRouter } from 'next/navigation'
 import type { ConfirmationSource, CreatedGoal, PreviousAnswer } from '../../electron/shared/goal-contract.cjs'
 import {
   goalApi, readPicked, reconcilePicked, writePicked, goalLength, goalMaxLength, isValidGoalText, goalLengthOverText, goalLengthFullText, goalLengthRangeText,
-  GOAL_LENGTH_HINT, MAX_GOAL_LENGTH, MAX_GOAL_LENGTH_ENGLISH, MAX_QUESTIONS, MAX_TODO_PICK, TODO_SAVED_KEY, type ClarifyResult,
+  GOAL_LENGTH_HINT, MAX_GOAL_LENGTH, MAX_GOAL_LENGTH_ENGLISH, MAX_QUESTIONS, MAX_TODO_PICK, TODO_NEW_KEY, TODO_SAVED_KEY, type ClarifyResult,
 } from '../../shared/api/goal-api'
 import { telemetryEvents } from '../../shared/api/telemetry-api'
 import { useOpenGoals } from '../../shared/api/useOpenGoals'
+import { useSkeletonGate } from '../../shared/hooks/useSkeletonGate'
 import { errorText } from '../../shared/lib/error-text'
+import { goalWait } from '../../shared/lib/goal-wait'
 import { buildClarifyRequest, nextClarificationSessionId } from '../../shared/lib/goal-clarify-state'
 import '../../shared/styles/onboarding-window.css'
 import './goal.css'
@@ -27,6 +29,16 @@ const ASK = '어떤 할 일을 적을까요?'
 const same = (a: string, b: string) => a.replace(/\s+/g, '').toLowerCase() === b.replace(/\s+/g, '').toLowerCase()
 const POKI = { planning: '/design/poki-main-planning.webp', thinking: '/design/poki-thinking.webp' }
 const TERM_OPTIONS = ['맞아요', '아니에요, 문장을 고칠게요']
+
+/** 오래 걸릴 때 입력·후보 자리를 대신하는 진행 카드. 저장 중에는 끝난 줄이 먼저 진해지고 지금 저장하는 줄 아래에 막대가 숨 쉰다. */
+function WaitCard({ caption, items, done }: { caption: string; items: string[]; done: number }) {
+  return <div className="panel">
+    <div className="goal-card is-wait">
+      <small>{caption}</small>
+      <ul className="review-goals wait-goals">{items.map((text, index) => <li key={`${index}-${text}`} className={index < done ? 'is-done' : index === done ? 'is-now' : ''}>{text}</li>)}</ul>
+    </div>
+  </div>
+}
 
 function Options({ labels, selected, onChoose, onSubmit, label }: { labels: string[]; selected: number; onChoose: (index: number) => void; onSubmit: () => void; label?: string }) {
   return <div className="options" role="radiogroup" aria-label={label}>
@@ -47,6 +59,10 @@ export function GoalSetting() {
   const [line, setLine] = useState<Line>({ text: ASK })
   const [feedback, setFeedback] = useState<Feedback>(null)
   const [busy, setBusy] = useState(false)
+  // 250ms를 넘기는 확인·저장만 진행 카드를 보인다(짧으면 깜빡이지 않는다).
+  const slow = useSkeletonGate(busy)
+  const [waitKind, setWaitKind] = useState<'clarify' | 'save'>('clarify')
+  const [savedCount, setSavedCount] = useState(0)
   // 수동 확정 버튼: error = AI 장애·오프라인(입력을 고치면 사라짐), exhausted = 질문 2회 소진
   const [manual, setManual] = useState<'error' | 'exhausted' | null>(null)
   const [asked, setAsked] = useState(0)
@@ -157,6 +173,7 @@ export function GoalSetting() {
   const clarify = async (goalText: string, previousAnswers: PreviousAnswer[]) => {
     if (busy) return
     const id = ++request.current
+    setWaitKind('clarify')
     setBusy(true)
     setFeedback(null)
     setLine({ text: '할 일을 살펴보고 있어요', typing: true })
@@ -187,13 +204,15 @@ export function GoalSetting() {
   }
 
   // 고르던 할 일 뒤에 붙여 할 일 고르기에서 골라진 채로 보이게 하고(최대 3개), 한 줄 안내를 남긴다.
-  const backToPick = (goals: { goalId: string; goalText: string }[], note: (picked: boolean) => string) => {
+  const backToPick = (goals: { goalId: string; goalText: string }[], note: (picked: boolean) => string, created = false) => {
     const before = reconcilePicked(readPicked(), openGoals, !loadingGoals && !goalsFailed && !nextCursor)
     const merged = [...before, ...goals].filter((goal, index, list) => list.findIndex(({ goalId }) => goalId === goal.goalId) === index).slice(0, MAX_TODO_PICK)
     const picked = goals.some(({ goalId }) => merged.some((goal) => goal.goalId === goalId))
     writePicked(merged)
     try {
       sessionStorage.setItem(TODO_SAVED_KEY, note(picked))
+      // 방금 만든 할 일만 목록에 스르륵 들어오게 알린다.
+      if (created) sessionStorage.setItem(TODO_NEW_KEY, JSON.stringify(goals.map(({ goalId }) => goalId)))
     } catch { /* 저장소를 못 써도 할 일은 서버에 저장됐다. */ }
     router.push('/todo/')
   }
@@ -206,9 +225,12 @@ export function GoalSetting() {
       return
     }
     saving.current = true
+    setWaitKind('save')
+    setSavedCount(partialSave.current.length)
     setBusy(true)
     setFeedback(null)
     if (!target.candidates) setLine({ text: '할 일을 저장하고 있어요', typing: true })
+    let leaving = false
     try {
       const terms = target.candidates ?? [target.goal]
       for (const term of terms.slice(partialSave.current.length)) {
@@ -235,14 +257,17 @@ export function GoalSetting() {
           return
         }
         partialSave.current.push(result.data)
+        setSavedCount(partialSave.current.length)
       }
       const goals = partialSave.current.map(({ goalId, goalText }) => ({ goalId, goalText }))
       saveKeys.current.clear()
       backToPick(goals, (picked) => goals.length > 1
         ? picked ? `할 일 ${goals.length}개를 저장하고 골라 뒀어요.` : `할 일 ${goals.length}개를 저장했어요.`
-        : picked ? `‘${goals[0].goalText}’ 할 일을 저장하고 골라 뒀어요.` : `‘${goals[0].goalText}’ 할 일을 저장했어요. 3개를 다 골라서 더 고르지는 않았어요.`)
+        : picked ? `‘${goals[0].goalText}’ 할 일을 저장하고 골라 뒀어요.` : `‘${goals[0].goalText}’ 할 일을 저장했어요. 3개를 다 골라서 더 고르지는 않았어요.`, true)
+      // 화면이 넘어가는 동안 진행 카드를 유지해 입력 화면이 잠깐 되돌아오지 않게 한다.
+      leaving = true
     } finally {
-      setBusy(false)
+      if (!leaving) setBusy(false)
       saving.current = false
     }
   }
@@ -341,6 +366,8 @@ export function GoalSetting() {
     }
   }
 
+  const showWait = busy && slow
+  const wait = goalWait(waitKind, draft, review, savedCount)
   const stage = STAGE[view]
   const primaryLabel = { entry: manual === 'error' ? 'AI 확인 다시 시도' : '저장', questions: '다음', candidates: '이 할 일로', review: '할 일 저장하기' }[view]
   const poki = view === 'questions' || view === 'candidates' ? POKI.thinking : POKI.planning
@@ -367,7 +394,8 @@ export function GoalSetting() {
           </div>
 
           <div className="goal-fields">
-            {view === 'entry' && <div className="panel">
+            {showWait && <WaitCard {...wait} />}
+            {!showWait && view === 'entry' && <div className="panel">
               <div className="input-wrap">
                 {/* [주의] maxLength는 고정 100자다. 문구별 상한(40/100)을 넣으면 빈 칸에 영어 문구를 붙여넣을 때 40자에서 잘린다. */}
                 <input className={`goal-input${displayedHint.error ? ' is-error' : ''}`} id="goal-input" ref={inputRef} type="text" maxLength={MAX_GOAL_LENGTH_ENGLISH} autoComplete="off"
@@ -378,7 +406,7 @@ export function GoalSetting() {
               <p className={`hint${displayedHint.error ? ' is-error' : ''}`} id="goal-hint" aria-live="polite">{displayedHint.text}</p>
             </div>}
 
-            {view === 'questions' && question && <div className="panel">
+            {!showWait && view === 'questions' && question && <div className="panel">
               <span className="question-count">{question.mode === 'term' ? '확인 질문' : '질문'} {asked} / {MAX_QUESTIONS}</span>
               {question.mode === 'scope'
                 ? <div className="input-wrap"><input className="goal-input" type="text" maxLength={MAX_GOAL_LENGTH} autoComplete="off" aria-label="질문에 대한 답"
@@ -386,12 +414,12 @@ export function GoalSetting() {
                 : <Options labels={question.options} selected={selected} onChoose={(index) => { setSelected(index); setFeedback(null) }} onSubmit={primary} label={question.text} />}
             </div>}
 
-            {view === 'candidates' && <div className="panel">
+            {!showWait && view === 'candidates' && <div className="panel">
               <Options labels={candidates.options} selected={selected} onChoose={(index) => { setSelected(index); setFeedback(null) }} onSubmit={primary} label="할 일 후보" />
               <p className="options-help">{candidates.help}</p>
             </div>}
 
-            {view === 'review' && review?.candidates && <div className="panel">
+            {!showWait && view === 'review' && review?.candidates && <div className="panel">
               <div className="goal-card"><small>{review.caption}</small>
                 <ul className="review-goals">{review.candidates.map((goal) => <li key={goal}>{goal}</li>)}</ul>
               </div>

@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import type { GoalProfile } from '../../electron/shared/goal-contract.cjs'
 import type { SessionGoal } from '../../electron/shared/session-contract.cjs'
-import { CONFIRMED_GOAL_KEY, goalApi, MAX_TODO_PICK, readPicked, reconcilePicked, TODO_SAVED_KEY, writePicked, writePickedProfiles } from '../../shared/api/goal-api'
+import { CONFIRMED_GOAL_KEY, goalApi, MAX_TODO_PICK, readPicked, reconcilePicked, TODO_NEW_KEY, TODO_SAVED_KEY, writePicked, writePickedProfiles } from '../../shared/api/goal-api'
 import { useOpenGoals } from '../../shared/api/useOpenGoals'
 import { TodoFinished } from './TodoFinished'
 import '../../shared/styles/onboarding-window.css'
@@ -26,6 +26,7 @@ export function TodoPick() {
   // 지우기: 서버에 되살리기 API가 없어 먼저 숨기고 UNDO_MS 뒤에 DELETE를 보낸다. 그 사이 되돌리기를 누르면 보내지 않는다.
   const [hidden, setHidden] = useState<string[]>([])
   const [saved, setSaved] = useState('')
+  const [fresh, setFresh] = useState<string[]>([])
   const [note, setNote] = useState<{ kind: 'deleted' | 'failed' | 'blocked'; text: string } | null>(null)
   const pending = useRef<{ goal: SessionGoal; order: number; timer: ReturnType<typeof setTimeout> } | null>(null)
   const poki = useRef<HTMLImageElement>(null)
@@ -35,6 +36,7 @@ export function TodoPick() {
       setPicked(readPicked())
       // 개발 모드는 effect를 두 번 돌리므로, 읽은 값이 있을 때만 바꾼다.
       try { const text = sessionStorage.getItem(TODO_SAVED_KEY); if (text) { setSaved(text); sessionStorage.removeItem(TODO_SAVED_KEY) } } catch { /* 안내만 빠진다. */ }
+      try { const ids = sessionStorage.getItem(TODO_NEW_KEY); if (ids) { setFresh(JSON.parse(ids) as string[]); sessionStorage.removeItem(TODO_NEW_KEY) } } catch { /* 움직임만 빠진다. */ }
     })
     const unsubscribe = window.focusOn?.auth.onSessionChanged((snapshot) => { if (snapshot.status === 'SIGNED_OUT') router.replace('/') })
     return () => unsubscribe?.()
@@ -170,7 +172,7 @@ export function TodoPick() {
             <>
                 {shown.map((goal) => {
                   const order = visible.findIndex(({ goalId }) => goalId === goal.goalId) + 1
-                  return <li key={goal.goalId}>
+                  return <li key={goal.goalId} className={fresh.includes(goal.goalId) ? 'is-new' : undefined}>
                     <button className={`chip${order ? ` c${order}` : ''}`} type="button" role="checkbox" aria-checked={order > 0} aria-disabled={full && !order} title={goal.goalText} onClick={() => toggle(goal)}>
                       <span className={`k${order ? '' : ' k0'}`} aria-hidden="true">{order || ''}</span><span className="txt">{goal.goalText}</span>
                     </button>
