@@ -33,7 +33,7 @@
 
 - 추정 원인: -
 - 실제 원인: 홈(`app/page.tsx`)이 이동할 때마다 새로 마운트되어 Snapshot이 null에서 시작해 `loading`을 거치고(`app/page.tsx`의 `selectAuthView(null)`), `HomeDashboard`도 상태·캐시를 새로 만들어 요청을 처음부터 다시 보냈다. 오늘 로그의 요청 시간(중앙값 약 220~240ms, 최대 약 900ms)은 메인 세션이 확인한 값이며 이 작업에서 다시 재지 않았다.
-- 해결 방법: 같은 Renderer 메모리에 마지막 홈 Snapshot과 홈 값을 기억해 먼저 그리고 뒤에서 갱신한다. 로그아웃·계정 전환·세션 상태 변경 때 지운다(결정 066).
+- 해결 방법: 같은 Renderer 메모리에 마지막 홈 Snapshot과 홈 값을 기억해 먼저 그리고 뒤에서 갱신한다. 로그아웃·계정 전환·세션 상태 변경 때 지운다(결정 067).
 - 변경 파일: `app/page.tsx`, `features/dashboard/HomeDashboard.tsx`, `features/dashboard/dashboard.css`, `shared/lib/home-memory.ts`, `shared/ui/SessionPresetCleanup.tsx`
 
 ## 확인 결과

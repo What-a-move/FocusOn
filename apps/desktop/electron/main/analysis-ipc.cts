@@ -45,6 +45,14 @@ export function registerAnalysisIpc(getMainWindow: () => BrowserWindow | null, r
     return { success: true, data: { apps } }
   })
 
+  // 설치 여부만 확인하는 호출(메신저 등)이라 아이콘은 만들지 않는다.
+  ipcMain.handle(ANALYSIS_CHANNELS.installedBundleIds, async (event, ...args: unknown[]): Promise<IpcResult<{ bundleIds: string[] }>> => {
+    if (args.length !== 0 || !trusted(event)) return INVALID_REQUEST
+    const reply = await helper?.request('apps', { timeoutMs: APPS_TIMEOUT_MS })
+    if (!reply) return LOCAL_APP_ERROR
+    return { success: true, data: { bundleIds: toInstalledApps(reply).map(({ bundleId }) => bundleId) } }
+  })
+
   ipcMain.handle(ANALYSIS_CHANNELS.excludedAppsGet, (event, ...args: unknown[]): IpcResult<{ apps: ExcludedApp[] }> => {
     if (args.length !== 0 || !trusted(event)) return INVALID_REQUEST
     return { success: true, data: { apps: excludedApps.list() } }
