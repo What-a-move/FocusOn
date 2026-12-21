@@ -14,7 +14,7 @@ import { AuthSessionStore, registerAuthIpc } from './auth-ipc.cjs'
 import { AUTH_CHANNELS } from '../shared/auth-contract.cjs'
 import { GoogleOAuthFlow } from './google-oauth.cjs'
 import { AuthApiClient, resolveAuthApiBaseUrl } from './auth-api.cjs'
-import { createReadKeepAliveFetch } from './read-keepalive-fetch.cjs'
+import { createApiKeepAliveFetch } from './api-keepalive-fetch.cjs'
 import { createLogger, initLogger, log } from './logger.cjs'
 import { installMainErrorGuard } from './main-error-guard.cjs'
 import { pruneCrashDumps, startCrashReporter, CRASH_CODES } from './crash-reporter.cjs'
@@ -309,7 +309,7 @@ if (!hasSingleInstanceLock) {
     const apiBaseUrl = resolveAuthApiBaseUrl(process.env.FOCUSON_API_BASE_URL || buildConfig.apiBaseUrl)
     let authApi: AuthApiClient | null = null
     if (apiBaseUrl && process.platform === 'darwin') {
-      authApi = new AuthApiClient(apiBaseUrl, createReadKeepAliveFetch(), {
+      authApi = new AuthApiClient(apiBaseUrl, createApiKeepAliveFetch(), {
         appVersion: app.getVersion(),
         onUpdateRequired: (minimum) => appUpdater?.markUpdateRequired(minimum),
       })
