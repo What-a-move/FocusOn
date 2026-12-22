@@ -86,11 +86,18 @@ public class ObservationContextService {
     states.findById(session.getId()).ifPresent(state -> {
       var timeline = new OffTaskTimeline(
           json.readValue(state.getTimelineJson(), OffTaskTimeline.Snapshot.class));
-      Instant cutoff = foreground.expiry(timeline.snapshot().context())
-          .filter(at -> at.isBefore(now)).orElse(now);
+      var previousExpiry = foreground.expiry(timeline.snapshot().context());
+      Instant cutoff = previousExpiry.filter(at -> at.isBefore(now)).orElse(now);
       state.suspendFar();
-      state.transition(json.writeValueAsString(timeline.interrupt(cutoff)
-          .switchContext(saved.getId().toString(), now).snapshot()));
+      String nextContext = saved.getId().toString();
+      boolean canSuspend = OffTaskTimeline.isV3(session.getInterventionPolicyVersion())
+          && request.observer() != Observer.NONE
+          && previousExpiry.filter(at -> at.isAfter(now)).isPresent()
+          && Objects.equals(timeline.snapshot().runningSince(), session.getLastResumedAt())
+          && timeline.snapshot().goalVersion() == session.getGoalVersion();
+      var switched = canSuspend ? timeline.suspendForContextSwitch(nextContext, cutoff, now)
+          : timeline.interrupt(cutoff).switchContext(nextContext, now);
+      state.transition(json.writeValueAsString(switched.snapshot()));
     });
     events.findBySessionIdOrderByCreatedAtAscIdAsc(session.getId())
         .forEach(InterventionEventEntity::expire);

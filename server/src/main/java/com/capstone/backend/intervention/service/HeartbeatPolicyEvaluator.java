@@ -31,7 +31,7 @@ public class HeartbeatPolicyEvaluator {
 
   /**
    * 알림 조회 때도 같은 기준으로 평가해 다음 heartbeat를 기다리지 않는다(#487). 실행 기기가 조회할
-   * 때만 평가하며, 조회는 구간을 끊거나 기존 알림을 만료시키지 않는다.
+   * 때만 평가한다. v3에서는 유예 기한이 지난 구간과 그 대기 후보를 만료한다.
    */
   @Transactional(propagation = Propagation.REQUIRES_NEW)
   public void evaluateOnRead(long userId, long deviceId, long sessionId) {

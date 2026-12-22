@@ -3,6 +3,7 @@ package com.capstone.backend.intervention.service;
 import com.capstone.backend.analysis.dto.AnalysisDtos.ContentSource;
 import com.capstone.backend.analysis.dto.AnalysisDtos.Relation;
 import com.capstone.backend.user.persistence.UserFocusSettingsEntity.InterventionLevel;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -15,6 +16,12 @@ public final class OffTaskTimeline {
   private static final Duration MIN_OFF_TASK_EPISODE = Duration.ofSeconds(15);
   /** 판단 보류·분석 장애가 딴짓 구간을 끊지 않고 멈추게 하는 정책 버전이다(#296). */
   public static final String POLICY_V2 = "v2";
+  /** 짧은 전경 전환과 공부 복귀 후에도 확정 이탈 시간을 이어 계산한다. */
+  public static final String POLICY_V3 = "v3";
+  private static final Duration V3_BRIDGE_WINDOW = Duration.ofSeconds(20);
+  private static final Duration V3_SAME_CONTEXT_BRIDGE_MAX = Duration.ofSeconds(5);
+  private static final Duration V3_RECOVER_WINDOW = Duration.ofSeconds(15);
+  private static final Duration V3_HOLD_MAX = Duration.ofSeconds(60);
   /** 휴식 제안: 이탈 시작 사이 최대 간격과 최소 반복 횟수(설계서 8.1). */
   private static final Duration BREAK_GAP = Duration.ofMinutes(5);
   private static final int BREAK_REPEATS = 3;
@@ -30,22 +37,51 @@ public final class OffTaskTimeline {
     this.state = Objects.requireNonNull(state);
   }
 
+  /** v2 기능을 공유하는 지원 버전인지 확인한다. */
+  public static boolean isV2OrLater(String version) {
+    return POLICY_V2.equals(version) || isV3(version);
+  }
+
+  /** 전경 전환 및 복귀 유예를 적용하는 버전인지 확인한다. */
+  public static boolean isV3(String version) {
+    return POLICY_V3.equals(version);
+  }
+
+  /** 세션 시작 설정과 평가가 지원하는 정책인지 확인한다. */
+  public static boolean isKnownPolicy(String version) {
+    return "v1".equals(version) || isV2OrLater(version);
+  }
+
   /** 실행 세대와 명시적으로 선택한 context는 외부 권한 검증 후 제공한다. */
   public static OffTaskTimeline empty(Instant runningSince, String context, Instant now,
       long goalVersion) {
     return new OffTaskTimeline(new Snapshot(runningSince, context, now, 0, null,
-        null, null, null, null, List.of(), null, null, goalVersion));
+        null, null, null, null, List.of(), null, null, goalVersion, null, null, null, null));
   }
 
   /** 최신 요청만 호출한다. 재분석 대기는 같은 구간을 보존하고 누적/발송만 멈춘다. */
   public OffTaskTimeline pending(long runId, Instant at) {
+    return pending(runId, at, "v1");
+  }
+
+  /** v3는 첫 대기 시각을 저장해 중복 관측이 대기 기한을 밀지 못하게 한다. */
+  public OffTaskTimeline pending(long runId, Instant at, String policyVersion) {
     if (Objects.equals(state.pendingRun(), runId)) {
       return this;
     }
     Instant now = monotonic(at);
-    var spans = closeSpan(now);
+    if (isV3(policyVersion)) {
+      return expireV3Hold(now).pauseV3ForRun(runId, now);
+    }
     return copy(now, state.episode(), runId, state.latestRun(), state.completedAt(),
-        state.latestReceivedAt(), state.openEpisode(), spans);
+        state.latestReceivedAt(), state.openEpisode(), closeSpan(now));
+  }
+
+  private OffTaskTimeline pauseV3ForRun(long runId, Instant now) {
+    Hold hold = state.openEpisode() == null ? Hold.NONE : hold().suspend(now, false, false);
+    return copy(state.context(), now, state.episode(), runId, state.latestRun(),
+        state.completedAt(), state.latestReceivedAt(), state.openEpisode(), closeSpan(now),
+        state.offTaskRun(), closeRelatedTime(now), hold);
   }
 
   /** 처리 중인 최신 요청의 확정 결과만 반영한다. 늦은 완료는 무시한다. */
@@ -89,7 +125,7 @@ public final class OffTaskTimeline {
     }
     Instant now = monotonic(at);
     RelatedTime related = null;
-    if (trackRatio && POLICY_V2.equals(policyVersion)) {
+    if (trackRatio && isV2OrLater(policyVersion)) {
       related = closeRelatedTime(now);
       if (related == null) {
         related = new RelatedTime(now, List.of());
@@ -99,6 +135,9 @@ public final class OffTaskTimeline {
         spans.add(new RelatedSpan(now, null));
         related = new RelatedTime(related.since(), spans);
       }
+    }
+    if (isV3(policyVersion)) {
+      return expireV3Hold(now).completeV3(runId, effective, observedAt, receivedAt, now, related);
     }
     if (effective != Relation.UNRELATED) {
       Long paused = POLICY_V2.equals(policyVersion) && effective == Relation.UNCERTAIN
@@ -115,14 +154,124 @@ public final class OffTaskTimeline {
     Instant observedStart = predatesHold ? receivedAt : observedAt;
     Instant start = spanStart(observedStart, now, spans);
     spans.add(new Span(episode, start, null));
-    if (related != null) {
-      var disjoint = related.spans().stream()
-          .filter(span -> span.start().isBefore(start))
-          .map(span -> span.end().isAfter(start) ? new RelatedSpan(span.start(), start) : span)
-          .toList();
-      related = new RelatedTime(related.since(), disjoint);
+    return copy(now, episode, null, runId, now, receivedAt, episode, spans, runId,
+        trimRelatedTime(related, start));
+  }
+
+  /** v3 holds prior confirmed spans while a newer observation or study recovery is pending. */
+  private OffTaskTimeline completeV3(long runId, Relation relation, Instant observedAt,
+      Instant receivedAt, Instant now, RelatedTime related) {
+    Long open = state.openEpisode();
+    Hold hold = hold();
+    if (relation != Relation.UNRELATED) {
+      Hold next = switch (relation) {
+        case UNCERTAIN -> hold.suspend(now, false, true).endRecovery();
+        case RELATED -> hold.recover(now);
+        default -> Hold.NONE;
+      };
+      if (open == null || next == Hold.NONE) {
+        open = null;
+        next = Hold.NONE;
+      }
+      return copy(state.context(), now, state.episode(), null, runId, now, receivedAt, open,
+          closeSpan(now), open == null ? null : state.offTaskRun(), related, next);
     }
-    return copy(now, episode, null, runId, now, receivedAt, episode, spans, runId, related);
+
+    long episode = open == null ? state.episode() + 1 : open;
+    var spans = new ArrayList<>(state.spans());
+    Instant start = v3SpanStart(observedAt, receivedAt, now, spans);
+    spans.add(new Span(episode, start, null));
+    return copy(state.context(), now, episode, null, runId, now, receivedAt, episode, spans,
+        runId, trimRelatedTime(related, start), Hold.NONE);
+  }
+
+  private Instant v3SpanStart(Instant observedAt, Instant receivedAt, Instant now,
+      List<Span> spans) {
+    Hold hold = hold();
+    if (state.openEpisode() != null && !hold.contextSwitch() && !hold.uncertain()
+        && hold.recoveringSince() == null) {
+      Instant previousEnd = spans.stream()
+          .filter(span -> Objects.equals(span.episode(), state.openEpisode()))
+          .map(Span::end).filter(Objects::nonNull).max(Instant::compareTo).orElse(now);
+      return Duration.between(previousEnd, now).compareTo(V3_SAME_CONTEXT_BRIDGE_MAX) <= 0
+          ? previousEnd : now;
+    }
+    // Only time from the new confirmed observation can count across a protected or held gap.
+    boolean predatesHold = hold.since() != null && observedAt.isBefore(hold.since());
+    boolean predatesLatest = state.completedAt() != null
+        && observedAt.isBefore(state.completedAt());
+    boolean restartsClosedEpisode = state.openEpisode() == null && !spans.isEmpty();
+    Instant start = predatesHold || predatesLatest || restartsClosedEpisode
+        ? receivedAt : observedAt;
+    return spanStart(start, now, spans);
+  }
+
+  private static RelatedTime trimRelatedTime(RelatedTime related, Instant start) {
+    if (related == null) {
+      return null;
+    }
+    var disjoint = related.spans().stream().filter(span -> span.start().isBefore(start))
+        .map(span -> span.end().isAfter(start) ? new RelatedSpan(span.start(), start) : span)
+        .toList();
+    return new RelatedTime(related.since(), disjoint);
+  }
+
+  /** Active foreground changes can preserve a held episode, with no time counted in between. */
+  public OffTaskTimeline suspendForContextSwitch(String context, Instant cutoff, Instant at) {
+    Instant now = monotonic(at);
+    Instant end = monotonic(cutoff);
+    var timeline = expireV3Hold(now);
+    if (timeline.state.openEpisode() == null) {
+      return switchContext(context, end, now);
+    }
+    var next = copy(context, now, state.episode(), null, null, null, null,
+        state.openEpisode(), closeSpan(end), state.offTaskRun(), closeRelatedTime(end),
+        hold().suspend(end, true, false));
+    return next.expireV3Hold(now);
+  }
+
+  /** Expires the retained episode without resetting the latest analysis or a pending request. */
+  public OffTaskTimeline expireV3Hold(Instant at) {
+    Instant now = monotonic(at);
+    if (state.openEpisode() == null || !hold().expired(now)) {
+      return this;
+    }
+    return copy(state.context(), now, state.episode(), state.pendingRun(), state.latestRun(),
+        state.completedAt(), state.latestReceivedAt(), null, closeSpan(now), null,
+        state.relatedTime(), Hold.NONE);
+  }
+
+  private Hold hold() {
+    return new Hold(state.suspendedAt(), state.recoveringSince(),
+        Boolean.TRUE.equals(state.suspendedByContextSwitch()),
+        Boolean.TRUE.equals(state.suspendedByUncertain()));
+  }
+
+  private record Hold(Instant since, Instant recoveringSince, boolean contextSwitch,
+      boolean uncertain) {
+    private static final Hold NONE = new Hold(null, null, false, false);
+
+    Hold suspend(Instant now, boolean switched, boolean uncertain) {
+      return new Hold(since == null ? now : since, recoveringSince, contextSwitch || switched,
+          this.uncertain || uncertain);
+    }
+
+    Hold recover(Instant now) {
+      return new Hold(since, recoveringSince == null ? now : recoveringSince, contextSwitch,
+          uncertain);
+    }
+
+    Hold endRecovery() {
+      return new Hold(since, null, contextSwitch, uncertain);
+    }
+
+    boolean expired(Instant now) {
+      if (recoveringSince != null) {
+        return !now.isBefore(recoveringSince.plus(V3_RECOVER_WINDOW));
+      }
+      return since != null
+          && now.isAfter(since.plus(uncertain ? V3_HOLD_MAX : V3_BRIDGE_WINDOW));
+    }
   }
 
   private Instant spanStart(Instant observedAt, Instant now, List<Span> counted) {
@@ -146,10 +295,17 @@ public final class OffTaskTimeline {
 
   /** 명시적 전경 전환은 현재 구간을 끊되 지난 반복 구간은 보존한다. */
   public OffTaskTimeline switchContext(String context, Instant at) {
-    var closed = interrupt(at).snapshot();
-    return new OffTaskTimeline(new Snapshot(closed.runningSince(), context, closed.changedAt(),
-        closed.episode(), null, null, null, null, null, closed.spans(), null,
-        closed.relatedTime(), closed.goalVersion()));
+    var closed = interrupt(at);
+    var snapshot = closed.snapshot();
+    return closed.copy(context, snapshot.changedAt(), snapshot.episode(), null, null, null, null,
+        null, snapshot.spans(), null, snapshot.relatedTime(), Hold.NONE);
+  }
+
+  /** Closes the old foreground at its cutoff and records the switch at the server time. */
+  private OffTaskTimeline switchContext(String context, Instant cutoff, Instant at) {
+    Instant end = monotonic(cutoff);
+    return copy(context, monotonic(at), state.episode(), null, null, null, null, null,
+        closeSpan(end), null, closeRelatedTime(end), Hold.NONE);
   }
 
   /** 같은 서버 시각에서 반복 호출해도 구간 횟수가 늘지 않는 정책 평가다. */
@@ -161,7 +317,7 @@ public final class OffTaskTimeline {
   /** Adds the optional v2 ratio to the existing thresholds under the same delivery gate. */
   public Evaluation evaluate(String policyVersion, InterventionLevel level, Instant at,
       Instant cooldownUntil, OffTaskRatioRule ratio) {
-    boolean known = "v1".equals(policyVersion) || POLICY_V2.equals(policyVersion);
+    boolean known = isKnownPolicy(policyVersion);
     if (!known || level == null || state.pendingRun() != null
         || state.openEpisode() == null) {
       return new Evaluation(false, Duration.ZERO, 0);
@@ -174,14 +330,16 @@ public final class OffTaskTimeline {
         .filter(episode -> duration(episode, left, now)
             .compareTo(Duration.ofSeconds(thresholds[1])) > 0).count();
     int continuousComparison = continuous.compareTo(Duration.ofSeconds(thresholds[0]));
-    boolean continuousReached = POLICY_V2.equals(policyVersion)
+    boolean continuousReached = isV2OrLater(policyVersion)
         ? continuousComparison >= 0 : continuousComparison > 0;
     boolean matches = continuousReached
         || repeats >= thresholds[2]
-        || (POLICY_V2.equals(policyVersion) && ratio.enabled() && matchesRatio(left, now, ratio));
+        || (isV2OrLater(policyVersion) && ratio.enabled() && matchesRatio(left, now, ratio));
     // 판단 보류로 멈춘 동안은 지금 화면이 딴짓인지 모르므로 시간은 보고하되 알림 후보는 아니다.
-    return new Evaluation(cooled(now, cooldownUntil) && matches && !onHold(), continuous,
-        repeats);
+    boolean eligibleEpisode = !isV3(policyVersion)
+        || continuous.compareTo(MIN_OFF_TASK_EPISODE) >= 0;
+    return new Evaluation(cooled(now, cooldownUntil) && matches && eligibleEpisode && !onHold(),
+        continuous, repeats);
   }
 
   /**
@@ -192,7 +350,7 @@ public final class OffTaskTimeline {
    */
   public java.util.Optional<BreakEvidence> breakEvidence(String policyVersion,
       InterventionLevel level, Instant at, Instant cooldownUntil) {
-    boolean known = "v1".equals(policyVersion) || POLICY_V2.equals(policyVersion);
+    boolean known = isKnownPolicy(policyVersion);
     // 판단 보류로 멈춘 동안(onHold)에는 지금 딴짓 중인지 모르므로 휴식 제안도 만들지 않는다.
     if (!known || level == null || state.pendingRun() != null || state.openEpisode() == null
         || onHold()) {
@@ -249,8 +407,8 @@ public final class OffTaskTimeline {
    * 재분석을 기다리는 중이다. 지금 화면이 딴짓인지 모르므로 새 알림을 만들지 않는다.
    */
   public boolean onHold() {
-    return state.openEpisode() != null
-        && state.spans().stream().noneMatch(span -> span.end() == null);
+    return state.openEpisode() != null && (state.recoveringSince() != null
+        || state.spans().stream().noneMatch(span -> span.end() == null));
   }
 
   /** 원문 없는 영속화용 snapshot이다. */
@@ -325,14 +483,22 @@ public final class OffTaskTimeline {
   private OffTaskTimeline copy(Instant now, long episode, Long pending, Long latest,
       Instant completed, Instant received, Long open, List<Span> spans, Long offTaskRun,
       RelatedTime relatedTime) {
+    return copy(state.context(), now, episode, pending, latest, completed, received, open, spans,
+        offTaskRun, relatedTime, Hold.NONE);
+  }
+
+  private OffTaskTimeline copy(String context, Instant now, long episode, Long pending, Long latest,
+      Instant completed, Instant received, Long open, List<Span> spans, Long offTaskRun,
+      RelatedTime relatedTime, Hold hold) {
     // 10분 평가는 창으로 잘라 세므로 더 오래 보관해도 결과가 같다. 휴식 제안 사슬을 위해 15분 보관하고,
     // 열린 구간의 연속 누적은 기간과 무관하게 보존한다.
     var retained = spans.stream().filter(span -> span.end() == null
         || Objects.equals(span.episode(), open) || span.end().isAfter(now.minus(RETENTION)))
         .toList();
-    return new OffTaskTimeline(new Snapshot(state.runningSince(), state.context(), now,
+    return new OffTaskTimeline(new Snapshot(state.runningSince(), context, now,
         episode, pending, latest, completed, received, open, retained, offTaskRun, relatedTime,
-        state.goalVersion()));
+        state.goalVersion(), hold.since(), hold.recoveringSince(),
+        hold.contextSwitch() ? Boolean.TRUE : null, hold.uncertain() ? Boolean.TRUE : null));
   }
 
   /** 같은 구간의 분석 대기 전후 확정 시간 조각을 구간 ID로 묶는다. */
@@ -346,7 +512,11 @@ public final class OffTaskTimeline {
   public record Snapshot(Instant runningSince, String context, Instant changedAt,
       long episode, Long pendingRun, Long latestRun, Instant completedAt, Instant latestReceivedAt,
       Long openEpisode,
-      List<Span> spans, Long offTaskRun, RelatedTime relatedTime, Long goalVersion) {
+      List<Span> spans, Long offTaskRun, RelatedTime relatedTime, Long goalVersion,
+      @JsonInclude(JsonInclude.Include.NON_NULL) Instant suspendedAt,
+      @JsonInclude(JsonInclude.Include.NON_NULL) Instant recoveringSince,
+      @JsonInclude(JsonInclude.Include.NON_NULL) Boolean suspendedByContextSwitch,
+      @JsonInclude(JsonInclude.Include.NON_NULL) Boolean suspendedByUncertain) {
     /** snapshot은 변경 가능한 목록 참조를 보유하지 않는다. */
     public Snapshot {
       Objects.requireNonNull(runningSince);
