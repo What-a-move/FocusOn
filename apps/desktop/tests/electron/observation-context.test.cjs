@@ -105,8 +105,13 @@ test('Chrome 보호 상태는 같은 전경·순번에 속하고 남은 시간�
   await t.context.refreshChromeGuard()
   assert.equal(t.context.currentChromeGuard(), null, '예전 응답은 추측하지 않음')
   response = { ...response, chromeGuard: { status: 'EXCLUDED_SITE', remainingMs: 8_000 } }
-  t.clock.t = 3_000
+  t.clock.t = 1_499
   await t.context.refreshChromeGuard()
+  assert.equal(t.calls.length, 2, '1.5초 안에는 다시 묻지 않음')
+  t.clock.t = 1_500
+  await t.context.refreshChromeGuard()
+  assert.equal(t.calls.length, 3)
+  t.clock.t = 3_000
   assert.equal(t.context.currentChromeGuard(), 'EXCLUDED_SITE')
   assert.equal(t.calls[2].withDeviceId, true)
   assert.equal(t.calls[2].body, undefined)

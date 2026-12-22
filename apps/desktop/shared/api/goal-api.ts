@@ -1,5 +1,6 @@
 import type { SessionGoal } from '../../electron/shared/session-contract.cjs'
 import type { ClarifyInput, ClarifyResult, CreateGoalInput, CreatedGoal, GoalProfile, OpenGoalList } from '../../electron/shared/goal-contract.cjs'
+import { forgetOpenGoal } from '../lib/home-memory'
 
 export type ApiError = { code: string; retryable: boolean }
 export type ApiResult<T> = { success: true; data: T } | { success: false; error: ApiError }
@@ -36,8 +37,8 @@ export const goalApi = {
   listOpen: (cursor?: string) => viaGoals<OpenGoalList>((api) => api.listOpen(cursor)),
   listDone: (cursor?: string) => viaGoals<OpenGoalList>((api) => api.listDone(cursor)),
   reopen: (goalId: string) => viaGoals<Record<string, never>>((api) => api.reopen(goalId)),
-  remove: (goalId: string) => viaGoals<Record<string, never>>((api) => api.remove(goalId)),
-  complete: (goalId: string) => viaGoals<Record<string, never>>((api) => api.complete(goalId)),
+  remove: (goalId: string) => { forgetOpenGoal(goalId); return viaGoals<Record<string, never>>((api) => api.remove(goalId)) },
+  complete: (goalId: string) => { forgetOpenGoal(goalId); return viaGoals<Record<string, never>>((api) => api.complete(goalId)) },
   updateProfile: (goalId: string, goalProfile: GoalProfile) => viaGoals<CreatedGoal>((api) => api.updateProfile({ goalId, goalProfile })),
   regenerateProfile: (goalId: string) => viaGoals<CreatedGoal>((api) => api.regenerateProfile(goalId)),
 }

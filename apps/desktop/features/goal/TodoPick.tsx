@@ -22,7 +22,7 @@ const short = (text: string) => text.length > 24 ? `${text.slice(0, 24)}…` : t
 /** 할 일 고르기 (FocusOn-design/redesign/d-rich.html?s=pick, D안). 최대 3개를 골라 집중 준비로 넘긴다. 범위 확인은 집중 준비에서 한다. */
 export function TodoPick() {
   const router = useRouter()
-  const { goals, nextCursor, loading, failed, load } = useOpenGoals()
+  const { goals, nextCursor, loading, failed, load } = useOpenGoals(true, true)
   const [picked, setPicked] = useState<SessionGoal[] | null>(null)
   const [view, setView] = useState<'pick' | 'finished'>('pick')
   // 지우기: 서버에 되살리기 API가 없어 먼저 숨기고 UNDO_MS 뒤에 DELETE를 보낸다. 그 사이 되돌리기를 누르면 보내지 않는다.
@@ -141,7 +141,7 @@ export function TodoPick() {
   </div>
     : saved ? <div className="note" role="status"><b>{saved}</b></div>
     : failed ? <div className="note err" role="alert"><span><b>더 불러오지 못했어요.</b></span><button className="btn-text" type="button" onClick={() => { void load(nextCursor ?? undefined) }}>다시 시도</button></div>
-    : <div className="note" role="status">{loading ? '할 일을 불러오고 있어요.' : ''}</div>
+    : <div className="note" role="status">{loading && settled ? '할 일을 불러오고 있어요.' : ''}</div>
 
   if (pickBlank({ view, first, settled, showShell, noGoalsOnServer })) return <main className="app-window onboarding-window d-flow d-pick" aria-busy="true" />
 

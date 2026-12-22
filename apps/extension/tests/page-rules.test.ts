@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { runInNewContext } from 'node:vm'
 import { inspectPage } from '../extension/content/inspect-page.ts'
-import { cleanPageText, hostOf, isExcludedHost, isPrivateHost, isWebPage, messengerIdForHost } from '../extension/shared/page-rules.ts'
+import { cleanPageText, hostOf, isExcludedHost, isPrivateHost, isWebPage, messengerIdForHost, shortFormFeedOf } from '../extension/shared/page-rules.ts'
 
 test('웹 페이지만 분석하고 host만 남긴다', () => {
   assert.equal(isWebPage('https://tanstack.com/query/latest?x=1#a'), true)
@@ -159,4 +159,65 @@ test('YouTube 새 레이아웃(ytd-watch-grid)과 m.youtube.com 제목을 읽는
   })
   assert.equal(run('https://www.youtube.com/watch?v=abc', false).title, '새 레이아웃 제목')
   assert.equal(run('https://m.youtube.com/watch?v=abc', true).title, '모바일 제목')
+})
+
+test('숏폼 피드 주소만 구분한다', () => {
+  assert.deepEqual(['https://m.youtube.com/shorts/a', 'https://www.instagram.com/reel/a', 'https://instagram.com/reels/a', 'https://tiktok.com/@a',
+    'https://youtube.com/watch?v=a', 'https://instagram.com/p/a', 'https://notyoutube.com/shorts/a', 'chrome://newtab/'].map(shortFormFeedOf),
+  ['YOUTUBE_SHORTS', 'INSTAGRAM_REELS', 'INSTAGRAM_REELS', 'TIKTOK', null, null, null, null])
+})
+
+// 2026-12 실제 YouTube 구조: 활성 표시 속성이 없고, 설명은 영상 밖의 닫힌 패널에 있다.
+function shorts(options: { reels: Array<{ id: string; fields?: Record<string, string[]> }>; panel?: { title: string; description: string }; max?: number }) {
+  const href = 'https://www.youtube.com/shorts/A-12FksV_aA'
+  const node = (innerText: string) => ({ innerText, closest: () => null, checkVisibility: () => true })
+  const reels = options.reels.map(({ id, fields = {} }) => ({
+    getBoundingClientRect: () => ({ top: 0, bottom: 0 }), hasAttribute: () => false,
+    querySelectorAll: (selector: string) => selector.startsWith('a[href*="/shorts/"]')
+      ? [{ getAttribute: () => `https://www.youtube.com/shorts/${id}` }]
+      : Object.entries(fields).filter(([key]) => selector.includes(key)).flatMap(([, values]) => values.map(node)),
+  }))
+  const panel = options.panel && { querySelector: (selector: string) => ({ textContent: selector.includes('header') ? options.panel?.title : options.panel?.description }) }
+  return runInNewContext(`(${inspectPage})(${options.max ?? 2000}, '${href}')`, {
+    URL, innerHeight: 800, location: { href },
+    document: {
+      title: '(3) 이전 쇼츠 - YouTube', querySelector: () => null,
+      querySelectorAll: (selector: string) => selector.startsWith('ytd-reel') ? reels : selector.startsWith('ytd-engagement') && panel ? [panel] : [],
+    },
+  })
+}
+const preloaded = { id: 'QJtLe2CEZos', fields: { 'video-title': ['다음 쇼츠'], 'channel-bar': ['다른 채널'] } }
+const current = { id: 'A-12FksV_aA', fields: { 'video-title': ['useEffect  정리 #Shorts #react'], 'channel-bar': ['개발 채널'] } }
+
+test('YouTube Shorts는 주소와 같은 영상의 제목·채널·설명만 읽고 플랫폼 태그를 뺀다', () => {
+  const description = '의존성 배열을 빼먹으면 생기는 무한 반복까지 정리했어요. #useEffect #쇼츠 #reels #릴스 #YouTubeShorts #shortcircuit'
+  const result = shorts({ reels: [preloaded, current], panel: { title: 'useEffect 정리 #Shorts #react', description } })
+  assert.equal(result.title, 'useEffect 정리 #react')
+  assert.equal(result.text, 'useEffect 정리 #react\n개발 채널\n의존성 배열을 빼먹으면 생기는 무한 반복까지 정리했어요. #useEffect #shortcircuit')
+  assert.doesNotMatch(result.title, /YouTube/u)
+  // AI는 본문 앞의 pageTitle을 떼어 내므로 본문이 제목으로 시작해야 한다.
+  assert.ok(result.text.startsWith(result.title))
+})
+
+test('설명 패널이 이전 쇼츠 것이면 설명을 섞지 않는다', () => {
+  const result = shorts({ reels: [current], panel: { title: '이전 쇼츠', description: '이전 설명' } })
+  assert.equal(result.text, 'useEffect 정리 #react\n개발 채널')
+})
+
+test('주소의 쇼츠가 아직 안 떴거나 제목이 없으면 기다린다', () => {
+  for (const reels of [[], [preloaded], [{ id: 'A-12FksV_aA' }]]) {
+    const result = shorts({ reels })
+    assert.equal(result.pending, true)
+    assert.equal(result.text, '')
+  }
+})
+
+test('TikTok·Reels도 제목 배지와 플랫폼 태그를 뺀다', () => {
+  const href = 'https://www.tiktok.com/@dev/video/1'
+  const result = runInNewContext(`(${inspectPage})(2000, '${href}')`, {
+    URL, location: { href },
+    document: { title: '(2) 클로저 설명 #틱톡 #javascript', querySelector: () => null, querySelectorAll: () => [] },
+  })
+  assert.equal(result.title, '클로저 설명 #javascript')
+  assert.equal(result.text, '클로저 설명 #javascript')
 })

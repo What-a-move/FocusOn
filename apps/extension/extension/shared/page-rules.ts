@@ -17,6 +17,17 @@ export function hostOf(url: string): string | null {
   }
 }
 
+export type ShortFormFeed = 'YOUTUBE_SHORTS' | 'INSTAGRAM_REELS' | 'TIKTOK'
+
+/** 전송·수집 최적화용 힌트일 뿐이다. 딴짓 판정은 AI가 한다. */
+export function shortFormFeedOf(url: string): ShortFormFeed | null {
+  if (!isWebPage(url) || !hostOf(url)) return null
+  const { hostname, pathname } = new URL(url)
+  if (/^(?:www\.|m\.)?youtube\.com$/u.test(hostname)) return pathname.startsWith('/shorts/') ? 'YOUTUBE_SHORTS' : null
+  if (/^(?:www\.|m\.)?instagram\.com$/u.test(hostname)) return /^\/reels?\//u.test(pathname) ? 'INSTAGRAM_REELS' : null
+  return /^(?:www\.|m\.)?tiktok\.com$/u.test(hostname) ? 'TIKTOK' : null
+}
+
 /** 제외 도메인과 그 하위 도메인. `not-example.com`이 `example.com`에 걸리지 않게 점으로 나눠 비교한다. */
 export function isExcludedHost(host: string, domains: readonly string[]): boolean {
   return domains.some((domain) => host === domain || host.endsWith(`.${domain}`))

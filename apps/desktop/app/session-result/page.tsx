@@ -1,5 +1,6 @@
+import { Suspense } from 'react'
 import { SessionResult } from '../../features/report/SessionResult'
 
 export default function SessionResultPage() {
-  return <SessionResult />
+  return <Suspense><SessionResult /></Suspense>
 }

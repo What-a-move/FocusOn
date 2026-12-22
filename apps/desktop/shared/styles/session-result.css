@@ -98,6 +98,18 @@
 .fo-report-meta dd { margin: 0; font-size: clamp(22px, 3.6vh, 28px); font-weight: 600; letter-spacing: -.01em; white-space: nowrap; }
 .fo-report-meta dd small { margin-left: 2px; font-size: 16px; font-weight: 500; }
 
+/* 집중이 끝난 뒤: 포키와 말풍선은 제자리에 두고 나머지만 차례로 나타난다. */
+.fo-report.is-bridged .fo-report-hero img { animation: none; }
+.fo-report.is-entering .fo-report-hero { animation: fo-settings-rise .5s var(--fo-pop) backwards; }
+.fo-report.is-bridged .fo-report-said, .fo-report.is-bridged .fo-report-sub { animation: fo-settings-fade .5s ease backwards; }
+.fo-report.is-bridged .fo-report-kpis, .fo-report.is-bridged .fo-report-flow { animation: fo-settings-rise .5s var(--fo-pop) .08s backwards; }
+.fo-report.is-bridged .fo-report-meta, .fo-report.is-bridged .fo-report-meta ~ * { animation: fo-settings-rise .5s var(--fo-pop) .16s backwards; }
+.fo-report.is-bridged .fo-report-foot { animation: fo-settings-fade .5s ease .16s backwards; }
+/* 1.2초 넘게 걸릴 때만 보인다. 그 전에는 눌리지도 않는다. */
+.fo-settings .fo-report.is-bridged .fo-report-slow { visibility: hidden; animation: fo-report-slow .4s ease 1.2s forwards; }
+@keyframes fo-report-slow { from { visibility: visible; opacity: 0; } to { visibility: visible; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .fo-settings .fo-report.is-bridged .fo-report-slow { visibility: visible; } }
+
 /* 불러오는 중: 글자 자리에 회색 칸 */
 .fo-report .sk { border-radius: 8px; background: var(--fo-track); color: transparent; animation: fo-settings-fade 1.2s ease-in-out infinite alternate; }
 

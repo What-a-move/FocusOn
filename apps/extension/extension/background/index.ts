@@ -7,9 +7,9 @@ import { client, getActiveSession } from '../../shared/api/session-api'
 import { inspectPage } from '../content/inspect-page'
 import { SITE_ORIGINS } from '../shared/site-access'
 import { pickContextId } from '../shared/observation-context'
-import { TabAnalyzer, type Tracking } from './tab-analyzer'
+import { TabAnalyzer, type FeedSamplingState, type Tracking } from './tab-analyzer'
 
-const KEYS = { tracking: 'focuson.analysis.tracking', sequences: 'focuson.analysis.sequences', excluded: 'focuson.analysis.excludedDomains' } as const
+const KEYS = { tracking: 'focuson.analysis.tracking', sequences: 'focuson.analysis.sequences', excluded: 'focuson.analysis.excludedDomains', feed: 'focuson.analysis.feed' } as const
 // 제외 목록을 바꾸면 1분 안에 반영되게 짧게 둔다(같은 탭 다시 확인 EXCLUDED_RECHECK_MS와 같은 주기).
 const EXCLUDED_TTL_MS = 60_000
 const DWELL_ALARM = 'focuson-dwell'
@@ -95,6 +95,13 @@ const analyzer = new TabAnalyzer({
     if (tracking) await chrome.storage.session.set({ [KEYS.tracking]: tracking })
     else await chrome.storage.session.remove(KEYS.tracking)
   },
+  async loadFeedState() {
+    return ((await chrome.storage.session.get(KEYS.feed))[KEYS.feed] as FeedSamplingState | undefined) ?? null
+  },
+  async saveFeedState(value) {
+    if (value) await chrome.storage.session.set({ [KEYS.feed]: value })
+    else await chrome.storage.session.remove(KEYS.feed)
+  },
   async loadSequences() {
     return ((await chrome.storage.local.get(KEYS.sequences))[KEYS.sequences] as { sessionId: string; TAB_META: number; CHROME_DOM: number } | undefined) ?? null
   },
@@ -110,7 +117,7 @@ const analyzer = new TabAnalyzer({
 
 async function isLinkedBrowser(): Promise<boolean> {
   if (await isLinked()) return true
-  await chrome.storage.session.remove(KEYS.tracking).catch(() => {})
+  await chrome.storage.session.remove([KEYS.tracking, KEYS.feed]).catch(() => {})
   await chrome.alarms.clear(DWELL_ALARM).catch(() => {})
   return false
 }
