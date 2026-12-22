@@ -27,7 +27,7 @@ function deferred() {
 }
 
 function setup({ status = 'RUNNING', request } = {}) {
-  const calls = { tick: 0, heartbeat: 0, pollAlerts: 0, helper: [], observerReset: 0, contextReset: 0, observe: 0 }
+  const calls = { tick: 0, heartbeat: 0, pollAlerts: 0, helper: [], observerReset: 0, contextReset: 0, observe: 0, foreground: [] }
   const state = { status, throwObserve: false }
   const logs = []
   initLogger((level, event, fields = {}) => logs.push({ level, event, ...sanitize(fields) }))
@@ -43,7 +43,7 @@ function setup({ status = 'RUNNING', request } = {}) {
     reset: () => { calls.observerReset += 1 }, currentKey: () => null,
     observe: () => { calls.observe += 1; if (state.throwObserve) throw new Error('secret-title'); return null }, screenNotice: () => null,
   }
-  const context = { reset: () => { calls.contextReset += 1 }, update: async () => {}, currentId: () => null, currentChromeGuard: () => null, refreshChromeGuard: async () => {}, renewed: () => {} }
+  const context = { reset: () => { calls.contextReset += 1 }, update: async (_sessionId, key) => { calls.foreground.push(key) }, currentId: () => null, currentChromeGuard: () => null, refreshChromeGuard: async () => {}, renewed: () => {} }
   const floating = { hasPending: () => false, isVisible: () => false, hasPendingDisconnected: () => false, hide: () => {}, pollAlerts: () => { calls.pollAlerts += 1 }, updateFullScreen: () => {}, refreshPlacement: async () => {}, show: async () => {} }
   startSessionMonitoringLoop({
     runtime, reminder: null, helper, observer, sender: null, context,
@@ -110,4 +110,18 @@ test('관측 처리 중 예외가 나도 잡히지 않은 거부로 번지지 �
   } finally {
     process.off('unhandledRejection', onRejection)
   }
+})
+
+test('Chrome도 창 제목이 아니라 windowId로 전경을 구분한다', async (t) => {
+  t.mock.timers.enable({ apis: ['setInterval', 'setTimeout'] })
+  const replies = [[10, '영상 A'], [10, '영상 B'], [11, '영상 B']]
+  const { calls } = setup({ request: () => {
+    const [windowId, windowTitle] = replies.shift()
+    return Promise.resolve({ app: { pid: 1, bundleId: 'com.google.Chrome', windowId, windowTitle } })
+  } })
+  for (let i = 0; i < 3; i += 1) {
+    t.mock.timers.tick(1000)
+    await new Promise((resolve) => setImmediate(resolve))
+  }
+  assert.deepEqual(calls.foreground, ['com.google.Chrome\n10', 'com.google.Chrome\n10', 'com.google.Chrome\n11'])
 })

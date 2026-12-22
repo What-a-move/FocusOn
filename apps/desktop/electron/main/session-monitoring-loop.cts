@@ -69,8 +69,8 @@ export function startSessionMonitoringLoop(deps: SessionMonitoringLoopDeps): voi
         const front = parseFrontmost(reply)
         if (front) floating.updateFullScreen(front.fullScreen === true)
         // 맨 앞 앱이 바뀌면 15초를 기다리지 않고 바로 전경 context를 바꾼다. Chrome은 Extension이 관측을 맡는다.
-        // Chrome은 탭마다 보호 상태를 따로 받아야 해서 제목까지 본다. 다른 앱은 제목만 바뀌어도 같은 창이다(#434).
-        const foreground = front?.bundleId ? `${front.bundleId}\n${CHROME.has(front.bundleId) ? front.windowTitle ?? '' : front.windowId ?? front.windowTitle ?? ''}` : null
+        // 제목만 바뀌면 같은 창이다(#434). Chrome 탭별 보호 상태는 Extension 즉시 가드와 chromeGuard 조회로 반영한다.
+        const foreground = front?.bundleId ? `${front.bundleId}\n${front.windowId ?? front.windowTitle ?? ''}` : null
         const wasChrome = frontChrome
         if (front?.bundleId) frontChrome = CHROME.has(front.bundleId)
         void context?.update(session.sessionId, foreground, !foreground ? 'NONE' : frontChrome ? 'EXTENSION' : 'DESKTOP')

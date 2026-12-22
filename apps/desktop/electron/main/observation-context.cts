@@ -80,7 +80,7 @@ export class ObservationContext {
     const startedAt = this.now()
     if (!c?.id || c.observer !== 'EXTENSION') return
     if (this.guardRead?.context === c && (this.guardRead.pending || this.guardRead.nextAt > startedAt)) return
-    const read = { context: c, nextAt: startedAt + 3_000, pending: true }
+    const read = { context: c, nextAt: startedAt + 1_500, pending: true }
     this.guardRead = read
     try {
       const result = await this.auth.authorizedRequest({

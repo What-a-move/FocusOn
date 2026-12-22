@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { MatchStatus } from '@focuson/shared-types'
-import { DWELL_MS, TabAnalyzer, type Deps, type RunBody, type Target, type Tracking } from '../extension/background/tab-analyzer.ts'
+import { DWELL_MS, SHORT_FORM_SAMPLE_MS, TabAnalyzer, type Deps, type FeedSamplingState, type RunBody, type Target, type Tracking } from '../extension/background/tab-analyzer.ts'
 import type { PageInspection } from '../extension/content/inspect-page.ts'
 
 const docs: Target = { tabId: 7, url: 'https://tanstack.com/query/latest?utm=1', title: 'Important Defaults - TanStack Query' }
 
-function setup(options: { relation?: string; relations?: string[]; matchStatus?: MatchStatus | null; page?: PageInspection | null; excluded?: string[] | null; access?: boolean; session?: string | null; failures?: string[]; beforeGuard?: () => void; beforePost?: () => void } = {}) {
+function setup(options: { relation?: string; relations?: string[]; matchStatus?: MatchStatus | null; page?: PageInspection | null; excluded?: string[] | null; access?: boolean; session?: string | null; failures?: string[]; beforeGuard?: () => void; beforePost?: () => void; afterSend?: () => Promise<void> } = {}) {
   let clock = 1_000_000
   let ids = 0
   let target: Target | null = docs
@@ -17,6 +17,8 @@ function setup(options: { relation?: string; relations?: string[]; matchStatus?:
   const sent: RunBody[] = []
   const inspected: number[] = []
   const timers: Array<() => void> = []
+  const delays: number[] = []
+  let feedState: FeedSamplingState | null = null
   const relations = options.relations ?? [options.relation ?? 'RELATED']
   const deps: Deps = {
     now: () => clock,
@@ -35,17 +37,21 @@ function setup(options: { relation?: string; relations?: string[]; matchStatus?:
       const failure = options.failures?.shift()
       if (failure) return { ok: false, code: failure }
       sent.push(body)
+      await options.afterSend?.()
       return { ok: true, relation: relations.shift() ?? 'RELATED', matchStatus: options.matchStatus === undefined ? 'MATCHED' : options.matchStatus }
     },
     loadTracking: async () => tracking,
     saveTracking: async (value) => { tracking = value },
     loadSequences: async () => sequences,
     saveSequences: async (value) => { sequences = value },
-    schedule: (_ms, run) => { timers.push(run) },
+    schedule: (ms, run) => { delays.push(ms); timers.push(run) },
+    loadFeedState: async () => feedState,
+    saveFeedState: async (value) => { feedState = value },
   }
   const analyzer = new TabAnalyzer(deps)
   return {
-    analyzer, sent, inspected,
+    analyzer, sent, inspected, delays,
+    feed: () => feedState,
     advance: (ms: number) => { clock += ms },
     show: (next: Target | null) => { target = next },
     setSession: (value: string | null) => { session = value },
@@ -269,8 +275,10 @@ test('Chrome이 뒤로 가면 추적을 멈춘다', async () => {
 
 test('제외 목록 확인이나 서버 전경 조회를 기다리는 사이 탭을 바꾸면 지난 탭 상태를 보내지 않는다', async () => {
   for (const changeAt of ['beforeGuard', 'beforePost'] as const) {
-    const t = setup({ excluded: ['tanstack.com'], [changeAt]: () => t.show({ ...docs, tabId: 8 }) })
+    let armed = false
+    const t = setup({ excluded: ['tanstack.com'], [changeAt]: () => { if (armed) t.show({ ...docs, tabId: 8 }) } })
     await t.analyzer.onChange()
+    armed = true
     t.advance(DWELL_MS)
     await t.fire()
     assert.deepEqual(t.sent, [], changeAt)
@@ -295,6 +303,8 @@ test('미연결 또는 토큰 폐기(UNLINKED)면 추적을 비우고 30초 재�
     loadSequences: async () => null,
     saveSequences: async () => {},
     schedule: (ms) => { timers.push(ms) },
+    loadFeedState: async () => null,
+    saveFeedState: async () => {},
   })
   await analyzer.onChange()
   assert.deepEqual(timers, [DWELL_MS])
@@ -328,4 +338,145 @@ test('제외 목록을 한 번도 받지 못하면 영구 고정하지 않고 �
   t.advance(30_000)
   await t.fire()
   assert.deepEqual(t.sent.map((body) => body.guardStatus), [null])
+})
+
+const short = (id: number): Target => ({ tabId: 7, url: `https://www.youtube.com/shorts/${id}`, title: `쇼츠 ${id}` })
+
+async function visit(t: ReturnType<typeof setup>, target: Target, ms = DWELL_MS) {
+  t.show(target)
+  await t.analyzer.onChange()
+  t.advance(ms)
+  await t.fire()
+}
+
+test('보호·제외·내부 탭은 머무름 시간 없이 바로 상태를 보낸다', async () => {
+  const cases: Array<[Parameters<typeof setup>[0], Target]> = [
+    [{}, { ...docs, url: 'chrome://newtab/' }],
+    [{}, { ...docs, url: 'https://mail.google.com/mail/u/0' }],
+    [{}, { ...docs, url: 'https://discord.com/channels/private' }],
+    [{ excluded: ['tanstack.com'] }, docs],
+    [{ access: false }, docs],
+  ]
+  for (const [options, target] of cases) {
+    const t = setup(options)
+    await visit(t, target, 0)
+    assert.deepEqual(t.delays.slice(0, 1), [0], target.url)
+    assert.deepEqual(t.sent.map((body) => body.contentSource), ['TAB_META'], target.url)
+  }
+})
+
+test('연속 UNRELATED 쇼츠는 CHROME_DOM만 보내고 10초 간격으로 지금 화면만 다시 본다', async () => {
+  const t = setup({ relations: ['UNRELATED', 'UNRELATED', 'UNRELATED'] })
+  await visit(t, short(1))
+  await visit(t, short(2))
+  assert.deepEqual(t.sent.map((body) => body.contentSource), ['CHROME_DOM', 'CHROME_DOM'])
+  // 2편 응답 시각부터 10초. 3·4편은 3초 만에 넘긴다.
+  for (const id of [3, 4]) {
+    t.show(short(id))
+    await t.analyzer.onChange()
+    t.advance(3_000)
+  }
+  t.show(short(5))
+  await t.analyzer.onChange()
+  assert.deepEqual(t.delays.slice(-3), [SHORT_FORM_SAMPLE_MS, 7_000, 4_000])
+  await t.fire() // 3편 타이머
+  await t.fire() // 4편 타이머
+  assert.equal(t.sent.length, 2)
+  t.advance(4_000)
+  await t.fire()
+  assert.deepEqual(t.sent.map((body) => body.contentSource), ['CHROME_DOM', 'CHROME_DOM', 'CHROME_DOM'])
+  assert.equal(t.sent[2].guardStatus === null && t.sent[2].metadata?.pageTitle, '쇼츠 5')
+  assert.ok(t.sent[2].observedAt > t.sent[1].observedAt)
+})
+
+test('RELATED·UNCERTAIN 쇼츠나 일반 탭으로 가면 샘플링을 바로 푼다', async () => {
+  for (const last of ['RELATED', 'UNCERTAIN']) {
+    const t = setup({ relations: ['UNRELATED', 'UNRELATED', last] })
+    await visit(t, short(1))
+    await visit(t, short(2))
+    await visit(t, short(3), SHORT_FORM_SAMPLE_MS)
+    assert.equal(t.feed(), null, last)
+    t.show(short(4))
+    await t.analyzer.onChange()
+    assert.equal(t.delays.at(-1), DWELL_MS, last)
+  }
+  for (const next of [docs, null]) {
+    const t = setup({ relations: ['UNRELATED', 'UNRELATED'] })
+    await visit(t, short(1))
+    await visit(t, short(2))
+    t.show(next)
+    await t.analyzer.onChange()
+    assert.equal(t.feed(), null)
+  }
+})
+
+test('응답을 기다리는 사이 다음 쇼츠로 넘기면 세고, 피드를 벗어나면 되살리지 않는다', async () => {
+  for (const [next, count] of [[short(2), 1], [docs, undefined]] as const) {
+    const options: Parameters<typeof setup>[0] = { relation: 'UNRELATED' }
+    const t = setup(options)
+    options.afterSend = async () => { t.show(next); await t.analyzer.onChange() }
+    await visit(t, short(1))
+    assert.equal(t.sent.length, 1)
+    assert.equal(t.feed()?.consecutiveUnrelated, count)
+  }
+})
+
+test('실패 응답은 피드 상태를 바꾸지 않는다', async () => {
+  const t = setup({ relations: ['UNRELATED', 'UNRELATED'], failures: ['', '', 'TOO_MANY_REQUESTS'] })
+  await visit(t, short(1))
+  await visit(t, short(2))
+  const before = t.feed()
+  await visit(t, short(3), SHORT_FORM_SAMPLE_MS)
+  assert.deepEqual(t.feed(), before)
+})
+
+test('샘플링으로 늦게 본 쇼츠가 pending이어도 다시 읽어 분석한다', async () => {
+  const options: Parameters<typeof setup>[0] = { relations: ['UNRELATED', 'UNRELATED', 'UNRELATED'] }
+  const t = setup(options)
+  await visit(t, short(1))
+  await visit(t, short(2))
+  options.page = { sensitive: false, text: '', pending: true }
+  await visit(t, short(3), SHORT_FORM_SAMPLE_MS)
+  t.advance(DWELL_MS)
+  await t.fire()
+  assert.equal(t.tracking()?.done, false)
+  options.page = { sensitive: false, title: '새 쇼츠', text: '설명' }
+  t.advance(DWELL_MS)
+  await t.fire()
+  assert.equal(t.sent.length, 3)
+})
+
+test('확인 중에 다음 쇼츠로 넘겨 sensitive가 나와도 연속 횟수는 유지한다', async () => {
+  const options: Parameters<typeof setup>[0] = { relations: ['UNRELATED', 'UNRELATED'] }
+  const t = setup(options)
+  await visit(t, short(1))
+  await visit(t, short(2))
+  t.show(short(3))
+  await t.analyzer.onChange()
+  options.beforeGuard = () => t.show(short(4))
+  options.page = { sensitive: true, text: '' }
+  t.advance(SHORT_FORM_SAMPLE_MS)
+  await t.fire()
+  assert.equal(t.feed()?.consecutiveUnrelated, 2)
+  assert.equal(t.sent.length, 2)
+})
+
+test('본문이 빈 쇼츠는 TAB_META 한 번만 보낸다', async () => {
+  const t = setup({ page: { sensitive: false, text: '' } })
+  await visit(t, short(1))
+  assert.deepEqual(t.sent.map((body) => body.contentSource), ['TAB_META'])
+  assert.equal(t.tracking()?.done, true)
+})
+
+test('0초 보호 전송은 context 등록 전일 수 있어 머무름 시간 뒤 한 번만 더 보낸다', async () => {
+  const t = setup({ relation: 'PRIVACY_BLOCKED' })
+  t.show({ ...docs, url: 'chrome://newtab/' })
+  await t.analyzer.onChange()
+  await t.fire()
+  assert.equal(t.sent.length, 1)
+  t.advance(DWELL_MS)
+  await t.fire()
+  assert.deepEqual(t.sent.map((run) => run.guardStatus), ['PRIVACY_BLOCKED', 'PRIVACY_BLOCKED'])
+  assert.deepEqual(t.delays, [0, DWELL_MS])
+  assert.equal(t.tracking()?.done, true)
 })
