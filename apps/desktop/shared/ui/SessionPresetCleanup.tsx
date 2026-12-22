@@ -4,6 +4,7 @@ import { useEffect } from 'react'
 import { usePathname } from 'next/navigation'
 import type { AuthSessionSnapshot } from '../../electron/shared/auth-contract.cjs'
 import { clearOtherSessionPresets } from '../api/session-api'
+import { homeMemory } from '../lib/home-memory'
 
 export function SessionPresetCleanup() {
   const floating = usePathname()?.startsWith('/floating') ?? false
@@ -14,6 +15,8 @@ export function SessionPresetCleanup() {
     let active = true
     let revision = -1
     const clear = (snapshot: AuthSessionSnapshot) => {
+      // 홈이 아닌 화면에 있어도 로그아웃·계정 전환이면 홈에서 먼저 그릴 값을 지운다.
+      if (active) homeMemory.observe(snapshot)
       if (!active || snapshot.revision <= revision) return
       revision = snapshot.revision
       if (snapshot.status === 'SIGNED_OUT') clearOtherSessionPresets(null)

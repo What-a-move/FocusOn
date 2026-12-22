@@ -240,6 +240,7 @@ type AuthSessionChangedPayload = AuthSessionSnapshot
 | Channel | 입력 | 성공 data | Backend |
 | --- | --- | --- | --- |
 | `analysis:installed-apps:list` | `void` | `{ apps: { bundleId, name, icon(data URL \| null), running }[] }` (실행 중인 앱 먼저) | — |
+| `analysis:installed-bundle-ids:list` | `void` | `{ bundleIds: string[] }` (아이콘 없이 설치 여부만. 메신저 확인용) | — |
 | `analysis:excluded-apps:get` | `void` | `{ apps: { bundleId, name }[] }` | — |
 | `analysis:excluded-apps:save` | `{ apps: { bundleId, name }[] }` (최대 50개, 중복 불가) | `{ apps }` | — (이 기기 `userData/excluded-apps.json`에만 저장) |
 

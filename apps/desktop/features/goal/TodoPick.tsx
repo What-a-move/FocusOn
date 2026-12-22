@@ -5,8 +5,10 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import type { GoalProfile } from '../../electron/shared/goal-contract.cjs'
 import type { SessionGoal } from '../../electron/shared/session-contract.cjs'
-import { CONFIRMED_GOAL_KEY, goalApi, MAX_TODO_PICK, readPicked, reconcilePicked, TODO_SAVED_KEY, writePicked, writePickedProfiles } from '../../shared/api/goal-api'
+import { CONFIRMED_GOAL_KEY, goalApi, MAX_TODO_PICK, readPicked, reconcilePicked, TODO_NEW_KEY, TODO_SAVED_KEY, writePicked, writePickedProfiles } from '../../shared/api/goal-api'
 import { useOpenGoals } from '../../shared/api/useOpenGoals'
+import { useSkeletonGate } from '../../shared/hooks/useSkeletonGate'
+import { pickBlank } from './pick-blank'
 import { TodoFinished } from './TodoFinished'
 import '../../shared/styles/onboarding-window.css'
 import '../../shared/styles/d-flow.css'
@@ -26,6 +28,7 @@ export function TodoPick() {
   // 지우기: 서버에 되살리기 API가 없어 먼저 숨기고 UNDO_MS 뒤에 DELETE를 보낸다. 그 사이 되돌리기를 누르면 보내지 않는다.
   const [hidden, setHidden] = useState<string[]>([])
   const [saved, setSaved] = useState('')
+  const [fresh, setFresh] = useState<string[]>([])
   const [note, setNote] = useState<{ kind: 'deleted' | 'failed' | 'blocked'; text: string } | null>(null)
   const pending = useRef<{ goal: SessionGoal; order: number; timer: ReturnType<typeof setTimeout> } | null>(null)
   const poki = useRef<HTMLImageElement>(null)
@@ -35,7 +38,9 @@ export function TodoPick() {
       setPicked(readPicked())
       // 개발 모드는 effect를 두 번 돌리므로, 읽은 값이 있을 때만 바꾼다.
       try { const text = sessionStorage.getItem(TODO_SAVED_KEY); if (text) { setSaved(text); sessionStorage.removeItem(TODO_SAVED_KEY) } } catch { /* 안내만 빠진다. */ }
+      try { const ids = sessionStorage.getItem(TODO_NEW_KEY); if (ids) { setFresh(JSON.parse(ids) as string[]); sessionStorage.removeItem(TODO_NEW_KEY) } } catch { /* 움직임만 빠진다. */ }
     })
+    router.prefetch('/goal/') // 할 일이 0개면 곧 이동한다.
     const unsubscribe = window.focusOn?.auth.onSessionChanged((snapshot) => { if (snapshot.status === 'SIGNED_OUT') router.replace('/') })
     return () => unsubscribe?.()
   }, [router])
@@ -121,6 +126,11 @@ export function TodoPick() {
   }, [noGoalsOnServer, picked, view, router])
 
   const first = loading && goals.length === 0
+  // 첫 조회가 짧으면 이 화면을 한 프레임도 그리지 않는다. 0개로 끝나도 고르기 화면이 번쩍이지 않고 작성 화면으로 곧장 들어간다.
+  // 오류 화면에서 다시 시도할 때는 이미 화면이 있으므로 첫 조회에만 적용한다.
+  const [settled, setSettled] = useState(false)
+  if (!loading && !settled) setSettled(true)
+  const showShell = useSkeletonGate(first && !settled)
   const loadFailed = failed && goals.length === 0
   const empty = !loading && !failed && shown.length === 0
 
@@ -132,6 +142,8 @@ export function TodoPick() {
     : saved ? <div className="note" role="status"><b>{saved}</b></div>
     : failed ? <div className="note err" role="alert"><span><b>더 불러오지 못했어요.</b></span><button className="btn-text" type="button" onClick={() => { void load(nextCursor ?? undefined) }}>다시 시도</button></div>
     : <div className="note" role="status">{loading ? '할 일을 불러오고 있어요.' : ''}</div>
+
+  if (pickBlank({ view, first, settled, showShell, noGoalsOnServer })) return <main className="app-window onboarding-window d-flow d-pick" aria-busy="true" />
 
   return <main className="app-window onboarding-window d-flow d-pick">
     <div className="flowbar">
@@ -150,8 +162,8 @@ export function TodoPick() {
         <span>인터넷 연결을 확인한 뒤 다시 시도해 주세요.</span>
         <button className="btn btn-ghost" type="button" onClick={() => { void load() }}>다시 시도</button>
       </div>
-      // 첫 조회가 끝나기 전에는 0개인지 알 수 없으므로 목록·스켈레톤·빈 화면 모두 그리지 않고 셸만 둔다. 0개로 확인되면 같은 상태로 작성 화면으로 넘어간다.
-      : (first || noGoalsOnServer) && view === 'pick' ? null
+      // 첫 조회가 250ms를 넘기면 셸만 두고, 목록·빈 화면은 0개인지 알기 전까지 그리지 않는다.
+      : first && view === 'pick' ? null
       : empty ? <div className="p1-state">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/design/poki-empty-note.webp" alt="" />
@@ -170,7 +182,7 @@ export function TodoPick() {
             <>
                 {shown.map((goal) => {
                   const order = visible.findIndex(({ goalId }) => goalId === goal.goalId) + 1
-                  return <li key={goal.goalId}>
+                  return <li key={goal.goalId} className={fresh.includes(goal.goalId) ? 'is-new' : undefined}>
                     <button className={`chip${order ? ` c${order}` : ''}`} type="button" role="checkbox" aria-checked={order > 0} aria-disabled={full && !order} title={goal.goalText} onClick={() => toggle(goal)}>
                       <span className={`k${order ? '' : ' k0'}`} aria-hidden="true">{order || ''}</span><span className="txt">{goal.goalText}</span>
                     </button>

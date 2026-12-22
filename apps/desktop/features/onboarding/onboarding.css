@@ -56,18 +56,18 @@
 
 /* 분석 제외 사이트 */
 .onboarding-window .site-list { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 0; padding: 0; list-style: none; }
-.onboarding-window .site-list li { display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 6px 0 16px; border: 1.5px solid var(--line); border-radius: 99px; font-size: 15px; font-weight: 700; animation: onboarding-pop-in .55s var(--ease); }
+.onboarding-window .site-list li { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 7px 0 16px; border: 1.5px solid var(--line); border-radius: 99px; font-size: 15px; font-weight: 700; animation: onboarding-pop-in .55s var(--ease); }
 .onboarding-window .site-list button { width: 26px; height: 26px; border: 0; border-radius: 50%; background: var(--field); font-size: 12px; cursor: pointer; }
 
 /* Chrome 연결 */
-.onboarding-window .code-tiles { display: flex; gap: 8px; }
+.onboarding-window .code-tiles { display: flex; gap: 10px; margin-top: 4px; }
 .onboarding-window .code-tiles span { width: 56px; height: 68px; display: grid; place-items: center; border: 1.5px solid var(--line); border-radius: 14px; background: var(--field); font-size: 30px; font-weight: 700; }
 .onboarding-window .code-tiles span.dash { width: 20px; border: 0; background: none; color: var(--muted); }
 .onboarding-window .code-tiles.is-expired span { color: var(--faint); text-decoration: line-through; }
 .onboarding-window .code-tiles.is-connected span:not(.dash) { border-color: var(--success-line); background: var(--success-soft); color: var(--success); }
-.onboarding-window .code-meta { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; }
+.onboarding-window .code-meta { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: 18px; }
 .onboarding-window .countdown { min-width: 48px; font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; }
-.onboarding-window .steps-guide { margin: 20px 0 0; color: var(--muted); font-size: 15px; line-height: 1.65; }
+.onboarding-window .steps-guide { margin: 24px 0 0; color: var(--muted); font-size: 15px; line-height: 1.65; }
 .onboarding-window .steps-guide b { color: var(--ink); font-weight: 700; }
 .onboarding-window .steps-guide code { padding: 1px 6px; border-radius: 6px; background: var(--field); color: var(--ink); font: inherit; font-weight: 700; letter-spacing: .04em; }
 .onboarding-window .link-button { border: 0; background: none; color: var(--ink); font-size: 15px; font-weight: 600; text-decoration: underline; cursor: pointer; }
@@ -95,14 +95,15 @@
 }
 
 /* 분석 제외 앱 (FocusOn-design/exclusions.html 앱 탭·앱 고르기 대화상자) */
-.onboarding-window .app-field { margin-top: 28px; }
+.onboarding-window .app-field { margin-top: 32px; }
 .onboarding-window .site-list:empty { display: none; }
 .onboarding-window #site-hint:empty { min-height: 0; margin: 0; }
-.onboarding-window .app-add { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 10px; }
+.onboarding-window .app-add { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 12px; }
 .onboarding-window .app-add .field-label { margin: 0; }
 .onboarding-window .app-add p:not(.field-label) { margin: 0; color: var(--muted); font-size: 15px; }
+.onboarding-window .app-field .hint { margin: 2px 0 12px; }
 .onboarding-window .app-field .hint:empty { min-height: 0; margin: 0; }
-.onboarding-window .app-field .site-list { margin-top: 0; }
+.onboarding-window .app-field .site-list { margin-top: 4px; }
 .onboarding-window .app-dialog { width: min(420px, calc(100% - 48px)); }
 .onboarding-window .app-dialog h2 { font-size: 21px; font-weight: 700; }
 .onboarding-window .app-dialog > p { margin: 8px 0 0; color: var(--muted); font-size: 14px; line-height: 1.6; word-break: keep-all; }
@@ -139,15 +140,17 @@
   .onboarding-window .step:has(.messenger-field) .site-list li { height: 36px; }
   .onboarding-window .step:has(.messenger-field) .site-list { max-height: 72px; }
   .onboarding-window .app-field, .onboarding-window .messenger-field { margin-top: 18px; }
+  .onboarding-window .app-field .hint:not(:empty) { margin: 2px 0 8px; }
+  .onboarding-window .app-field .site-list { margin-top: 4px; }
   .onboarding-window .messenger-field > .hint { margin: 4px 0 12px; }
 }
 
 /* Chrome 확장 설치 도우미 띠: 평소엔 조용히, 필요할 때만 가이드를 연다 */
-.onboarding-window .ext-install-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; padding: 10px 12px 10px 16px; border: 1.5px solid var(--line); border-radius: 14px; background: var(--field); }
-.onboarding-window .ext-install-copy { min-width: 0; display: grid; gap: 1px; }
+.onboarding-window .ext-install-bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 20px; padding: 14px 16px 14px 18px; border: 1.5px solid var(--line); border-radius: 14px; background: var(--field); }
+.onboarding-window .ext-install-copy { min-width: 0; display: grid; gap: 3px; }
 .onboarding-window .ext-install-copy strong { font-size: 15px; font-weight: 700; line-height: 1.4; }
 .onboarding-window .ext-install-copy span { color: var(--muted); font-size: 13px; line-height: 1.4; }
-.onboarding-window .ext-install-actions { display: flex; flex: 0 0 auto; gap: 6px; }
+.onboarding-window .ext-install-actions { display: flex; flex: 0 0 auto; gap: 8px; }
 .onboarding-window .ext-install-btn { min-width: 0; height: 40px; padding: 0 14px; font-size: 14px; white-space: nowrap; }
 
 /* 권한 행: 제목 줄 + 3초 가이드 */

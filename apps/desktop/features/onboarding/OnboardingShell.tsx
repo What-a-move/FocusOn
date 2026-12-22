@@ -17,7 +17,7 @@ type OnboardingShellProps = {
   backHref?: string
   onBack?: () => void
   feedback?: Notice | null
-  next: { label: string; blocked: boolean; busy?: boolean; onClick: () => void }
+  next: { label: string; blocked: boolean; busy?: boolean; busyLabel?: string; onClick: () => void }
 }
 
 const stepCount = 4
@@ -91,7 +91,7 @@ export function OnboardingShell({
             <span className="spacer" />
             {/* [유지보수] 조건이 부족해도 버튼은 눌리게 두고, 막힌 이유는 하단 바에서 알려 준다 (원본 HTML 동작). */}
             <button className={`btn btn-primary next${next.blocked ? ' is-blocked' : ''}`} type="button" onClick={next.onClick} disabled={next.busy}>
-              {next.busy ? '저장하는 중…' : next.label}
+              {next.busy ? next.busyLabel ?? '저장하는 중…' : next.label}
             </button>
           </div>
         </footer>

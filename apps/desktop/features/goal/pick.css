@@ -70,3 +70,7 @@
 .d-pick .done-group { position: relative; width: min(640px, 100%); }
 .d-pick .done-group .note { position: absolute; top: 100%; right: 0; left: 0; margin-top: 4px; }
 .d-pick .done-list li.more { justify-content: center; border: 0; background: none; }
+
+/* 방금 저장한 할 일은 아래에서 살짝 올라오며 들어온다 */
+.d-pick .chips li.is-new { animation: pick-in .5s var(--ease) both; }
+@keyframes pick-in { from { opacity: 0; transform: translateY(8px); } }
