@@ -9,6 +9,7 @@ import com.capstone.backend.common.api.ApiErrorCode;
 import com.capstone.backend.common.api.ApiException;
 import com.capstone.backend.goal.persistence.GoalEntity;
 import com.capstone.backend.goal.persistence.GoalRepository;
+import com.capstone.backend.intervention.service.OffTaskTimeline;
 import com.capstone.backend.session.dto.SessionDtos.ActiveResponse;
 import com.capstone.backend.session.dto.SessionDtos.AddGoalRequest;
 import com.capstone.backend.session.dto.SessionDtos.SessionGoal;
@@ -39,6 +40,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -52,9 +54,6 @@ public class SessionService {
   private static final long MAX_DURATION_MS = 43_200_000L;
   private static final long MINUTE_MS = 60_000L;
   private static final String START_SCOPE = "CREATE_SESSION";
-  /** 새 세션은 판단 보류 구간을 멈춤으로 처리하는 v2 정책을 쓴다(#296). 진행 중 세션은 v1 유지. */
-  private static final String POLICY_VERSION =
-      com.capstone.backend.intervention.service.OffTaskTimeline.POLICY_V2;
   private static final ZoneId DEFAULT_ZONE = ZoneId.of("Asia/Seoul");
 
   private final UserRepository users;
@@ -67,6 +66,17 @@ public class SessionService {
   private final UserConsentRepository consents;
   private final ObjectMapper mapper;
   private final com.capstone.backend.user.persistence.UserFocusSettingsRepository focusSettings;
+
+  private String policyVersion = OffTaskTimeline.POLICY_V2;
+
+  @Value("${focuson.intervention.policy-version}")
+  void configurePolicyVersion(String configured) {
+    if (!OffTaskTimeline.isKnownPolicy(configured)) {
+      throw new IllegalArgumentException(
+          "focuson.intervention.policy-version must be v1, v2 or v3");
+    }
+    policyVersion = configured;
+  }
 
   /** 같은 사용자의 시작 요청을 직렬화하고 성공 응답을 원자적으로 기록한다. */
   @Transactional
@@ -128,7 +138,7 @@ public class SessionService {
     var created = LearningSessionEntity.create(user, goal, device,
         request.targetDurationMs().longValueExact(), zone.getId(),
         startedAt.atZone(zone).toLocalDate(), mapper.writeValueAsString(request.sessionOptions()),
-        POLICY_VERSION, startedAt);
+        policyVersion, startedAt);
     // 하루 목표를 시작 시점에 고정한다(#374). 설정이 없으면 기본 60분이다. 저장 뒤에 바꾸면 세션
     // 명령 버전이 올라가므로 처음 저장할 때 함께 넣는다.
     created.snapshotDailyTarget(focusSettings.findById(user.getId())

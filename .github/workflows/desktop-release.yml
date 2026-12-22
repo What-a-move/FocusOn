@@ -25,7 +25,8 @@ concurrency:
 jobs:
   release:
     name: Build and release FocusOn Desktop (macOS arm64)
-    runs-on: macos-latest
+    # GitHub의 macOS arm64 러너가 부족하면 저장소 변수 MACOS_RUNNER로 다른 러너(예: macos-15)를 고른다.
+    runs-on: ${{ vars.MACOS_RUNNER || 'macos-latest' }}
     steps:
       - uses: actions/checkout@v6
         with:

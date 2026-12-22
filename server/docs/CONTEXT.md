@@ -1,5 +1,9 @@
 # Backend 작업 컨텍스트
 
+## Issue #698 개입 정책 v3
+
+- 새 세션의 버전은 `FOCUSON_INTERVENTION_POLICY_VERSION`에서 읽어 고정한다. 기본은 v2다. v3는 짧은 전경 전환이나 공부 복귀 전후의 확정 이탈을 합산한다. 보호·제외·미관찰과 동의 철회는 현재 구간을 끊는다.
+
 ## v0.1.2 Backend 정합성·실배포 안정화 (2026-12-20)
 
 - 1번 목표 교체 후 화면 분석이 `goals[0]` 기준으로 AI에 가서 `422 GOAL_CONTEXT_MISMATCH`가 사라진다. `GET /sessions/{id}`(와 목록 항목)에 `goals`·`goalVersion`을 더했다.

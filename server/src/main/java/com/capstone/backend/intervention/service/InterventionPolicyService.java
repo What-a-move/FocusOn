@@ -72,7 +72,8 @@ public class InterventionPolicyService {
     }
     var state = load(session, binding.get(), now);
     boolean blocked = guarded || run.isOrderingUntrusted();
-    var timeline = read(state).pending(run.getId(), now);
+    var before = read(state);
+    var timeline = before.pending(run.getId(), now, session.getInterventionPolicyVersion());
     if (!blocked && state.getFarCheckpointAt() != null
         && canFinishDesktopFar(run, timeline.snapshot().latestRun())) {
       state.finishConfirmedFar(session.getGoalVersion(), now);
@@ -81,6 +82,8 @@ public class InterventionPolicyService {
     }
     if (blocked) {
       timeline = timeline.interrupt(now);
+    } else {
+      expireV3EpisodeChange(session, before, timeline);
     }
     state.transition(json.writeValueAsString(timeline.snapshot()));
     expirePending(session, now, blocked);
@@ -126,11 +129,16 @@ public class InterventionPolicyService {
       // 유효 관측은 prepare와 pending 상태를 같은 transaction에서 저장한다.
       return;
     }
-    timeline = timeline.completeEffective(run.getId(), run.effectiveRelation(),
-        run.getObservedAt(), run.getReceivedAt(), now, session.getInterventionPolicyVersion(),
-        offTaskRatio.enabled());
+    Instant observedAt = run.getObservedAt();
+    if (isV3(session) && observedAt.isBefore(selected.validSince())) {
+      observedAt = run.getReceivedAt();
+    }
+    var completed = timeline.completeEffective(run.getId(), run.effectiveRelation(), observedAt,
+        run.getReceivedAt(), now, session.getInterventionPolicyVersion(), offTaskRatio.enabled());
+    expireV3EpisodeChange(session, timeline, completed);
+    timeline = completed;
     state.transition(json.writeValueAsString(timeline.snapshot()));
-    if (timeline.onHold()) {
+    if (timeline.onHold() && !isV3(session)) {
       // v2 판단 보류: 딴짓 시간은 멈춘 채 유지하지만, 보류 전에 만든 아직 표시되지 않은 알림은
       // 지금 화면이 딴짓인지 모르는 상태라 v1처럼 만료한다.
       expirePending(session, now, true);
@@ -159,6 +167,7 @@ public class InterventionPolicyService {
       invalidate(session, now);
       return;
     }
+    timeline = expireV3Hold(session, state, timeline, now);
     var current = runs.findCurrent(session.getId(), binding.get().deviceId(),
         Long.parseLong(binding.get().context())).orElse(null);
     if (current != null && current.isOrderingUntrusted()) {
@@ -175,7 +184,7 @@ public class InterventionPolicyService {
 
   /**
    * 알림 조회 시점의 경과 시간 평가다(#487). 저장 상태가 지금 실행·목표·화면과 그대로 맞을 때만
-   * 후보를 만든다. 어긋난 상태의 초기화와 만료는 신호·분석 경로가 맡고 조회는 바꾸지 않는다.
+   * 후보를 만든다. v3 타이머 만료를 반영하며 기존 알림 만료는 신호·분석 경로가 맡는다.
    */
   public void evaluateElapsed(LearningSessionEntity session, Instant now) {
     var binding = binding(session, now).orElse(null);
@@ -190,6 +199,7 @@ public class InterventionPolicyService {
         || !snapshot.context().equals(binding.context())) {
       return;
     }
+    timeline = expireV3Hold(session, state, timeline, now);
     var current = runs.findCurrent(session.getId(), binding.deviceId(),
         Long.parseLong(binding.context())).orElse(null);
     if (current == null || current.isOrderingUntrusted()
@@ -198,6 +208,36 @@ public class InterventionPolicyService {
       return;
     }
     evaluate(session, binding, state, timeline, current, now, true);
+  }
+
+  private OffTaskTimeline expireV3Hold(LearningSessionEntity session,
+      InterventionPolicyState state, OffTaskTimeline timeline, Instant now) {
+    if (!isV3(session)) {
+      return timeline;
+    }
+    var advanced = timeline.expireV3Hold(now);
+    if (advanced != timeline) {
+      expireV3EpisodeChange(session, timeline, advanced);
+      state.transition(json.writeValueAsString(advanced.snapshot()));
+    }
+    return advanced;
+  }
+
+  private void expireV3EpisodeChange(LearningSessionEntity session, OffTaskTimeline before,
+      OffTaskTimeline after) {
+    Long episode = before.snapshot().openEpisode();
+    if (!isV3(session) || episode == null
+        || Objects.equals(episode, after.snapshot().openEpisode())) {
+      return;
+    }
+    events.findBySessionIdOrderByCreatedAtAscIdAsc(session.getId()).stream()
+        .filter(event -> event.getType() != Type.GOAL_ADD_PROMPT)
+        .forEach(InterventionEventEntity::expire);
+    events.flush();
+  }
+
+  private static boolean isV3(LearningSessionEntity session) {
+    return OffTaskTimeline.isV3(session.getInterventionPolicyVersion());
   }
 
   /** 실제 앱이 아직 보내지 않는 context를 기기별 번호/시각으로 만들어내지 않는다. */
@@ -327,7 +367,7 @@ public class InterventionPolicyService {
   }
 
   static boolean confirmedFar(LearningSessionEntity session, AnalysisRunEntity run) {
-    return OffTaskTimeline.POLICY_V2.equals(session.getInterventionPolicyVersion())
+    return OffTaskTimeline.isV2OrLater(session.getInterventionPolicyVersion())
         && !run.isOrderingUntrusted() && run.isCurrentEligible()
         && run.getGoalVersion() == session.getGoalVersion()
         && run.effectiveRelation() == Relation.RELATED && run.getMatchStatus() == MatchStatus.FAR
@@ -346,9 +386,10 @@ public class InterventionPolicyService {
       if (!far) {
         state.suspendFar();
       }
+      boolean offTaskEnded = timeline.snapshot().openEpisode() == null
+          || (isV3(session) && timeline.snapshot().pendingRun() == null && timeline.onHold());
       history.stream().filter(event -> !now.isBefore(event.getExpiresAt())
-          || (event.getType() == Type.GOAL_ADD_PROMPT ? !far
-              : timeline.snapshot().openEpisode() == null))
+          || (event.getType() == Type.GOAL_ADD_PROMPT ? !far : offTaskEnded))
           .forEach(InterventionEventEntity::expire);
       events.flush();
     }

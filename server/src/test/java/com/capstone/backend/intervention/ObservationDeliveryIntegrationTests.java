@@ -70,6 +70,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
@@ -717,9 +718,11 @@ class ObservationDeliveryIntegrationTests {
     return events.findBySessionIdOrderByCreatedAtAscIdAsc(f.session()).getFirst().getId();
   }
 
-  @Test
-  void listingEvaluatesElapsedOffTaskTimeWithoutWaitingForHeartbeat() throws Exception {
-    var f = fixture();
+  @ParameterizedTest
+  @ValueSource(strings = {"v1", "v3"})
+  void listingEvaluatesElapsedOffTaskTimeWithoutWaitingForHeartbeat(String policy)
+      throws Exception {
+    var f = fixture(policy);
     String context = contexts.put(f.principal(), f.device(), f.sessionString(),
         contextRequest(1, Observer.DESKTOP)).observationContextId();
     seedUnrelatedContext(f, context);
@@ -731,6 +734,50 @@ class ObservationDeliveryIntegrationTests {
     mvc.perform(auth(get(interventionsPath(f)), f)).andExpect(status().isOk())
         .andExpect(jsonPath("$.data.length()").value(1));
     assertEquals(1, events.findBySessionIdOrderByCreatedAtAscIdAsc(f.session()).size());
+  }
+
+  @Test
+  void v3ForegroundChangeWaitsForNewDecisionAndNoneClosesTheEpisode() throws Exception {
+    var f = fixture("v3");
+    String first = contexts.put(f.principal(), f.device(), f.sessionString(),
+        contextRequest(1, Observer.DESKTOP)).observationContextId();
+    seedUnrelatedContext(f, first);
+
+    var moved = mvc.perform(auth(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+            .put(contextPath(f)), f).contentType(MediaType.APPLICATION_JSON)
+        .content(json.writeValueAsString(contextRequest(2, Observer.DESKTOP))))
+        .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+    final String next = json.readTree(moved).at("/data/observationContextId").asString();
+    assertEquals(1L, snapshot(f).openEpisode());
+    assertNull(snapshot(f).latestRun());
+    mvc.perform(auth(get(interventionsPath(f)), f)).andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.length()").value(0));
+
+    var observation = analysis(next, 2);
+    var prepared = store.prepare(f.principal(), f.session(), observation);
+    store.complete(f.principal(), prepared, observation, unrelated());
+    mvc.perform(auth(get(interventionsPath(f)), f)).andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.length()").value(1))
+        .andExpect(jsonPath("$.data[0].observationContextId").value(next))
+        .andExpect(jsonPath("$.data[0].policyVersion").value("v3"));
+
+    contexts.put(f.principal(), f.device(), f.sessionString(), contextRequest(3, Observer.NONE));
+    assertNull(snapshot(f).openEpisode());
+    assertEquals(InterventionDtos.Status.EXPIRED,
+        events.findBySessionIdOrderByCreatedAtAscIdAsc(f.session()).getFirst().getStatus());
+  }
+
+  @Test
+  void v3ExpiredForegroundLeaseEndsEpisodeEvenWithoutHeartbeat() {
+    var f = fixture("v3");
+    String first = contexts.put(f.principal(), f.device(), f.sessionString(),
+        contextRequest(1, Observer.DESKTOP)).observationContextId();
+    seedUnrelatedContext(f, first);
+    jdbc.update("UPDATE session_observation_contexts SET valid_until=? WHERE id=?",
+        java.sql.Timestamp.from(Instant.now().minusSeconds(1)), Long.parseLong(first));
+
+    contexts.put(f.principal(), f.device(), f.sessionString(), contextRequest(2, Observer.DESKTOP));
+    assertNull(snapshot(f).openEpisode());
   }
 
   @Test
@@ -968,6 +1015,10 @@ class ObservationDeliveryIntegrationTests {
   }
 
   private Fixture fixture() {
+    return fixture("v1");
+  }
+
+  private Fixture fixture(String policy) {
     var account = login.exchange(new GoogleExchangeRequest("code", "a".repeat(43), "test",
         "http://127.0.0.1:49152", new DesktopDevice(UUID.randomUUID().toString(), "QA", "MACOS")));
     return tx.execute(ignored -> {
@@ -985,7 +1036,7 @@ class ObservationDeliveryIntegrationTests {
       var session = sessions.saveAndFlush(LearningSessionEntity.create(user, goal, device, 1800000,
           "Asia/Seoul", LocalDate.now(), "{\"interventionLevel\":\"NORMAL\","
               + "\"notificationChannels\":[\"MOLE_UI\"],\"cameraAnalysisEnabled\":false}",
-          "v1", Instant.now().minusSeconds(150)));
+          policy, Instant.now().minusSeconds(150)));
       return new Fixture(account, new FocusOnPrincipal(user.getId(), device.getId(), family.getId(),
           device.getDeviceType()), session.getId());
     });

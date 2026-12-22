@@ -46,10 +46,46 @@ export function inspectPage(maxLength: number, expectedUrl: string): PageInspect
       .filter((chapter) => !descriptionLines.has(chapter))
     return { sensitive: false, title, text: [...new Set([title, channel, ...hashtags, ...chapters, description].filter(Boolean))].join('\n').slice(0, maxLength * 2) }
   }
+  // 플랫폼 이름 태그는 AI가 피드 신호로 세므로 뺀다(#react 같은 주제 태그는 둔다). AI가 본문 앞 제목을 떼어 내도록 공백도 맞춘다.
+  const clean = (value: string) => value.replace(/#(?:(?:youtube|yt)?shorts?|reels?|tiktok|쇼츠|릴스|틱톡)(?![\p{L}\p{N}_])/giu, ' ').replace(/[^\S\n]+/gu, ' ').trim()
+  const cleanTitle = (value: string) => clean(value.replace(/^\(\d+\)\s*/u, '').replace(/\s*-\s*YouTube\s*$/iu, ''))
+  if (/^(?:www\.|m\.)?youtube\.com$/u.test(url.hostname) && url.pathname.startsWith('/shorts/')) {
+    // 앞뒤 영상이 미리 로드되거나 이전 영상이 남아 있을 수 있어, 주소의 영상 ID와 같은 링크를 가진 컨테이너만 읽는다.
+    const id = url.pathname.split('/')[2]
+    const reels = Array.from(document.querySelectorAll('ytd-reel-video-renderer, reel-item-view-model, ytm-reel-item-renderer'))
+    const linksOf = (node: Element) => Array.from(node.querySelectorAll('a[href*="/shorts/"]')).map((link) => /\/shorts\/([\w-]{11})/u.exec(link.getAttribute('href') ?? '')?.[1]).filter(Boolean)
+    const reel = reels.find((node) => linksOf(node).includes(id)) ?? reels.find((node) => {
+      const box = node.getBoundingClientRect()
+      return !linksOf(node).length && (node.hasAttribute('is-active') || (box.top <= innerHeight / 2 && box.bottom >= innerHeight / 2))
+    })
+    const read = (selector: string) => Array.from(reel?.querySelectorAll<HTMLElement>(selector) ?? [])
+      .filter((node) => !node.closest('ytd-comments, [hidden], [aria-hidden="true"]') && node.checkVisibility({ visibilityProperty: true }))
+      .map((node) => node.innerText.trim()).filter(Boolean)
+    // 쉼표 선택자는 문서 순서로 반환하므로 전용 제목을 먼저 찾는다.
+    const rawTitle = read('yt-shorts-video-title-view-model, h2.ytShortsVideoTitleViewModelShortsVideoTitle, ytd-reel-player-header-renderer h2')[0] ?? read('h2, h1')[0]
+    // document.title은 직전 영상 제목일 수 있어 대신 쓰지 않는다.
+    if (!rawTitle) return { sensitive: false, text: '', pending: true }
+    const title = cleanTitle(rawTitle) || rawTitle
+    if (maxLength <= 0) return { sensitive: false, text: '', title }
+    const [channel] = read('yt-reel-channel-bar-view-model a, ytd-channel-name a')
+    // 설명은 닫혀 있는 패널에 있다. 패널 제목이 지금 영상과 같을 때만 읽어 이전 영상 설명이 섞이지 않게 한다.
+    // 조회수·구독자 수·'더보기'는 AI가 피드 신호로 세므로 설명 본문 요소만 고른다.
+    const same = (value?: string | null) => value?.replace(/\s+/gu, ' ').trim()
+    const panel = Array.from(document.querySelectorAll('ytd-engagement-panel-section-list-renderer[target-id="engagement-panel-structured-description"]'))
+      .find((node) => same(node.querySelector('yt-video-title-header-view-model h2, h2#title')?.textContent) === same(rawTitle))
+    const description = read('#description, ytd-expandable-video-description-body-renderer')[0]
+      ?? panel?.querySelector('yt-rich-text-list-view-model truncated-text-content > span, ytd-expandable-video-description-body-renderer yt-attributed-string')?.textContent?.trim()
+    const extra = read('reel-sound-metadata-view-model, yt-shorts-suggested-action-view-model')
+    const hashtags = read('a[href^="/hashtag/"]').filter((tag) => !rawTitle.includes(tag) && !description?.includes(tag))
+    const text = [title, channel, ...hashtags, description, ...extra].map((value) => clean(value ?? '')).filter(Boolean)
+    return { sensitive: false, title, text: [...new Set(text)].join('\n').slice(0, maxLength * 2) }
+  }
   if (maxLength <= 0) return { sensitive: false, text: '' }
-  const parts = [document.title]
-  let length = document.title.length
-  const seen = new Set<string>([document.title])
+  const shortForm = /^(?:www\.|m\.)?(?:tiktok|instagram)\.com$/u.test(url.hostname) && (url.hostname.endsWith('tiktok.com') || /^\/reels?\//u.test(url.pathname))
+  const title = shortForm ? cleanTitle(document.title) || document.title : document.title
+  const parts = [title]
+  let length = title.length
+  const seen = new Set<string>([title])
   for (const node of Array.from(document.querySelectorAll('h1, h2, h3, p, li, figcaption'))) {
     // 사이드바·머리글·메뉴·숨김 영역은 본문이 아니라 2,000자 예산만 쓴다.
     if (node.closest('form, pre, code, [contenteditable=""], [contenteditable="true"], textarea, nav, aside, header, footer, [hidden], [aria-hidden="true"]')) continue
@@ -65,5 +101,6 @@ export function inspectPage(maxLength: number, expectedUrl: string): PageInspect
     length += value.length + 1
     if (length >= maxLength * 2) break
   }
-  return { sensitive: false, text: parts.join('\n').slice(0, maxLength * 2) }
+  const text = parts.join('\n')
+  return shortForm ? { sensitive: false, title, text: clean(text).slice(0, maxLength * 2) } : { sensitive: false, text: text.slice(0, maxLength * 2) }
 }

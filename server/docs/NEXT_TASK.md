@@ -1,5 +1,10 @@
 # Backend 다음 작업
 
+## Issue #698 개입 정책 v3 연동 QA
+
+- Desktop과 Extension에서 Chrome 창 제목 변경, 전경·보호 전환, 숏폼 탐색을 검증한다. 같은 `traceId`의 확정 판정과 실제 표시 receipt를 함께 본다.
+- 격리 환경에서 `FOCUSON_INTERVENTION_POLICY_VERSION=v3`로 새 세션을 시작한다. 실앱 검증 이후 운영 값을 결정한다. v2 복구는 env를 되돌리고 Backend 컨테이너를 재생성한다. 새 세션이 변경된 값을 사용한다.
+
 ## v0.1.2 Backend 정합성·실배포 안정화 (2026-12-20)
 
 1. #684가 `dev`에 들어간 뒤 #674(`dev → main`)의 필수 승인과 CI를 확인한다. 운영 EC2는 `main`에서만 배포한다.
