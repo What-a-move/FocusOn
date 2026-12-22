@@ -123,7 +123,9 @@ public class InterventionService {
       return Optional.empty();
     }
     if (!goalPrompt) {
-      return timeline.openEpisode() != null && matchesGoalVersion(session, event)
+      boolean v3Hold = OffTaskTimeline.isV3(session.getInterventionPolicyVersion())
+          && timeline.pendingRun() == null && new OffTaskTimeline(timeline).onHold();
+      return timeline.openEpisode() != null && !v3Hold && matchesGoalVersion(session, event)
           ? Optional.of(timeline) : Optional.empty();
     }
     if (state.getFarGoalVersion() != session.getGoalVersion()

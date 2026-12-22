@@ -2,6 +2,7 @@ package com.capstone.backend.intervention;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -13,7 +14,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.capstone.backend.analysis.dto.AnalysisDtos.AnalysisStatus;
 import com.capstone.backend.analysis.dto.AnalysisDtos.ContentSource;
+import com.capstone.backend.analysis.dto.AnalysisDtos.ReasonCode;
+import com.capstone.backend.analysis.dto.AnalysisDtos.Relation;
 import com.capstone.backend.analysis.dto.AnalysisDtos.Request;
 import com.capstone.backend.analysis.persistence.AnalysisRunEntity;
 import com.capstone.backend.analysis.persistence.AnalysisRunRepository;
@@ -57,6 +61,8 @@ import java.util.UUID;
 import java.util.concurrent.Executors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
@@ -139,6 +145,51 @@ class InterventionApiTests {
         java.net.http.HttpResponse.BodyHandlers.ofString());
     assertEquals(200, ack.statusCode());
     assertEquals("DISMISSED", json.readTree(ack.body()).path("data").path("status").asString());
+  }
+
+  @Test
+  void v3RelatedExpiresPendingAfterShortFormReanalysis() throws Exception {
+    var f = fixture(true, 150, "v3");
+    Instant start = Instant.now().minusSeconds(70);
+    var offTask = new AnalysisDecision(Relation.UNRELATED, .9,
+        ReasonCode.SEMANTIC_GOAL_MISMATCH, AnalysisStatus.COMPLETED, "synthetic", "synthetic");
+    for (int run = 1; run <= 6; run++) {
+      Instant received = start.plusSeconds(10L * (run - 1));
+      recordObservation(f, run, received, received.plusSeconds(2), offTask);
+    }
+    mvc.perform(auth(get(path(f)), f)).andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.length()").value(1))
+        .andExpect(jsonPath("$.data[0].type").value("OFF_TASK"))
+        .andExpect(jsonPath("$.data[0].policyVersion").value("v3"));
+
+    Instant now = Instant.now();
+    var related = new AnalysisDecision(Relation.RELATED, .9, ReasonCode.SEMANTIC_GOAL_MATCH,
+        AnalysisStatus.COMPLETED, "synthetic", "synthetic");
+    recordObservation(f, 7, now, now, related);
+    assertNotNull(snapshot(f).recoveringSince());
+    assertEquals(Status.EXPIRED,
+        events.findBySessionIdOrderByCreatedAtAscIdAsc(f.session()).getFirst().getStatus());
+    mvc.perform(auth(get(path(f)), f)).andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.length()").value(1))
+        .andExpect(jsonPath("$.data[0].status").value("EXPIRED"));
+  }
+
+  @Test
+  void v3EpisodeExpiredDuringAnalysisCannotRedisplayItsPendingCandidate() throws Exception {
+    var f = fixture(true, 150, "v3");
+    Instant now = Instant.now();
+    var offTask = new AnalysisDecision(Relation.UNRELATED, .9,
+        ReasonCode.SEMANTIC_GOAL_MISMATCH, AnalysisStatus.COMPLETED, "synthetic", "synthetic");
+    recordObservation(f, 1, now.minusSeconds(85), offTask);
+    recordObservation(f, 2, now.minusSeconds(24), offTask);
+    assertEquals(Status.PENDING,
+        events.findBySessionIdOrderByCreatedAtAscIdAsc(f.session()).getFirst().getStatus());
+
+    recordObservation(f, 3, now.minusSeconds(23), now.minusSeconds(1), offTask);
+    assertEquals(2L, snapshot(f).openEpisode());
+    mvc.perform(auth(get(path(f)), f)).andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.length()").value(1))
+        .andExpect(jsonPath("$.data[0].status").value("EXPIRED"));
   }
 
   @Test
@@ -267,7 +318,9 @@ class InterventionApiTests {
               snapshot.runningSince(), snapshot.context(), snapshot.changedAt(),
               snapshot.episode(), snapshot.pendingRun(), snapshot.latestRun(),
               snapshot.completedAt(), snapshot.latestReceivedAt(), snapshot.openEpisode(),
-              spans, snapshot.offTaskRun(), snapshot.relatedTime(), snapshot.goalVersion())));
+              spans, snapshot.offTaskRun(), snapshot.relatedTime(), snapshot.goalVersion(),
+              snapshot.suspendedAt(), snapshot.recoveringSince(),
+              snapshot.suspendedByContextSwitch(), snapshot.suspendedByUncertain())));
       states.saveAndFlush(state);
     });
   }
@@ -424,11 +477,10 @@ class InterventionApiTests {
     assertEquals(0L, states.findById(f.session()).orElseThrow().getFarDurationMs());
   }
 
-  @Test
-  void reanalysisCreditsThresholdOnceAndWaitsForConfirmedFar() {
-    var f = fixture(true);
-    jdbc.update("UPDATE learning_sessions SET intervention_policy_version='v2' WHERE id=?",
-        f.session());
+  @ParameterizedTest
+  @ValueSource(strings = {"v2", "v3"})
+  void reanalysisCreditsThresholdOnceAndWaitsForConfirmedFar(String version) {
+    var f = fixture(true, 150, version);
     recordObservation(f, 1, Instant.now().minusSeconds(3), farDecision());
     jdbc.update("UPDATE intervention_policy_states SET far_duration_ms=598000 WHERE session_id=?",
         f.session());
@@ -796,6 +848,10 @@ class InterventionApiTests {
 
   /** startedSecondsAgo: 세션 시작을 몇 초 전으로 둘지. 지난 이탈을 넣는 테스트는 그보다 앞서 시작한다. */
   private Fixture fixture(boolean binding, long startedSecondsAgo) {
+    return fixture(binding, startedSecondsAgo, "v1");
+  }
+
+  private Fixture fixture(boolean binding, long startedSecondsAgo, String version) {
     var account = login.exchange(new GoogleExchangeRequest("code", "a".repeat(43), "test",
         "http://127.0.0.1:49152", new DesktopDevice(UUID.randomUUID().toString(), "QA", "MACOS")));
     var result = tx.execute(ignored -> {
@@ -813,7 +869,7 @@ class InterventionApiTests {
       var session = sessions.saveAndFlush(LearningSessionEntity.create(user, goal, device,
           1800000, "Asia/Seoul", LocalDate.now(), "{\"interventionLevel\":\"NORMAL\","
               + "\"notificationChannels\":[\"MOLE_UI\"],\"cameraAnalysisEnabled\":false}",
-          "v1", Instant.now().minusSeconds(startedSecondsAgo)));
+          version, Instant.now().minusSeconds(startedSecondsAgo)));
       var observationContext = observationContexts.saveAndFlush(
           com.capstone.backend.intervention.persistence.ObservationContextEntity.create(
               session.getId(), device.getId(), device.getId(),

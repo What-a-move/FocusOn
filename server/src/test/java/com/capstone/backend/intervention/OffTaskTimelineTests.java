@@ -22,6 +22,163 @@ class OffTaskTimelineTests {
   private static final Instant START = Instant.parse("2026-11-09T00:00:00Z");
 
   @Test
+  void v3ShortFormReanalysisKeepsOneEpisodeAndReachesExactNormalThreshold() {
+    var timeline = completeV3(empty(), 1, Relation.UNRELATED, 0, 0);
+    for (int run = 2; run <= 6; run++) {
+      int received = (run - 1) * 10;
+      timeline = completeV3(timeline, run, Relation.UNRELATED, received, received + 2);
+    }
+    var result = timeline.evaluate("v3", InterventionLevel.NORMAL, START.plusSeconds(60), null);
+    assertEquals(Duration.ofSeconds(60), result.continuous());
+    assertEquals(1, result.repeatedIntervals());
+    assertTrue(result.candidate());
+  }
+
+  @Test
+  void v3CurrentConfirmedScreenCanFireOnElapsedTime() {
+    var timeline = completeV3(empty(), 1, Relation.UNRELATED, 0, 0);
+    assertFalse(timeline.evaluate("v3", InterventionLevel.NORMAL, START.plusSeconds(59), null)
+        .candidate());
+    assertTrue(timeline.evaluate("v3", InterventionLevel.NORMAL, START.plusSeconds(60), null)
+        .candidate());
+  }
+
+  @Test
+  void v3BriefShortFormVisitEndsAfterStudyRecovery() {
+    var timeline = completeV3(empty(), 1, Relation.RELATED, 0, 0);
+    timeline = completeV3(timeline, 2, Relation.UNRELATED, 20, 20);
+    timeline = completeV3(timeline, 3, Relation.RELATED, 35, 35);
+    assertFalse(timeline.evaluate("v3", InterventionLevel.NORMAL, START.plusSeconds(35), null)
+        .candidate());
+    assertNull(timeline.expireV3Hold(START.plusSeconds(55)).snapshot().openEpisode());
+  }
+
+  @Test
+  void v3StudyRecoveryHidesAnAlmostCompleteOffTaskEpisode() {
+    var timeline = completeV3(empty(), 1, Relation.UNRELATED, 0, 0);
+    timeline = completeV3(timeline, 2, Relation.RELATED, 55, 55);
+    assertTrue(timeline.onHold());
+    assertEquals(Duration.ofSeconds(55),
+        timeline.evaluate("v3", InterventionLevel.NORMAL, START.plusSeconds(60), null)
+            .continuous());
+    assertFalse(timeline.evaluate("v3", InterventionLevel.NORMAL, START.plusSeconds(60), null)
+        .candidate());
+    assertTrue(timeline.breakEvidence("v3", InterventionLevel.NORMAL,
+        START.plusSeconds(60), null).isEmpty());
+    assertNull(timeline.expireV3Hold(START.plusSeconds(70)).snapshot().openEpisode());
+  }
+
+  @ParameterizedTest
+  @EnumSource(value = Relation.class, names = {"PRIVACY_BLOCKED", "EXCLUDED"})
+  void v3ProtectedObservationEndsTheEpisodeImmediately(Relation protection) {
+    var timeline = completeV3(empty(), 1, Relation.UNRELATED, 0, 0);
+    timeline = completeV3(timeline, 2, protection, 50, 50);
+    assertNull(timeline.snapshot().openEpisode());
+    timeline = completeV3(timeline, 3, Relation.UNRELATED, 55, 55);
+    var evaluation = timeline.evaluate("v3", InterventionLevel.NORMAL,
+        START.plusSeconds(70), null);
+    assertEquals(Duration.ofSeconds(15), evaluation.continuous());
+    assertFalse(evaluation.candidate());
+  }
+
+  @Test
+  void v3UncertainCanHoldForSixtySecondsWithoutCountingTheGap() {
+    var timeline = completeV3(empty(), 1, Relation.UNRELATED, 0, 0);
+    var held = completeV3(timeline, 2, Relation.UNCERTAIN, 45, 45);
+    assertFalse(held.evaluate("v3", InterventionLevel.NORMAL, START.plusSeconds(70), null)
+        .candidate());
+    assertEquals(1L, held.expireV3Hold(START.plusSeconds(105)).snapshot().openEpisode());
+    assertNull(held.expireV3Hold(START.plusSeconds(106)).snapshot().openEpisode());
+    var resumed = completeV3(held, 3, Relation.UNRELATED, 70, 70);
+    var evaluation = resumed.evaluate("v3", InterventionLevel.NORMAL,
+        START.plusSeconds(85), null);
+    assertEquals(Duration.ofSeconds(60), evaluation.continuous());
+    assertTrue(evaluation.candidate());
+    var expired = completeV3(held, 4, Relation.UNRELATED, 106, 106);
+    assertEquals(2L, expired.snapshot().openEpisode());
+  }
+
+  @Test
+  void v3MessengerAndIdeSwitchesCountOnlyConfirmedOffTaskTime() {
+    var timeline = completeV3(empty(), 1, Relation.UNRELATED, 0, 0);
+    timeline = completeV3(switchV3(timeline, "ide-1", 25), 2, Relation.RELATED, 25, 25);
+    assertFalse(timeline.evaluate("v3", InterventionLevel.NORMAL, START.plusSeconds(29), null)
+        .candidate());
+    timeline = completeV3(switchV3(timeline, "messenger-2", 30), 3, Relation.UNRELATED, 30, 30);
+    timeline = completeV3(switchV3(timeline, "ide-2", 55), 4, Relation.RELATED, 55, 55);
+    assertFalse(timeline.evaluate("v3", InterventionLevel.NORMAL, START.plusSeconds(59), null)
+        .candidate());
+    timeline = completeV3(switchV3(timeline, "messenger-3", 60), 5, Relation.UNRELATED, 60, 60);
+    assertFalse(timeline.evaluate("v3", InterventionLevel.NORMAL, START.plusSeconds(69), null)
+        .candidate());
+    var evaluation = timeline.evaluate("v3", InterventionLevel.NORMAL, START.plusSeconds(75), null);
+    assertEquals(Duration.ofSeconds(65), evaluation.continuous());
+    assertEquals(1, evaluation.repeatedIntervals());
+    assertTrue(evaluation.candidate());
+  }
+
+  @Test
+  void v3LongerReanalysisGapIsExcludedEvenWithinTheSameEpisode() {
+    var timeline = completeV3(empty(), 1, Relation.UNRELATED, 0, 0);
+    timeline = completeV3(timeline, 2, Relation.UNRELATED, 40, 46);
+    var evaluation = timeline.evaluate("v3", InterventionLevel.NORMAL,
+        START.plusSeconds(60), null);
+    assertEquals(Duration.ofSeconds(54), evaluation.continuous());
+    assertFalse(evaluation.candidate());
+    assertEquals(1L, timeline.snapshot().openEpisode());
+  }
+
+  @Test
+  void v3ContextSwitchDoesNotExtendSuspensionDeadlineOrAcceptLateCompletion() {
+    var timeline = completeV3(empty(), 1, Relation.UNRELATED, 0, 0);
+    timeline = timeline.pending(2, START.plusSeconds(40), "v3");
+    timeline = switchV3(timeline, "next", 41);
+    assertEquals(timeline.snapshot(), timeline.complete(2, Relation.UNRELATED,
+        ContentSource.CHROME_DOM, START.plusSeconds(42)).snapshot());
+    timeline = switchV3(timeline, "next-again", 55);
+    assertEquals(1L, timeline.snapshot().openEpisode());
+    assertNull(timeline.expireV3Hold(START.plusSeconds(61)).snapshot().openEpisode());
+  }
+
+  @Test
+  void v2SnapshotWithoutV3HoldFieldsStillLoads() {
+    var mapper = tools.jackson.databind.json.JsonMapper.builder().build();
+    var state = v2(empty(), 1, Relation.UNRELATED, ContentSource.CHROME_DOM, 0);
+    var node = (tools.jackson.databind.node.ObjectNode) mapper.valueToTree(state.snapshot());
+    node.remove(List.of("suspendedAt", "recoveringSince", "suspendedByContextSwitch",
+        "suspendedByUncertain"));
+    var restored = new OffTaskTimeline(mapper.treeToValue(node, OffTaskTimeline.Snapshot.class));
+    assertTrue(restored.evaluate("v2", InterventionLevel.NORMAL, START.plusSeconds(60), null)
+        .candidate());
+  }
+
+  @Test
+  void v3RepeatCandidatesNeedFifteenSecondsInTheCurrentMergedEpisode() {
+    var timeline = completeV3(empty(), 1, Relation.UNRELATED, 0, 0);
+    timeline = completeV3(timeline, 2, Relation.RELATED, 40, 40);
+    timeline = completeV3(timeline, 3, Relation.UNRELATED, 60, 60);
+    timeline = completeV3(timeline, 4, Relation.RELATED, 100, 100);
+    timeline = completeV3(timeline, 5, Relation.UNRELATED, 120, 120);
+    var early = timeline.evaluate("v3", InterventionLevel.NORMAL, START.plusSeconds(134), null);
+    assertEquals(2, early.repeatedIntervals());
+    assertFalse(early.candidate());
+    assertTrue(timeline.evaluate("v3", InterventionLevel.NORMAL, START.plusSeconds(135), null)
+        .candidate());
+  }
+
+  private static OffTaskTimeline switchV3(OffTaskTimeline timeline, String context, long at) {
+    Instant time = START.plusSeconds(at);
+    return timeline.suspendForContextSwitch(context, time, time);
+  }
+
+  private static OffTaskTimeline completeV3(OffTaskTimeline timeline, long run,
+      Relation relation, long received, long completed) {
+    return timeline.pending(run, START.plusSeconds(received), "v3")
+        .complete(run, relation, ContentSource.CHROME_DOM, START.plusSeconds(received),
+            START.plusSeconds(completed), "v3", false);
+  }
+
+  @Test
   void observationReceivedBeforeCooldownCannotQualifyByCompletingAfterward() {
     Instant at = Instant.parse("2026-11-09T00:00:00Z");
     var timeline = OffTaskTimeline.empty(at, "context", at, 1).pending(1, at)
@@ -134,8 +291,8 @@ class OffTaskTimelineTests {
   @Test
   void unknownPolicyAndInterruptedContextCannotGenerate() {
     var state = unrelated(empty(), 1, 0);
-    // v1·v2 외의 정책 버전은 알림 후보를 만들지 않는다.
-    assertFalse(state.evaluate("v3", InterventionLevel.NORMAL, START.plusSeconds(300), null)
+    // 알 수 없는 정책 버전은 알림 후보를 만들지 않는다.
+    assertFalse(state.evaluate("future", InterventionLevel.NORMAL, START.plusSeconds(300), null)
         .candidate());
     state = state.interrupt(START.plusSeconds(20));
     assertFalse(state.evaluate("v1", InterventionLevel.NORMAL, START.plusSeconds(300), null)

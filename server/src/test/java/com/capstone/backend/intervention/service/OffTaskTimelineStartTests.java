@@ -68,6 +68,34 @@ class OffTaskTimelineStartTests {
     assertEquals(Duration.ofSeconds(20), continuous(again, 20));
   }
 
+  @Test
+  void v3CountsNewConfirmedScreenFromObservedAt() {
+    var timeline = completeV3(empty(), 1, Relation.UNRELATED, 0, 10, 12);
+    assertTrue(timeline.evaluate("v3", InterventionLevel.NORMAL, START.plusSeconds(60), null)
+        .candidate());
+  }
+
+  @Test
+  void v3RecoveryCountsNewObservationButExcludesThePreviousStudyScreen() {
+    var timeline = completeV3(empty(), 1, Relation.UNRELATED, 0, 0, 0);
+    timeline = completeV3(timeline, 2, Relation.RELATED, 50, 50, 50);
+    var recovered = completeV3(timeline, 3, Relation.UNRELATED, 55, 57, 59);
+    assertEquals(Duration.ofSeconds(60),
+        recovered.evaluate("v3", InterventionLevel.NORMAL, START.plusSeconds(65), null)
+            .continuous());
+
+    var predated = completeV3(timeline, 3, Relation.UNRELATED, 49, 57, 59);
+    assertEquals(Duration.ofSeconds(58),
+        predated.evaluate("v3", InterventionLevel.NORMAL, START.plusSeconds(65), null)
+            .continuous());
+  }
+
+  private static OffTaskTimeline completeV3(OffTaskTimeline timeline, long run,
+      Relation relation, long observed, long received, long completed) {
+    return timeline.pending(run, at(received), "v3")
+        .completeEffective(run, relation, at(observed), at(received), at(completed), "v3", false);
+  }
+
   private static OffTaskTimeline empty() {
     return OffTaskTimeline.empty(START, "context", START, 1);
   }
