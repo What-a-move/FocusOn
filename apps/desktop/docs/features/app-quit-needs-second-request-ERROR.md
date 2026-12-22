@@ -10,7 +10,7 @@
 - 발생 일시: 2026-12-22
 - 작성자: Claude
 - 심각도: 보통
-- 상태: 원인 확인 중
+- 상태: 수정함, 실제 앱 확인 전
 - 관련 Issue·PR: #700
 
 ## 오류 제목
@@ -46,16 +46,17 @@
 
 ## 원인 및 해결
 
-- 추정 원인: `will-quit`에서 `preventDefault` 뒤 `flushBeforeQuit`이 바로 끝나면 `app.quit()`이 아직 종료 처리 중에 불려 무시된다(`electron/main/index.cts`).
-- 실제 원인: -
-- 해결 방법: -
-- 변경 파일: -
+- 추정 원인: -
+- 실제 원인: `will-quit`에서 `preventDefault` 뒤 `flushBeforeQuit`이 기다릴 것 없이 끝나면(PostHog 키 없음, 통계 꺼짐, 보낼 통계 없음) `app.quit()`이 아직 `will-quit` 처리 중에 불려 무시된다(`electron/main/index.cts`). 같은 구조의 최소 Electron 앱에서 즉시 끝나면 종료되지 않고, 300ms 뒤 끝나거나 `setImmediate`로 미루면 종료됐다.
+- 해결 방법: `app.quit()`을 `setImmediate`로 미룬다.
+- 변경 파일: `electron/main/index.cts`
 
 ## 확인 결과
 
+- [x] 최소 Electron 앱에서 재현과 수정 확인.
 - [ ] PostHog 키가 있는 릴리스 빌드: 못 함
 - [ ] `⌘Q`로 종료: 못 함
 
 ## 재발 방지 및 남은 작업
 
-- #700에서 원인을 확인하고 고친다.
+- 코드에 이유를 주석으로 남겼다. 자동 테스트는 없다.

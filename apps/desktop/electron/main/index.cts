@@ -280,7 +280,8 @@ if (!hasSingleInstanceLock) {
       if (telemetryFlushedOnQuit || updateInstalling || !telemetry) { telemetry?.dispose(); return }
       telemetryFlushedOnQuit = true
       event.preventDefault()
-      void telemetry.flushBeforeQuit().catch(() => {}).finally(() => { telemetry?.dispose(); app.quit() })
+      // [주의] 보낼 통계가 없으면 바로 끝난다. will-quit 처리 중에 부른 app.quit()은 무시되므로 다음 차례로 미룬다.
+      void telemetry.flushBeforeQuit().catch(() => {}).finally(() => { telemetry?.dispose(); setImmediate(() => app.quit()) })
     })
     // 집중 중에는 Mac이 잠들지 않게 하고(RUNNING 동안만), 절전·화면 잠금 때는 세션을 바로 멈춘다.
     let sleepBlockerId: number | null = null
