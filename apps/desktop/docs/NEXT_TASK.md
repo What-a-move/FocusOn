@@ -1,5 +1,7 @@
 # Desktop 다음 작업
 
+- [#699](https://github.com/What-a-move/FocusOn/issues/699) 실기기에서 쇼츠를 넘길 때 딴짓 알림이 이어지는지 확인한다.
+- [#700](https://github.com/What-a-move/FocusOn/issues/700) 종료 요청 한 번으로 종료되지 않는 원인을 확인한다.
 - 국외 이전 고지 보완(#671, 동의 문서 버전 `2026-12-19`). OpenAI 조직 계정의 데이터 보관 설정과 TypeSafe 보관 조건 확인이 남았다.
 - [#639](https://github.com/What-a-move/FocusOn/issues/639) 서명된 패키지 앱에서 크래시를 일으켜(`process.crash()` 등) `~/Library/Application Support/FocusOn/Crashpad/pending`에 덤프가 생기는지, 개발 실행의 덤프 위치를 확인한다. [결과](features/crash-reporter-REPORT.md)
 - [#614](https://github.com/What-a-move/FocusOn/issues/614) 개인정보 처리방침 `자세히` 디자인 확인. 동의 문서 버전은 `2026-12-19`로 올렸고(#671) 서버 `CURRENT_CONSENT_VERSION`과 같다. 계정 삭제 시 전송 중단은 #619로 반영했다.

@@ -21,6 +21,7 @@ import { Skel, SkelPack } from '../../shared/ui/Skeleton'
 import { useSkeletonGate } from '../../shared/hooks/useSkeletonGate'
 import { REFRESH_NOTE_MS } from '../../shared/lib/skeleton-gate'
 import { homeMemory } from '../../shared/lib/home-memory'
+import { fetchOpenGoals } from '../../shared/api/useOpenGoals'
 import { hasSeenServiceGuide, markServiceGuideSeen, ServiceGuideModal } from './ServiceGuideModal'
 import './dashboard.css'
 
@@ -269,6 +270,8 @@ export function HomeDashboard({ userId, name, onLogout, busy, message }: { userI
     setRecent(sessions.success ? { status: 'ready', items: sessions.data } : { status: 'error', code: sessions.error.code })
   }, [userId])
 
+  // 할 일 고르기가 첫 진입부터 빈 화면 없이 열리게 미리 받아 둔다.
+  useEffect(() => { void fetchOpenGoals() }, [])
   useEffect(() => {
     if (today && month) queueMicrotask(() => { void loadMonth(month, today) })
   }, [today, month, loadMonth])

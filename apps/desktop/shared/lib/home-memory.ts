@@ -1,4 +1,5 @@
 import type { AuthSessionSnapshot } from '../../electron/shared/auth-contract.cjs'
+import type { OpenGoalList } from '../../electron/shared/goal-contract.cjs'
 import type { CalendarMonth, DailySession, FocusProgress } from '../../electron/shared/report-contract.cjs'
 
 export type HomeData = {
@@ -6,6 +7,7 @@ export type HomeData = {
   current: CalendarMonth
   recent: DailySession[]
   progress: FocusProgress
+  openGoals: OpenGoalList
 }
 
 const isHome = (snapshot: AuthSessionSnapshot) =>
@@ -41,3 +43,16 @@ export function createHomeMemory<D extends object>() {
 }
 
 export const homeMemory = createHomeMemory<HomeData>()
+
+/** 할 일 고르기에 들어갈 때 빈 화면 대신 먼저 그릴 목록(첫 쪽만). */
+export function rememberedOpenGoals(memory = homeMemory): OpenGoalList | null {
+  const userId = memory.auth()?.user?.userId
+  return userId ? memory.read(userId)?.openGoals ?? null : null
+}
+
+/** 지우거나 끝낸 할 일이 다음에 들어갈 때 잠깐 다시 보이지 않게 한다. */
+export function forgetOpenGoal(goalId: string, memory = homeMemory): void {
+  const userId = memory.auth()?.user?.userId
+  const list = rememberedOpenGoals(memory)
+  if (userId && list) memory.patch(userId, { openGoals: { ...list, items: list.items.filter((goal) => goal.goalId !== goalId) } })
+}

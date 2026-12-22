@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation'
 import { formatMinutes, MAX_MINUTES, MIN_MINUTES, sessionApi, type SessionSnapshot } from '../../shared/api/session-api'
 import type { SessionGoal } from '../../electron/shared/session-contract.cjs'
 import { AddSessionGoal } from './AddSessionGoal'
+import { ReportBridge } from '../../shared/ui/ReportBridge'
 import { errorText } from '../../shared/lib/error-text'
 import { telemetryEvents } from '../../shared/api/telemetry-api'
 import { ENDED_GOALS_KEY } from '../../shared/api/goal-api'
@@ -99,6 +100,12 @@ export function FocusSession() {
     return () => { cancelled = true; unsubscribe(); unsubscribeAuth?.(); clearInterval(timer); document.removeEventListener('visibilitychange', onVisible); window.removeEventListener('focus', resync) }
   }, [router])
 
+  // 끝나는 순간 바로 이어지도록 리포트 화면과 포키를 미리 받아 둔다.
+  useEffect(() => {
+    router.prefetch('/session-result/')
+    new window.Image().src = '/design/poki-celebrate.webp'
+  }, [router])
+
   const sessionId = snapshot?.sessionId
   const canAddGoal = snapshot?.status === 'RUNNING' && !!snapshot.goalVersion
   useEffect(() => {
@@ -123,6 +130,7 @@ export function FocusSession() {
 
   // 세션 종료 후 회고 설정에 따라 회고 또는 다음 화면으로 이동한다.
   const endedSessionId = snapshot && (snapshot.status === 'ENDED' || snapshot.status === 'ABANDONED') ? snapshot.sessionId : null
+  const endedStatus = endedSessionId ? snapshot?.status : null
   // 끝난 순간의 할 일. 이동은 세션이 끝날 때 한 번만 한다.
   const endedGoals = useRef<SessionGoal[]>([])
   const goalsNow = snapshot?.goals
@@ -134,8 +142,8 @@ export function FocusSession() {
         sessionStorage.setItem(ENDED_GOALS_KEY, JSON.stringify({ sessionId: endedSessionId, goals: endedGoals.current.map(({ goalId, goalText }) => ({ goalId, goalText })) }))
       }
     } catch { /* 저장소를 사용할 수 없으면 리포트에서 할 일 체크만 보이지 않는다. */ }
-    router.replace(`/session-result/?session=${encodeURIComponent(endedSessionId)}&from=session${retrospectiveEnabled.current ? '&retro=1' : ''}`)
-  }, [endedSessionId, router])
+    router.replace(`/session-result/?session=${encodeURIComponent(endedSessionId)}&from=session${retrospectiveEnabled.current ? '&retro=1' : ''}${endedStatus === 'ABANDONED' ? '&ended=abandoned' : ''}`)
+  }, [endedSessionId, endedStatus, router])
 
   if (snapshot === undefined && !loadError) return <main className="app-window onboarding-window d-flow focus-window" aria-busy="true" />
 
@@ -192,8 +200,8 @@ export function FocusSession() {
   const protectedScreen = excludesCurrentPage || (running && (snapshot.notice === 'CHROME_PROTECTED' || snapshot.notice === 'PRIVACY'))
   const poki = permissionLost ? POKI.worried : paused ? POKI.paused : protectedScreen ? POKI.excluded : POKI.focus
 
-  // 리포트로 넘어가는 동안은 빈 화면만 둔다.
-  if (finished) return <main className="app-window onboarding-window focus-window" aria-busy="true" />
+  // 리포트 화면이 같은 모습을 이어 그린다.
+  if (finished) return <ReportBridge abandoned={status === 'ABANDONED'} entering />
 
   return <main className={`app-window onboarding-window d-flow focus-window${paused ? ' is-paused' : ''}`}>
     {/* 집중 중에도 홈으로 나갈 수 있다. 타이머는 Main에서 계속 센다. */}

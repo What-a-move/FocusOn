@@ -3,17 +3,20 @@
 import { useCallback, useEffect, useState, type CSSProperties, type FocusEvent, type KeyboardEvent } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
+import { useSearchParams } from 'next/navigation'
 import { ENDED_GOALS_KEY } from '../../shared/api/goal-api'
 import type { SessionGoal } from '../../electron/shared/session-contract.cjs'
 import { reportRendererWarning } from '../../shared/lib/renderer-warning'
 import { PostSessionWrapUp } from './PostSessionWrapUp'
+import { ReportBridge } from '../../shared/ui/ReportBridge'
+import { canReveal, REVEAL_MAX_MS, REVEAL_MIN_MS, type RevealPhase } from './report-reveal'
 import { sessionResultApi, type SessionPause, type SessionSummary } from '../../shared/api/session-result-api'
 import { apportionFlowMinutes, buildDisplayFlow, flowOf, pauseRecord, projectTimeline, type DisplayRelation, type DisplaySegment } from '../../electron/shared/report-timeline'
 import { LoadError, SettingsShell } from '../../shared/ui/SettingsShell'
 import { SkelPack } from '../../shared/ui/Skeleton'
 import { useSkeletonGate } from '../../shared/hooks/useSkeletonGate'
 import { wholeMinutes } from '../../shared/lib/minutes'
-import './session-result.css'
+import '../../shared/styles/session-result.css'
 
 // 디자인 원본: FocusOn-design/redesign/d-rich.html `s-report` (D안).
 // 위 요약(포키 말·계획·연장·목표 활동 비율) → 이어진 흐름 띠 → 멈춤·알림 한 줄. 카드 없이 띠가 주인공이다.
@@ -49,36 +52,40 @@ function timeRange(startedAt: string, endedAt: string) {
 
 /** D17·D18 집중 리포트. 점수 없이 시간·흐름·멈춤을 한 화면에 보여 준다. */
 export function SessionResult() {
-  const [entry, setEntry] = useState<{ id: string | null; fromSession: boolean; showRetro: boolean; endedGoals: EndedGoals } | null>(null)
-  const [view, setView] = useState<View>({ kind: 'loading' })
+  // 첫 렌더부터 진입 경로를 알아야 빈 화면 없이 바로 이어 그린다.
+  const params = useSearchParams()
+  const id = params.get('session')
+  const fromSession = params.get('from') === 'session'
+  const showRetro = params.get('retro') === '1'
+  const [endedGoals] = useState<EndedGoals>(() => fromSession && id ? readEndedGoals(id) : { goals: [], doneIds: [] })
+  const [view, setView] = useState<View>(id ? { kind: 'loading' } : { kind: 'error', code: 'NOT_FOUND' })
   const showSkeleton = useSkeletonGate(view.kind === 'loading')
+  const { pauses, retryPauses } = useReportPauses(id)
+  const [phase, setPhase] = useState<RevealPhase>('hold')
+  // 한 번 연 리포트는 흐름을 다시 불러와도 포키 화면으로 돌아가지 않는다.
+  const [revealed, setRevealed] = useState(!fromSession)
+  if (!revealed && canReveal(view.kind === 'ready', pauses !== null, phase)) setRevealed(true)
 
-  const load = useCallback(async (id: string) => {
-    const result = await sessionResultApi.getSummary(id)
+  const load = useCallback(async (sessionId: string) => {
+    const result = await sessionResultApi.getSummary(sessionId)
     setView(result.success ? { kind: 'ready', summary: result.data } : { kind: 'error', code: result.error.code === 'SESSION_NOT_FOUND' ? 'NOT_FOUND' : result.error.code })
   }, [])
 
   useEffect(() => {
-    // 정적 빌드라 브라우저에서 진입 경로를 읽고 화면 틀을 고른다.
-    const params = new URLSearchParams(window.location.search)
-    const id = params.get('session')
-    const fromSession = params.get('from') === 'session'
-    const showRetro = params.get('retro') === '1'
-    const endedGoals = fromSession && id ? readEndedGoals(id) : { goals: [], doneIds: [] }
     let active = true
-    queueMicrotask(() => {
-      if (!active) return
-      setEntry({ id, fromSession, showRetro, endedGoals })
-      if (id) void load(id)
-      else setView({ kind: 'error', code: 'NOT_FOUND' })
-    })
+    queueMicrotask(() => { if (active && id) void load(id) })
     return () => { active = false }
-  }, [load])
+  }, [id, load])
 
-  if (!entry) return <main className="fo-report-standalone" aria-busy="true" />
+  useEffect(() => {
+    const open = window.setTimeout(() => setPhase('open'), REVEAL_MIN_MS)
+    const late = window.setTimeout(() => setPhase('late'), REVEAL_MAX_MS)
+    return () => { window.clearTimeout(open); window.clearTimeout(late) }
+  }, [])
 
-  const { id, fromSession, showRetro, endedGoals } = entry
-  const report = <div className="fo-report" aria-busy={view.kind === 'loading'}>
+  if (!revealed && view.kind !== 'error') return <ReportBridge abandoned={params.get('ended') === 'abandoned'} />
+
+  const report = <div className={`fo-report${fromSession ? ' is-bridged' : ''}`} aria-busy={view.kind === 'loading'}>
     {view.kind === 'error'
       ? view.code === 'NOT_FOUND'
         ? <div className="fo-report-missing" role="alert">
@@ -93,7 +100,7 @@ export function SessionResult() {
         </div>
       : view.kind === 'loading' || showSkeleton
         ? <Skeleton canExit={fromSession} show={showSkeleton} />
-        : <ReportBody summary={view.summary} fromSession={fromSession} showRetro={showRetro} endedGoals={endedGoals} />}
+        : <ReportBody summary={view.summary} fromSession={fromSession} showRetro={showRetro} endedGoals={endedGoals} pauses={pauses} retryPauses={retryPauses} />}
   </div>
 
   return fromSession
@@ -156,8 +163,7 @@ function clearEndedGoals(): void {
   }
 }
 
-function ReportBody({ summary, fromSession, showRetro, endedGoals }: { summary: SessionSummary; fromSession: boolean; showRetro: boolean; endedGoals: EndedGoals }) {
-  const { pauses, retryPauses } = useReportPauses(summary.sessionId)
+function ReportBody({ summary, fromSession, showRetro, endedGoals, pauses, retryPauses }: { summary: SessionSummary; fromSession: boolean; showRetro: boolean; endedGoals: EndedGoals } & ReturnType<typeof useReportPauses>) {
   const [activeTip, setActiveTip] = useState<ActiveTip | null>(null)
 
   const abandoned = summary.status === 'ABANDONED'
@@ -204,9 +210,9 @@ function ReportBody({ summary, fromSession, showRetro, endedGoals }: { summary: 
     <div className="fo-report-page">
       <div className="fo-report-top">
         <div className="fo-report-hero">
-          <Image src={abandoned ? '/design/poki-thinking.webp' : '/design/poki-celebrate.webp'} alt="" width={172} height={172} priority />
+          <Image src={abandoned ? '/design/poki-thinking.webp' : '/design/poki-celebrate.webp'} alt="" width={172} height={172} priority decoding={fromSession ? 'sync' : 'async'} />
           <div>
-            <p className="fo-report-bubble">{said}</p>
+            <p className="fo-report-bubble"><span className="fo-report-said">{said}</span></p>
             <span className="fo-report-sub">
               <span title={goals.join('\n')}>{goals.join(' · ')}</span>
               {summary.startedAt && summary.endedAt && <span className="num">{timeRange(summary.startedAt, summary.endedAt)}</span>}

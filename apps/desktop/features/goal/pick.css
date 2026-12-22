@@ -1,6 +1,9 @@
 /* 할 일 고르기 — FocusOn-design/redesign/d-rich.html `.s-pick`(D안). 고르면 칩이 순서 색(연→진)으로 차고, 아래 3칸이 차례로 찬다.
    칩 자리·높이는 고정이라 고르거나 지워도 화면이 흔들리지 않는다. */
 .d-pick .p1 { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: clamp(18px, 3.4vh, 34px); padding: 0 48px; }
+/* 들어올 때 내용이 한 번에 튀어나오지 않게 한다. */
+.d-pick > .flowbar, .d-pick > .p-foot { animation: d-flow-fade .4s var(--ease) backwards; }
+.d-pick > .p1 { animation: onboarding-rise-in .5s var(--ease) backwards; }
 .d-pick .p1-hero { display: flex; flex-direction: column; align-items: center; }
 .d-pick .p1-hero img { width: clamp(150px, 27vh, 240px); height: auto; margin-top: 6px; animation: d-flow-float 4s ease-in-out infinite; user-select: none; -webkit-user-drag: none; }
 .d-pick .p1-hero img.hop { animation: d-flow-hop .45s var(--ease); }

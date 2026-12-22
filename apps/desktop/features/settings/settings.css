@@ -99,7 +99,8 @@
 .fo-level-tile[aria-checked="true"] { border: 2px solid var(--fo-ink); box-shadow: 0 3px 0 var(--fo-ink); }
 .fo-level-tile[aria-checked="true"] b { font-weight: 800; }
 .fo-level-tile[aria-checked="true"]::before { position: absolute; top: 10px; right: 10px; width: 22px; height: 22px; border-radius: 50%; background: var(--fo-ink); content: ""; animation: fo-settings-pop .4s var(--fo-pop); }
-.fo-level-tile[aria-checked="true"]::after { position: absolute; top: 15px; right: 17px; width: 5px; height: 9px; border: solid var(--fo-surface); border-width: 0 2.4px 2.4px 0; transform: rotate(45deg); content: ""; animation: fo-settings-pop .4s var(--fo-pop); }
+/* 체크를 회전으로 그리면 등장 모션의 transform과 겹쳐 돌아간다. 모양은 mask로 그린다. */
+.fo-level-tile[aria-checked="true"]::after { position: absolute; top: 10px; right: 10px; width: 22px; height: 22px; background: var(--fo-surface); mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 14px no-repeat; content: ""; animation: fo-settings-pop .4s var(--fo-pop); }
 
 /* 목표·기록: 큰 숫자 카드 두 장 */
 .fo-goal-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }

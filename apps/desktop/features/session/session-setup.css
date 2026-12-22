@@ -1,6 +1,7 @@
 /* 집중 준비 — FocusOn-design/redesign/d-rich.html `.s-setup`(D안). 왼쪽 설정 세 묶음, 오른쪽 이번에 할 일·끝나는 시각·시작.
    오른쪽 할 일을 누르면 공부로 볼 범위를 보고 고친다(따로 있던 범위 확인 단계를 여기로 옮김). */
 .d-setup .p2 { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) clamp(320px, 30vw, 380px); align-content: center; gap: clamp(32px, 5vw, 72px); width: 100%; max-width: 1180px; margin: 0 auto; padding: clamp(20px, 4vh, 40px) clamp(32px, 5vw, 64px) var(--pb); }
+.d-setup > .p2 { animation: onboarding-rise-in .5s var(--ease) backwards; }
 .d-setup .p2-main { display: flex; flex-direction: column; justify-content: space-between; gap: clamp(28px, 6.5vh, 60px); min-height: 0; }
 .d-setup .grp-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 14px; }
 .d-setup .grp-head h2 { font-size: 17px; font-weight: 600; }

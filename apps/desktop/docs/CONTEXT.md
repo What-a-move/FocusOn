@@ -1,5 +1,6 @@
 # Desktop 작업 컨텍스트
 
+- 2026-12-22 [#699](https://github.com/What-a-move/FocusOn/issues/699) Chrome 전경을 `windowId`로 구분해 쇼츠를 넘겨도 context를 유지하고(결정 068), 할 일 고르기·집중 끝 리포트의 빈 화면을 없앴다(결정 069). 할 일 확인·저장 대기는 입력 화면 그 자리에서 보인다(결정 070).
 - 2026-12-19 [#671](https://github.com/What-a-move/FocusOn/issues/671) 동의 문서 '국외로 보내는 정보'에 보내는 시기와 방법, 보관 기준을 넣고 동의 버전을 `2026-12-19`로 올렸다(결정 065). 서버 `CURRENT_CONSENT_VERSION`과 같은 PR이다.
 - 2026-12-18 [#651](https://github.com/What-a-move/FocusOn/issues/651) 동의 문서의 외부 AI 제공자에 OpenAI를 반영하고 동의 버전을 `2026-12-18`로 올렸다(결정 063). 서버 `CURRENT_CONSENT_VERSION`과 같은 PR이다.
 - 2026-12-17 [#639](https://github.com/What-a-move/FocusOn/issues/639) 네이티브 크래시 미니덤프를 기기에만 남긴다(`crashReporter`, 업로드 없음). 덤프는 `userData/Crashpad`에 두고 30일·최신 5개만 보관한다(결정 061). [기획](features/crash-reporter-PLAN.md)
