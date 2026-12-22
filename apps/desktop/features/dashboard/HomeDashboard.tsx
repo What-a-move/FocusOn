@@ -20,6 +20,7 @@ import { LoadError } from '../../shared/ui/LoadError'
 import { Skel, SkelPack } from '../../shared/ui/Skeleton'
 import { useSkeletonGate } from '../../shared/hooks/useSkeletonGate'
 import { REFRESH_NOTE_MS } from '../../shared/lib/skeleton-gate'
+import { homeMemory } from '../../shared/lib/home-memory'
 import { hasSeenServiceGuide, markServiceGuideSeen, ServiceGuideModal } from './ServiceGuideModal'
 import './dashboard.css'
 
@@ -35,15 +36,19 @@ type RecentView = { status: 'loading' } | { status: 'ready'; items: DailySession
 
 const timeFormat = new Intl.DateTimeFormat('ko-KR', { hour: 'numeric', minute: '2-digit' })
 
-function CountUp({ value }: { value: number }) {
-  const [shown, setShown] = useState(0)
+function CountUp({ value, instant }: { value: number; instant?: boolean }) {
+  const [shown, setShown] = useState(instant ? value : 0)
+  const from = useRef(shown)
+  useEffect(() => { from.current = shown })
   useEffect(() => {
+    if (value === from.current) return
     if (value === 0 || matchMedia('(prefers-reduced-motion: reduce)').matches) { queueMicrotask(() => setShown(value)); return }
     const start = performance.now()
+    const base = from.current
     let frame = 0
     const step = (time: number) => {
       const progress = Math.min(1, (time - start) / 700)
-      setShown(Math.round(value * (1 - Math.pow(1 - progress, 3))))
+      setShown(Math.round(base + (value - base) * (1 - Math.pow(1 - progress, 3))))
       if (progress < 1) frame = requestAnimationFrame(step)
     }
     frame = requestAnimationFrame(step)
@@ -142,13 +147,19 @@ function RecentGoals({ view, skeleton, showSkeleton, onRetry }: { view: RecentVi
 }
 
 /** D05·D08 홈 (FocusOn-design/main.html). 기록 값은 서버가 확정한 값만 보여 준다. */
-export function HomeDashboard({ name, onLogout, busy, message }: { name: string; onLogout: () => void; busy: boolean; message: string | null }) {
+export function HomeDashboard({ userId, name, onLogout, busy, message }: { userId: string; name: string; onLogout: () => void; busy: boolean; message: string | null }) {
   const router = useRouter()
-  const [today, setToday] = useState<Date | null>(null)
-  const [month, setMonth] = useState<Date | null>(null)
-  const [calendar, setCalendar] = useState<CalendarView>({ status: 'loading' })
-  const [current, setCurrent] = useState<CalendarMonth | null | 'error'>(null)
-  const [recent, setRecent] = useState<RecentView>({ status: 'loading' })
+  // 다른 화면에서 돌아오면 같은 계정의 마지막 값을 먼저 그리고 뒤에서 다시 확인한다(결정 056·057과 같은 원칙).
+  const [seed] = useState(() => homeMemory.read(userId))
+  const [initialNow] = useState(() => seed ? new Date() : null)
+  const [today, setToday] = useState<Date | null>(initialNow)
+  const [month, setMonth] = useState<Date | null>(() => initialNow ? new Date(initialNow.getFullYear(), initialNow.getMonth(), 1) : null)
+  const [calendar, setCalendar] = useState<CalendarView>(() => {
+    const known = initialNow && seed?.months?.get(monthKey(initialNow))
+    return known ? { status: 'ready', data: known.data } : { status: 'loading' }
+  })
+  const [current, setCurrent] = useState<CalendarMonth | null | 'error'>(() => seed?.current ?? null)
+  const [recent, setRecent] = useState<RecentView>(() => seed?.recent ? { status: 'ready', items: seed.recent } : { status: 'loading' })
   // 다른 달을 불러오는 동안은 이전 달을 그대로 두므로 따로 기억한다(제목·격자는 그 달 것으로 맞춘다).
   const [monthPending, setMonthPending] = useState(false)
   // 이미 본 달을 뒤에서 다시 확인하는 중(이동은 막지 않고 600ms를 넘길 때 한 줄 상태만 보인다).
@@ -159,17 +170,17 @@ export function HomeDashboard({ name, onLogout, busy, message }: { name: string;
   const showRecentSkeleton = useSkeletonGate(recent.status === 'loading')
   const calendarSkeleton = calendar.status === 'loading' || (showCalendarSkeleton && calendar.status === 'ready')
   const recentSkeleton = recent.status === 'loading' || (showRecentSkeleton && recent.status === 'ready')
-  const cache = useRef(new Map<string, { data: CalendarMonth; loadedAt: Date }>())
+  const cache = useRef(new Map<string, { data: CalendarMonth; loadedAt: Date }>(seed?.months ?? []))
   const latestCalendar = useRef(0)
   const latestSummary = useRef(0)
-  const shownDay = useRef('')
+  const shownDay = useRef(initialNow ? dayKey(initialNow) : '')
   const ongoing = useOngoingSession()
-  const [lastPreset, setLastPreset] = useState<LastSessionPreset | null>(null)
+  const [lastPreset, setLastPreset] = useState<LastSessionPreset | null>(() => seed ? readLastSessionPreset(userId) : null)
   const [restarting, setRestarting] = useState(false)
   const [restartNotice, setRestartNotice] = useState<{ kind: 'info' | 'error'; title: string; body: string } | null>(null)
   const userIdRef = useRef<string | null>(null)
   const restartAttemptRef = useRef<{ fingerprint: string; key: string } | null>(null)
-  const [progress, setProgress] = useState<FocusProgress | null>(null)
+  const [progress, setProgress] = useState<FocusProgress | null>(() => seed?.progress ?? null)
   const [runningTime, setRunningTime] = useState<{ sessionId: string; ms: number } | null>(null)
   const [guideOpen, setGuideOpen] = useState(false)
   const ongoingId = ongoing?.sessionId
@@ -223,7 +234,7 @@ export function HomeDashboard({ name, onLogout, busy, message }: { name: string;
     if (known) { setCalendar({ status: 'ready', data: known.data }); setMonthPending(false); setMonthRefreshing(true) }
     else { setMonthPending(true); setMonthRefreshing(false); setCalendar((previous) => previous.status === 'ready' || (previous.status === 'offline' && previous.cached) ? previous : { status: 'loading' }) }
     const result = await dashboardApi.getCalendar(key)
-    if (result.success) cache.current.set(key, { data: result.data, loadedAt: new Date() })
+    if (result.success) { cache.current.set(key, { data: result.data, loadedAt: new Date() }); homeMemory.patch(userId, { months: cache.current }) }
     if (calendarRequest === latestCalendar.current) {
       setMonthPending(false)
       setMonthRefreshing(false)
@@ -249,12 +260,14 @@ export function HomeDashboard({ name, onLogout, busy, message }: { name: string;
     }
     if (!result.success) { setCurrent('error'); setRecent({ status: 'error', code: result.error.code }); return }
     setCurrent(result.data)
+    homeMemory.patch(userId, { current: result.data })
     // 이미 지난 목표가 보이면 그대로 두고 새 값이 오면 바꾼다.
     setRecent((previous) => previous.status === 'ready' ? previous : { status: 'loading' })
     const sessions = await loadRecentSessions(result.data, dayKey(now))
     if (summaryRequest !== latestSummary.current) return
+    if (sessions.success) homeMemory.patch(userId, { recent: sessions.data })
     setRecent(sessions.success ? { status: 'ready', items: sessions.data } : { status: 'error', code: sessions.error.code })
-  }, [])
+  }, [userId])
 
   useEffect(() => {
     if (today && month) queueMicrotask(() => { void loadMonth(month, today) })
@@ -266,9 +279,10 @@ export function HomeDashboard({ name, onLogout, busy, message }: { name: string;
     let cancelled = false
     void dashboardApi.getProgress(dateKey).then((result) => {
       if (!cancelled) setProgress(result.success ? result.data : null)
+      if (!cancelled && result.success) homeMemory.patch(userId, { progress: result.data })
     })
     return () => { cancelled = true }
-  }, [dateKey, ongoingId])
+  }, [dateKey, ongoingId, userId])
   const currentProgress = progress?.date === dateKey ? progress : null
   const activeMs = Math.max(ongoing?.accumulatedActiveMs ?? 0,
     running && runningTime?.sessionId === ongoingId ? runningTime?.ms ?? 0 : 0)
@@ -351,18 +365,18 @@ export function HomeDashboard({ name, onLogout, busy, message }: { name: string;
   }
   const goalSummary = lastPreset ? lastPreset.goals.length > 1 ? `${lastPreset.goals[0].goalText} 외 ${lastPreset.goals.length - 1}개` : lastPreset.goals[0].goalText : ''
 
-  return <main className="fo-home-window">
+  return <main className={`fo-home-window${seed ? ' is-restored' : ''}`}>
     <AppSidebar active="home" name={name} onLogout={onLogout} busy={busy} />
     <div className="fo-home-content">
       <header className="fo-topbar">
         <div className="fo-rise"><span>{today ? new Intl.DateTimeFormat('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' }).format(today) : '오늘'}</span><p><strong>{name}</strong>님, 안녕하세요</p></div>
         <div className="fo-topbar-right">
           <ul role="list" aria-label="오늘 요약">
-            <li><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#f2b632"/><circle cx="12" cy="12" r="7" fill="#fff6dc"/><path d="M12 8v4.2l2.8 1.8" fill="none" stroke="#8a5a3b" strokeWidth="2" strokeLinecap="round"/></svg><span>오늘 {todayMinutes === null ? <b>–</b> : <CountUp value={todayMinutes} />}분{currentProgress && (currentProgress.today.totalActiveMs + activeMs >= currentProgress.today.dailyTargetMs ? ' · 목표 달성' : ` / ${currentProgress.today.dailyTargetMs / 60000}분`)}</span></li>
+            <li><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#f2b632"/><circle cx="12" cy="12" r="7" fill="#fff6dc"/><path d="M12 8v4.2l2.8 1.8" fill="none" stroke="#8a5a3b" strokeWidth="2" strokeLinecap="round"/></svg><span>오늘 {todayMinutes === null ? <b>–</b> : <CountUp value={todayMinutes} instant={!!seed} />}분{currentProgress && (currentProgress.today.totalActiveMs + activeMs >= currentProgress.today.dailyTargetMs ? ' · 목표 달성' : ` / ${currentProgress.today.dailyTargetMs / 60000}분`)}</span></li>
             {streak && <li>
               <span>연속 <b>{streak.currentDays}</b>일{streak.currentDays > 0 && <span aria-hidden="true"> 🔥</span>}</span>          </li>}
             {currentProgress?.week.weeklyTargetMs != null && <li><span>이번 주 <b>{Math.floor((currentProgress.week.totalActiveMs + activeMs) / 60000)}</b> / {currentProgress.week.weeklyTargetMs / 60000}분</span></li>}
-            <li><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="16" rx="4" fill="#8a5a3b"/><rect x="5" y="9" width="14" height="9.5" rx="2" fill="#fff6dc"/><path d="M9 13.8l2 2 4-4" fill="none" stroke="#e0a52a" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"/></svg><span>이번 달 {monthDays === null ? <b>–</b> : <CountUp value={monthDays} />}일</span></li>
+            <li><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="16" rx="4" fill="#8a5a3b"/><rect x="5" y="9" width="14" height="9.5" rx="2" fill="#fff6dc"/><path d="M9 13.8l2 2 4-4" fill="none" stroke="#e0a52a" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"/></svg><span>이번 달 {monthDays === null ? <b>–</b> : <CountUp value={monthDays} instant={!!seed} />}일</span></li>
           </ul>
           <button type="button" className="fo-guide-trigger" onClick={() => setGuideOpen(true)}>
             <svg viewBox="0 0 20 20" aria-hidden="true">
