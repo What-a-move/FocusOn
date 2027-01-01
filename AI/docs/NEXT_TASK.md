@@ -1,3 +1,9 @@
+## 2027-01-01 S7z Looped MoE 배포 확인 및 타 전공 확장 후속 (`feat/ai-s7z-looped-moe-nonit`)
+
+- `dev` 병합 후 EC2 재배포 시 `activity-head.pt`(4.75 MB, `headSHA256=63b482fd`) 무결성 검증 통과, `/health` 200, CPU `stage1Ms` 변화(~0.4 ms 이내)를 확인한다. (이상 시 `AI_OOD_LOOPED_MOE_ENABLED=false`로 즉시 `v13` 단독 롤백 가능)
+- **Extension 전달 항목 (크롤링 검증 중 확인)**: `apps/extension/extension/shared/page-rules.ts`의 `CARD_NUMBER` 정규식이 학술·위키 문서의 13자리 ISBN(`978-89-...`)을 카드번호로 오탐해 본문 전송을 차단(`sensitive: true`)하는 현상을 확인했다. Luhn 체크섬 검증 또는 `ISBN` 예외 처리를 Extension 담당자와 협의한다.
+- **타 전공 추가 고도화**: 현재 S7z는 비-IT 학습 데이터 0건(Zero-shot)으로 6개 전공 `89.1%`, 인문/법학 `77%`, `other_study` `81.8%`를 달성했다. 향후 역사·어학 유튜브 등 소량 비-IT 다전공 실데이터를 추가 학습할 때 생명·기계공학 LODO 봉인셋을 유지하며 85~90%+로 추가 개선하고, 비-IT 오픈 시점에 `/goals/clarify`의 `is_usable_goal` 개발자 전용 제한 완화를 함께 검토한다.
+
 ## AI 운영 환경 경량화 반영 (#588)
 
 - 배포 스크립트는 기존 가상환경에 `pip install`만 실행한다. 운영 디스크 사용량에 반영할 때 깨끗한 운영 가상환경을 준비한 후 기존 서비스 절차로 전환하고 `/health`와 실제 분석 요청을 확인한다.

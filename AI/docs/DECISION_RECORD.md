@@ -1,5 +1,14 @@
 # AI 결정 기록
 
+## 2027-01-01 1단계 비-IT 미학습 전공 일반화: S7z Zero-Base 2-Expert Looped MoE 채택 (`feat/ai-s7z-looped-moe-nonit`)
+
+- **배경 및 원인 실측**: `e5-base-activity-38864`(`v13`)의 9개 평가셋 로짓 분해·블록 제거 실측 결과, Sparse n-gram(6,144D)은 로짓 L2 노름 `0.10`으로 영향이 미미했고(<0.2%p), 비-IT 미학습 전공의 하락 원인은 `full_e5` 본문 임베딩이 IT 99% 학습셋에 의해 “IT 주제 = 공부, 비-IT 주제 = 딴짓” 지름길을 학습한 것(`cos(Non-IT STUDY, OFF_TASK) > cos(Non-IT STUDY, IT_STUDY)`)으로 확인됐다. 반면 `multilingual-e5-base` 자체는 Zero-shot 활동 앵커만으로도 비-IT 공부 DOM을 `89.1%` 구분할 능력을 보유하고 있었다.
+- **아키텍처 비교 및 채택 (`S0`~`S7z`)**: 실제 Chrome Headless + `inspectPage()`로 수집한 6개 미학습 전공 164페이지(비-위키 51.8%)와 기존 9개 평가셋에서 단독 Looped Head(`S5`, 비-IT 평균 `71.9%`), MLP MoE(`S4`, `83.1%`), 0-fit BidirMVGuard(`S3`, `83.9%`), Looped MoE + BidirMVGuard(`S7z`, `85.4%`)를 비교해 **`S7z` (Zero-Base 2-Expert Looped MoE + BidirMVGuard, 5-seed)**를 채택했다.
+- **설계 원칙**:
+  - `e5-base` 인코더 본체와 `TwoBranchHead` 가중치를 고정해 Stage 2 목표 유사도 호환성과 기존 `modelVersion`(`e5-base-activity-38864`)·배포 경로를 유지한다.
+  - 28개 활동 앵커 임베딩과 `relabel_v4` 학습 IT 중심 벡터를 `activity-head.pt` 내부 `oodLoopedMoe` 키에 `weights_only=True` 호환 텐서로 내장하고 `manifest.json`의 `headSHA256` 무결성 검증에 통합한다.
+  - IT 분포 내부(`non_it == 0`)에서는 fast-path로 `v13` 출력을 그대로 반환하고, `AI_OOD_LOOPED_MOE_ENABLED=false` 환경변수로 즉시 롤백할 수 있게 유지한다.
+
 ## 2026-12-10 개발자 전용 목표 차단·약어·구체성 분기 보강 및 영어 목표 최대 길이 100자 (`fix/ai-goal-nonstudy-en100`)
 
 - **개발자 전용 목표 범위 확정 (`goal_assessment_contract.py`, `goal_prompt.py`, `goal_assistance.py`)**: 5라운드 Live JEV 100건 실측과 사용자 기준 확인을 거쳐 허용/차단 경계를 확정했다.

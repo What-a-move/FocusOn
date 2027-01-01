@@ -15,10 +15,10 @@
   "maxEvalJaccardDesktop": 0.3281,
   "maxSampleWeight": 3.695,
   "realWeightShare": 0.6649,
-  "candidateTag": "v13_TwoBranch_s42_relabel_v3_noaug",
+  "candidateTag": "v13_TwoBranch_s42_relabel_v3_plus_s7z_looped_moe",
   "headType": "two_branch_mlp",
   "featureDim": 9530,
-  "headSHA256": "a4d95ff85982cf082c487c7ad6fe3180b2edbb7c1f7c96e8c64e36e765b588cf",
+  "headSHA256": "63b482fdc5cd441da2ff0a780f1243257d55ce9d95b2343a22b80202ac74df3c",
   "encoderSHA256": "a18a44fad1d0b46ded15928144138cff1135d5cc8233bdd90be5f18822de09a7",
   "usesGoal": false,
   "marginPp": 1.0,
@@ -84,5 +84,45 @@
       0.7668,
       0.7784
     ]
+  },
+  "oodLoopedMoe": {
+    "version": "s7z_looped_moe_v1",
+    "architecture": "Zero-Base 2-Expert Looped MoE (3-loop weight-shared Transformer, d=64, 4-view anchors + evid/disc/sources) + BidirMVGuard",
+    "trainingPool": "FocusOn_relabel_v4 stratified real+syn sample (0 eval/multi-discipline URL overlap)",
+    "trainRows": 3089,
+    "seeds": [
+      42,
+      101,
+      202,
+      303,
+      404
+    ],
+    "oodThreshold": 0.885,
+    "oodWidth": 0.04,
+    "moeLambda": 0.5,
+    "guardPosBoost": 45.0,
+    "guardNegBoost": 35.0,
+    "guardNegMargin": 0.012,
+    "metrics": {
+      "d6": 89.15,
+      "d6_so": 12,
+      "ctrl_off": 100.0,
+      "by_disc": {
+        "bioengineering": 100.0,
+        "mechanical_eng": 92.6,
+        "chem_physics": 88.2,
+        "econ_business": 94.1,
+        "med_pharma": 80.0,
+        "humanities_law": 76.9
+      },
+      "other137": 81.75,
+      "other137_so": 10,
+      "fresh394": 84.01,
+      "fresh394_so": 0,
+      "fresh394_orec": 84.38,
+      "it7_avg": 93.55,
+      "it7_so": 0,
+      "non_it_avg": 85.45
+    }
   }
 }
