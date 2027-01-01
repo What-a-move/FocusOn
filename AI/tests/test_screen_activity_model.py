@@ -42,6 +42,54 @@ def test_screen_activity_manifest_and_head_integrity():
     logits = mlp(torch.zeros((2, 3386)), torch.zeros((2, 6144)))
     assert tuple(logits.shape) == (2, 3)
 
+    # Verify bundled S7z OOD Looped MoE refiner loads cleanly under weights_only=True
+    from AI.src.models.screen_activity.looped_moe import OodLoopedMoeRefiner
+
+    assert "oodLoopedMoe" in head
+    refiner = OodLoopedMoeRefiner(head["oodLoopedMoe"])
+    assert len(refiner.experts) >= 3
+    assert refiner.it_study_centroid.shape == (768,)
+    dummy_mat = torch.zeros((2, 9530)).numpy()
+    refined = refiner.refine(logits, dummy_mat, head["scales"], ["CHROME_DOM", "TAB_META"])
+    assert tuple(refined.shape) == (2, 3)
+
+
+def test_ood_looped_moe_preserves_in_distribution_it_logits_and_supports_rollback(monkeypatch):
+    import numpy as np
+
+    from AI.src.models.screen_activity.looped_moe import (
+        OodLoopedMoeRefiner,
+        ood_looped_moe_enabled,
+    )
+
+    monkeypatch.delenv("AI_OOD_LOOPED_MOE_ENABLED", raising=False)
+    assert ood_looped_moe_enabled() is True
+    monkeypatch.setenv("AI_OOD_LOOPED_MOE_ENABLED", "false")
+    assert ood_looped_moe_enabled() is False
+    monkeypatch.delenv("AI_OOD_LOOPED_MOE_ENABLED", raising=False)
+
+    head = torch.load(MODEL_DIR / "activity-head.pt", weights_only=True, map_location="cpu")
+    refiner = OodLoopedMoeRefiner(head["oodLoopedMoe"])
+    scales = list(head["scales"])
+    base_logits = torch.tensor([[2.5, -1.5, -0.5]], dtype=torch.float32)
+
+    # Exact IT centroid => non_it == 0.0 => fast-path must return v13 logits bit-identically.
+    mat_it = np.zeros((1, 9530), dtype=np.float32)
+    mat_it[0, 0:768] = refiner.it_study_centroid * float(scales[0])
+    out_it = refiner.refine(base_logits, mat_it, scales, ["CHROME_DOM"])
+    assert torch.equal(out_it, base_logits)
+
+    # Orthogonal vector => non_it == 1.0 => refiner activates and shifts logits.
+    ortho = np.zeros(768, dtype=np.float32)
+    idx = int(np.argmin(np.abs(refiner.it_study_centroid)))
+    ortho[idx] = 1.0
+    ortho = ortho - float(ortho @ refiner.it_study_centroid) * refiner.it_study_centroid
+    ortho /= float(np.linalg.norm(ortho))
+    mat_ood = np.zeros((1, 9530), dtype=np.float32)
+    mat_ood[0, 0:768] = ortho * float(scales[0])
+    out_ood = refiner.refine(base_logits, mat_ood, scales, ["CHROME_DOM"])
+    assert not torch.allclose(out_ood, base_logits)
+
 
 def test_setup_encoder_replaces_stale_files_from_verified_snapshot(tmp_path, monkeypatch):
     model_dir = tmp_path / "model"

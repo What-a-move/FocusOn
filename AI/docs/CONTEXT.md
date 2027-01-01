@@ -1,5 +1,16 @@
 # AI 작업 컨텍스트
 
+## 2027-01-01 1단계 비-IT 미학습 전공 일반화: S7z Zero-Base 2-Expert Looped MoE + BidirMVGuard 적용 (`feat/ai-s7z-looped-moe-nonit`)
+
+- **구조 개선 (`AI/src/models/screen_activity/{looped_moe.py,activity.py,model/*}`)**:
+  - 기존 IT 특화 `TwoBranchHead`(`v13`, 38,864행) 가중치와 고정 `intfloat/multilingual-e5-base` 인코더(Stage 2 목표 유사도 재사용)를 그대로 유지한 채, `activity-head.pt`(4.75 MB, `headSHA256=63b482fd`)에 **S7z OOD Looped MoE Refiner**를 통합했다.
+  - **주제 편향 차단**: 기존 `v13`의 `full_e5` 블록이 IT 학습 비중 때문에 비-IT 학문을 `OFF_TASK` 쪽으로 밀어내던 문제를 해소하기 위해, 원시 768차원 E5를 입력에서 제외하고 **전공 무관 4뷰 활동 앵커(`full/title/middle/tail` × 28개 사전임베딩 앵커) + `evidence`/`discovery`/`sources` 구조 토큰만 Weight-Shared Transformer(3루프, `d_model=64`, 5-seed 앙상블)**로 정제하는 도메인-무관 전문가를 추가했다.
+  - **Zero-Base OOD 게이트 & 양방향 멀티뷰 가드**: `relabel_v4` 학습 `STUDY` 중심과의 거리(`non_it`)가 `0`인 IT 분포 내부에서는 fast-path로 `v13` 로짓을 비트 단위로 그대로 반환하고, 비-IT 분포(OOD)로 벗어날수록 Looped 전문가(`λ=0.50`)와 양방향 멀티뷰 앵커 가드(`+45/-35`)를 부드럽게 적용한다. `AI_OOD_LOOPED_MOE_ENABLED=false`로 즉시 `v13` 단독 롤백이 가능하다.
+  - **학습 및 누출 차단**: 비-IT 신규 데이터 없이 기존 `FocusOn_relabel_v4`의 평가셋 URL 비중복 층화 샘플 3,089행으로만 Looped 전문가를 학습했고, 추가 CPU 지연은 단건 평균 ~0.4 ms(E5 추가 인코딩 0회)다.
+- **실측 결과 (`v13` → `S7z`, 전 평가셋 Zero-Leakage 제품 2단계 기준)**:
+  - **신규 실제 Chrome DOM 다전공 164페이지 (비-위키 51.8%, 6개 미학습 전공 129p + 대조군 35p)**: 6개 전공 `STUDY` **`79.8% → 89.1% (+9.3%p)`**, `STUDY→OFF_TASK` **`21 → 12건`**, 동일 도메인 딴짓 대조군(26p) **`100.0%`**(`OFF→STUDY` 0건). 전공별: 생명공학 `96 → 100%`, 기계공학 `93 → 93%`, 화학/물리 `88 → 88%`, 경제/경영 `82 → 94%`, 의약학 `67 → 80%`, 인문/법학 `50 → 77%`.
+  - **기존 평가셋 9종**: 교과 외 `other_study`(137p) **`78.1 → 81.8%`**(`S→O 14 → 10건`), 신규 봉인 `fresh_1210`(394p) `84.5 → 84.0%`(`S→O 0건` 유지, `O_Rec 84.4%`), IT 7개 평가셋 평균 `94.3 → 93.5%`(`IT S→O 0건` 유지).
+
 ## 2026-12-20 FocusOn v0.1.2 정합성·보안·운영 안정화 (#675)
 
 - **P0-1 마이크로배치 오염 방지**: `CHROME_NAMES`(Beta/Canary/Dev 포함)를 `acquisition_policy.py` 단일 상수로 통일하고 `DeadlineLock.run_batched()` 예외 시 단건 폴백 격리를 추가해 오류 1건이 같은 배치 정상 요청을 함께 실패시키지 않도록 했다.

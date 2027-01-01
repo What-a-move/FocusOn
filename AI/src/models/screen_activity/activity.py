@@ -16,6 +16,7 @@ from transformers import AutoModel, AutoTokenizer
 
 from .discovery import features as discovery_features
 from .evidence import features as evidence_features
+from .looped_moe import OodLoopedMoeRefiner, ood_looped_moe_enabled
 
 ROOT = Path(__file__).resolve().parent
 MODEL_DIR = ROOT / "model"
@@ -280,14 +281,23 @@ class ActivityClassifier:
             mlp.load_state_dict(self.head["stateDict"])
             mlp.eval()
             self._mlp_head = mlp
+        self._ood_refiner: OodLoopedMoeRefiner | None = None
+        if self.head.get("oodLoopedMoe") and ood_looped_moe_enabled():
+            self._ood_refiner = OodLoopedMoeRefiner(self.head["oodLoopedMoe"])
 
     @torch.inference_mode()
-    def _forward_head(self, matrix: np.ndarray) -> torch.Tensor:
+    def _forward_head(
+        self, matrix: np.ndarray, *, content_sources: list[str] | None = None
+    ) -> torch.Tensor:
         if self._mlp_head is not None:
             xd = torch.from_numpy(matrix[:, self._dense_idx])
             xs = torch.from_numpy(matrix[:, self._sparse_idx])
-            return self._mlp_head(xd, xs)
-        return torch.from_numpy(matrix) @ self.head["weights"].T + self.head["bias"]
+            logits = self._mlp_head(xd, xs)
+        else:
+            logits = torch.from_numpy(matrix) @ self.head["weights"].T + self.head["bias"]
+        if self._ood_refiner is not None and content_sources is not None:
+            logits = self._ood_refiner.refine(logits, matrix, self.head["scales"], content_sources)
+        return logits
 
     def predict_with_embeddings(self, payloads):
         # Validate every observation, including policy shortcuts, before running inference.
@@ -321,13 +331,16 @@ class ActivityClassifier:
                 rows.append(None)
         vectors = {}
         if positions:
+            active_payloads = [payloads[i] for i in positions]
             matrix, vectors = self.encoder.features(
-                [payloads[i] for i in positions],
+                active_payloads,
                 self.head["scales"],
                 return_vectors=True,
                 extended_evidence=self.head.get("extendedEvidence"),
             )
-            logits = self._forward_head(matrix)
+            logits = self._forward_head(
+                matrix, content_sources=[p["contentSource"] for p in active_payloads]
+            )
             if self.temperature != 1.0:
                 logits = logits / self.temperature
             for i, values in zip(positions, logits.softmax(dim=1).numpy(), strict=True):
