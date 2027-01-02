@@ -833,7 +833,7 @@ class SessionEndTests {
               .put("/api/v1/users/me/consents/" + type)
               .header("Authorization", fixture.token())
               .contentType(MediaType.APPLICATION_JSON)
-              .content("{\"isGranted\":" + granted + ",\"consentVersion\":\"2026-12-19\","
+              .content("{\"isGranted\":" + granted + ",\"consentVersion\":\"2027-01-02\","
                   + "\"consentSource\":\"DESKTOP_SETTINGS\"}"))
           .andExpect(status().isOk());
     } catch (Exception exception) {

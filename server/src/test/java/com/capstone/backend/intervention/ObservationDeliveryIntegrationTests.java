@@ -647,13 +647,13 @@ class ObservationDeliveryIntegrationTests {
       final Instant generation = sessions.findById(f.session()).orElseThrow().getLastResumedAt();
       configuration.updateConsent(f.principal(), type,
           new com.capstone.backend.user.dto.UserConfigurationDtos.UpdateConsentRequest(
-              false, "2026-12-19", "QA"));
+              false, "2027-01-02", "QA"));
       assertEquals(null, snapshot(f).openEpisode());
       assertFalse(interventions.list(f.principal(), f.sessionString()).stream()
           .anyMatch(item -> item.status() == InterventionDtos.Status.PENDING));
       configuration.updateConsent(f.principal(), type,
           new com.capstone.backend.user.dto.UserConfigurationDtos.UpdateConsentRequest(
-              true, "2026-12-19", "QA"));
+              true, "2027-01-02", "QA"));
       evaluator.evaluate(f.principal().userId(), f.session());
       assertEquals(null, snapshot(f).openEpisode());
       assertEquals(generation, sessions.findById(f.session()).orElseThrow().getLastResumedAt());
@@ -669,7 +669,7 @@ class ObservationDeliveryIntegrationTests {
     var before = snapshot(f);
     configuration.updateConsent(f.principal(), ConsentType.CAMERA_ANALYSIS,
         new com.capstone.backend.user.dto.UserConfigurationDtos.UpdateConsentRequest(
-            false, "2026-12-19", "QA"));
+            false, "2027-01-02", "QA"));
     assertEquals(before, snapshot(f));
     assertEquals(InterventionDtos.Status.PENDING, events.findById(event).orElseThrow().getStatus());
   }
@@ -685,10 +685,10 @@ class ObservationDeliveryIntegrationTests {
     final var prepared = store.prepare(f.principal(), f.session(), old);
     configuration.updateConsent(f.principal(), type,
         new com.capstone.backend.user.dto.UserConfigurationDtos.UpdateConsentRequest(
-            false, "2026-12-19", "QA"));
+            false, "2027-01-02", "QA"));
     configuration.updateConsent(f.principal(), type,
         new com.capstone.backend.user.dto.UserConfigurationDtos.UpdateConsentRequest(
-            true, "2026-12-19", "QA"));
+            true, "2027-01-02", "QA"));
     store.complete(f.principal(), prepared, old, unrelated());
     evaluator.evaluate(f.principal().userId(), f.session());
     assertEquals(null, snapshot(f).openEpisode());
