@@ -3,7 +3,7 @@
 ## Issue #698 개입 정책 v3 연동 QA
 
 - Desktop과 Extension에서 Chrome 창 제목 변경, 전경·보호 전환, 숏폼 탐색을 검증한다. 같은 `traceId`의 확정 판정과 실제 표시 receipt를 함께 본다.
-- 격리 환경에서 `FOCUSON_INTERVENTION_POLICY_VERSION=v3`로 새 세션을 시작한다. 실앱 검증 이후 운영 값을 결정한다. v2 복구는 env를 되돌리고 Backend 컨테이너를 재생성한다. 새 세션이 변경된 값을 사용한다.
+- 기본값은 v3다(2027-01-02). 운영 환경변수에 `FOCUSON_INTERVENTION_POLICY_VERSION=v2`가 남아 있지 않은지 확인하고, 배포 뒤 새 세션의 `interventionPolicyVersion`이 `v3`인지 본다. v2 복구는 env를 `v2`로 두고 Backend 컨테이너를 재생성한다. 새 세션이 변경된 값을 사용한다.
 
 ## v0.1.2 Backend 정합성·실배포 안정화 (2026-12-20)
 
