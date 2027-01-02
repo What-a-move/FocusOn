@@ -206,17 +206,17 @@ PUT /api/v1/users/me/analysis-excluded-domains
 
 닉네임 확인 전용 API는 추가하지 않는다. `PUT /api/v1/users/me/profile` 저장 결과의 `409 PROFILE_NICKNAME_DUPLICATE`로 중복을 판단한다.
 
-`GET /api/v1/users/me/consents`는 다음 필드명을 사용한다. `currentVersion`은 현재 표시하는 동의 문서 버전으로 응답에 반드시 포함한다. 현재 버전은 `2026-12-19`이다. Desktop 개인정보 처리방침에 PostHog(미국) 사용 통계 전송 고지가 추가됐다(#618, 서버 #624). 2026-12-18에는 외부 AI 제공자에 OpenAI를 추가해 문서를 고쳤다(#651).
+`GET /api/v1/users/me/consents`는 다음 필드명을 사용한다. `currentVersion`은 현재 표시하는 동의 문서 버전으로 응답에 반드시 포함한다. 현재 버전은 `2027-01-02`이다. 화면 글자를 읽는 조건을 실제 동작에 맞추고 카메라 보관 문구를 뺐다. Desktop 개인정보 처리방침에 PostHog(미국) 사용 통계 전송 고지가 추가됐다(#618, 서버 #624). 2026-12-18에는 외부 AI 제공자에 OpenAI를 추가해 문서를 고쳤다(#651).
 
 ```json
 {
   "data": {
-    "currentVersion": "2026-12-19",
+    "currentVersion": "2027-01-02",
     "consents": [
       {
         "consentType": "TERMS_OF_SERVICE",
         "isGranted": true,
-        "consentVersion": "2026-12-19",
+        "consentVersion": "2027-01-02",
         "grantedAt": "2026-12-18T12:00:00Z",
         "withdrawnAt": null
       }
@@ -460,8 +460,8 @@ GET /api/v1/learning-summaries?cursor=&limit=
 - `matchStatus`(2026-11-23 #319, DR-030): 확정 `RELATED`(`analysisStatus: COMPLETED`)일 때 할 일과 맞는 정도 `MATCHED` / `FAR` / `NOT_ENOUGH`, 그 밖은 `null`이다. #497부터 AI는 할 일 근거가 있을 때만 `RELATED`를 보낸다(`MATCHED` 또는 다른 공부 주제 `FAR`). 공부처럼 보여도 할 일과 맞는 근거가 부족하면 `UNCERTAIN`, 공부 자료가 아니고 할 일과도 맞지 않는다는 근거가 있으면 `UNRELATED`로 보낸다. 따라서 AI 응답에는 `RELATED + NOT_ENOUGH`가 없다(서버가 할 일 ID를 확인하지 못해 낮추는 경우만 남는다). POST 응답과 GET 이력 항목에 함께 담긴다. AI가 값을 보내지 않거나 허용 밖 값이면 판정은 유지하고 `null`로 둔다. 서버는 `analysis_runs.match_status`에 저장한다.
 - `screenType`(#497, 제안·협의 중): Server→AI 분석 요청의 선택 필드로 `SHORT_VIDEO`만 허용한다. Extension이 전체 URL 대신 화면 유형만 보내고 Server가 그대로 전달하는 방식을 제안했다. AI는 수신을 먼저 지원하며, 값이 없어도 동작한다. 쇼츠라는 이유만으로 `UNRELATED`가 되지 않고, 할 일과 맞으면 `RELATED`다. Extension 전송·Server 전달과 Notion 명세 반영은 담당자 확인 후 확정한다.
 - `offTaskCategory`(2026-11-28 #381, 재설계 B): 최종 `relation`이 `UNRELATED`일 때만 `VIDEO` / `SNS` / `COMMUNITY` / `SHOPPING` / `GAME` / `MESSENGER` / `NEWS` / `OTHER` 중 하나, 그 밖은 `null`이다. 서버가 요청의 `urlHost`(가장 구체적인 상위 도메인부터)·`appName`을 고정 목록과 맞춰 정하고 목록에 없으면 `OTHER`다. AI는 관여하지 않는다. `analysis_runs.off_task_category`에 카테고리만 저장하며 host·앱 이름은 저장하지 않는다. POST 응답과 GET 이력 항목에 함께 담긴다.
-- 정책 `v2`(2026-11-21 #296, 새 세션 기본값)에서 `UNCERTAIN`(분석 장애 `ANALYSIS_UNAVAILABLE`, 앱 이름·탭 제목만 보고 낮춘 무관 판정 포함) 시간은 이탈 시간에 합산하지 않고, 현재 연속 이탈 구간을 끊지도 않는다. 구간은 멈췄다가 다음 `UNRELATED`에서 이어서 센다. 멈춘 동안에는 새 개입을 만들지 않고, 보류 전에 만든 아직 표시되지 않은 개입은 만료한다. `RELATED`는 구간을 끊는다. v2 연속 조건은 아래 표의 시간에 도달하면 충족하고, 반복 조건은 v1과 같다.
-- 정책 `v3`(#698, 설정으로 선택)는 새 세션 시작 시 고정된다. 확정된 무관 구간은 전경 전환·재분석 후 20초 이내 또는 판단 보류 후 60초 이내에 이어진다. 공부 복귀 중에는 이탈·휴식 알림을 만들지 않고 15초에 구간을 닫는다. 보호·제외·미관찰·실행 중단은 즉시 구간을 닫는다.
+- 정책 `v2`(2026-11-21 #296, 2027-01-02 이전 새 세션 기본값)에서 `UNCERTAIN`(분석 장애 `ANALYSIS_UNAVAILABLE`, 앱 이름·탭 제목만 보고 낮춘 무관 판정 포함) 시간은 이탈 시간에 합산하지 않고, 현재 연속 이탈 구간을 끊지도 않는다. 구간은 멈췄다가 다음 `UNRELATED`에서 이어서 센다. 멈춘 동안에는 새 개입을 만들지 않고, 보류 전에 만든 아직 표시되지 않은 개입은 만료한다. `RELATED`는 구간을 끊는다. v2 연속 조건은 아래 표의 시간에 도달하면 충족하고, 반복 조건은 v1과 같다.
+- 정책 `v3`(#698, 2027-01-02부터 새 세션 기본값)는 새 세션 시작 시 고정된다. 확정된 무관 구간은 전경 전환·재분석 후 20초 이내 또는 판단 보류 후 60초 이내에 이어진다. 공부 복귀 중에는 이탈·휴식 알림을 만들지 않고 15초에 구간을 닫는다. 보호·제외·미관찰·실행 중단은 즉시 구간을 닫는다.
 - 같은 전경에서 연속 무관 판정 사이의 재분석 공백은 최대 5초까지 누적한다. 그 외 공백은 빼고 확정 이탈 시간만 센다. 끝난 구간 뒤 새 에피소드는 이전 관측 시각으로 소급하지 않는다. 반복 알림에서도 현재 병합 에피소드에 확정 이탈이 15초 이상 있어야 한다. 강도별 시간과 횟수 기준은 v2와 같다. 기존 receipt와 cooldown 규칙을 적용한다.
 - 정책 `v1`(기존 진행 중 세션)에서 `UNCERTAIN` 시간은 이탈 시간에 합산하지 않고 현재 연속 이탈 구간을 끊는다. 이전의 30초 보류·이어붙이기 규칙은 새 세션에 사용하지 않는다. `EXCLUDED`·`PRIVACY_BLOCKED`·미관찰 시간도 연속 이탈을 이어붙일 근거가 아니다.
 - `RELATED`가 확인되면 기존 이탈 구간과 카메라 알림 후보를 즉시 초기화한다. 15초 미만의 짧은 화면 전환은 이탈 구간으로 집계하지 않는다.
@@ -476,7 +476,7 @@ GET /api/v1/learning-summaries?cursor=&limit=
 - 같은 구간의 여러 heartbeat·분석 결과를 서로 다른 이탈 횟수로 중복 집계하지 않는다. rolling window 경계에서 구간을 포함하는 정확한 시각 기준은 Policy Engine 구현 전에 공통 계약에 명시한다.
 - 서버 개입 cooldown은 `sessionId + interventionType`별 5분이며 알림이 실제 전송된 시점부터 계산한다. cooldown 동안 쌓인 후보를 만료 직후 그대로 전송하지 않고 새 관측에서 조건을 다시 평가한다.
 - `확인했어` 뒤의 5분 재집중 구간은 Desktop UI 상태다. 타이머·세션·AI 판정을 바꾸거나 별도 서버 상태로 저장하지 않는다. 서버 cooldown의 시작 시각과 혼합하지 않는다.
-- 서버가 세션 생성 시 현재 버전(`v2`, 2026-11-21 이전 세션은 `v1`)을 `interventionPolicyVersion`에 고정하고 분석 기록·개입 이벤트에는 같은 값을 `policyVersion`으로 저장한다. 클라이언트가 임계값이나 버전을 임의 선택하지 않는다. 일시정지·재개·배포 뒤에도 진행 중 세션의 버전을 바꾸지 않는다.
+- 서버가 세션 생성 시 현재 버전(`v3`. 이전 세션은 시작할 때 고정한 `v1`·`v2` 유지)을 `interventionPolicyVersion`에 고정하고 분석 기록·개입 이벤트에는 같은 값을 `policyVersion`으로 저장한다. 클라이언트가 임계값이나 버전을 임의 선택하지 않는다. 일시정지·재개·배포 뒤에도 진행 중 세션의 버전을 바꾸지 않는다.
 - 기준은 2026-10-24 사용자 확정과 Notion `화면 분석` 5.2·5.3이다. 아직 이전 임계값·`focus-intervention-v1` 예시가 남은 Notion `AI 분석 계약` 7장과의 차이는 [대조 기록](NOTION_SYNC_AUDIT.md)에 남긴다.
 
 ## 분석 제외 도메인

@@ -1,5 +1,6 @@
 # Desktop 작업 컨텍스트
 
+- 2027-01-02 동의 문서의 화면 글자·카메라 문구를 실제 동작에 맞추고 동의 버전을 `2027-01-02`로 올렸다(결정 071). 서버 `CURRENT_CONSENT_VERSION`과 같은 PR이다.
 - 2026-12-22 [#699](https://github.com/What-a-move/FocusOn/issues/699) Chrome 전경을 `windowId`로 구분해 쇼츠를 넘겨도 context를 유지하고(결정 068), 할 일 고르기·집중 끝 리포트의 빈 화면을 없앴다(결정 069). 할 일 확인·저장 대기는 입력 화면 그 자리에서 보인다(결정 070).
 - 2026-12-19 [#671](https://github.com/What-a-move/FocusOn/issues/671) 동의 문서 '국외로 보내는 정보'에 보내는 시기와 방법, 보관 기준을 넣고 동의 버전을 `2026-12-19`로 올렸다(결정 065). 서버 `CURRENT_CONSENT_VERSION`과 같은 PR이다.
 - 2026-12-18 [#651](https://github.com/What-a-move/FocusOn/issues/651) 동의 문서의 외부 AI 제공자에 OpenAI를 반영하고 동의 버전을 `2026-12-18`로 올렸다(결정 063). 서버 `CURRENT_CONSENT_VERSION`과 같은 PR이다.
